@@ -295,6 +295,22 @@ export class TaskManager {
       .sort(compareTaskPriority);
 
     const { live_executions, open_prompts, active_wakeups, blocked_dispatches } = roomWorkItems(this.platform, roomId, context, shared);
+    // The native task journal diffs sessions by id and liveness as a value. Keep both
+    // projections on the same live execution, never a task-wide or historical result.
+    const speeds = new Map(live_executions
+      .filter(e => e.execution_ref.kind === 'session' && e.speed_state)
+      .map(e => [e.execution_ref.id, e]));
+    if (speeds.size) {
+      for (const task of tasks) {
+        if (['completed', 'cancelled'].includes(task.status)) continue;
+        for (const row of [...task.sessions, ...task.liveness.live_sessions]) {
+          const live = speeds.get(row.id);
+          if (live?.task_id !== task.id) continue;
+          row.speed_state = live.speed_state;
+          row.speed_scope = live.speed_scope;
+        }
+      }
+    }
     const summary = this.deriveWorkSummary(room, tasks, live_executions, activities, open_prompts);
     return {
       stop_epoch,

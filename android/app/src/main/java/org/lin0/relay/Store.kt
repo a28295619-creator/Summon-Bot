@@ -65,6 +65,8 @@ class SummonStore(internal val app: Context) {
         internal set
     var isConnected by mutableStateOf(false)
         internal set
+    // Only a fresh room or directory snapshot may supply per-turn indicators.
+    internal var liveStatusRoomID by mutableStateOf<String?>(null)
     var protocolReady by mutableStateOf(false)
         internal set
     var protocolNotice by mutableStateOf<String?>(null)
@@ -254,6 +256,7 @@ class SummonStore(internal val app: Context) {
         latestReadsWaiting.clear()
         olderReads.clear(); scheduledRoomID = null
         optimisticRoomWork = emptyMap()
+        liveStatusRoomID = null
         isConnected = false; protocolReady = false; isLoading = false; isRefreshing = false; refreshAgain = false
         pendingMessages = pendingMessages.map { if (it.status == "sending") it.copy(status = "failed", error = "保存状态待确认。") else it }
         sendingRoomIDs = emptySet()
@@ -392,6 +395,7 @@ class SummonStore(internal val app: Context) {
     internal fun handle(error: Exception) {
         when {
             error is SummonApiException && error.status == 426 -> {
+                liveStatusRoomID = null
                 protocolReady = false; isConnected = false
                 protocolNotice = "正在重新检查服务协议。"
                 scheduleRefresh()

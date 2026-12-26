@@ -6,7 +6,9 @@ import { classifySearchError, createSearchEvidenceCollector } from '../../../cap
 
 export function createOnProviderStreamEvent({ onProviderStreamEvent, state, waitFor, codex, firstProgressWaitMs, streamIdleWaitMs, observeUsage,
   searchCollectors }) {
+  const attempt = state.attempt;
   return async (event, model) => {
+    if (codex && attempt !== state.attempt) return;
     if (event?.type === 'response.created') waitFor('first-progress', firstProgressWaitMs);
     if (event?.type === 'response.output_item.added' && event.item?.type && !['message', 'reasoning'].includes(event.item.type))
       state.outputStarted = true;
@@ -157,12 +159,16 @@ export function shouldRetryRateLimit({ signal, state, retriedRateLimit = 0, even
 }
 
 export function prepareStreamAttempt(nativeSearch, resolveInferenceSpeed, state, attempt) {
+  state.attempt = attempt;
   if (attempt > 0 && typeof resolveInferenceSpeed === 'function') {
     try {
       state.activeSpeed = resolveInferenceSpeed() || null;
       state.record.requestedSpeed = state.activeSpeed?.requestedSpeed || null;
       state.record.sentSpeed = null;
       state.record.reportedSpeed = null;
+      state.record.rawReportedSpeed = null;
+      state.preparedSpeed = null;
+      state.activeSpeed?.observeTurn?.(null, null);
     } catch {}
   }
   state.beforeFetchDone = false;

@@ -199,6 +199,10 @@ export class RunLauncher {
       try {
         for (const target of [executionRef(conversation.id), ...(conversation.session_id ? [sessionRef(conversation.session_id)] : [])]) {
           const latest = this.platform.executions.record(target);
+          if (target.kind === 'session' && job.turnSpeed?.binding && latest?.native?.run_id === job.runId
+              && ['completed', 'failed', 'stopped'].includes(latest.status)) {
+            try { this.platform.inferenceSpeed?.onSessionEnded(latest, job.turnSpeed.binding); } catch {}
+          }
           if (latest?.control?.state === 'paused' && latest.control.stop_status === 'pending')
             this.platform.executions.saveControl(target, { ...latest.control, stop_status: 'stopped' });
         }

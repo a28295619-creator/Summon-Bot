@@ -370,12 +370,12 @@ function executionObservers(platform, getRuntime, emit) {
     onObserverSignal: (sessionId, signal) => {
       getRuntime()?.taskObserver?.onSignal(sessionId, signal);
     },
-    onSessionStateChange: (sessionId, status, meta) => {
+    onSessionStateChange: (sessionId, status, { speedBinding, ...meta } = {}) => {
       platform.tasks?.onSessionStateChange(sessionId, status, meta);
-      if (['completed', 'failed', 'stopped', 'cancelled'].includes(status)) {
+      if (speedBinding && ['completed', 'failed', 'stopped', 'cancelled'].includes(status)) {
         try {
           const sessionRec = platform.store.get('platform-sessions', sessionId);
-          if (sessionRec) platform.inferenceSpeed?.onSessionEnded?.(sessionRec);
+          if (sessionRec) platform.inferenceSpeed?.onSessionEnded?.(sessionRec, speedBinding);
         } catch {}
       }
     },

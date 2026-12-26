@@ -42,24 +42,48 @@ export function summarizeResetCredits(resetCredits) {
   };
 }
 
-export function effectiveReportedWire(protocol, sentWireValue, reportedWireValue, inheritedWireValue = null) {
-  const raw = typeof reportedWireValue === 'string' ? reportedWireValue.trim().toLowerCase() : '';
-  const sent = typeof sentWireValue === 'string' ? sentWireValue.trim().toLowerCase() : '';
-  const inherited = typeof inheritedWireValue === 'string' ? inheritedWireValue.trim().toLowerCase() : '';
-  if (protocol === 'openai-codex-responses' && raw === 'default' && (sent === 'priority' || sent === 'flex')) {
-    return sent;
-  }
-  if (raw) return raw;
-  // codex app-server confirms serviceTier on thread/start & thread/resume, but omits it on per-turn receipts.
-  if (protocol === 'codex-app-server' && inherited && (!sent || normalizeSpeed(inherited) === normalizeSpeed(sent))) {
-    return inherited;
-  }
-  return null;
+export function effectiveReportedWire(_protocol, _sentWireValue, reportedWireValue) {
+  return typeof reportedWireValue === 'string' ? reportedWireValue.trim().toLowerCase() || null : null;
 }
 
-export function normalizeLastResultStatus(requestedSpeed, reportedSpeed, reportedWireValue) {
+export function turnSpeedState(requestedSpeed, sentWireValue, reportedWireValue) {
+  if (!isAcceleratedSpeed(requestedSpeed)) return null;
+  const sent = normalizeSpeed(sentWireValue);
+  const reported = normalizeSpeed(reportedWireValue);
+  if (!isAcceleratedSpeed(sent)) return 'configured';
+  if (reported === 'standard' || (requestedSpeed === 'ultrafast' && (sent === 'fast' || reported === 'fast'))) return 'downgraded';
+  return isAcceleratedSpeed(reported) ? 'confirmed' : 'sent';
+}
+
+export function jobSpeedFields(job, roomId) {
+  if (!job?.turnSpeed?.state || job.signal?.aborted || job.turnSpeed.roomId !== roomId
+      || job.turnSpeed.cycle !== job.currentCycleEventIds) return {};
+  return { speed_state: job.turnSpeed.state, speed_scope: job.conversation.session_id ? 'task' : 'chat' };
+}
+
+// Only the job/process currently owning this execution can supply its turn evidence.
+export function liveSpeedFields(platform, roomId, target, record) {
+  if (!roomId || !target?.id || record.authority_revoked || record.control?.state === 'paused') return {};
+  const session = target.kind === 'session';
+  if (session && (record.work_engine?.id || record.engine) === 'codex') {
+    const live = platform.exec?.running?.get(target.id);
+    if (!live || live.settled || live.stopping || live.pendingSpeed || live.engineSpeed?.roomId !== roomId) return {};
+    if (record.latest_call_id && live.opId !== record.latest_call_id) return {};
+    if (live.engineSpeed.taskId && live.engineSpeed.taskId !== record.task_id) return {};
+    const state = turnSpeedState(live.engineSpeed.requestedSpeed, live.sentServiceTier, live.reportedServiceTier);
+    return state ? { speed_state: state, speed_scope: 'task' } : {};
+  }
+  if (session && record.engine !== 'pi') return {};
+  const job = platform.runtime?.active?.get(session ? record.conversation_id || target.id : target.id);
+  if (session && job?.conversation.session_id !== target.id) return {};
+  if (session && record.native?.run_id && job.runId !== record.native.run_id) return {};
+  if (session && job.turnSpeed?.taskId && record.task_id !== job.turnSpeed.taskId) return {};
+  return jobSpeedFields(job, roomId);
+}
+
+export function normalizeLastResultStatus(requestedSpeed, reportedSpeed, reportedWireValue, sentWireValue) {
   if (!reportedWireValue && !reportedSpeed) return 'unreported';
   if (isAcceleratedSpeed(requestedSpeed) && reportedSpeed === 'standard') return 'downgraded_standard';
-  if (reportedSpeed === requestedSpeed) return 'matched';
+  if (reportedSpeed === requestedSpeed && sentWireValue) return 'matched';
   return 'reported_other';
 }

@@ -39,6 +39,7 @@ function markRunning(runner, session, live, { child, launch, engineId, opId }) {
     updated_at: new Date().toISOString(),
   });
   runner.onSessionStateChange?.(session.id, 'running', { engine_id: engineId });
+  if (live.engineSpeed?.requestedSpeed) runner.onProgressChange?.(session.id);
   runner.onObserverSignal?.(session.id, { type: 'started', opId, engine: engineId || session.engine, program: launch.programLabel, cwd: launch.cwd });
 }
 
@@ -130,27 +131,28 @@ function saveTerminalReceipt(runner, live, opId, exitCode, exitSignal, outcome) 
   try { runner.onOperationSettled?.(saved); } catch {}
 }
 
-function notifyFinished(runner, session, live, { launch, opId, exitCode }, outcome) {
+function notifyFinished(runner, session, live, { launch, opId, exitCode, isCurrent }, outcome) {
   const { restarted, status, error, result } = outcome;
   const finishedEngineId = launch.originExecInput?.engine;
-  if (launch.engineSpeed?.settingId) {
-    try { runner.onSpeedInFlight?.(launch.engineSpeed.settingId, opId, false); } catch {}
+  const binding = live.engineSpeed;
+  if (binding?.settingId) {
+    try { runner.onSpeedInFlight?.(binding.settingId, opId, false); } catch {}
   }
-  if (finishedEngineId === 'codex' && !restarted && typeof runner.onSpeedResult === 'function') {
+  const bound = isCurrent && binding?.settingId && !live.pendingSpeed && !restarted;
+  if (bound && typeof runner.onSpeedResult === 'function') {
     try {
-      const originRoomId = launch.engineSpeed?.roomId || session.origin_room?.id || (session.space?.kind === 'room' ? session.space.id : null);
       runner.onSpeedResult({
-        roomId: originRoomId,
-        taskId: launch.engineSpeed?.taskId || session.task_id || null,
+        roomId: binding.roomId,
+        taskId: binding.taskId,
         sessionId: session.id,
         engineId: 'codex',
-        settingId: launch.engineSpeed?.settingId || null,
-        settingsRevision: launch.engineSpeed?.revision ?? null,
-        modelId: live.reportedModel || launch.engineSpeed?.modelId || launch.originExecInput?.model || null,
-        requestedSpeed: launch.engineSpeed?.requestedSpeed || null,
-        sentWireValue: live.sentServiceTier || launch.engineSpeed?.serviceTierForTurn || null,
+        settingId: binding.settingId,
+        settingsRevision: binding.revision,
+        modelId: live.reportedModel || binding.modelId,
+        requestedSpeed: binding.requestedSpeed,
+        sentWireValue: live.sentServiceTier || null,
         reportedWireValue: live.reportedServiceTier || null,
-        inheritedWireValue: live.inheritedServiceTier || launch.engineSpeed?.inheritedRaw || null,
+        inheritedWireValue: live.inheritedServiceTier || null,
         errorText: status === 'failed' ? (error || '') : '',
       });
     } catch {}
@@ -163,6 +165,8 @@ function notifyFinished(runner, session, live, { launch, opId, exitCode }, outco
   }
   runner.onSessionStateChange?.(session.id, status, {
     engine_id: finishedEngineId || session.engine,
+    ...(bound && binding.scopeKind === 'task_engine'
+      ? { speedBinding: { settingId: binding.settingId, revision: binding.revision } } : {}),
     duration_ms: Date.now() - live.startedMs,
     error,
   });
@@ -199,12 +203,13 @@ function monitorExit(runner, session, live, { launch, opId, child, streams, dest
     clearTimeout(live.timeoutForceTimer);
     streams.close();
     runner.secretBroker?.revokeSession?.(session.id);
-    if (runner.running.get(session.id) === live) runner.running.delete(session.id);
+    const isCurrent = runner.running.get(session.id) === live;
+    if (isCurrent) runner.running.delete(session.id);
     const outcome = terminalResult(runner, live, {
       opId, launch, cleanRun: streams.cleanRun, exitCode, exitSignal, spawnError,
     });
     saveTerminalReceipt(runner, live, opId, exitCode, exitSignal, outcome);
-    notifyFinished(runner, session, live, { launch, opId, exitCode }, outcome);
+    notifyFinished(runner, session, live, { launch, opId, exitCode, isCurrent }, outcome);
   };
 
   live.forceFinalize = (code = null, sig = null, err = null) => finalize(code, sig, err);
@@ -241,7 +246,6 @@ export function spawnRun(runner, session, call, input, launch, { prior, opId, in
     origin_exec_input: launch.originExecInput ?? prior?.origin_exec_input ?? null,
     native_session_id: prior?.native_session_id ?? null,
     ...(launch.engineSpeed?.requestedSpeed ? { requested_speed: launch.engineSpeed.requestedSpeed } : {}),
-    ...(launch.engineSpeed?.serviceTierForTurn ? { sent_service_tier: launch.engineSpeed.serviceTierForTurn } : {}),
     ...(launch.engineSpeed?.settingId ? { speed_setting_id: launch.engineSpeed.settingId, speed_revision: launch.engineSpeed.revision } : {}),
     status: 'running',
     pending: [],
@@ -264,6 +268,7 @@ export function spawnRun(runner, session, call, input, launch, { prior, opId, in
 
   const live = {
     opId, sessionId: session.id, child,
+    engineSpeed: launch.engineSpeed,
     secrets: launch.secrets, placeholderMap: launch.placeholderMap || new Map(), protocol: launch.protocol, dir,
     stopping: false, settled: false, timedOut: false, timeoutMs: launch.timeoutMs || 0,
     nativeOutcome: null, finalResult: null,

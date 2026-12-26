@@ -32,7 +32,11 @@ final class SummonStore {
     private(set) var selectedRoomID: String?
     private(set) var isLoading = false
     private(set) var isRefreshing = false
-    private(set) var isConnected = false
+    private(set) var isConnected = false {
+        didSet { if !isConnected { liveStatusRoomID = nil } }
+    }
+    // Only a fresh room or directory snapshot may supply per-turn indicators.
+    private(set) var liveStatusRoomID: String?
     private(set) var protocolReady = false
     private(set) var protocolNotice: String?
     private(set) var needsClientUpdate = false
@@ -86,7 +90,9 @@ final class SummonStore {
     @ObservationIgnored private(set) var connectionGeneration = 0
     @ObservationIgnored private var pushGeneration: Int?
     @ObservationIgnored private(set) var historyEpoch: String?
-    private(set) var activeRoomID: String?
+    private(set) var activeRoomID: String? {
+        didSet { if oldValue != activeRoomID { liveStatusRoomID = nil } }
+    }
     @ObservationIgnored var includeRemoteOnRefresh = false
     @ObservationIgnored var remoteRefreshTask: Task<Void, Never>?
     @ObservationIgnored var remotePending: Set<String> = []
@@ -378,6 +384,11 @@ final class SummonStore {
         shelvedRooms = state.shelvedRooms ?? []
         archivedRooms = state.archivedRooms ?? []
         for newer in newerRooms where room(id: newer.id) != nil { upsertRoom(newer) }
+        if let id = activeRoomID, requestedVersions[id] == roomVersions[id] {
+            liveStatusRoomID = room(id: id).flatMap { room in
+                (room.work_state?.stop_epoch ?? 0) >= (roomStopEpochs[id] ?? 0) ? id : nil
+            }
+        }
         mergeRoomWork(in: \.rooms, previousRoomTasks: previousRoomTasks)
         mergeRoomWork(in: \.shelvedRooms, previousRoomTasks: previousRoomTasks)
         mergeRoomWork(in: \.archivedRooms, previousRoomTasks: previousRoomTasks)
@@ -497,6 +508,7 @@ final class SummonStore {
     }
 
     func resetRoomHistory(to epoch: String?) {
+        liveStatusRoomID = nil
         historyEpoch = epoch
         timeline.reset()
         roomActivities = [:]; roomSuspendedRuns = [:]; roomExecutions = [:]; roomTasks = [:]; roomWorkStates = [:]
@@ -580,6 +592,9 @@ final class SummonStore {
         updatedRoom.activities = nextActivities
         updatedRoom.work_state = isStaleWorkState ? roomWorkStates[id] : (snapshot.work_state ?? updatedRoom.work_state)
         upsertRoom(updatedRoom)
+        if id == activeRoomID {
+            liveStatusRoomID = !isStaleWorkState && room(id: id) == updatedRoom ? id : nil
+        }
         roomVersions[id, default: 0] += 1
         reconcileOptimisticWork(roomID: id, messages: sortedMessages, activities: nextActivities, suspendedRuns: nextSuspended)
     }
@@ -615,6 +630,8 @@ final class SummonStore {
         let incoming = workState.stop_epoch ?? 0
         let known = roomStopEpochs[roomID] ?? 0
         guard incoming >= known else { return }
+        // Action responses replace work_state without replacing activities.
+        if liveStatusRoomID == roomID { liveStatusRoomID = nil }
         if incoming > known { taskSnapshots[roomID] = nil }
         roomStopEpochs[roomID] = incoming
         roomWorkStates[roomID] = workState

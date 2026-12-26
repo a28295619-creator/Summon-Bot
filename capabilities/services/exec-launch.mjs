@@ -266,15 +266,13 @@ async function prepareEngine(runner, session, call, data, prior, cwd) {
     appendEngineResources(basePayload, brokerSummaries);
   }
   const { originModel, originEffort, originTier, acpDefaults } = engineDefaults(data, prior, basePayload, engineId, meta, isAcp);
-  const engineSpeed = (defaultBridge && engineId === 'codex' && typeof runner.resolveEngineSpeed === 'function')
-    ? runner.resolveEngineSpeed({
-        roomId: originRoomId,
-        taskId: session.task_id || null,
-        sessionId: session.id,
-        engineId,
-        modelId: originModel,
-      })
-    : null;
+  // Keep the scope even for an unbound/standard launch. A hard redirect starts a new turn.
+  const speedTarget = defaultBridge && engineId === 'codex' ? {
+    roomId: originRoomId, taskId: session.task_id || null, sessionId: session.id, engineId,
+    modelId: originModel || session.effective_model || null,
+    localSubscription: !hasExtraArgs && env.CODEX_HOME === process.env.CODEX_HOME && !env.CODEX_API_KEY && !env.OPENAI_API_KEY,
+  } : null;
+  const engineSpeed = speedTarget ? runner.resolveEngineSpeed?.(speedTarget) : null;
   const extraDirs = collectExtraWorkspaceDirs(session, cwd);
   const initialInput = JSON.stringify({
     summonStart: {
@@ -305,7 +303,7 @@ async function prepareEngine(runner, session, call, data, prior, cwd) {
     initialInput,
     programLabel: `engine/${engineId}`,
     resumable: true,
-    ...(engineSpeed ? { engineSpeed: { ...engineSpeed, roomId: originRoomId, taskId: session.task_id || null } } : {}),
+    ...(speedTarget ? { speedTarget, engineSpeed: { ...speedTarget, ...engineSpeed } } : {}),
     originExecInput: {
       engine: engineId,
       args: scriptArgs,

@@ -23,6 +23,24 @@ extension ChatView {
     }
 }
 
+// Ask for the natural height at the actual width. Only placement constrains
+// ViewThatFits, so a shorter list can shrink again after scrolling.
+private struct WorkDrawerListLayout: Layout {
+    let maxHeight: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let list = subviews.first else { return .zero }
+        var size = list.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        if let width = proposal.width, width.isFinite { size.width = width }
+        size.height = min(size.height, maxHeight, proposal.height ?? maxHeight)
+        return size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(bounds.size))
+    }
+}
+
 @MainActor
 private struct ChatWorkDrawer {
     let store: SummonStore
@@ -75,7 +93,8 @@ private struct ChatWorkDrawer {
 
     @ViewBuilder
     var content: some View {
-        if !data.goals.isEmpty || !data.looseExecs.isEmpty || !data.fallbackLive.isEmpty || !data.openPrompts.isEmpty || !data.wakeups.isEmpty {
+        let hasRows = !data.goals.isEmpty || !data.looseExecs.isEmpty || !data.fallbackLive.isEmpty || !data.wakeups.isEmpty
+        if hasRows || !data.openPrompts.isEmpty {
             let multiGoal = data.goals.count > 1
             let hasMoreThanOne = multiGoal || (data.goals.count + data.looseExecs.count) > 1 || !data.wakeups.isEmpty
             let singleGoal = data.goals.count == 1 ? data.goals[0].task : nil
@@ -86,21 +105,24 @@ private struct ChatWorkDrawer {
                     workPromptButton(prompt)
                 }
 
-                let drawerBody = VStack(alignment: .leading, spacing: 8) {
-                    workGoalSections(data, multiGoal: multiGoal, singleGoal: singleGoal,
-                                     singleGoalIdle: singleGoalIdle, hasMoreThanOne: hasMoreThanOne)
-                    otherExecutions(data, hasMoreThanOne: hasMoreThanOne)
-                }
-
-                ViewThatFits(in: .vertical) {
-                    drawerBody
-                    ScrollView {
-                        drawerBody
+                if hasRows {
+                    let drawerBody = VStack(alignment: .leading, spacing: 8) {
+                        workGoalSections(data, multiGoal: multiGoal, singleGoal: singleGoal,
+                                         singleGoalIdle: singleGoalIdle, hasMoreThanOne: hasMoreThanOne)
+                        otherExecutions(data, hasMoreThanOne: hasMoreThanOne)
+                        scheduledWakeups(data.wakeups)
                     }
-                    .frame(height: 280)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                    WorkDrawerListLayout(maxHeight: 280) {
+                        ViewThatFits(in: .vertical) {
+                            drawerBody
+                            ScrollView(.vertical) { drawerBody }
+                                .scrollBounceBehavior(.basedOnSize)
+                        }
+                    }
                 }
-                .frame(maxHeight: 280)
-                scheduledWakeups(data.wakeups)
                 workTaskActions(data)
             }
             .padding(.horizontal, 14)
@@ -182,13 +204,12 @@ private struct ChatWorkDrawer {
 
         if !data.fallbackLive.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
-                ForEach(Array(data.fallbackLive.enumerated()), id: \.element.id) { idx, item in
+                ForEach(Array(data.fallbackLive.enumerated()), id: \.element.rowID) { idx, item in
                     HStack(spacing: 6) {
-                        WorkStatusDot(isWarn: false, isLive: true, reduceMotion: reduceMotion)
-                        Text("\(item.name) · \(item.status)")
+                        WorkStatusDot(isWarn: item.waiting, isLive: !item.waiting, reduceMotion: reduceMotion)
+                        WorkStatusText(name: item.name, detail: item.status, speed: item.speed)
                             .summonFont(.caption)
                             .foregroundStyle(.secondary)
-                            .lineLimit(1)
                         Spacer(minLength: 4)
                         if idx == 0 && data.goals.isEmpty && data.looseExecs.isEmpty {
                             workOverflowMenu(
@@ -315,13 +336,13 @@ private struct ChatWorkDrawer {
     private func workLiveExecRowView(_ exec: WorkLiveExecItem, indented: Bool) -> some View {
         HStack(spacing: 6) {
             WorkStatusDot(isWarn: exec.isWarn, isLive: exec.isLive, reduceMotion: reduceMotion)
-            Text("\(exec.actorName) · \(exec.summaryText)")
+            WorkStatusText(name: exec.actorName, detail: exec.summaryText, speed: exec.speed)
                 .summonFont(.caption)
                 .foregroundStyle(exec.isWarn ? SummonTheme.warn : .secondary)
-                .lineLimit(1)
             Spacer(minLength: 4)
             if exec.isLive, let startedAt = exec.startedAtMs, startedAt > 0 {
                 WorkElapsedClockText(startedAtMs: startedAt)
+                    .fixedSize()
             }
         }
         .padding(.vertical, 3)

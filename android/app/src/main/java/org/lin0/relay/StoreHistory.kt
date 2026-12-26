@@ -30,6 +30,7 @@ private fun SummonStore.applyTaskPatch(items: List<SummonJson>, patch: SummonJso
 }
 
 internal fun SummonStore.resetRoomHistory(epoch: String?) {
+    liveStatusRoomID = null
     historyEpoch = epoch
     messageHistory = emptyMap(); deliveries = emptyMap(); messageSummaries = emptyMap(); cursors = emptyMap()
     roomActivities = emptyMap(); roomSuspendedRuns = emptyMap(); roomMessageStates = emptyMap(); roomExecutions = emptyMap(); roomTasks = emptyMap(); roomWorkStates = emptyMap()
@@ -147,7 +148,11 @@ private fun SummonStore.applyLatestRoomWork(
     }
     roomSuspendedRuns = roomSuspendedRuns + (id to nextSuspended)
     val resolvedWorkState = if (isStaleWorkState) roomWorkStates[id] else (incomingWorkState ?: room.workState)
-    upsertRoom(room.copy(tasks = nextTasks, workState = resolvedWorkState, activities = nextActivities))
+    val updatedRoom = room.copy(tasks = nextTasks, workState = resolvedWorkState, activities = nextActivities)
+    upsertRoom(updatedRoom)
+    if (id == activeRoomID) {
+        liveStatusRoomID = id.takeIf { !isStaleWorkState && this.room(id) == updatedRoom }
+    }
     roomVersions[id] = (roomVersions[id] ?: 0) + 1
     reconcileOptimisticWork(id, all, nextActivities, nextSuspended)
 }

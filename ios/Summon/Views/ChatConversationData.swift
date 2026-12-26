@@ -150,28 +150,66 @@ struct ChatConversationData {
     }
 
     var activeBotItems: [ActiveBotItem] {
-        var seen = Set<String>()
+        let current = store.liveStatusRoomID == roomID && store.isRoomOpen(roomID) && store.isConnected
+        let snapshot = room
+        let live = snapshot?.work_state?.live_executions
+        let executions = live?.filter { ChatWorkProjection.liveExecutionStatuses.contains($0["status"].stringValue) }
+            ?? (current ? [] : store.activeExecutionsForRoom(roomID))
+        let finished = Set((snapshot?.tasks ?? []).filter { ["completed", "cancelled"].contains($0.status) }.map(\.id))
+        var byRef: [SummonReference: SummonJSONValue] = [:]
+        var ended = Set<SummonReference>()
+        if current {
+            for exec in live ?? [] {
+                guard let ref = SummonReference(exec["execution_ref"]), ["session", "conversation"].contains(ref.kind) else { continue }
+                if !ChatWorkProjection.liveExecutionStatuses.contains(exec["status"].stringValue)
+                    || exec["task_id"].string.map(finished.contains) == true {
+                    ended.insert(ref)
+                } else {
+                    byRef[ref] = exec
+                }
+            }
+        }
+        var seen = Set<SummonReference>()
         var result: [ActiveBotItem] = []
-        for activity in store.activitiesForRoom(roomID) {
+        for activity in snapshot?.activities ?? (current ? [] : store.activitiesForRoom(roomID)) {
             let botID = activity.bot_id
             let bot = store.bot(id: botID)
             if bot?.isPaused == true { continue }
-            guard seen.insert(botID).inserted else { continue }
+            let ref = activity.execution_ref.flatMap { value in
+                ["conversation", "session"].contains(value.kind) && !value.id.isEmpty
+                    ? SummonReference(kind: value.kind, id: value.id) : nil
+            }
+            if let ref, !seen.insert(ref).inserted { continue }
+            let matched = ref.flatMap { byRef[$0] }
+            var speed: WorkSpeed?
+            if current, ref.map(ended.contains) != true {
+                // An activity can stand alone. Never splice two partial pairs together.
+                if activity.speed_scope != nil || activity.speed_state != nil {
+                    speed = WorkSpeed(scope: activity.speed_scope?.string, state: activity.speed_state?.string)
+                } else {
+                    speed = WorkSpeed.execution(matched)
+                }
+            }
             let name = bot?.name ?? store.name(for: botID)
             result.append(ActiveBotItem(
                 id: botID,
                 bot: bot,
                 name: name,
                 status: activity.text.isEmpty ? "正在处理中" : activity.text,
-                ref: activity.execution_ref
+                ref: ref, speed: speed,
+                executionSpeed: WorkSpeed.execution(matched, fallback: speed),
+                startedAtMs: speed == nil ? nil : SummonDate.parse(activity.started_at ?? matched?["created_at"].string).map { $0.timeIntervalSince1970 * 1000 },
+                waiting: activity.phase == "waiting_input"
             ))
         }
-        for exec in store.activeExecutionsForRoom(roomID) {
+        for exec in executions {
             let botID = exec["execution_actor"]["id"].string ?? exec["bot_id"].string ?? ""
             let bot = botID.isEmpty ? nil : store.bot(id: botID)
             if bot?.isPaused == true { continue }
             let key = botID.isEmpty ? (exec["execution_ref"]["id"].string ?? exec.prettyPrinted) : botID
-            guard seen.insert(key).inserted else { continue }
+            let ref = SummonReference(exec["execution_ref"])
+            if let ref, !seen.insert(ref).inserted { continue }
+            let speed = WorkSpeed.execution(ref.flatMap { byRef[$0] })
             let name = bot?.name ?? (botID.isEmpty ? "执行会话" : store.name(for: botID))
             let rawStatus = exec["status"].stringValue
             let status: String
@@ -182,7 +220,11 @@ struct ChatConversationData {
                 let live = exec["live_progress"].string ?? exec["work_summary"].string
                 status = Self.formatLiveText(live)
             }
-            result.append(ActiveBotItem(id: key, bot: bot, name: name, status: status, ref: SummonReference(exec["execution_ref"])))
+            result.append(ActiveBotItem(
+                id: key, bot: bot, name: name, status: status, ref: ref, speed: speed, executionSpeed: speed,
+                startedAtMs: speed == nil ? nil : SummonDate.parse(exec["created_at"].string).map { $0.timeIntervalSince1970 * 1000 },
+                waiting: ["needs_input", "awaiting_input"].contains(rawStatus)
+            ))
         }
         if result.isEmpty, let optimistic = store.optimisticWorkForRoom(roomID) {
             let bot = store.bot(id: optimistic.botID)

@@ -93,11 +93,60 @@ function requestInput(runner, live, ev, opId, cleanRun) {
   }
 }
 
+function recordCodexTurn(runner, live, ev) {
+  if (runner.running.get(live.sessionId) !== live || ev.sessionId !== live.nativeThreadId || live.seenTurns?.has(ev.turnId)) return;
+  (live.seenTurns ??= new Set()).add(ev.turnId);
+  if (live.turnId) {
+    // The interrupt acknowledgement and turn/start can arrive in either order.
+    // Switch the binding only once the bridge identifies a different turn.
+    const redirect = live.pendingSpeed?.ambiguous ? null : live.pendingSpeed;
+    live.pendingSpeed = null;
+    live.redirect = redirect;
+    const previous = live.engineSpeed?.settingId;
+    live.engineSpeed = redirect?.binding;
+    const next = live.engineSpeed?.settingId;
+    if (previous !== next) {
+      if (previous) runner.onSpeedInFlight?.(previous, live.opId, false);
+      if (next) runner.onSpeedInFlight?.(next, live.opId, true);
+    }
+    live.sentServiceTier = redirect?.acknowledged ? redirect.tier : null;
+    runner.store.save(executionRecords, {
+      id: live.sessionId, requested_speed: live.engineSpeed?.requestedSpeed || null,
+      speed_label: live.engineSpeed?.label || null,
+    });
+  } else {
+    // The bridge emits session before calling turn/start. Only a turn proves it started.
+    live.sentServiceTier = live.initialTier || null;
+  }
+  live.turnId = ev.turnId;
+  live.reportedServiceTier = typeof ev.reported_service_tier === 'string' ? ev.reported_service_tier.trim() || null : null;
+  runner.store.save(operationRecords, {
+    id: live.opId, requested_speed: live.engineSpeed?.requestedSpeed || null,
+    speed_setting_id: live.engineSpeed?.settingId || null, speed_revision: live.engineSpeed?.revision ?? null,
+    sent_service_tier: live.sentServiceTier, reported_service_tier: live.reportedServiceTier,
+  });
+  runner.onProgressChange?.(live.sessionId);
+}
+
+function recordRedirectAck(runner, live, ev) {
+  if (runner.running.get(live.sessionId) !== live) return;
+  if (live.pendingSpeed?.callId === ev.id) {
+    if (ev.ok === false) live.pendingSpeed = null;
+    else if (ev.ok && ev.mode === 'hard_redirected') live.pendingSpeed.acknowledged = true;
+    runner.onProgressChange?.(live.sessionId);
+  } else if (live.redirect?.callId === ev.id && ev.ok && ev.mode === 'hard_redirected' && !live.sentServiceTier) {
+    live.sentServiceTier = live.redirect.tier;
+    runner.store.save(operationRecords, { id: live.opId, sent_service_tier: live.sentServiceTier });
+    runner.onProgressChange?.(live.sessionId);
+  }
+}
+
 function recordOutcome(runner, live, ev, opId, cleanRun, child) {
   const reportedModel = typeof ev.reported_model === 'string' && ev.reported_model.trim() ? ev.reported_model.trim() : null;
   const reportedEffort = typeof ev.reported_effort === 'string' && ev.reported_effort.trim() ? ev.reported_effort.trim() : null;
-  const sentServiceTier = typeof ev.sent_service_tier === 'string' && ev.sent_service_tier.trim() ? ev.sent_service_tier.trim() : null;
-  const reportedServiceTier = typeof ev.reported_service_tier === 'string' && ev.reported_service_tier.trim() ? ev.reported_service_tier.trim() : null;
+  const bound = !live.launch.speedTarget || (live.turnId && !live.pendingSpeed);
+  const sentServiceTier = bound && typeof ev.sent_service_tier === 'string' && ev.sent_service_tier.trim() ? ev.sent_service_tier.trim() : null;
+  const reportedServiceTier = bound && typeof ev.reported_service_tier === 'string' && ev.reported_service_tier.trim() ? ev.reported_service_tier.trim() : null;
   const inheritedServiceTier = typeof ev.inherited_service_tier === 'string' && ev.inherited_service_tier.trim() ? ev.inherited_service_tier.trim() : null;
   if (reportedModel) live.reportedModel = reportedModel;
   if (sentServiceTier) live.sentServiceTier = sentServiceTier;
@@ -114,6 +163,7 @@ function recordOutcome(runner, live, ev, opId, cleanRun, child) {
     });
   }
   live.nativeOutcome = { status: ev.status, error: ev.error ? String(cleanRun(String(ev.error))) : null };
+  if (live.launch.speedTarget && (sentServiceTier || reportedServiceTier)) runner.onProgressChange?.(live.sessionId);
   live.drainTimer = setTimeout(() => {
     if (!live.settled) { void terminateTree(child).catch(() => {}); }
   }, 1500);
@@ -139,23 +189,28 @@ function eventHandler(runner, session, live, { opId, launch, writeLog, cleanRun,
       const sentServiceTier = typeof ev.sent_service_tier === 'string' && ev.sent_service_tier.trim() ? ev.sent_service_tier.trim() : null;
       const inheritedServiceTier = typeof ev.inherited_service_tier === 'string' && ev.inherited_service_tier.trim() ? ev.inherited_service_tier.trim() : null;
       if (reportedModel) live.reportedModel = reportedModel;
-      if (sentServiceTier) live.sentServiceTier = sentServiceTier;
+      if (launch.speedTarget) {
+        live.nativeThreadId = ev.sessionId;
+        live.initialTier = sentServiceTier;
+      } else if (sentServiceTier) live.sentServiceTier = sentServiceTier;
       if (inheritedServiceTier) live.inheritedServiceTier = inheritedServiceTier;
       runner.store.save(operationRecords, {
         id: opId,
         native_session_id: cleanSid,
         ...(reportedModel ? { reported_model: reportedModel } : {}),
         ...(reportedEffort ? { reported_effort: reportedEffort } : {}),
-        ...(sentServiceTier ? { sent_service_tier: sentServiceTier } : {}),
+        ...(!launch.speedTarget && sentServiceTier ? { sent_service_tier: sentServiceTier } : {}),
         ...(inheritedServiceTier ? { inherited_service_tier: inheritedServiceTier } : {}),
       });
       runner.syncSessionNative(session.id, { session_id: cleanSid });
     } else if (ev.type === 'turn' && ev.turnId) {
-      if (typeof ev.reported_service_tier === 'string' && ev.reported_service_tier.trim()) {
+      if (launch.speedTarget) recordCodexTurn(runner, live, ev);
+      else if (typeof ev.reported_service_tier === 'string' && ev.reported_service_tier.trim()) {
         live.reportedServiceTier = ev.reported_service_tier.trim();
       }
       live.firstCodexTurn?.resolve(true);
     } else if (ev.type === 'input_ack' && typeof ev.id === 'string' && ev.id) {
+      if (launch.speedTarget) recordRedirectAck(runner, live, ev);
       const pendingAck = live.inputAcks?.get(ev.id);
       if (pendingAck) {
         live.inputAcks.delete(ev.id);

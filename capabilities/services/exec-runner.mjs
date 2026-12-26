@@ -213,6 +213,8 @@ export class ExecRunner {
     const resolved = (op?.archived_payload && op.resumable) ? this.hydrateOp(op) : op;
     const live = this.running.get(resolved.session_id);
     const isLive = Boolean(live && live.opId === resolved.id && !live.settled);
+    // An interrupt can be acknowledged before the next turn has started.
+    const turn = isLive && live.pendingSpeed ? null : resolved;
     return this.clean({
       status: resolved.status,
       ...(resolved.interrupted_by_restart ? { code: 'interrupted_by_restart' } : {}),
@@ -220,9 +222,9 @@ export class ExecRunner {
       ...(resolved.quota_exhausted ? { code: 'quota_exhausted', ...(resolved.retry_after_ms ? { retry_after_ms: resolved.retry_after_ms } : {}) } : {}),
       ...(resolved.reported_model ? { reported_model: resolved.reported_model } : {}),
       ...(resolved.reported_effort ? { reported_effort: resolved.reported_effort } : {}),
-      ...(resolved.requested_speed ? { requested_speed: resolved.requested_speed } : {}),
-      ...(resolved.sent_service_tier ? { sent_service_tier: resolved.sent_service_tier } : {}),
-      ...(resolved.reported_service_tier ? { reported_service_tier: resolved.reported_service_tier } : {}),
+      ...(turn?.requested_speed ? { requested_speed: turn.requested_speed } : {}),
+      ...(turn?.sent_service_tier ? { sent_service_tier: turn.sent_service_tier } : {}),
+      ...(turn?.reported_service_tier ? { reported_service_tier: turn.reported_service_tier } : {}),
       ...(resolved.inherited_service_tier ? { inherited_service_tier: resolved.inherited_service_tier } : {}),
       input_revision: resolved.input_revision,
       safe_to_disconnect: !isLive,
@@ -338,7 +340,7 @@ export class ExecRunner {
 
     await beforeSubmit();
     if (live.settled || live.stopping || live.nativeOutcome || this.closing) rejectUnsubmitted('input_closed', 'The process stopped before the input was written');
-    const wire = inputs.encodeInput(this, live, text, { kind, call, targetRequest, interrupt, materialized_resources });
+    const wire = inputs.encodeInput(this, live, text, { session, kind, call, targetRequest, interrupt, materialized_resources });
 
     let ackDeferred = null;
     if (kind === 'steer' && live.launch.waitForSteerAck) {
@@ -352,6 +354,7 @@ export class ExecRunner {
       });
     } catch (writeErr) {
       if (ackDeferred) live.inputAcks.delete(call.id);
+      if (live.pendingSpeed?.callId === call.id) live.pendingSpeed = null;
       throw writeErr;
     }
 

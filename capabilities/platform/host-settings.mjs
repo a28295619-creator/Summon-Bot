@@ -4,6 +4,7 @@ import { compactEnginesSnapshot, compactModelsSettingsSnapshot, modelEngineSetti
 import { localWebBridge, manageHub } from './hub-settings.mjs';
 import { reject } from './contract.mjs';
 import { workingRoomId } from './resource-visibility.mjs';
+import { isRoomSpeedOverride } from './speed-settings.mjs';
 import { readUserProfile, writeUserProfile } from './user-profile.mjs';
 import { detectAvailableTools, quickPreview, readProjectDeep } from './local-history-scanner.mjs';
 
@@ -360,6 +361,7 @@ export class HostSettings {
 
     if (['get_inference_speed', 'set_inference_speed', 'clear_inference_speed', 'publish_inference_speed_advice'].includes(action)) {
       if (!this.inferenceSpeed) reject('speed_unavailable', '加速模式服务暂不可用', 503);
+      if (args.restore_inheritance === true && action !== 'clear_inference_speed') reject('invalid_arguments', '仅 clear_inference_speed 支持恢复继承');
       const rawRoomArg = args.room_id;
       const roomId = typeof rawRoomArg === 'string' && rawRoomArg.trim()
         ? rawRoomArg.trim()
@@ -398,6 +400,11 @@ export class HostSettings {
           action,
           ...caps,
           room_speed: sanitizedRoomSpeed,
+          ...(roomId && (roomId === activeRoom || (!activeRoom && context.actor?.kind === 'user')) ? {
+            restorable_overrides: this.inferenceSpeed.listSettings({ roomId })
+              .filter(isRoomSpeedOverride)
+              .map(s => ({ setting_id: s.id, scope: s.scope_kind, engine_id: s.engine_id, speed: s.speed, revision: s.revision })),
+          } : {}),
         };
       }
       if (context?.actor?.kind === 'bot' && roomId) {

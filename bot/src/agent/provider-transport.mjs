@@ -98,6 +98,7 @@ function observeResponseBody({ nativeSearch, state, responses, observeUsage, res
 
 export function createFetch({ beforeFetch, nativeSearch, secrets, state, waitFor, responses, codex, firstProgressWaitMs, observeUsage,
   recordSentWire }) {
+  const attempt = state.attempt;
   return async (input, init) => {
     const headers = new Headers(init?.headers);
     const bearer = headers.get('authorization'); if (bearer) secrets.add(bearer.replace(/^Bearer\s+/i, ''));
@@ -121,6 +122,10 @@ export function createFetch({ beforeFetch, nativeSearch, secrets, state, waitFor
       state.fetchErrorText = parts.join(' | ');
       if (causes.some(cause => transientNetworkCodes.has(cause?.code))) state.transportFault = 'network-before-headers';
       throw error;
+    }
+    if (codex && wire && attempt === state.attempt) {
+      state.markSpeedSent();
+      state.activeSpeed?.observeTurn?.(state.record.sentSpeed, null);
     }
     state.record.httpStatus = response.status;
     if (response.status === 429) {

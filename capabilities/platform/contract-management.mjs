@@ -119,6 +119,7 @@ function settingsSchema(makeObject) {
     speed: oneOf('standard', 'fast', 'ultrafast'),
     expected_revision: nullableInt,
     clear_all: flag,
+    restore_inheritance: { ...flag, description: 'Only for clear_inference_speed when explicitly restoring the current room default. Pass one setting_id and its revision as expected_revision from get_inference_speed.restorable_overrides. Ordinary clear selects standard.' },
     cost_authorized: flag,
     headline: text,
     message: text,

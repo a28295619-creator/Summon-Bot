@@ -34,9 +34,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-private val LIVE_EXECUTION_STATUSES = setOf("opening", "running", "submitted", "waiting", "queued", "needs_input", "awaiting_input")
+internal val LIVE_EXECUTION_STATUSES = setOf("opening", "running", "submitted", "waiting", "queued", "needs_input", "awaiting_input")
 
-private fun SummonStore.toLiveExecItem(ex: SummonJson): AndroidWorkLiveExecItem {
+private fun SummonStore.toLiveExecItem(ex: SummonJson, speeds: Map<SummonReference, WorkSpeed>): AndroidWorkLiveExecItem {
+    val ref = SummonReference.parse(ex["execution_ref"])
     val exId = ex["execution_ref"]["id"].string ?: ex["id"].string ?: ex.hashCode().toString()
     val botId = ex["execution_actor"]["id"].string ?: ex["bot_id"].string
     val eng = formatWorkEngineLabel(ex)
@@ -62,7 +63,8 @@ private fun SummonStore.toLiveExecItem(ex: SummonJson): AndroidWorkLiveExecItem 
         isLive = !isWait,
         isHeavy = isHeavy,
         startedAtMs = if (!isWait) startedMs else null,
-        execRef = SummonReference.parse(ex["execution_ref"]),
+        execRef = ref,
+        speed = ref?.let(speeds::get),
     )
 }
 
@@ -70,30 +72,33 @@ private fun groupWorkSessions(
     store: SummonStore,
     roomTasks: List<SummonRoomTask>,
     liveExecs: List<SummonJson>,
+    speeds: Map<SummonReference, WorkSpeed>,
 ): Pair<List<AndroidWorkGoalModel>, List<AndroidWorkLiveExecItem>> {
     val boundSessionIds = mutableSetOf<String>()
     val goals = roomTasks.map { task ->
         val sessionSet = task.sessionIds.toSet()
         val matched = liveExecs.filter { ex ->
-            ex["task_id"].string == task.id || ex["execution_ref"]["id"].string?.let { it in sessionSet } == true
+            val taskId = ex["task_id"].string
+            if (!taskId.isNullOrEmpty()) taskId == task.id else ex["execution_ref"]["id"].string in sessionSet
         }
         matched.forEach { ex -> ex["execution_ref"]["id"].string?.let(boundSessionIds::add) }
-        val items = matched.map(store::toLiveExecItem)
-        val heavy = items.filter { it.isHeavy }
+        val items = matched.map { store.toLiveExecItem(it, speeds) }
+        val heavy = items.any { it.isHeavy }
         AndroidWorkGoalModel(
             task = task,
             matchedCount = matched.size,
-            displayExecs = heavy.ifEmpty { items.take(1) },
+            displayExecs = items.filterIndexed { index, item -> item.isHeavy || item.speed != null || (!heavy && index == 0) },
         )
     }
 
     val unboundItems = liveExecs.mapNotNull { ex ->
         val exId = ex["execution_ref"]["id"].string ?: return@mapNotNull null
         if (exId in boundSessionIds) return@mapNotNull null
-        store.toLiveExecItem(ex)
+        store.toLiveExecItem(ex, speeds)
     }
-    val heavyLoose = unboundItems.filter { it.isHeavy }
-    val looseExecs = heavyLoose.ifEmpty { unboundItems }
+    val looseExecs = if (unboundItems.any { it.isHeavy }) {
+        unboundItems.filter { it.isHeavy || it.speed != null }
+    } else unboundItems
     return goals to looseExecs
 }
 
@@ -136,10 +141,17 @@ internal fun WorkPanelDrawer(
     val wakeups = workState?.activeWakeups.orEmpty()
     val lockedTask = roomTasks.firstOrNull { it.isGateLocked }
     val stalledTask = if (lockedTask == null) roomTasks.firstOrNull { it.stalled } else null
-    val (goals, looseExecs) = groupWorkSessions(store, roomTasks, liveExecs)
-    val fallbackLive = if (goals.isEmpty() && looseExecs.isEmpty()) activeBotItems else emptyList()
+    val speeds = activeBotItems.mapNotNull {
+        if (it.ref != null && it.executionSpeed != null) it.ref to it.executionSpeed else null
+    }.toMap()
+    val (goals, looseExecs) = groupWorkSessions(store, roomTasks, liveExecs, speeds)
+    val displayed = (goals.flatMap { it.displayExecs } + looseExecs).mapNotNull { it.execRef }.toSet()
+    val fallbackLive = if (goals.isEmpty() && looseExecs.isEmpty()) activeBotItems else activeBotItems.filter {
+        it.speed != null && it.ref !in displayed
+    }
 
-    if (goals.isEmpty() && looseExecs.isEmpty() && fallbackLive.isEmpty() && openPrompts.isEmpty() && wakeups.isEmpty()) return
+    val hasRows = goals.isNotEmpty() || looseExecs.isNotEmpty() || fallbackLive.isNotEmpty() || wakeups.isNotEmpty()
+    if (!hasRows && openPrompts.isEmpty()) return
 
     val multiGoal = goals.size > 1
     val hasMoreThanOne = multiGoal || (goals.size + looseExecs.size) > 1 || wakeups.isNotEmpty()
@@ -160,17 +172,22 @@ internal fun WorkPanelDrawer(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             WorkPrompt(openPrompts, onJumpPrompt)
-            Column(
-                Modifier.fillMaxWidth().heightIn(max = 280.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                goals.forEachIndexed { idx, model ->
-                    if (idx > 0) HorizontalDivider(color = palette.hairline.copy(alpha = 0.55f))
-                    controls.GoalRow(model, idx)
+            if (hasRows) {
+                Column(
+                    Modifier.fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .heightIn(max = 280.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    goals.forEachIndexed { idx, model ->
+                        if (idx > 0) HorizontalDivider(color = palette.hairline.copy(alpha = 0.55f))
+                        controls.GoalRow(model, idx)
+                    }
+                    controls.OtherSessions(goals, looseExecs, fallbackLive)
+                    Wakeups(wakeups, onPauseWakeup)
                 }
-                controls.OtherSessions(goals, looseExecs, fallbackLive)
             }
-            Wakeups(wakeups, onPauseWakeup)
             ContinueGoal(lockedTask, stalledTask, onApproveGate, onResumeTask)
         }
     }
@@ -583,13 +600,10 @@ private fun GoalControls.OtherSessions(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    WorkStatusDot(isWarn = false, isLive = true)
-                    Text(
-                        "${item.name} · ${item.status}",
-                        style = MaterialTheme.typography.labelSmall,
+                    WorkStatusDot(isWarn = item.waiting, isLive = !item.waiting)
+                    WorkStatusText(
+                        name = item.name, detail = item.status, speed = item.speed,
                         color = palette.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
                     if (idx == 0 && goals.isEmpty() && looseExecs.isEmpty()) {

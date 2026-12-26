@@ -9,6 +9,7 @@ struct WorkLiveExecItem: Identifiable {
     let isHeavy: Bool
     let startedAtMs: Double?
     let execRef: SummonReference?
+    let speed: WorkSpeed?
 }
 
 struct WorkGoalModel: Identifiable {
@@ -36,7 +37,7 @@ struct ChatWorkProjection {
     let roomExecutions: () -> [SummonJSONValue]
     let activeBotItems: () -> [ActiveBotItem]
 
-    private static let liveExecutionStatuses: Set<String> = ["opening", "running", "submitted", "waiting", "queued", "needs_input", "awaiting_input"]
+    static let liveExecutionStatuses: Set<String> = ["opening", "running", "submitted", "waiting", "queued", "needs_input", "awaiting_input"]
 
     private static func executionEngineLabel(_ exec: SummonJSONValue) -> String {
         if exec["kind"].string == "conversation" { return "内部对话" }
@@ -44,7 +45,8 @@ struct ChatWorkProjection {
         return engine.isEmpty ? "执行" : engine
     }
 
-    private func makeLiveExecItem(_ ex: SummonJSONValue) -> WorkLiveExecItem {
+    private func makeLiveExecItem(_ ex: SummonJSONValue, speeds: [SummonReference: WorkSpeed]) -> WorkLiveExecItem {
+        let ref = SummonReference(ex["execution_ref"])
         let exID = ex["execution_ref"]["id"].string ?? ex["id"].string ?? UUID().uuidString
         let botID = ex["execution_actor"]["id"].string ?? ex["bot_id"].string
         let eng = Self.executionEngineLabel(ex)
@@ -71,12 +73,17 @@ struct ChatWorkProjection {
             isLive: !isWait,
             isHeavy: isHeavy,
             startedAtMs: !isWait ? startedAtMs : nil,
-            execRef: SummonReference(ex["execution_ref"])
+            execRef: ref, speed: ref.flatMap { speeds[$0] }
         )
     }
 
     func buildWorkDrawerData() -> WorkDrawerData {
         let tasks = roomTasks
+        let members = activeBotItems()
+        var speeds: [SummonReference: WorkSpeed] = [:]
+        for item in members {
+            if let ref = item.ref, let speed = item.executionSpeed { speeds[ref] = speed }
+        }
         let openPrompts = roomWorkState?.open_prompts ?? []
         let rawLive = (roomWorkState?.live_executions ?? roomExecutions()).filter {
             Self.liveExecutionStatuses.contains($0["status"].stringValue)
@@ -97,26 +104,31 @@ struct ChatWorkProjection {
         for task in tasks {
             let taskSessionSet = Set(task.session_ids ?? [])
             let matched = sortedExecs.filter { ex in
-                if ex["task_id"].string == task.id { return true }
+                if let id = ex["task_id"].string, !id.isEmpty { return id == task.id }
                 if let rid = ex["execution_ref"]["id"].string, taskSessionSet.contains(rid) { return true }
                 return false
             }
             for ex in matched {
                 if let rid = ex["execution_ref"]["id"].string { boundSessionIDs.insert(rid) }
             }
-            let items = matched.map { makeLiveExecItem($0) }
-            let heavy = items.filter { $0.isHeavy }
-            let displayExecs = !heavy.isEmpty ? heavy : Array(items.prefix(1))
+            let items = matched.map { makeLiveExecItem($0, speeds: speeds) }
+            let hasHeavy = items.contains { $0.isHeavy }
+            let displayExecs = items.enumerated().compactMap { index, item in
+                item.isHeavy || item.speed != nil || (!hasHeavy && index == 0) ? item : nil
+            }
             goals.append(WorkGoalModel(task: task, matchedCount: matched.count, displayExecs: displayExecs))
         }
 
         let unboundItems = sortedExecs.compactMap { ex -> WorkLiveExecItem? in
             guard let rid = ex["execution_ref"]["id"].string, !boundSessionIDs.contains(rid) else { return nil }
-            return makeLiveExecItem(ex)
+            return makeLiveExecItem(ex, speeds: speeds)
         }
-        let heavyLoose = unboundItems.filter { $0.isHeavy }
-        let looseExecs = !heavyLoose.isEmpty ? heavyLoose : unboundItems
-        let fallbackLive = (goals.isEmpty && looseExecs.isEmpty) ? activeBotItems() : []
+        let looseExecs = unboundItems.contains(where: { $0.isHeavy })
+            ? unboundItems.filter { $0.isHeavy || $0.speed != nil } : unboundItems
+        let displayed = Set((goals.flatMap(\.displayExecs) + looseExecs).compactMap(\.execRef))
+        let fallbackLive = (goals.isEmpty && looseExecs.isEmpty) ? members : members.filter {
+            $0.speed != nil && $0.ref.map(displayed.contains) != true
+        }
 
         return (openPrompts, goals, looseExecs, fallbackLive, wakeups, lockedTask, stalledTask)
     }

@@ -110,7 +110,7 @@ export function pendingRequest(live, latest, kind, request_id) {
   return targetRequest;
 }
 
-export function encodeInput(runner, live, text, { kind, call, targetRequest, interrupt, materialized_resources }) {
+export function encodeInput(runner, live, text, { session, kind, call, targetRequest, interrupt, materialized_resources }) {
   // Never expand {{vault:...}} handles into plaintext for external LLM work engines (summon-jsonl).
   let resolvedText = live.protocol === 'summon-jsonl'
     ? text
@@ -122,15 +122,16 @@ export function encodeInput(runner, live, text, { kind, call, targetRequest, int
     resolvedText = `${resolvedText}\n\n[新增已挂载只读附件路径]\n${lines.join('\n')}`;
   }
   let redirectServiceTier;
-  if (live.protocol === 'summon-jsonl' && kind === 'steer' && interrupt === true && live.engineId === 'codex' && typeof runner.resolveEngineSpeed === 'function') {
-    const liveSpeed = runner.resolveEngineSpeed({
-      roomId: live.launch?.engineSpeed?.roomId || null,
-      taskId: live.launch?.engineSpeed?.taskId || null,
-      sessionId: live.sessionId,
-      engineId: 'codex',
-      modelId: live.reportedModel || live.launch?.engineSpeed?.modelId || null,
-    });
+  if (live.launch.speedTarget && kind === 'steer' && interrupt === true && typeof runner.resolveEngineSpeed === 'function') {
+    const target = { ...live.launch.speedTarget, taskId: session.task_id || null, modelId: live.reportedModel || live.launch.speedTarget.modelId };
+    const liveSpeed = runner.resolveEngineSpeed(target);
     redirectServiceTier = liveSpeed?.serviceTierForTurn || 'default';
+    live.pendingSpeed = {
+      callId: call.id, tier: redirectServiceTier,
+      // The bridge supplies a turn id but no input id on turn/start.
+      ambiguous: Boolean(live.pendingSpeed),
+      binding: { ...target, requestedSpeed: 'standard', ...liveSpeed },
+    };
   }
   return live.protocol === 'summon-jsonl'
     ? JSON.stringify({

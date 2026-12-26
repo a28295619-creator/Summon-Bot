@@ -5,6 +5,7 @@ import { runtimeFailure } from '../storage/runtime-records.mjs';
 import { asError } from './tool-invocation.mjs';
 import { eggbotRole } from '../../../capabilities/bot-management/roles.mjs';
 import { resolveSearchSurface } from '../../../capabilities/services/web-search.mjs';
+import { turnSpeedState } from '../../../capabilities/platform/speed-records.mjs';
 
 function usageRoom(engine, job, currentInboundEvents) {
   const inboundRoomId = () => {
@@ -190,20 +191,47 @@ export async function streamModel(engine, job, model, context, { inject, neededV
       && (engine.platform.tasks?.rawForRoom?.(usageRoomId) || [])
         .some(t => t && ['active', 'waiting'].includes(t.status) && t.intent === 'execute'),
     );
-    const resolveLiveSpeed = () => (isForegroundRoomChat
+    const codex = model.api === 'openai-codex-responses';
+    const pi = codex && purpose === 'pi_session' && job.conversation.session_id
+      ? engine.platform.executions.record({ kind: 'session', id: job.conversation.session_id })
+      : null;
+    const roomChat = isForegroundRoomChat && isChatMainPurpose && job.conversation.space?.kind === 'room';
+    const resolveLiveSpeed = () => (roomChat || pi?.engine === 'pi'
       ? (engine.platform.inferenceSpeed?.resolveChatSpeed?.({
           roomId: usageRoomId,
           purpose,
           connectionId: job.binding.model.connection_id,
           modelId: model.id,
+          ...(pi ? { sessionId: pi.id, taskId: pi.task_id } : {}),
         }) || null)
       : null);
-    const inferenceSpeed = resolveLiveSpeed();
+    let inferenceSpeed = resolveLiveSpeed();
+    if (codex && (isChatMainPurpose || pi)) {
+      // Every model request owns its evidence, including a new input on a hot Pi run.
+      const previous = job.turnSpeed?.state;
+      const current = job.turnSpeed = {
+        roomId: usageRoomId, cycle: job.currentCycleEventIds, state: turnSpeedState(inferenceSpeed?.requestedSpeed),
+        taskId: pi?.task_id,
+        ...(pi && inferenceSpeed?.scopeKind === 'task_engine'
+          ? { binding: { settingId: inferenceSpeed.settingId, revision: inferenceSpeed.revision } } : {}),
+      };
+      if (previous !== current.state && usageRoomId) engine.emit('execution', { room_id: usageRoomId });
+      if (current.state) {
+        const requested = inferenceSpeed.requestedSpeed;
+        inferenceSpeed = { ...inferenceSpeed, observeTurn: (sent, reported) => {
+          if (job.turnSpeed !== current || job.currentCycleEventIds !== current.cycle || streamSignal.aborted) return;
+          const state = turnSpeedState(requested, sent, reported);
+          if (state === current.state) return;
+          current.state = state;
+          engine.emit('execution', { room_id: usageRoomId });
+        } };
+      }
+    }
     const result = engine.provider.stream(model, context, { ...options, signal: streamSignal, ...(maxTokens != null ? { maxTokens } : {}),
       reasoning: requestedEffort,
       ...(nativeSearch ? { nativeSearch } : {}),
       ...(inferenceSpeed ? { inferenceSpeed } : {}),
-      resolveInferenceSpeed: resolveLiveSpeed,
+      resolveInferenceSpeed: codex ? () => inferenceSpeed : resolveLiveSpeed,
       usageContext: { purpose, botId: origin.bot_id, roomId: usageRoomId,
         sessionId: origin.session_id || origin.conversation_id, runId: origin.run_id, parentCallId: job.conversation.open_call_id,
         chargeAccount: 'host', hostUsageId: lease.id, submittedBy: job.context().submitted_by,

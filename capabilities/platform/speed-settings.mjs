@@ -4,19 +4,30 @@ import { checkAuthForActor } from './speed-targets.mjs';
 import { withdrawAdviceForSetting, settleAdvice, syncTensionsAfterClear } from './speed-advice.mjs';
 import { speedSettingId, speedSettingRecords } from './speed-records.mjs';
 import { roomHasCodexInheritedActivity } from './speed-panel.mjs';
+import { workingRoomId } from './resource-visibility.mjs';
 
 export async function setSpeed(service, args = {}, context = { actor: { kind: 'user', id: 'user' } }) {
   const { speed, scopeKind, roomId } = parseSpeedRequest(args, context, service);
 
   if (speed === 'standard') {
-    return service.clearSpeed({
+    // Only an explicit set can create a first chat/task override. A plain clear keeps its existing semantics.
+    const engineId = scopeKind === 'room_chat' ? null : String(args.engine_id || 'codex').trim();
+    const taskId = scopeKind === 'task_engine' && typeof args.task_id === 'string' ? args.task_id.trim() || null : null;
+    const sessionId = scopeKind === 'task_engine' && typeof args.session_id === 'string' ? args.session_id.trim() || null : null;
+    const target = scopeKind === 'room_chat'
+      ? service.resolveRoomChatTarget(roomId, context?.actor?.kind === 'bot' ? context.actor.id : null)
+      : null;
+    const standardTarget = engineId === 'codex' || target?.connection?.kind === 'codex'
+      ? { scopeKind, taskId, sessionId, engineId, connectionId: target?.connection.id, modelId: target?.modelId }
+      : null;
+    return clearSpeed(service, {
       room_id: roomId,
       scope: scopeKind,
-      task_id: args.task_id || null,
-      session_id: args.session_id || null,
-      engine_id: args.engine_id || null,
+      task_id: taskId,
+      session_id: sessionId,
+      engine_id: engineId,
       expected_revision: args.expected_revision ?? args.revision,
-    }, context);
+    }, context, standardTarget);
   }
 
   let targetCaps, connectionId = null, protocol = null, modelId = null, engineId = null, taskId = null, sessionId = null, taskTitle = null;
@@ -84,11 +95,72 @@ export async function setSpeed(service, args = {}, context = { actor: { kind: 'u
   };
 }
 
-export function clearSpeed(service, args = {}, context = { actor: { kind: 'user', id: 'user' } }) {
+export function isRoomSpeedOverride(item) {
+  if (!item?.room_id || item.task_id || item.session_id || (!item.active && item.closed_reason)
+      || !['room_chat', 'room_engine'].includes(item.scope_kind)) return false;
+  if (item.id !== speedSettingId({ roomId: item.room_id, scopeKind: item.scope_kind, engineId: item.engine_id })) return false;
+  return item.active || (item.speed === 'standard' && (item.scope_kind === 'room_chat' || item.override_inherited));
+}
+
+function restoreInheritance(service, args, context, roomId) {
+  const id = args.setting_id;
+  if (!roomId || typeof id !== 'string' || !id.trim() || !Number.isSafeInteger(args.expected_revision)
+      || args.expected_revision < 1 || args.clear_all || args.expected_revisions || args.task_id || args.session_id) {
+    reject('invalid_arguments', '恢复继承需指定本群单个群级 setting_id 和对应的 expected_revision');
+  }
+  const current = workingRoomId(context);
+  if ((current && roomId !== current) || (!current && context.actor?.kind !== 'user') || context.session) {
+    reject('forbidden', '只能从当前群对话恢复本群继承', 403);
+  }
+  const result = service.store.transaction(() => {
+    const room = service.store.get('rooms', roomId);
+    if (!room || room.archivedAt) reject('room_not_found', '找不到活跃群聊', 404);
+    if (context.actor?.kind === 'bot' && !room.members?.includes(context.actor.id)) {
+      reject('forbidden', '只能管理自己所在群聊的加速设置', 403);
+    }
+    const item = service.store.get(speedSettingRecords, id);
+    if (!item) reject('setting_not_found', '找不到指定的加速设置', 404);
+    if (item.room_id !== roomId) reject('forbidden', '不能跨群恢复继承', 403);
+    assertRevision(item.revision, args.expected_revision);
+    if (!isRoomSpeedOverride(item) || (args.scope && args.scope !== item.scope_kind)
+        || (args.engine_id && args.engine_id !== item.engine_id)) {
+      reject('invalid_arguments', '请选择本群仍在覆盖的 room_chat 或 room_engine 设置');
+    }
+    const chat = item.scope_kind === 'room_chat';
+    const target = chat ? service.resolveRoomChatTarget(roomId, context.actor?.kind === 'bot' ? context.actor.id : null) : null;
+    if (chat && !target) reject('model_unconfigured', '当前群尚未配置可用的主对话模型连接');
+    if (chat && !checkAuthForActor(service, context.actor, target.connection.id)) {
+      reject('connection_forbidden', '当前角色无权使用该模型连接', 403);
+    }
+    const revision = item.revision + 1;
+    service.store.save(speedSettingRecords, {
+      ...item, revision, active: false, override_inherited: false, closed_reason: 'inheritance_restored',
+      speed: null, label: null, wire_value: null, turn_wire_value: null, last_result: null, keep_on_ack: null,
+      eligibility: 'eligible', eligibility_reason: null, updated_by: context.actor, updated_at: new Date().toISOString(),
+    });
+    // Re-resolve only the room default. The normal resolver applies the live subscription and billing checks.
+    const tiers = chat ? null : service.models.engineTiers?.(item.engine_id) || {};
+    const effective = chat
+      ? service.resolveChatSpeed({ roomId, purpose: 'conversation', connectionId: target.connection.id, modelId: target.modelId })
+      : service.resolveEngineSpeed({ roomId, engineId: item.engine_id, modelId: tiers.standard?.model || Object.values(tiers)[0]?.model || null });
+    return {
+      revision, scope: item.scope_kind, effective_speed: effective?.requestedSpeed || 'standard',
+      effective_source: effective?.source || 'default',
+    };
+  });
+  withdrawAdviceForSetting(service, id, 'setting_updated');
+  service.emit('inference_speed', { roomId, settingId: id, revision: result.revision });
+  service.emit('room', { id: roomId });
+  return { ok: true, room_id: roomId, setting_id: id, restored: true, ...result };
+}
+
+export function clearSpeed(service, args = {}, context = { actor: { kind: 'user', id: 'user' } }, standardTarget = null) {
   const roomId = typeof args.room_id === 'string' && args.room_id.trim()
     ? args.room_id.trim()
     : (context?.conversation?.space?.kind === 'room' ? context.conversation.space.id : null);
   if (!roomId && !args.setting_id) reject('invalid_arguments', '请提供 room_id 或 setting_id');
+  if (args.restore_inheritance != null && typeof args.restore_inheritance !== 'boolean') reject('invalid_arguments', 'restore_inheritance 必须为布尔值');
+  if (args.restore_inheritance === true) return restoreInheritance(service, args, context, roomId);
 
   const clearAll = args.clear_all === true;
   const expectedRev = args.expected_revision ?? args.revision;
@@ -125,7 +197,17 @@ export function clearSpeed(service, args = {}, context = { actor: { kind: 'user'
 
     const existing = service.store.get(speedSettingRecords, id);
     if (existing) {
-      ({ targetRoomId, totalInFlight } = clearSavedSpeed({ service, roomId, existing, context, targetRoomId, expectedRev, totalInFlight, inheritedCodexAccelerated, nowIso, clearedIds }));
+      ({ targetRoomId, totalInFlight } = clearSavedSpeed({
+        service, roomId, existing, context, targetRoomId, expectedRev, totalInFlight,
+        standardTarget, nowIso, clearedIds,
+      }));
+    } else if (standardTarget) {
+      const { taskId, sessionId, connectionId } = standardTarget;
+      if (scopeKind === 'task_engine' && !taskId && !sessionId) reject('invalid_arguments', '请提供 task_id 或 session_id');
+      if (taskId && service.getTasks()?.get?.(taskId)?.room_id !== roomId) reject('task_not_found', '找不到当前群对应的目标任务', 404);
+      if (connectionId && !checkAuthForActor(service, context?.actor, connectionId)) reject('connection_forbidden', '当前角色无权使用该模型连接', 403);
+      if (expectedRev != null) assertRevision(0, Number(expectedRev));
+      totalInFlight = overrideInheritedSpeed({ service, totalInFlight, id, roomId, context, nowIso, clearedIds, ...standardTarget });
     } else if (scopeKind === 'room_engine' && roomId && (args.engine_id || 'codex') === 'codex' && inheritedCodexAccelerated) {
       totalInFlight = overrideInheritedSpeed({ service, totalInFlight, id, roomId, context, nowIso, clearedIds });
     } else if (roomId && !args.setting_id && !args.scope && !args.task_id && !args.engine_id) {
@@ -226,6 +308,7 @@ function saveSpeedSetting({ service, roomId, scopeKind, taskId, sessionId, engin
       model_id: modelId,
       speed,
       active: true,
+      closed_reason: null,
       override_inherited: false,
       wire_param: tierCap.wireParam || null,
       wire_value: tierCap.wireValue || null,
@@ -266,7 +349,9 @@ function clearRoomSpeeds({ service, roomId, expectedRevs, inheritedCodexAccelera
       ...item,
       speed: 'standard',
       active: false,
-      override_inherited: item.scope_kind === 'room_engine' && item.engine_id === 'codex' && inheritedCodexAccelerated,
+      closed_reason: null,
+      override_inherited: item.scope_kind === 'room_engine' && item.engine_id === 'codex',
+      last_result: null,
       eligibility: 'eligible',
       eligibility_reason: null,
       revision: (item.revision || 1) + 1,
@@ -278,46 +363,19 @@ function clearRoomSpeeds({ service, roomId, expectedRevs, inheritedCodexAccelera
   }
   // Also ensure inherited Codex engine speed is explicitly overridden to standard for this room!
   const engSettingId = speedSettingId({ roomId, scopeKind: 'room_engine', engineId: 'codex' });
-  const canOverrideInherited = !expectedRevs || (Object.hasOwn(expectedRevs, engSettingId) && Number(expectedRevs[engSettingId]) === 0);
+  const existingEng = roomItems.find(item => item.id === engSettingId);
+  const canOverrideInherited = !existingEng?.active && (!expectedRevs || (Object.hasOwn(expectedRevs, engSettingId)
+    && Number(expectedRevs[engSettingId]) === (existingEng?.revision || 0)));
   if (inheritedCodexAccelerated && canOverrideInherited && roomHasCodexInheritedActivity(service, roomId)) {
-    const existingEng = service.store.get(speedSettingRecords, engSettingId);
-    totalInFlight += service.inFlightCount(engSettingId);
-    service.store.save(speedSettingRecords, {
-      id: engSettingId,
-      room_id: roomId,
-      scope_kind: 'room_engine',
-      purpose: 'engine',
-      task_id: null,
-      session_id: null,
-      engine_id: 'codex',
-      connection_id: null,
-      protocol: 'codex-app-server',
-      model_id: existingEng?.model_id || null,
-      speed: 'standard',
-      active: false,
-      override_inherited: true,
-      wire_param: 'service_tier',
-      wire_value: 'default',
-      turn_wire_param: 'serviceTierForTurn',
-      turn_wire_value: 'default',
-      label: '标准',
-      style: 'speed',
-      source: 'user',
-      eligibility: 'eligible',
-      eligibility_reason: null,
-      revision: (existingEng?.revision || 0) + 1,
-      last_result: null,
-      keep_on_ack: null,
-      updated_by: context?.actor || { kind: 'user', id: 'user' },
-      created_at: existingEng?.created_at || nowIso,
-      updated_at: nowIso,
+    totalInFlight = overrideInheritedSpeed({
+      service, totalInFlight, id: engSettingId, roomId, context, nowIso, clearedIds,
+      modelId: existingEng?.model_id || null, existing: existingEng,
     });
-    if (!clearedIds.includes(engSettingId)) clearedIds.push(engSettingId);
   }
   return totalInFlight;
 }
 
-function clearSavedSpeed({ service, roomId, existing, context, targetRoomId, expectedRev, totalInFlight, inheritedCodexAccelerated, nowIso, clearedIds }) {
+function clearSavedSpeed({ service, roomId, existing, context, targetRoomId, expectedRev, totalInFlight, standardTarget, nowIso, clearedIds }) {
   if (roomId && existing.room_id && existing.room_id !== roomId) {
     reject('forbidden', '不能跨群关闭其他群聊的加速设置', 403);
   }
@@ -332,12 +390,14 @@ function clearSavedSpeed({ service, roomId, existing, context, targetRoomId, exp
     assertRevision(existing.revision || 1, Number(expectedRev));
   }
   totalInFlight += service.inFlightCount(existing.id);
-  const isInheritedOverride = existing.scope_kind === 'room_engine' && existing.engine_id === 'codex' && inheritedCodexAccelerated;
+  const isInheritedOverride = existing.scope_kind === 'room_engine' && existing.engine_id === 'codex';
   service.store.save(speedSettingRecords, {
     ...existing,
     speed: 'standard',
     active: false,
-    override_inherited: isInheritedOverride,
+    closed_reason: null,
+    override_inherited: Boolean(standardTarget) || isInheritedOverride,
+    last_result: null,
     wire_value: 'default',
     turn_wire_value: 'default',
     eligibility: 'eligible',
@@ -351,37 +411,39 @@ function clearSavedSpeed({ service, roomId, existing, context, targetRoomId, exp
   return { targetRoomId, totalInFlight };
 }
 
-function overrideInheritedSpeed({ service, totalInFlight, id, roomId, context, nowIso, clearedIds }) {
-  // Explicit per-room override of machine-wide Codex config.toml speed setting (without editing config.toml)
+function overrideInheritedSpeed({ service, totalInFlight, id, roomId, context, nowIso, clearedIds, existing,
+  scopeKind = 'room_engine', taskId = null, sessionId = null, engineId = 'codex', connectionId = null, modelId = null }) {
+  const chat = scopeKind === 'room_chat';
   totalInFlight += service.inFlightCount(id);
   service.store.save(speedSettingRecords, {
     id,
     room_id: roomId,
-    scope_kind: 'room_engine',
-    purpose: 'engine',
-    task_id: null,
-    session_id: null,
-    engine_id: 'codex',
-    connection_id: null,
-    protocol: 'codex-app-server',
-    model_id: null,
+    scope_kind: scopeKind,
+    purpose: chat ? 'conversation' : 'engine',
+    task_id: taskId,
+    session_id: sessionId,
+    engine_id: engineId,
+    connection_id: connectionId,
+    protocol: chat ? 'openai-codex-responses' : 'codex-app-server',
+    model_id: modelId,
     speed: 'standard',
     active: false,
+    closed_reason: null,
     override_inherited: true,
     wire_param: 'service_tier',
     wire_value: 'default',
-    turn_wire_param: 'serviceTierForTurn',
-    turn_wire_value: 'default',
+    turn_wire_param: chat ? null : 'serviceTierForTurn',
+    turn_wire_value: chat ? null : 'default',
     label: '标准',
     style: 'speed',
     source: 'user',
     eligibility: 'eligible',
     eligibility_reason: null,
-    revision: 1,
+    revision: (existing?.revision || 0) + 1,
     last_result: null,
     keep_on_ack: null,
     updated_by: context?.actor || { kind: 'user', id: 'user' },
-    created_at: nowIso,
+    created_at: existing?.created_at || nowIso,
     updated_at: nowIso,
   });
   clearedIds.push(id);
@@ -416,6 +478,9 @@ function clearRemainingSettings({ service, roomId, totalInFlight, context, nowIs
       ...item,
       speed: 'standard',
       active: false,
+      closed_reason: null,
+      override_inherited: item.scope_kind === 'room_engine' && item.engine_id === 'codex',
+      last_result: null,
       eligibility: 'eligible',
       eligibility_reason: null,
       revision: (item.revision || 1) + 1,

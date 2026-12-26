@@ -5,6 +5,7 @@ import { callRecords } from './calls.mjs';
 import { matchesExecutionScope } from './execution-pages.mjs';
 import { liveSessionStatuses } from '../../bot/src/storage/runtime-records.mjs';
 import { sessionRecords, conversationRecords, terminal } from './execution-records.mjs';
+import { liveSpeedFields } from './speed-records.mjs';
 
 function normalizeWorkspacePath(value) {
   if (typeof value !== 'string' || !value.trim()) return '';
@@ -40,14 +41,16 @@ export function roomLiveViews(executions, scope, context, precomputed = null) {
   const sessions = Array.isArray(precomputed?.activeSessions) ? precomputed.activeSessions : executions.liveSessions();
   for (const record of sessions) {
     const target = { kind: 'session', id: record.id };
-    if (matchesExecutionScope(record, scope) && executions.canRead(target, record, context)) items.push(executions.baseView(target, record, context));
+    if (matchesExecutionScope(record, scope) && executions.canRead(target, record, context)) {
+      items.push({ ...executions.baseView(target, record, context), ...liveSpeedFields(executions.platform, scope?.id, target, record) });
+    }
   }
   const ids = precomputed?.liveConvIds instanceof Set ? precomputed.liveConvIds : executions.liveConversationIds();
   for (const id of ids) {
     const target = { kind: 'conversation', id }, record = executions.record(target);
     if (!record || !matchesExecutionScope(record, scope) || !executions.canRead(target, record, context)) continue;
     const view = executions.baseView(target, record, context);
-    if (liveSessionStatuses.has(view.status)) items.push(view);
+    if (liveSessionStatuses.has(view.status)) items.push({ ...view, ...liveSpeedFields(executions.platform, scope?.id, target, record) });
   }
   return items;
 }

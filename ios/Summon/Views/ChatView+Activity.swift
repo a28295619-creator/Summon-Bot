@@ -1,11 +1,88 @@
 import SwiftUI
 
+struct WorkSpeed: Equatable {
+    enum State: String {
+        case configured, sent, confirmed, downgraded
+
+        var label: String {
+            switch self {
+            case .configured: "已设 Fast"
+            case .sent: "已请求 Fast"
+            case .confirmed: "加速中"
+            case .downgraded: "已降档"
+            }
+        }
+    }
+
+    let scope: String
+    let state: State
+
+    init?(scope: String?, state: String?) {
+        guard let state, let value = State(rawValue: state) else { return nil }
+        switch scope {
+        case "chat": self.scope = "聊天"
+        case "task": self.scope = "工作"
+        default: return nil
+        }
+        self.state = value
+    }
+
+    static func execution(_ row: SummonJSONValue?, fallback: WorkSpeed? = nil) -> WorkSpeed? {
+        guard let row else { return nil }
+        if row["speed_scope"] == .null && row["speed_state"] == .null { return fallback }
+        return WorkSpeed(scope: row["speed_scope"].string, state: row["speed_state"].string)
+    }
+
+    var label: String { "\(scope)·\(state.label)" }
+    var badge: Text {
+        let symbol = state == .downgraded ? "bolt.slash" : (state == .confirmed ? "bolt.fill" : "bolt")
+        return Text("\(Image(systemName: symbol))\(label)")
+            .foregroundColor(state == .confirmed ? SummonTheme.ok : .secondary)
+    }
+}
+
 struct ActiveBotItem: Identifiable, Equatable {
     let id: String
     let bot: SummonBot?
     let name: String
     let status: String
     let ref: SummonReference?
+    var speed: WorkSpeed? = nil
+    var executionSpeed: WorkSpeed? = nil
+    var startedAtMs: Double? = nil
+    var waiting = false
+    var rowID: String { ref.map { "\($0.kind):\($0.id)" } ?? "bot:\(id):\(speed?.scope ?? "")" }
+}
+
+struct WorkStatusText: View {
+    let name: String
+    let detail: String
+    let speed: WorkSpeed?
+    var compact = false
+
+    var body: some View {
+        if let speed {
+            Group {
+                if compact {
+                    HStack(spacing: 6) {
+                        speed.badge
+                            .summonFont(.caption2, weight: .medium)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .layoutPriority(1)
+                        Text("\(name) · \(detail)")
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                } else {
+                    Text("\(name) · \(speed.badge) · \(detail)")
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(name)，\(speed.scope)，\(speed.state.label)，\(detail)")
+        } else {
+            Text("\(name) · \(detail)")
+        }
+    }
 }
 
 extension ChatView {
@@ -37,10 +114,21 @@ extension ChatView {
 
     @ViewBuilder
     var workActivityHeader: some View {
-        if let summary = roomWorkState?.summary, summary.isVisible {
-            workStatusBand(summary)
+        let items = chatData.activeBotItems
+        let speeds = items.filter { $0.speed != nil }
+        let summary = roomWorkState?.summary
+        // The aggregate summary has no execution identity. Give it its own turn.
+        let includeSummary = summary?.isVisible == true && (speeds.isEmpty || !chatData.roomTasks.isEmpty
+            || summary?.isLive != true || speeds.count < items.count || speeds.contains { $0.startedAtMs == nil })
+        let count = speeds.count + (includeSummary ? 1 : 0)
+        if count > 0 {
+            let index = activityTickerIndex % count
+            let item = index < speeds.count ? speeds[index] : nil
+            workStatusBand(item == nil ? summary : nil, item: item)
+                .task(id: count) {
+                    await rotateActivity(count: count)
+                }
         } else if let current = completingTickerItem ?? nextTickerItem {
-            let items = chatData.activeBotItems
             let safeIndex = items.isEmpty ? 0 : (activityTickerIndex % items.count)
             HStack(spacing: 8) {
                 Button {
@@ -55,7 +143,7 @@ extension ChatView {
                             status: completingTickerItem == nil ? current.status : "",
                             motion: workMotion(for: current.id)
                         )
-                        .id(current.id)
+                        .id(current.rowID)
                         .transition(.asymmetric(
                             insertion: .move(edge: .bottom).combined(with: .opacity),
                             removal: .move(edge: .top).combined(with: .opacity)
@@ -76,26 +164,30 @@ extension ChatView {
             }
             .padding(.horizontal, 14)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: safeIndex)
-            .task(id: items.map(\.id)) {
-                if activityTickerIndex >= items.count { activityTickerIndex = 0 }
-                guard items.count > 1 else { return }
-                while !Task.isCancelled {
-                    do { try await Task.sleep(for: .milliseconds(3200)) } catch { break }
-                    guard !Task.isCancelled else { break }
-                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) {
-                        activityTickerIndex = (activityTickerIndex + 1) % max(1, items.count)
-                    }
-                }
+            .task(id: items.count) {
+                await rotateActivity(count: items.count)
             }
             .transition(.opacity.combined(with: .offset(y: reduceMotion ? 0 : 6)))
         }
     }
 
+    private func rotateActivity(count: Int) async {
+        if activityTickerIndex >= count { activityTickerIndex = 0 }
+        guard count > 1 else { return }
+        while !Task.isCancelled {
+            do { try await Task.sleep(for: .milliseconds(3200)) } catch { return }
+            guard !Task.isCancelled else { return }
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) {
+                activityTickerIndex = (activityTickerIndex + 1) % count
+            }
+        }
+    }
+
     @ViewBuilder
-    private func workStatusBand(_ summary: SummonRoomWorkSummary) -> some View {
-        let isWarn = summary.isWarn
-        let isLive = summary.isLive
-        let railPct: Double? = summary.rail_pct.map { max(4, min(100, $0)) / 100.0 }
+    private func workStatusBand(_ summary: SummonRoomWorkSummary?, item: ActiveBotItem?) -> some View {
+        let isWarn = item?.waiting == true || summary?.isWarn == true
+        let isLive = item.map { !$0.waiting } ?? (summary?.isLive == true)
+        let railPct: Double? = summary?.rail_pct.map { max(4, min(100, $0)) / 100.0 }
         Button {
             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
                 executionsExpanded.toggle()
@@ -104,17 +196,23 @@ extension ChatView {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 6) {
                     WorkStatusDot(isWarn: isWarn, isLive: isLive, reduceMotion: reduceMotion)
-                    Text(summary.title ?? "")
-                        .summonFont(.caption, weight: .semibold)
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                    if let progress = summary.progress, !progress.isEmpty {
+                    if let item {
+                        WorkStatusText(name: item.name, detail: item.status, speed: item.speed, compact: true)
+                            .summonFont(.caption, weight: .medium)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        Text(summary?.title ?? "")
+                            .summonFont(.caption, weight: .semibold)
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                    }
+                    if let progress = summary?.progress, !progress.isEmpty {
                         Text(progress)
                             .summonFont(.caption2, weight: .medium)
                             .foregroundStyle(.secondary)
                             .monospacedDigit()
                     }
-                    if let detail = summary.detail, !detail.isEmpty {
+                    if let detail = summary?.detail, !detail.isEmpty {
                         Text("·")
                             .summonFont(.caption)
                             .foregroundStyle(.tertiary)
@@ -124,12 +222,15 @@ extension ChatView {
                             .lineLimit(1)
                     }
                     Spacer(minLength: 4)
-                    if isLive, let startedAt = summary.started_at, startedAt > 0 {
+                    if isLive, let startedAt = item?.startedAtMs ?? summary?.started_at, startedAt > 0 {
                         WorkElapsedClockText(startedAtMs: startedAt)
+                            .fixedSize()
+                            .layoutPriority(2)
                     }
                     Image(systemName: executionsExpanded ? "chevron.up" : "chevron.down")
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(.secondary)
+                        .fixedSize()
                 }
                 if let railPct {
                     GeometryReader { geo in

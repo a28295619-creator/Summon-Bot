@@ -40,13 +40,45 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+internal data class WorkSpeed(val label: String, val state: String) {
+    companion object {
+        fun parse(scope: String?, state: String?): WorkSpeed? {
+            val source = when (scope) {
+                "chat" -> "聊天"
+                "task" -> "工作"
+                else -> return null
+            }
+            val status = when (state) {
+                "configured" -> "已设 Fast"
+                "sent" -> "已请求 Fast"
+                "confirmed" -> "加速中"
+                "downgraded" -> "已降档"
+                else -> return null
+            }
+            return WorkSpeed("$source·$status", state)
+        }
+
+        fun fromExecution(execution: SummonJson?, fallback: WorkSpeed? = null): WorkSpeed? {
+            if (execution == null) return null
+            if (execution["speed_scope"] == SummonJson.Null && execution["speed_state"] == SummonJson.Null) return fallback
+            return parse(execution["speed_scope"].string, execution["speed_state"].string)
+        }
+    }
+}
+
 internal data class ActiveBotStatus(
     val key: String,
     val bot: SummonBot?,
     val name: String,
     val status: String,
     val ref: SummonReference?,
-)
+    val speed: WorkSpeed? = null,
+    val executionSpeed: WorkSpeed? = null,
+    val startedAtMs: Long? = null,
+    val waiting: Boolean = false,
+) {
+    val rowId: String get() = ref?.let { "${it.kind}:${it.id}" } ?: "bot:$key:${speed?.label.orEmpty()}"
+}
 
 private fun formatLiveProgress(raw: String?): String {
     val trimmed = raw?.trim().orEmpty()
@@ -71,23 +103,57 @@ internal fun ChatRoomContext.rememberActivity(): ChatActivity {
     val roomActivities = store.activitiesForRoom(roomID)
     val optimisticWork = store.optimisticWorkForRoom(roomID)
     val workingBotIDs = if (room?.isArchived == true) emptySet() else store.workingBotIDsForRoom(roomID)
-    val activeBotItems = remember(roomActivities, roomExecutions, store.bots, room?.members, room?.autoTitlePending, optimisticWork) {
-        val seen = mutableSetOf<String>()
+    val current = store.liveStatusRoomID == roomID && store.isRoomOpen(roomID) && store.isConnected
+    val live = room?.workState?.liveExecutions
+    val activeBotItems = remember(roomID, current, roomActivities, room?.activities, live, room?.tasks, roomExecutions,
+        store.bots, room?.members, room?.autoTitlePending, optimisticWork) {
+        val executions = live?.filter { it["status"].string in LIVE_EXECUTION_STATUSES }
+            ?: if (current) emptyList() else store.activeExecutionsForRoom(roomID)
+        val finished = room?.tasks.orEmpty().filter { it.status == "completed" || it.status == "cancelled" }.map { it.id }.toSet()
+        val byRef = mutableMapOf<SummonReference, SummonJson>()
+        val ended = mutableSetOf<SummonReference>()
+        if (current) {
+            for (exec in live.orEmpty()) {
+                val ref = SummonReference.parse(exec["execution_ref"]) ?: continue
+                if (ref.kind != "session" && ref.kind != "conversation") continue
+                if (exec["status"].string !in LIVE_EXECUTION_STATUSES || exec["task_id"].string in finished) {
+                    ended += ref
+                } else {
+                    byRef[ref] = exec
+                }
+            }
+        }
+        val seen = mutableSetOf<SummonReference>()
         val items = mutableListOf<ActiveBotStatus>()
-        for (activity in roomActivities) {
+        for (activity in if (current) room?.activities.orEmpty() else roomActivities) {
             val bot = store.bot(activity.botId)
             if (bot?.isPaused == true) continue
-            if (!seen.add(activity.botId)) continue
+            val ref = activity.executionRef?.takeIf { it.kind == "conversation" || it.kind == "session" }
+            if (ref != null && !seen.add(ref)) continue
+            val matched = ref?.let(byRef::get)
+            // An activity can stand alone. Never splice two partial pairs together.
+            val speed = when {
+                !current || ref in ended -> null
+                activity.speedScope != null || activity.speedState != null ->
+                    WorkSpeed.parse(activity.speedScope?.string, activity.speedState?.string)
+                else -> WorkSpeed.fromExecution(matched)
+            }
             val name = bot?.name ?: store.name(activity.botId)
-            items += ActiveBotStatus(activity.botId, bot, name, activity.text.ifBlank { "正在处理中" }, activity.executionRef)
+            items += ActiveBotStatus(
+                activity.botId, bot, name, activity.text.ifBlank { "正在处理中" }, ref, speed,
+                executionSpeed = WorkSpeed.fromExecution(matched, speed),
+                startedAtMs = if (speed != null) parseWorkIsoMillis(activity.startedAt ?: matched?.get("created_at")?.string) else null,
+                waiting = activity.phase == "waiting_input",
+            )
         }
-        for (exec in store.activeExecutionsForRoom(roomID)) {
+        for (exec in executions) {
             val botId = exec["execution_actor"]["id"].string ?: exec["bot_id"].string.orEmpty()
             val bot = botId.takeIf { it.isNotEmpty() }?.let { store.bot(it) }
             if (bot?.isPaused == true) continue
             val ref = SummonReference.parse(exec["execution_ref"])
             val key = botId.ifEmpty { ref?.id ?: exec.pretty }
-            if (!seen.add(key)) continue
+            if (ref != null && !seen.add(ref)) continue
+            val speed = WorkSpeed.fromExecution(ref?.let(byRef::get))
             val name = bot?.name ?: if (botId.isEmpty()) "执行会话" else store.name(botId)
             val rawStatus = exec["status"].stringValue
             val status = when (rawStatus) {
@@ -97,7 +163,12 @@ internal fun ChatRoomContext.rememberActivity(): ChatActivity {
                 }
                 else -> formatLiveProgress(exec["live_progress"].string ?: exec["work_summary"].string)
             }
-            items += ActiveBotStatus(key, bot, name, status, ref)
+            items += ActiveBotStatus(
+                key, bot, name, status, ref, speed,
+                executionSpeed = speed,
+                startedAtMs = if (speed != null) parseWorkIsoMillis(exec["created_at"].string) else null,
+                waiting = rawStatus == "needs_input" || rawStatus == "awaiting_input",
+            )
         }
         if (items.isEmpty() && optimisticWork != null) {
             val bot = store.bot(optimisticWork.botId)
@@ -147,11 +218,17 @@ internal fun ChatRoomContext.rememberTicker(activity: ChatActivity): ActivityTic
 }
 
 @Composable
-internal fun ChatRoomContext.ExecutionDrawer(activity: ChatActivity, visibleMessages: List<SummonMessage>, listState: LazyListState) {
+internal fun ChatRoomContext.ExecutionDrawer(
+    activity: ChatActivity,
+    visibleMessages: List<SummonMessage>,
+    listState: LazyListState,
+    modifier: Modifier,
+) {
     val roomExecutions = activity.roomExecutions
     val activeBotItems = activity.activeBotItems
     AnimatedVisibility(
         visible = ui.executionsExpanded,
+        modifier = modifier,
         enter = fadeIn() + slideInVertically { it / 2 },
         exit = fadeOut(),
     ) {
@@ -213,28 +290,32 @@ internal fun ChatRoomContext.ExecutionDrawer(activity: ChatActivity, visibleMess
 @Composable
 internal fun ChatRoomContext.ActivityBand(activeBotItems: List<ActiveBotStatus>, ticker: ActivityTicker) {
     val (displayedTickerItem, completingTickerItem, safeActivityIndex) = ticker
-    LaunchedEffect(activeBotItems.map { it.key }) {
-        if (activeBotItems.isEmpty()) {
-            ui.activityTickerIndex = 0
-            return@LaunchedEffect
-        }
-        if (ui.activityTickerIndex >= activeBotItems.size) ui.activityTickerIndex = 0
-        if (activeBotItems.size > 1) {
+    val workSummary = roomWorkState?.summary
+    val speeds = activeBotItems.filter { it.speed != null }
+    // The aggregate summary has no execution identity. Give it its own turn.
+    val includeSummary = workSummary?.visible == true && (speeds.isEmpty() || roomTasks.isNotEmpty() ||
+        !workSummary.live || speeds.size < activeBotItems.size || speeds.any { it.startedAtMs == null })
+    val count = speeds.size + if (includeSummary) 1 else 0
+    val rotationCount = if (count > 0) count else activeBotItems.size
+    val speedItem = if (count > 0) speeds.getOrNull(ui.activityTickerIndex % count) else null
+    LaunchedEffect(roomID, rotationCount) {
+        if (ui.activityTickerIndex >= rotationCount) ui.activityTickerIndex = 0
+        if (rotationCount > 1) {
             while (true) {
                 delay(3200)
-                ui.activityTickerIndex = (ui.activityTickerIndex + 1) % activeBotItems.size
+                ui.activityTickerIndex = (ui.activityTickerIndex + 1) % rotationCount
             }
         }
     }
-    val workSummary = roomWorkState?.summary
     AnimatedVisibility(
-        visible = workSummary?.visible == true || (roomWorkState == null && displayedTickerItem != null),
+        visible = count > 0 || (roomWorkState == null && displayedTickerItem != null),
         enter = fadeIn() + slideInVertically { it / 2 },
         exit = fadeOut(),
     ) {
-        if (workSummary?.visible == true) {
+        if (count > 0) {
             WorkStatusBand(
-                summary = workSummary,
+                summary = workSummary.takeIf { speedItem == null },
+                item = speedItem,
                 expanded = ui.executionsExpanded,
                 onToggle = { ui.executionsExpanded = !ui.executionsExpanded },
             )
@@ -251,7 +332,7 @@ internal fun ChatRoomContext.ActivityBand(activeBotItems: List<ActiveBotStatus>,
             ) {
                 AnimatedContent(
                     targetState = displayedTickerItem,
-                    contentKey = { it.key },
+                    contentKey = { it.rowId },
                     transitionSpec = {
                         (slideInVertically { it } + fadeIn()) togetherWith (slideOutVertically { -it } + fadeOut())
                     },

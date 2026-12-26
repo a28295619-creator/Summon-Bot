@@ -191,6 +191,11 @@ export function prepareWireModel({ provider, model, roomCache, requestedReasonin
 export function prepareWireHooks({ model, context, cacheSessionId, nativeSearch, state, persist, responsesProtocol, validateReasoning,
   customToolCount }) {
   state.beforeFetchDone = false;
+  state.markSpeedSent = () => {
+    if (!state.preparedSpeed || state.record.sentSpeed === state.preparedSpeed) return;
+    state.record.sentSpeed = state.preparedSpeed;
+    persist();
+  };
   const recordSentWire = wire => {
     if (!wire) return;
     if (typeof wire.model === 'string' && wire.model !== model.id)
@@ -213,7 +218,11 @@ export function prepareWireHooks({ model, context, cacheSessionId, nativeSearch,
     state.record.sentReasoningEffort = wireReasoningEffort(efforts.effort);
     state.record.sentReasoningEffortSource = state.record.sentReasoningEffort === null ? null : efforts.source;
     state.record.sentTopLevelReasoningEffort = wireReasoningEffort(efforts.topLevel);
-    if (typeof wire.service_tier === 'string' && wire.service_tier) state.record.sentSpeed = wire.service_tier;
+    // onPayload runs before the SDK opens its transport. Keep the tier pending until
+    // HTTP response headers or the first Codex response on the SDK-owned WebSocket.
+    if (model.api === 'openai-codex-responses') {
+      state.preparedSpeed = typeof wire.service_tier === 'string' ? wire.service_tier : null;
+    } else if (typeof wire.service_tier === 'string' && wire.service_tier) state.record.sentSpeed = wire.service_tier;
     else if (typeof wire.speed === 'string' && wire.speed) state.record.sentSpeed = wire.speed;
     else if (wire.provider?.sort === 'throughput') state.record.sentSpeed = 'throughput';
     persist();

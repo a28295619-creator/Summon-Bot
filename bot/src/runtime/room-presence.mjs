@@ -1,6 +1,7 @@
 import { executionRef as conversationRef, now, recordKey, runtimeRecords as R, sessionRef, activeRunStates, liveSessionStatuses } from '../storage/runtime-records.mjs';
 import { compactActivityText, ensureDoingText } from './tool-activity.mjs';
 import { roomIdForConversation } from './room-activity.mjs';
+import { jobSpeedFields, liveSpeedFields } from '../../../capabilities/platform/speed-records.mjs';
 
 export class RoomPresence {
   liveActivities = new Map();
@@ -160,6 +161,10 @@ export class RoomPresence {
       if (jobRoomId !== roomId) continue;
       const botId = job.inbox?.botId || job.conversation?.bot_id;
       if (!botId) continue;
+      if (activeJobsByBot.has(botId)) {
+        const ref = this.liveActivities.get(recordKey(roomId, botId))?.execution_ref;
+        if (ref && (ref.kind === 'session' ? job.conversation.session_id : job.conversation.id) !== ref.id) continue;
+      }
       activeJobsByBot.set(botId, job);
     }
     this.addSessions(byBot, roomId, sessions);
@@ -199,6 +204,7 @@ export class RoomPresence {
           text,
           work_summary: session.work_summary || null,
           execution_ref: sessionRef(session.id),
+          ...liveSpeedFields(this.platform, roomId, sessionRef(session.id), session),
           started_at: session.created_at || updatedAt,
           updated_at: updatedAt,
         });
@@ -209,18 +215,24 @@ export class RoomPresence {
   addActiveJobs(byBot, roomId, activeJobsByBot) {
     // 2. Active conversation runs & fast-read / planned handoffs
     for (const [botId, job] of activeJobsByBot.entries()) {
-      const live = this.liveActivities.get(recordKey(roomId, botId));
       const convLive = this.conversationActivities.get(job.conversation.id);
       const executionRef = job.conversation.session_id ? sessionRef(job.conversation.session_id) : conversationRef(job.conversation.id);
+      const activity = this.liveActivities.get(recordKey(roomId, botId));
+      const otherExecution = activity?.execution_ref
+        && (activity.execution_ref.kind !== executionRef.kind || activity.execution_ref.id !== executionRef.id);
+      const live = otherExecution || (job.turnSpeed?.state && ['fast_read', 'planned'].includes(activity?.phase)) ? null : activity;
       const existing = byBot.get(botId);
       if (existing?.phase === 'waiting_input') continue;
+      const sameSession = executionRef.kind === 'session' && existing?.execution_ref?.id === executionRef.id;
+      const speed = sameSession ? existing : jobSpeedFields(job, roomId);
       byBot.set(botId, {
         bot_id: botId,
         phase: live?.phase || convLive?.phase || 'thinking',
         text: live?.text || convLive?.text || '正在处理中',
-        work_summary: existing?.work_summary || null,
-        execution_ref: live?.execution_ref || executionRef,
-        started_at: live?.started_at || existing?.started_at || job.startedAt,
+        work_summary: sameSession ? existing.work_summary : null,
+        execution_ref: executionRef,
+        ...(speed.speed_state ? { speed_state: speed.speed_state, speed_scope: speed.speed_scope } : {}),
+        started_at: live?.started_at || (sameSession && existing.started_at) || job.startedAt,
         updated_at: live?.updated_at || convLive?.updated_at || job.startedAt,
       });
     }

@@ -155,6 +155,7 @@ internal fun SummonStore.startStream() {
             } catch (error: CancellationException) { throw error }
             catch (error: Exception) {
                 if (connection != connectionGeneration) return@launch
+                liveStatusRoomID = null
                 isConnected = false
                 if ((error as? SummonApiException)?.status == 401) {
                     protocolNotice = "账号会话已失效，请在设置中重新登录。"
@@ -240,6 +241,13 @@ private fun SummonStore.applyServerState(state: SummonJson, requestedVersions: M
     shelvedRooms = state["shelvedRooms"].array.orEmpty().map { SummonRoom.parse(it) }
     archivedRooms = state["archivedRooms"].array.orEmpty().map { SummonRoom.parse(it) }
     newerRooms.filter { room(it.id) != null }.forEach(::upsertRoom)
+    activeRoomID?.let { id ->
+        if (requestedVersions[id] == roomVersions[id]) {
+            liveStatusRoomID = room(id)?.takeIf {
+                (it.workState?.stopEpoch ?: 0) >= (roomStopEpochs[id] ?: 0)
+            }?.id
+        }
+    }
     val previousRoomTasks = roomTasks
     val updatedWorkStates = roomWorkStates.toMutableMap()
     fun mergeWork(r: SummonRoom): SummonRoom {

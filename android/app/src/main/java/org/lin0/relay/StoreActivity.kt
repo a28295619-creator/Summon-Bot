@@ -8,11 +8,13 @@ suspend fun SummonStore.selectRoom(id: String) {
 }
 
 fun SummonStore.ensureRoomActive(id: String) {
+    if (activeRoomID != id) liveStatusRoomID = null
     activeRoomID = id
     recordRoomOpenedPresence(id)
 }
 fun SummonStore.deactivateRoom(id: String) {
     if (activeRoomID == id) {
+        liveStatusRoomID = null
         activeRoomID = null
         reportPresenceTransition("heartbeat", null)
     }
@@ -137,6 +139,8 @@ fun SummonStore.tasksForRoom(id: String): List<SummonRoomTask> {
 internal fun SummonStore.applyWorkState(roomId: String, workState: SummonRoomWorkState) {
     val known = roomStopEpochs[roomId] ?: 0
     if (workState.stopEpoch < known) return
+    // Action responses replace work_state without replacing activities.
+    if (liveStatusRoomID == roomId) liveStatusRoomID = null
     if (workState.stopEpoch > known) taskSnapshots.remove(roomId)
     roomStopEpochs[roomId] = workState.stopEpoch
     roomWorkStates = roomWorkStates + (roomId to workState)

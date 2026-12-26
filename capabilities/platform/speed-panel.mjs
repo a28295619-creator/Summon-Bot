@@ -20,7 +20,7 @@ export function roomHasCodexInheritedActivity(service, roomId, activeSessions = 
 export function activeItemsForRoom(service, roomId, { activeSessions = null } = {}) {
   const saved = service.listSettings({ roomId });
   const items = [];
-  const liveChat = service.resolveRoomChatTarget(roomId);
+  const liveChat = saved.some(s => s.active && s.scope_kind === 'room_chat') ? service.resolveRoomChatTarget(roomId) : null;
   const tasks = service.getTasks();
 
   appendSavedSpeedItems({ service, saved, tasks, liveChat, items });
@@ -48,7 +48,7 @@ export function activeItemsForRoom(service, roomId, { activeSessions = null } = 
         label: speedDisplayLabel(inherited.speed),
         style: 'speed',
         source: 'engine_config',
-        revision: 0,
+        revision: roomCodexOverride?.revision || 0,
         eligibility: 'eligible',
         eligibility_reason: null,
         billing_mode: 'subscription_allowance',

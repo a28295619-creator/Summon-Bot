@@ -350,6 +350,8 @@ data class SummonRoomActivity(
     val text: String,
     val workSummary: String? = null,
     val executionRef: SummonReference? = null,
+    val speedScope: SummonJson? = null,
+    val speedState: SummonJson? = null,
     val startedAt: String? = null,
     val updatedAt: String? = null,
 ) {
@@ -365,6 +367,8 @@ data class SummonRoomActivity(
                 text = text,
                 workSummary = it["work_summary"].string,
                 executionRef = SummonReference.parse(it["execution_ref"]),
+                speedScope = it["speed_scope"].takeUnless { value -> value == SummonJson.Null },
+                speedState = it["speed_state"].takeUnless { value -> value == SummonJson.Null },
                 startedAt = it["started_at"].string,
                 updatedAt = it["updated_at"].string,
             )

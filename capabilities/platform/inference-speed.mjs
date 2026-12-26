@@ -312,8 +312,7 @@ export class InferenceSpeedService {
 
   /**
    * Re-read live speed setting right before a chat model request is dispatched.
-   * Strictly applies ONLY to room main chat (`conversation` / `deep_discuss`), NEVER to
-   * fast_read, task_observer, room_dream, reflection, compression, pulse_glance, quota_advisor, or pi_session.
+   * Room conversations and local Codex-backed Pi work sessions only.
    */
   resolveChatSpeed(options) {
     return resolveChatSpeed(this, options);
@@ -338,8 +337,8 @@ export class InferenceSpeedService {
     return onTaskEnded(this, roomId, taskId, status);
   }
 
-  onSessionEnded(session) {
-    return onSessionEnded(this, session);
+  onSessionEnded(session, binding) {
+    return onSessionEnded(this, session, binding);
   }
 
   /**

@@ -106,13 +106,11 @@ export function createUsageObserver({ provider, model, secrets, state, codex, re
       ?? null;
     if (typeof reportedTier === 'string' && reportedTier.trim()) {
       const rawTier = reportedTier.trim().toLowerCase();
-      const sentTier = String(state.record.sentSpeed || state.activeSpeed?.wireValue || '').trim().toLowerCase();
       state.record.rawReportedSpeed = rawTier;
-      // ChatGPT/Codex subscription backend always echoes service_tier:"default" even when honoring priority/flex.
-      state.record.reportedSpeed = (codex && rawTier === 'default' && (sentTier === 'priority' || sentTier === 'flex'))
-        ? sentTier
-        : rawTier;
+      state.record.reportedSpeed = rawTier;
     }
+    if (codex) state.markSpeedSent();
+    state.activeSpeed?.observeTurn?.(state.record.sentSpeed, state.record.reportedSpeed);
   };
   return observeUsage;
 }
@@ -165,7 +163,7 @@ export function startUsageRecord({ provider, model, context, requestedReasoning,
         modelId: model.id,
         purpose: usageContext?.purpose || 'conversation',
         requestedSpeed: state.activeSpeed.requestedSpeed,
-        sentWireValue: state.record.sentSpeed || state.activeSpeed.wireValue || null,
+        sentWireValue: state.record.sentSpeed || null,
         reportedWireValue: state.record.reportedSpeed || null,
         rawReportedWireValue: state.record.rawReportedSpeed || null,
         httpStatus: state.record.httpStatus || null,

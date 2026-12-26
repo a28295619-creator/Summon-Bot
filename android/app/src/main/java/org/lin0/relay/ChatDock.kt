@@ -118,7 +118,7 @@ internal fun ChatRoomContext.ChatDock(
         store.protocolNotice?.let { notice ->
             Text(notice, color = palette.warn, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 20.dp))
         }
-        ExecutionDrawer(activity, visibleMessages, listState)
+        ExecutionDrawer(activity, visibleMessages, listState, Modifier.weight(1f, fill = false))
         ActivityBand(activity.activeBotItems, ticker)
         SuspendedRuns(onOpenModels)
         PromptDock(prompts)
