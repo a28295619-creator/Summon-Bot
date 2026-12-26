@@ -54,7 +54,8 @@ test('provider joins Codex usage with the active speed, wire payload and termina
   assert.equal(records.at(-1).totalTokens, 21);
   assert.deepEqual([result.generationBudget.input, result.generationBudget.output], [18, 3]);
   assert.equal(results.length, 1);
-  assert.equal(results[0].reportedWireValue, 'priority');
+  assert.equal(results[0].sentWireValue, 'priority');
+  assert.equal(results[0].reportedWireValue, 'default');
   assert.equal(results[0].rawReportedWireValue, 'default');
   assert.equal(provider.controllers.size, 0);
 });
