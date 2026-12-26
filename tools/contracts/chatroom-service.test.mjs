@@ -78,10 +78,10 @@ test('canvas design messages retain routing flags without inheriting or binding 
   const parent = send({ text: 'plan', task_id: 'original' }).message;
   const { message } = send({
     text: 'adjust', reply_to: parent.ref, task_id: 'explicit', mentions: [lead],
-    canvas_design: true, directed: true, quiet: true,
+    canvas_design: true, directed: true, compact: true,
   });
   const event = service.messageEventFor(message);
-  assert.deepEqual([event.canvas_design, event.directed, event.quiet], [true, true, true]);
+  assert.deepEqual([event.canvas_design, event.directed, event.compact], [true, true, true]);
   assert.deepEqual(event.mentions, [lead.id]);
   assert.equal(event.task_id, undefined);
   assert.equal(service.getMessage(message.id).taskId, undefined);

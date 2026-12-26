@@ -20,7 +20,7 @@ A project can go quiet and a temporary topic can be urgent. `room_lifecycle` des
 | `pinned` | Keep visible. Unpin before shelving manually. Built-in system rooms are protected. |
 | `quiet_background` | Move into the background and stay there across ordinary messages and scheduled revisits. |
 
-Automatic shelving reuses evidence times and decay from the [attention system](PROACTIVE_ASSISTANCE.md). The default half-lives are 24 hours for focus topics and seven days for projects. An activity score below 0.25 qualifies for cooling. Above five focus topics, the system also looks for eligible rooms to put away. Protected work can take the count above five.
+Automatic shelving reuses evidence times and decay from the [attention system](PROACTIVE_ASSISTANCE.md). The default half-lives are 24 hours for focus topics and seven days for projects. An activity score below 0.25 qualifies for cooling; focus topics have no hard slot cap, and clients show a 2.5-row scrollable viewport by default with an expand-all toggle for every uncooled focus topic.
 
 **Keep the entry visible while work or a response is pending.** Live sessions, runtime activity, active or waiting tasks, unanswered cards, locked stage gates, unread replies and results awaiting display all inform that decision. Automatic shelving also skips a room the user is viewing. A delivery awaiting review can stay visible through a quiet weekend.
 

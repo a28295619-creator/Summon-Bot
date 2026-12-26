@@ -7,7 +7,6 @@ import { isActiveSession } from './execution-records.mjs';
 export const FOCUS_HALF_LIFE_HOURS = 24;
 export const PROJECT_HALF_LIFE_HOURS = 168;
 export const SURFACE_COOL_THRESHOLD = 0.25;
-export const MAX_ACTIVE_FOCUS_ITEMS = 5;
 export const PROMOTE_MIN_DISTINCT_DAYS = 3;
 export const SURFACE_TENSION_PREFIX = 'room:lifecycle:';
 
@@ -454,6 +453,7 @@ export class AttentionSurface {
       energy: res.energy,
       last_evidence_at: res.last_evidence_at,
       keep_alive_locked: res.keep_alive_locked,
+      has_unread: Boolean(res._locks?.unread),
       promote_suggested: res.promote_suggested,
       ...(res.resurface_at ? { resurface_at: res.resurface_at } : {}),
       ...(res.resurface_reason ? { resurface_reason: res.resurface_reason } : {}),
@@ -485,28 +485,11 @@ export class AttentionSurface {
 
     const toShelve = new Map();
 
-    // 1. Focus cooling & soft cap (<= 5 surfaced items)
-    const focusItems = evaluated.filter(item => item.lifecycle === 'focus');
-    const survivingFocus = [];
-    for (const item of focusItems) {
+    // 1. Focus cooling (unbounded: keep every focus room whose attention tension has not cooled)
+    for (const item of evaluated) {
+      if (item.lifecycle !== 'focus') continue;
       if (!item.protected && !item.eval.keep_alive_locked && !item.eval._viewing && item.eval.energy < SURFACE_COOL_THRESHOLD) {
         toShelve.set(item.room.id, { room: item.room, reason: 'focus_cooled' });
-      } else {
-        survivingFocus.push(item);
-      }
-    }
-    if (survivingFocus.length > MAX_ACTIVE_FOCUS_ITEMS) {
-      const evictable = survivingFocus
-        .filter(item => !item.protected && !item.eval.keep_alive_locked && !item.eval._viewing)
-        .sort((a, b) =>
-          (a.eval.energy - b.eval.energy)
-          || String(a.eval.last_evidence_at || '').localeCompare(String(b.eval.last_evidence_at || '')),
-        );
-      let overflow = survivingFocus.length - MAX_ACTIVE_FOCUS_ITEMS;
-      for (const item of evictable) {
-        if (overflow <= 0) break;
-        toShelve.set(item.room.id, { room: item.room, reason: 'focus_slot_overflow' });
-        overflow--;
       }
     }
 

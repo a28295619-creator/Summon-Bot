@@ -25,13 +25,7 @@ struct HomeEntry: Identifiable {
 struct ConversationRows {
     let store: SummonStore
 
-    func hubEntryLabel(
-        _ hubEntry: HomeEntry,
-        focusCount: Int = 0,
-        anyFocusRunning: Bool = false,
-        focusExpanded: Bool = true,
-        onToggleFocus: (() -> Void)? = nil
-    ) -> some View {
+    func hubEntryLabel(_ hubEntry: HomeEntry) -> some View {
         HStack(spacing: 14) {
             entryAvatar(hubEntry, size: 50)
                 .overlay(alignment: .bottomTrailing) {
@@ -48,29 +42,19 @@ struct ConversationRows {
                         .summonFont(.body, weight: .semibold)
                         .foregroundStyle(.primary)
                         .lineLimit(1)
+                    if let pending = hubEntry.room.pending_prompt, !hubEntry.room.isArchived {
+                        Text(pending.isStrongConfirm ? "待确认" : "等你回复")
+                            .font(.caption2.weight(.bold))
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(
+                                pending.isStrongConfirm ? Color(red: 0.918, green: 0.345, blue: 0.047) : Color.orange.opacity(0.22),
+                                in: Capsule()
+                            )
+                            .foregroundStyle(pending.isStrongConfirm ? Color.white : Color.orange)
+                            .lineLimit(1)
+                    }
                     Spacer(minLength: 8)
-                    if focusCount > 0, let onToggleFocus {
-                        Button(action: onToggleFocus) {
-                            HStack(spacing: 4) {
-                                if anyFocusRunning {
-                                    Circle()
-                                        .fill(Color.accentColor)
-                                        .frame(width: 5, height: 5)
-                                }
-                                Text("\(focusCount)")
-                                    .summonFont(.caption2, weight: .medium)
-                                    .foregroundStyle(.secondary)
-                                Text(focusExpanded ? "▾" : "▸")
-                                    .font(.system(size: 10, weight: .semibold))
-                                    .foregroundStyle(.tertiary)
-                            }
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(SummonTheme.background.opacity(0.75), in: Capsule())
-                            .overlay { Capsule().strokeBorder(SummonTheme.hairline, lineWidth: 0.6) }
-                        }
-                        .buttonStyle(.plain)
-                    } else if !hubEntry.timestamp.isEmpty {
+                    if !hubEntry.timestamp.isEmpty {
                         Text(hubEntry.timestamp)
                             .summonFont(.caption2)
                             .foregroundStyle(.tertiary)
@@ -79,7 +63,7 @@ struct ConversationRows {
                 Text(hubEntry.preview)
                     .summonFont(.footnote)
                     .foregroundStyle(hubEntry.isWorking ? Color.orange : Color.secondary)
-                    .lineLimit(1)
+                    .lineLimit(2)
             }
         }
         .padding(.horizontal, 14)
@@ -90,6 +74,10 @@ struct ConversationRows {
                 .strokeBorder(SummonTheme.hairline, lineWidth: 0.7)
         }
         .contentShape(Rectangle())
+    }
+
+    func focusNoteCard(_ entry: HomeEntry) -> some View {
+        FocusNoteCardView(entry: entry)
     }
 
     func entryRowLabel(_ entry: HomeEntry) -> some View {
@@ -179,6 +167,127 @@ struct ConversationRows {
                     .summonFont(.footnote).foregroundStyle(.secondary)
             }
         }
+    }
+}
+
+struct FocusNoteCardView: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let entry: HomeEntry
+
+    private var pending: SummonPendingPrompt? {
+        entry.room.isArchived ? nil : entry.room.pending_prompt
+    }
+    private var isConfirm: Bool { pending?.isStrongConfirm == true }
+    private var hasPending: Bool { pending != nil }
+    private var hasUnread: Bool { entry.room.attention?.has_unread == true }
+    private var isLifted: Bool { entry.isWorking || hasPending || hasUnread }
+
+    private var dotColor: Color {
+        if isConfirm { return Color(red: 0.918, green: 0.345, blue: 0.047) }
+        if hasPending { return Color.orange }
+        if entry.isWorking { return SummonTheme.ok }
+        if hasUnread { return Color.primary }
+        return Color.secondary.opacity(0.32)
+    }
+
+    private var cardFill: Color {
+        if isLifted { return SummonTheme.surfaceElevated }
+        return colorScheme == .dark
+            ? SummonTheme.surface.opacity(0.55)
+            : SummonTheme.surfaceElevated.opacity(0.56)
+    }
+
+    private var cardBorder: Color {
+        if isConfirm { return Color(red: 0.918, green: 0.345, blue: 0.047).opacity(colorScheme == .dark ? 0.42 : 0.34) }
+        if isLifted { return colorScheme == .dark ? Color.white.opacity(0.18) : Color.black.opacity(0.16) }
+        return SummonTheme.hairline
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 13, style: .continuous)
+        ZStack {
+            if colorScheme == .light && isLifted {
+                shape
+                    .fill(Color(red: 0.906, green: 0.882, blue: 0.827))
+                    .overlay {
+                        shape.strokeBorder(Color(red: 0.839, green: 0.808, blue: 0.741), lineWidth: 0.8)
+                    }
+                    .offset(x: 2, y: 2.5)
+                    .rotationEffect(.degrees(-0.45))
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .center, spacing: 6) {
+                    Circle()
+                        .fill(dotColor)
+                        .frame(width: 7, height: 7)
+                        .overlay {
+                            if hasPending {
+                                Circle()
+                                    .stroke(dotColor.opacity(0.22), lineWidth: 3)
+                            }
+                        }
+                    Text(entry.title)
+                        .summonFont(.subheadline, weight: isLifted ? .semibold : .medium)
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Spacer(minLength: 4)
+                    if let pending {
+                        Text(pending.isStrongConfirm ? "待确认" : "等你回复")
+                            .font(.caption2.weight(.bold))
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(
+                                pending.isStrongConfirm ? Color(red: 0.918, green: 0.345, blue: 0.047) : Color.orange.opacity(0.22),
+                                in: Capsule()
+                            )
+                            .foregroundStyle(pending.isStrongConfirm ? Color.white : Color.orange)
+                            .lineLimit(1)
+                    }
+                    if hasUnread {
+                        Circle()
+                            .fill(isConfirm ? Color(red: 0.918, green: 0.345, blue: 0.047) : Color.primary)
+                            .frame(width: 7, height: 7)
+                    }
+                }
+                HStack(alignment: .center, spacing: 8) {
+                    Text(entry.preview)
+                        .summonFont(.caption)
+                        .foregroundStyle(entry.isWorking ? SummonTheme.ok : Color.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Spacer(minLength: 4)
+                    if !entry.timestamp.isEmpty {
+                        Text(entry.timestamp)
+                            .summonFont(.caption2)
+                            .foregroundStyle(entry.isWorking ? SummonTheme.ok : Color.secondary.opacity(0.75))
+                            .lineLimit(1)
+                    }
+                }
+                .padding(.leading, 13)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .frame(maxWidth: .infinity, minHeight: 62, alignment: .leading)
+            .background {
+                ZStack {
+                    shape.fill(cardFill)
+                    if isConfirm {
+                        shape.fill(Color(red: 0.918, green: 0.345, blue: 0.047).opacity(colorScheme == .dark ? 0.11 : 0.045))
+                    }
+                }
+            }
+            .overlay {
+                shape.strokeBorder(cardBorder, lineWidth: isLifted ? 0.9 : 0.7)
+            }
+            .shadow(
+                color: isLifted ? Color.black.opacity(colorScheme == .dark ? 0.36 : 0.07) : .clear,
+                radius: isLifted ? 7 : 0,
+                x: 0,
+                y: isLifted ? 2.5 : 0
+            )
+        }
+        .contentShape(Rectangle())
     }
 }
 

@@ -45,7 +45,7 @@ test('rich messages escape HTML, keep inline formatting and hide restricted refe
   assert.doesNotMatch(rich, /<script>/);
 });
 
-test('article, bubble and quiet presentation preserve content and link corrections to the latest sent version', async () => {
+test('article, bubble and compact presentation preserve content and link corrections to the latest sent version', async () => {
   const { context, room } = await page();
   context.SummonAvatars = { defaults: () => ({ color: '#222' }), normalize: v => v };
   const first = { id: 'a', senderId: 'bot', content: 'Original', presentation: 'article' };
@@ -63,10 +63,10 @@ test('article, bubble and quiet presentation preserve content and link correctio
   assert.match(render({ ...second, presentation: undefined }), /is-article/);
   assert.match(render(latest), /data-msg-id="b"/);
   assert.doesNotMatch(render(latest), /is-superseded|<revised>/);
-  const quiet = render({ ...first, quiet: true });
-  assert.match(quiet, /<details class="quiet-op-details">/);
-  assert.match(quiet, /quiet-op-body.*Original/);
-  assert.doesNotMatch(quiet, /is-article/);
+  const compact = render({ ...first, compact: true });
+  assert.match(compact, /<details class="compact-op-details">/);
+  assert.match(compact, /compact-op-body.*Original/);
+  assert.doesNotMatch(compact, /is-article/);
 });
 
 test('an offline hub replaces the chat once and stops the previous scroll handler', async () => {

@@ -101,20 +101,39 @@ extension SummonStore {
     }
 
     func noteVisibleDeliveryResult(roomID: String, meta: SummonDeliveryMeta, sequence: Int? = nil) {
-        let key = "\(meta.result_id):v\(meta.resolvedRevision)"
-        guard !sentVisibilityKeys.contains("\(roomID):\(key)") else { return }
+        noteVisibleMessage(roomID: roomID, sequence: sequence, metas: [meta])
+    }
+
+    func noteVisibleMessage(roomID: String, sequence: Int?, metas: [SummonDeliveryMeta] = []) {
         var entry = visibleResultBuffer[roomID] ?? (lastSeq: nil, items: [:])
-        entry.items[key] = meta
-        if let sequence, sequence > (entry.lastSeq ?? 0) {
-            entry.lastSeq = sequence
+        var changed = false
+        for meta in metas {
+            let key = "\(meta.result_id):v\(meta.resolvedRevision)"
+            guard !sentVisibilityKeys.contains("\(roomID):\(key)") else { continue }
+            if entry.items[key] == nil {
+                entry.items[key] = meta
+                changed = true
+            }
         }
+        if let sequence, sequence > 0, sequence > (sentReadSeqByRoom[roomID] ?? 0), sequence > (entry.lastSeq ?? 0) {
+            entry.lastSeq = sequence
+            changed = true
+        }
+        guard changed else { return }
         visibleResultBuffer[roomID] = entry
         visibleFlushTask?.cancel()
         visibleFlushTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(600))
             guard !Task.isCancelled, let self else { return }
-            guard let buffered = self.visibleResultBuffer.removeValue(forKey: roomID) else { return }
-            self.reportVisibilitySnapshot(roomID: roomID, lastReadSeq: buffered.lastSeq, visibleResults: Array(buffered.items.values))
+            let pending = self.visibleResultBuffer
+            self.visibleResultBuffer.removeAll()
+            for (targetRoomID, buffered) in pending {
+                self.reportVisibilitySnapshot(
+                    roomID: targetRoomID,
+                    lastReadSeq: buffered.lastSeq,
+                    visibleResults: Array(buffered.items.values)
+                )
+            }
         }
     }
 
@@ -154,6 +173,9 @@ extension SummonStore {
             guard let self else { return }
             do {
                 _ = try await client.request(SummonJSONValue.self, path: "/api/delivery/visibility", method: "POST", body: .object(payload))
+                if let lastReadSeq, lastReadSeq > (self.sentReadSeqByRoom[roomID] ?? 0) {
+                    self.sentReadSeqByRoom[roomID] = lastReadSeq
+                }
                 for k in sentKeys { self.sentVisibilityKeys.insert("\(roomID):\(k)") }
                 var latest: [String: SummonDeliveryMeta] = [:]
                 if let raw = self.defaults.data(forKey: queueKey),

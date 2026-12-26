@@ -35,8 +35,8 @@ test('iOS markup bounds nested lists and quotes and limits link schemes', () => 
 });
 
 test('iOS focus ordering and shelved rooms stay separate', () => {
-  ordered(views, 'var focusEntries:', 'guard trimmedQuery.isEmpty', 'hubNode.isEmpty', 'a.isWorking != b.isWorking',
-    'a.room.pending_prompt', 'a.room.attention?.energy', 'a.sortDate > b.sortDate');
+  ordered(views, 'var focusEntries:', 'guard trimmedQuery.isEmpty', 'hubNode.isEmpty', 'a.sortDate != b.sortDate',
+    'a.sortDate > b.sortDate', 'localizedStandardCompare');
   ordered(views, 'var assistantRooms:', 'store.shelvedRooms + store.archivedRooms', 'localizedStandardCompare');
 });
 

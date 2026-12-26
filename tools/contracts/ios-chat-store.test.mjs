@@ -78,7 +78,7 @@ test('chat timeline keeps room, message, quote and paging anchors independent', 
   ordered(chat, '.task(id: roomID)', 'await store.selectRoom(roomID)', 'store.ensureRoomActive(roomID)', 'store.deactivateRoom(roomID)');
   assert.ok(chat.includes('chatScrollTimeline.id(roomID)'));
   ordered(body(chat, 'func timelineRow('), '$0 >= 300', '(0...120).contains($0)', 'lastBotByTask[tid] == message.id', '.id(message.stableListID)');
-  ordered(body(chat, 'var timelineRows:'), 'id: \\.element.stableListID', '.onScrollVisibilityChange(threshold: 0.3)', 'for meta in item.element.effectiveDeliveryMetas', 'store.noteVisibleDeliveryResult');
+  ordered(body(chat, 'var timelineRows:'), 'id: \\.element.stableListID', '.onScrollVisibilityChange(threshold: 0.3)', 'store.noteVisibleMessage', 'sequence: item.element.sequence', 'metas: item.element.effectiveDeliveryMetas');
   ordered(chat, 'await store.loadRoom(roomID, older: true)', 'gesture == scrollGesture, !nearBottom', 'proxy.scrollTo(first, anchor: .top)');
   ordered(chat, '.onChange(of: quoteScrollID)', 'nearBottom = false', 'proxy.scrollTo(id, anchor: .center)', 'quoteScrollID = nil');
 });
@@ -232,7 +232,7 @@ test('snapshots are endpoint-scoped, omit live state and recover interrupted sen
 
 test('presence sends only visible results, by revision, in acknowledged batches of at most 64', () => {
   ordered(body(store, 'func recordRoomOpenedPresence('), 'now - prev >= 12 * 3600', 'lastReadSeq: nil, visibleResults: []');
-  ordered(body(store, 'func noteVisibleDeliveryResult('), 'meta.resolvedRevision', 'sentVisibilityKeys.contains', 'sequence > (entry.lastSeq ?? 0)',
+  ordered(body(store, 'func noteVisibleMessage('), 'meta.resolvedRevision', 'sentVisibilityKeys.contains', 'sequence > (entry.lastSeq ?? 0)',
     '.milliseconds(600)', '!Task.isCancelled', 'self.reportVisibilitySnapshot');
   ordered(body(store, 'func reportVisibilitySnapshot('), 'guard !batch.isEmpty', 'guard let client, protocolReady', 'batch.prefix(64)',
     '"/api/delivery/visibility"', 'self.sentVisibilityKeys.insert', 'latest.removeValue', 'catch', 'encode(batch)');

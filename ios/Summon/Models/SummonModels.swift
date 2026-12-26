@@ -221,6 +221,7 @@ struct SummonRoomAttention: Codable, Equatable, Sendable {
     var energy: Double?
     var last_evidence_at: String?
     var keep_alive_locked: Bool?
+    var has_unread: Bool? = nil
     var promote_suggested: Bool?
 }
 

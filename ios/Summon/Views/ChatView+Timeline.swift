@@ -91,9 +91,11 @@ extension ChatView {
                                isLatestAvatarForSender: isLatest)
                 .onScrollVisibilityChange(threshold: 0.3) { isVisible in
                     if isVisible {
-                        for meta in item.element.effectiveDeliveryMetas {
-                            store.noteVisibleDeliveryResult(roomID: roomID, meta: meta, sequence: item.element.sequence)
-                        }
+                        store.noteVisibleMessage(
+                            roomID: roomID,
+                            sequence: item.element.sequence,
+                            metas: item.element.effectiveDeliveryMetas
+                        )
                     }
                 }
         }

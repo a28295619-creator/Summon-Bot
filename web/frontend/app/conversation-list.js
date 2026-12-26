@@ -37,14 +37,38 @@ function compareMessagePosition(message, marker) {
   if (!marker) return 1;
   return String(message.createdAt).localeCompare(marker.createdAt ?? marker) || (message.sequence ?? 0) - (marker.sequence ?? 0);
 }
-export function unreadRoomBadge(room) {
+export function roomUnreadInfo(room) {
+  if (!room) return { count: 0, hasUnread: false, html: '' };
   const count = Number(room.unreadCount);
-  if (Number.isFinite(count) && count > 0) return `<span class="unread-count" aria-label="${count} 条未读">${count > 99 ? '99+' : count}</span>`;
+  if (Number.isFinite(count) && count > 0) {
+    return {
+      count,
+      hasUnread: true,
+      html: `<span class="unread-count" aria-label="${count} 条未读">${count > 99 ? '99+' : count}</span>`,
+    };
+  }
   const markers = roomReadMarkers(), last = room.lastMessage;
-  if (!last?.createdAt) return '';
-  if (last.senderId === 'user' || compareMessagePosition(last, markers[room.id]) <= 0) return '';
-  const known = ui.messageCache.get(room.id)?.messages?.filter(message => message.senderId !== 'user' && compareMessagePosition(message, markers[room.id]) > 0).length;
-  return known ? `<span class="unread-count" aria-label="${known} 条未读">${known > 99 ? '99+' : known}</span>` : '<i class="unread-dot" aria-label="有新消息"></i>';
+  if (!markers[room.id] && room.attention?.has_unread === false) {
+    return { count: 0, hasUnread: false, html: '' };
+  }
+  if (last?.createdAt && last.senderId !== 'user' && compareMessagePosition(last, markers[room.id]) > 0) {
+    const known = ui.messageCache.get(room.id)?.messages?.filter(message => message.senderId !== 'user' && compareMessagePosition(message, markers[room.id]) > 0).length || 0;
+    if (known > 0) {
+      return {
+        count: known,
+        hasUnread: true,
+        html: `<span class="unread-count" aria-label="${known} 条未读">${known > 99 ? '99+' : known}</span>`,
+      };
+    }
+    return { count: 0, hasUnread: true, html: '<i class="unread-dot" aria-label="有新消息"></i>' };
+  }
+  if (room.attention?.has_unread && last?.senderId !== 'user' && (!last?.createdAt || !markers[room.id] || compareMessagePosition(last, markers[room.id]) > 0)) {
+    return { count: 0, hasUnread: true, html: '<i class="unread-dot" aria-label="有新消息"></i>' };
+  }
+  return { count: 0, hasUnread: false, html: '' };
+}
+export function unreadRoomBadge(room) {
+  return roomUnreadInfo(room).html;
 }
 function conversationUpdatedAt(room) { return room?.lastMessage?.createdAt || room?.updatedAt || room?.createdAt || ''; }
 function recentConversations(a, b) { return String(conversationUpdatedAt(b)).localeCompare(String(conversationUpdatedAt(a))); }
@@ -163,25 +187,83 @@ export function renderHomeEntryRow(entry, { showArchivedBadge = false, showShelf
   </button>`;
 }
 
-export function renderFocusDropdownRow(entry) {
+export function focusNotePreview(entry) {
+  const room = entry?.room;
+  if (!room) return '随时继续这个话题';
+  if (entry.running || entry.hasWaitingInput) {
+    const live = roomLivePreview(room);
+    if (live) {
+      const isLead = live.primary?.botId === room.lead_bot_id || live.primary?.name === 'Summon';
+      if (live.hasWaitingInput) return isLead ? '正在等你回复…' : `${live.primary.name} · 等待输入`;
+      if (live.items.length > 1) return `${live.items.length} 位伙伴工作中…`;
+      return isLead ? '正在思考与处理…' : `${live.primary.name} · 工作中`;
+    }
+    return entry.preview || '正在处理…';
+  }
+  const last = room.lastMessage;
+  if (!last) return '随时继续这个话题';
+  if (last.card) {
+    const label = last.card.source_room_name || last.card.title || (last.card.kind === 'reminder' ? '提醒' : last.card.kind === 'idea' ? '建议' : '动态');
+    return cleanHubSpeech(`${label} · ${messagePreview(last)}`);
+  }
+  const body = cleanHubSpeech(messagePreview(last));
+  if (!body) return '随时继续这个话题';
+  if (last.senderId === 'user') return `我：${body}`;
+  if (last.senderId === room.lead_bot_id || nameOf(last.senderId) === 'Summon') return body;
+  return `${nameOf(last.senderId)}：${body}`;
+}
+
+export function renderFocusNoteCard(entry) {
   const pp = entry.room?.pending_prompt;
-  const hasUnread = Boolean(unreadRoomBadge(entry.room));
-  const dotClass = entry.running
-    ? 'is-running'
-    : (pp || entry.hasWaitingInput || hasUnread)
+  const isConfirm = Boolean(pp && ['confirm', 'permission', 'secret'].includes(pp.kind));
+  const isPending = Boolean(pp || entry.hasWaitingInput);
+  const unread = roomUnreadInfo(entry.room);
+  const isLifted = Boolean(entry.running || isPending || unread.hasUnread);
+  const dotClass = isConfirm
+    ? 'is-confirm'
+    : isPending
       ? 'is-pending'
-      : 'is-idle';
-  const timerHtml = entry.running && Number.isFinite(entry.liveStartedAt) && entry.liveStartedAt > 0
-    ? `<span class="hub-focus-timer" data-live-timer data-started-at="${entry.liveStartedAt}">${esc(formatElapsedClock(Math.max(0, Date.now() - entry.liveStartedAt)))}</span>`
+      : entry.running
+        ? 'is-running'
+        : unread.hasUnread
+          ? 'is-unread'
+          : 'is-idle';
+  const stateClass = isConfirm
+    ? 'is-confirm'
+    : entry.running
+      ? 'is-working'
+      : isPending
+        ? 'is-pending'
+        : unread.hasUnread
+          ? 'is-unread'
+          : 'is-calm';
+  const pendingTag = pp
+    ? (isConfirm
+        ? '<span class="contact-pending-tag is-confirm">待确认</span>'
+        : '<span class="contact-pending-tag is-reply">等你回复</span>')
     : '';
-  return `<div class="hub-focus-item ${entry.selected ? 'selected' : ''} ${entry.running ? 'is-working' : ''}" data-home-key="${esc(entry.key)}">
-    <button type="button" class="hub-focus-btn" data-action="select-room" data-id="${esc(entry.id)}" data-node-id="${esc(entry.nodeId || '')}" data-home-key="${esc(entry.key)}" ${entry.selected ? 'aria-current="page"' : ''} title="${esc(entry.title)}">
-      <i class="hub-focus-dot ${dotClass}" aria-hidden="true"></i>
-      <span class="hub-focus-title">${esc(entry.title)}</span>
-      ${renderSidebarSpeedBolt(entry.room)}
-      ${timerHtml}
+  const unreadHtml = unread.html
+    ? (isConfirm ? unread.html.replace('class="unread-count"', 'class="unread-count is-confirm"') : unread.html)
+    : '';
+  const metaHtml = entry.running && Number.isFinite(entry.liveStartedAt) && entry.liveStartedAt > 0
+    ? `<span class="focus-note-meta is-live" data-live-timer data-started-at="${entry.liveStartedAt}">${esc(formatElapsedClock(Math.max(0, Date.now() - entry.liveStartedAt)))}</span>`
+    : `<span class="focus-note-meta">${renderContactTime(entry.room)}</span>`;
+  const previewText = focusNotePreview(entry);
+  return `<div class="focus-note-wrap ${isLifted ? 'is-lifted' : ''} ${entry.selected ? 'selected' : ''}" data-home-key="${esc(entry.key)}">
+    <button type="button" class="focus-note-card ${stateClass} ${entry.selected ? 'selected' : ''}" data-action="select-room" data-id="${esc(entry.id)}" data-node-id="${esc(entry.nodeId || '')}" data-home-key="${esc(entry.key)}" ${entry.selected ? 'aria-current="page"' : ''} title="${esc(entry.title)}">
+      <span class="focus-note-top">
+        <i class="focus-note-dot ${dotClass}" aria-hidden="true"></i>
+        <strong class="focus-note-title">${esc(entry.title)}</strong>
+        ${renderSidebarSpeedBolt(entry.room)}
+        ${pendingTag}
+        ${unreadHtml}
+      </span>
+      <span class="focus-note-bottom">
+        <span class="focus-note-preview ${entry.running ? 'is-working' : ''}">${esc(previewText)}</span>
+        ${metaHtml}
+      </span>
     </button>
-    <button type="button" class="hub-focus-more" data-action="open-focus-menu" data-home-key="${esc(entry.key)}" title="更多操作" aria-label="更多操作">⋯</button>
+    <button type="button" class="focus-note-more" data-action="open-focus-menu" data-home-key="${esc(entry.key)}" title="更多操作" aria-label="更多操作">⋯</button>
   </div>`;
 }
 function cleanHubSpeech(text) {

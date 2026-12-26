@@ -163,8 +163,15 @@
   }
   .folder-header-row,
   .folder-header,
+  .focus-section-head,
+  .focus-viewport-shell,
   .sidebar-search-section,
   .sidebar-empty { display: none !important; }
+  .focus-rail-trigger { display: inline-flex !important; }
+  .focus-notes-section { padding: 0 8px 4px !important; margin-top: 0 !important; }
+  .focus-notes-section::after {
+    content: ''; display: block; width: 34px; height: 1px; background: var(--line); margin: 8px auto 2px;
+  }
   .summon-hub-anchor-section {
     padding: 8px 8px 4px !important;
   }

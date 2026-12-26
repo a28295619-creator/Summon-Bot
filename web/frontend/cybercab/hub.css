@@ -105,138 +105,378 @@ html.dark .summon-hub-row.selected {
 .summon-hub-row:hover .contact-copy.summon-hub-copy {
   translate: none;
 }
-.summon-hub-card-wrap.has-focus-toggle .contact-copy.summon-hub-copy > .contact-heading {
-  padding-right: 42px;
+.summon-hub-anchor-section + .focus-notes-section {
+  margin-top: 6px;
 }
-.hub-focus-toggle {
-  position: absolute;
-  top: 13px;
-  right: 11px;
-  z-index: 2;
+.focus-notes-section {
+  padding: 2px 12px 4px;
+}
+.focus-notes-section + .sidebar-section {
+  margin-top: 6px;
+}
+.focus-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 2px 2px 6px 4px;
+}
+.focus-section-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  height: 22px;
-  padding: 0 7px;
+  gap: 5px;
   border: 0;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
-  color: var(--muted);
+  background: transparent;
+  padding: 2px 0;
+  color: var(--ink-2);
   font: inherit;
-  font-size: calc(11.5px * var(--ui-font-scale, 1));
-  font-weight: 560;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
+  font-size: calc(12px * var(--ui-font-scale, 1));
+  font-weight: 600;
   cursor: pointer;
-  transition: background 140ms ease, color 140ms ease;
+  transition: color 140ms ease;
 }
-.hub-focus-toggle:hover {
-  background: color-mix(in srgb, var(--ink) 11%, transparent);
+.focus-section-toggle:hover {
   color: var(--ink);
 }
-.hub-focus-toggle.is-live {
-  color: var(--ink);
+.focus-section-toggle svg {
+  opacity: 0.65;
+  transition: transform 180ms ease, opacity 150ms ease;
 }
-.hub-focus-toggle-dot {
-  width: 6px;
-  height: 6px;
+.focus-section-toggle.collapsed svg {
+  transform: rotate(-90deg);
+}
+.focus-section-pulse {
+  width: 6.5px;
+  height: 6.5px;
   border-radius: 999px;
   background: var(--ok, #477a54);
   flex: none;
-  animation: hubFocusPulse 2s ease-in-out infinite;
+  animation: hubFocusPulse 1.8s ease-in-out infinite;
 }
-.hub-focus-chevron {
-  font-style: normal;
-  font-size: 10px;
-  opacity: 0.72;
-}
-.hub-focus-dropdown {
-  margin: 8px 4px 2px 24px;
-  padding: 1px 0 1px 11px;
-  border-left: 1.5px solid var(--line);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.hub-focus-item {
-  position: relative;
-  display: flex;
+.focus-section-count {
+  display: inline-flex;
   align-items: center;
-  border-radius: 9px;
-  transition: background 140ms ease;
-}
-.hub-focus-item:hover {
-  background: var(--hover);
-}
-.hub-focus-item.selected {
-  background: var(--active);
-}
-.hub-focus-btn {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 32px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 9px;
-  background: transparent;
-  color: var(--ink-2);
-  font: inherit;
-  font-size: calc(13px * var(--ui-font-scale, 1));
-  font-weight: 460;
-  text-align: left;
-  cursor: pointer;
-}
-.hub-focus-item:hover .hub-focus-btn,
-.hub-focus-item.selected .hub-focus-btn,
-.hub-focus-item.is-working .hub-focus-btn {
-  color: var(--ink);
-}
-.hub-focus-item.selected .hub-focus-btn {
-  font-weight: 560;
-}
-.hub-focus-dot {
-  width: 6px;
-  height: 6px;
+  justify-content: center;
+  min-width: 18px;
+  height: 17px;
+  padding: 0 6px;
   border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 6.5%, transparent);
+  color: var(--muted);
+  font-size: calc(10.5px * var(--ui-font-scale, 1));
+  font-weight: 620;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.focus-section-count.is-live {
+  background: color-mix(in srgb, var(--ok, #477a54) 14%, transparent);
+  color: var(--ok, #477a54);
+}
+.focus-section-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   flex: none;
 }
-.hub-focus-dot.is-running {
+.focus-section-summary .unread-count {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: calc(10.5px * var(--ui-font-scale, 1));
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+.focus-section-summary .unread-count.is-confirm {
+  background: #ea580c;
+  color: #fff;
+}
+.focus-expand-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 76%, transparent);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: calc(11px * var(--ui-font-scale, 1));
+  font-weight: 560;
+  line-height: 1;
+  cursor: pointer;
+  flex: none;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+.focus-expand-btn:hover {
+  background: var(--surface);
+  border-color: var(--pill-border);
+  color: var(--ink);
+}
+.focus-expand-btn.is-expanded {
+  background: var(--active);
+  border-color: transparent;
+  color: var(--ink);
+}
+.focus-viewport-shell {
+  position: relative;
+}
+.focus-viewport-shell::before,
+.focus-viewport-shell::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 5px;
+  pointer-events: none;
+  z-index: 4;
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+.focus-viewport-shell::before {
+  top: 0;
+  height: 14px;
+  background: linear-gradient(to bottom, var(--sidebar) 15%, transparent);
+}
+.focus-viewport-shell::after {
+  bottom: 0;
+  height: 28px;
+  background: linear-gradient(to top, var(--sidebar) 18%, color-mix(in srgb, var(--sidebar) 65%, transparent) 58%, transparent);
+}
+.focus-viewport-shell.has-top-fade::before {
+  opacity: 1;
+}
+.focus-viewport-shell.has-bottom-fade::after {
+  opacity: 1;
+}
+.focus-note-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 2px 3px 4px 0;
+}
+.focus-note-list.is-windowed {
+  max-height: calc(165px * var(--ui-font-scale, 1));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--ink) 16%, transparent) transparent;
+  padding-right: 4px;
+  padding-bottom: 10px;
+}
+.focus-note-list.is-windowed::-webkit-scrollbar {
+  width: 3.5px;
+}
+.focus-note-list.is-windowed::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--ink) 16%, transparent);
+  border-radius: 99px;
+}
+.focus-note-list.is-windowed::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--ink) 28%, transparent);
+}
+.focus-note-wrap {
+  position: relative;
+  isolation: isolate;
+  flex: none;
+}
+.focus-note-wrap.is-lifted::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 13px;
+  background: #e7e1d3;
+  border: 1px solid #d6cebd;
+  transform: translate(2px, 2.5px) rotate(-0.45deg);
+  z-index: -1;
+  pointer-events: none;
+  transition: transform 160ms var(--spring), background 150ms ease, border-color 150ms ease;
+}
+.focus-note-wrap.is-lifted:hover::before {
+  transform: translate(2.8px, 3.2px) rotate(-0.65deg);
+}
+.focus-note-wrap.is-lifted.selected::before {
+  background: #dfd8c8;
+  border-color: #cbc2af;
+  transform: translate(1.8px, 2.2px) rotate(-0.35deg);
+}
+html.dark .focus-note-wrap.is-lifted::before {
+  display: none;
+}
+.focus-note-card {
+  position: relative;
+  width: 100%;
+  min-height: calc(58px * var(--ui-font-scale, 1));
+  padding: 9px 12px;
+  border-radius: 13px;
+  border: 1px solid color-mix(in srgb, var(--ink) 9.5%, transparent);
+  background: #fffdf9;
+  box-shadow: 0 2px 7px rgba(34, 30, 22, 0.045), 0 1px 1.5px rgba(34, 30, 22, 0.03);
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 130ms var(--spring), border-color 150ms ease, background 150ms ease, box-shadow 150ms ease;
+}
+.focus-note-wrap.is-lifted .focus-note-card {
+  border-color: color-mix(in srgb, var(--ink) 17.5%, transparent);
+  box-shadow: 0 5px 14px rgba(34, 30, 22, 0.08), 0 1.5px 3px rgba(34, 30, 22, 0.045);
+}
+.focus-note-card.is-confirm {
+  border-color: rgba(234, 88, 12, 0.30);
+  background: color-mix(in srgb, #ea580c 4.2%, #fffdf9);
+}
+.focus-note-card.is-calm {
+  background: rgba(255, 253, 249, 0.56);
+  box-shadow: none;
+}
+.focus-note-card:hover {
+  border-color: color-mix(in srgb, var(--ink) 20%, transparent);
+  background: #fffdf9;
+}
+.focus-note-card.selected {
+  background: #eae5d9;
+  border-color: color-mix(in srgb, var(--ink) 24%, transparent);
+}
+html.dark .focus-note-card {
+  background: rgba(255, 255, 255, 0.056);
+  border-color: rgba(255, 255, 255, 0.10);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+html.dark .focus-note-wrap.is-lifted .focus-note-card {
+  border-color: rgba(255, 255, 255, 0.19);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+html.dark .focus-note-card.is-confirm {
+  border-color: rgba(249, 115, 22, 0.38);
+  background: color-mix(in srgb, #f97316 10%, rgba(255, 255, 255, 0.056));
+}
+html.dark .focus-note-card.is-calm {
+  background: rgba(255, 255, 255, 0.028);
+  box-shadow: none;
+}
+html.dark .focus-note-card:hover {
+  background: rgba(255, 255, 255, 0.075);
+  border-color: rgba(255, 255, 255, 0.20);
+}
+html.dark .focus-note-card.selected {
+  background: rgba(255, 255, 255, 0.13);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+.focus-note-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.focus-note-top .unread-count {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: calc(10.5px * var(--ui-font-scale, 1));
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.focus-note-top .unread-count.is-confirm {
+  background: #ea580c;
+  color: #fff;
+}
+.focus-note-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex: none;
+  background: color-mix(in srgb, var(--ink) 22%, transparent);
+}
+.focus-note-dot.is-confirm {
+  background: #ea580c;
+  box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.14);
+}
+.focus-note-dot.is-pending {
+  background: #d97706;
+  box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.16);
+}
+.focus-note-dot.is-running {
   background: var(--ok, #477a54);
   animation: hubFocusPulse 1.8s ease-in-out infinite;
 }
-.hub-focus-dot.is-pending {
-  background: #c78b36;
+.focus-note-dot.is-unread {
+  background: var(--ink);
 }
-.hub-focus-dot.is-idle {
-  background: color-mix(in srgb, var(--ink) 24%, transparent);
-}
-.hub-focus-title {
+.focus-note-title {
   flex: 1;
   min-width: 0;
+  font-size: calc(13px * var(--ui-font-scale, 1));
+  font-weight: 520;
+  color: var(--ink);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  line-height: 1.35;
 }
-.hub-focus-timer {
-  flex: none;
+.focus-note-wrap.is-lifted .focus-note-title,
+.focus-note-card.selected .focus-note-title {
+  font-weight: 600;
+}
+.focus-note-bottom {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding-left: 13px;
+}
+.focus-note-preview {
+  flex: 1;
+  min-width: 0;
   font-size: calc(11.5px * var(--ui-font-scale, 1));
-  font-variant-numeric: tabular-nums;
   color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.35;
+}
+.focus-note-preview.is-working {
+  color: var(--ok, #477a54);
+}
+.focus-note-meta {
+  flex: none;
+  font-size: calc(11px * var(--ui-font-scale, 1));
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
   transition: opacity 120ms ease;
 }
-.hub-focus-more {
+.focus-note-meta .contact-time {
+  font-size: inherit;
+  color: inherit;
+}
+.focus-note-meta.is-live {
+  color: var(--ok, #477a54);
+  font-weight: 560;
+}
+.focus-note-more {
   position: absolute;
-  right: 4px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 24px;
-  height: 24px;
+  right: 7px;
+  bottom: 7px;
+  width: 22px;
+  height: 20px;
   border: 0;
-  border-radius: 7px;
-  background: transparent;
+  border-radius: 6px;
+  background: var(--sidebar);
   color: var(--muted);
   font: inherit;
   font-size: 13px;
@@ -247,24 +487,148 @@ html.dark .summon-hub-row.selected {
   cursor: pointer;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 130ms ease, background 130ms ease, color 130ms ease;
+  transition: opacity 120ms ease, background 120ms ease, color 120ms ease;
 }
-.hub-focus-item:hover .hub-focus-more,
-.hub-focus-item:focus-within .hub-focus-more {
+.focus-note-wrap:hover .focus-note-more,
+.focus-note-wrap:focus-within .focus-note-more {
   opacity: 1;
   pointer-events: auto;
 }
-.hub-focus-item:hover .hub-focus-timer,
-.hub-focus-item:focus-within .hub-focus-timer {
+.focus-note-wrap:hover .focus-note-meta,
+.focus-note-wrap:focus-within .focus-note-meta {
   opacity: 0;
 }
-.hub-focus-more:hover {
-  background: color-mix(in srgb, var(--ink) 9%, transparent);
+.focus-note-more:hover {
+  background: color-mix(in srgb, var(--ink) 9%, var(--sidebar));
   color: var(--ink);
 }
-.app-shell.sidebar-collapsed .hub-focus-toggle,
-.app-shell.sidebar-collapsed .hub-focus-dropdown {
+.focus-rail-trigger {
+  display: none;
+  position: relative;
+  width: 52px;
+  height: 52px;
+  margin: 4px auto 2px;
+  border-radius: 15px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 76%, transparent);
+  color: var(--ink-2);
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.focus-rail-trigger:hover {
+  background: var(--hover);
+  color: var(--ink);
+  border-color: var(--pill-border);
+}
+.focus-rail-trigger.selected {
+  background: var(--active);
+  color: var(--ink);
+  border-color: var(--pill-border);
+}
+.focus-rail-trigger.has-confirm {
+  border-color: rgba(234, 88, 12, 0.36);
+}
+.focus-rail-count {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.focus-rail-trigger.has-confirm .focus-rail-count {
+  background: #ea580c;
+  color: #fff;
+}
+.focus-rail-status {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--ink);
+}
+.focus-rail-status.is-confirm { background: #ea580c; }
+.focus-rail-status.is-pending { background: #d97706; }
+.focus-rail-status.is-running { background: var(--ok, #477a54); animation: hubFocusPulse 1.8s ease-in-out infinite; }
+.focus-rail-popover {
+  width: 276px;
+  padding: 8px;
+}
+.focus-rail-menu-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px 8px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 6px;
+  font-size: calc(12px * var(--ui-font-scale, 1));
+  color: var(--muted);
+}
+.focus-rail-menu-head strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.focus-rail-menu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: min(62vh, 380px);
+  overflow-y: auto;
+}
+.focus-rail-item {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.focus-rail-item:hover { background: var(--hover); }
+.focus-rail-item.selected { background: var(--active); }
+.focus-rail-preview {
+  padding-left: 13px;
+  font-size: calc(11.5px * var(--ui-font-scale, 1));
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.focus-rail-preview.is-working { color: var(--ok, #477a54); }
+.app-shell.sidebar-collapsed .focus-section-head,
+.app-shell.sidebar-collapsed .focus-viewport-shell {
   display: none !important;
+}
+.app-shell.sidebar-collapsed .focus-rail-trigger {
+  display: inline-flex !important;
+}
+.app-shell.sidebar-collapsed .focus-notes-section {
+  padding: 0 8px 4px !important;
+  margin-top: 0 !important;
+}
+.app-shell.sidebar-collapsed .focus-notes-section::after {
+  content: '';
+  display: block;
+  width: 34px;
+  height: 1px;
+  background: var(--line);
+  margin: 8px auto 2px;
 }
 @keyframes hubFocusPulse {
   0%, 100% { opacity: 1; transform: scale(1); }

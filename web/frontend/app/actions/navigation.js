@@ -8,7 +8,7 @@ import {
 } from '../commands.js';
 import { $ } from '../dom.js';
 import { ownerIdentity, userProfileErrorMessage } from '../identity.js';
-import { closeFloatingMenus, openHomeEntryContextMenu } from '../menus.js';
+import { closeFloatingMenus, openFocusRailMenu, openHomeEntryContextMenu } from '../menus.js';
 import { closeModal, field } from '../modals.js';
 import { navigate, selectRoom } from '../navigation.js';
 import { openUserProfileModal } from '../profile.js';
@@ -137,6 +137,14 @@ export const homeActions = {
   'toggle-focus-dropdown'() {
     ui.focusDropdownOpen = !(ui.focusDropdownOpen !== false);
     return renderTopbar();
+  },
+  'toggle-focus-expand-all'() {
+    ui.focusListExpandedAll = !ui.focusListExpandedAll;
+    return renderTopbar();
+  },
+  'open-focus-rail-menu'({ element }) {
+    openFocusRailMenu(element);
+    return;
   },
   'open-focus-menu'({ element }) {
     const key = element.dataset.homeKey;

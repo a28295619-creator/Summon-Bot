@@ -246,7 +246,7 @@ test('message fallback is reconstructed lazily and received rows stay available 
   assert.deepEqual(d.receivedByBot.all('worker'), []);
 });
 
-test('the last consumer removes transient events while settled recipients stay visible', async t => {
+test('consuming all deliveries keeps transient events for TTL pruning while settled recipients stay visible', async t => {
   const { d, store, event } = fixture(t);
   const alert = { ...event, type: 'task.alert' };
   const first = d.enqueue('worker', alert, [], []);
@@ -256,8 +256,9 @@ test('the last consumer removes transient events while settled recipients stay v
   assert.ok(store.get('platform-events', 'e'));
   assert.deepEqual(d.messageDeliveries('e').map(item => item.status), ['processed', 'received']);
   d.consume('lead', second.id, { processed: true });
-  assert.equal(store.get('platform-events', 'e'), undefined);
-  assert.deepEqual(d.messageDeliveries('e').map(item => item.bot_id), ['worker', 'lead']);
+  assert.ok(store.get('platform-events', 'e'));
+  assert.deepEqual(store.list(deliveryRecords), []);
+  assert.deepEqual(d.messageDeliveries('e').map(item => [item.bot_id, item.status]), [['worker', 'processed'], ['lead', 'processed']]);
 });
 
 test('time delivery rolls back event, run, queued work and schedule when enqueue fails', t => {

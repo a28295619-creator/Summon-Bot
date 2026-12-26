@@ -134,7 +134,7 @@ internal fun HomeContext.rememberEntries(): List<HomeEntry> {
                 val workingIDs = if (store.isConnected && sameNode) store.workingBotIDsForRoom(room.id) else emptySet()
                 val activeBot = store.bots.firstOrNull { it.id in workingIDs }
                 val summary = when {
-                    activeBot != null -> "${activeBot.name} · 正在处理…"
+                    activeBot != null -> if (room.isFocus && (activeBot.id == room.leadBotId || activeBot.name == "Summon")) "正在思考与处理…" else "${activeBot.name} · 正在处理…"
                     last != null && last.card != null -> {
                         val c = last.card
                         val src = c["source_room_name"].string ?: c["title"].string ?: when (c["kind"].string) {
@@ -144,8 +144,17 @@ internal fun HomeContext.rememberEntries(): List<HomeEntry> {
                         }
                         "$src：${messageSummary(last)}"
                     }
+                    last != null && room.isFocus -> {
+                        val body = messageSummary(last)
+                        when {
+                            last.senderId == "user" -> "我：$body"
+                            last.senderId == room.leadBotId || store.name(last) == "Summon" -> body
+                            else -> "${store.name(last)}：$body"
+                        }
+                    }
                     last != null -> "${store.name(last)}：${messageSummary(last)}"
                     room.isHub -> "随手问 · 通知与提醒"
+                    room.isFocus -> "随时继续这个话题"
                     else -> "开始聊天"
                 }
                 val full = if (last != null) {
@@ -237,10 +246,8 @@ internal fun HomeContext.rememberSections(allEntries: List<HomeEntry>): HomeSect
         visibleEntries
             .filter { it.isFocus && (hubEntry?.nodeId.isNullOrEmpty() || it.nodeId.isEmpty() || it.nodeId == hubEntry?.nodeId) }
             .sortedWith(
-                compareByDescending<HomeEntry> { it.isWorking }
-                    .thenByDescending { it.room.pendingPrompt != null }
-                    .thenByDescending { it.room.attention?.energy ?: 0.0 }
-                    .thenByDescending { it.sortDate },
+                compareByDescending<HomeEntry> { it.sortDate }
+                    .thenBy { it.title },
             )
     } else emptyList()
     val nonHubProjectVisible = visibleEntries.filterNot { it.isHub || it.isFocus }

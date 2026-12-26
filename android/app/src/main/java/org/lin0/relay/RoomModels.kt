@@ -197,12 +197,14 @@ data class SummonRoomAttention(
     val energy: Double = 1.0,
     val lastEvidenceAt: String? = null,
     val keepAliveLocked: Boolean = false,
+    val hasUnread: Boolean = false,
     val promoteSuggested: Boolean = false,
 ) {
     fun toJson(): SummonJson = SummonJson.obj(
         "energy" to SummonJson.Num(energy),
         "last_evidence_at" to lastEvidenceAt.strOrNull(),
         "keep_alive_locked" to SummonJson.Bool(keepAliveLocked),
+        "has_unread" to SummonJson.Bool(hasUnread),
         "promote_suggested" to SummonJson.Bool(promoteSuggested),
     )
 
@@ -213,6 +215,7 @@ data class SummonRoomAttention(
                 energy = json["energy"].double ?: 1.0,
                 lastEvidenceAt = json["last_evidence_at"].string,
                 keepAliveLocked = json["keep_alive_locked"].bool == true,
+                hasUnread = json["has_unread"].bool == true,
                 promoteSuggested = json["promote_suggested"].bool == true,
             )
         }

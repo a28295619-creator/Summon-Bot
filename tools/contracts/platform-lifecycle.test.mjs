@@ -113,7 +113,7 @@ test('retry checks the room epoch and mandate version before resuming the owning
   platform.tasks.get = () => task;
   let allowed = false;
   platform.cognitionStore.checkMandateAuthority = (id, options) => {
-    assert.deepEqual([id, options], ['m', { expectedVersion: 5 }]);
+    assert.deepEqual([id, options], ['m', { action: null, expectedVersion: 5, roomId: 'r' }]);
     return { allowed, code: 'mandate_expired', reason: 'expired' };
   };
   runtime.retrySuspended = (...args) => { emit('retry', ...args); return true; };

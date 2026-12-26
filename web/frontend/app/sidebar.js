@@ -1,7 +1,7 @@
 import { avatar, groupAvatar } from './avatars.js';
 import {
-  buildHomeEntries, hubCardSpeech, renderContactTime, renderFocusDropdownRow, renderHomeEntryRow,
-  renderHomePinnedTile, unreadRoomBadge,
+  buildHomeEntries, hubCardSpeech, renderContactTime, renderFocusNoteCard, renderHomeEntryRow,
+  renderHomePinnedTile, roomUnreadInfo, unreadRoomBadge,
 } from './conversation-list.js';
 import { $, esc, icon } from './dom.js';
 import { ownerIdentity } from './identity.js';
@@ -49,15 +49,9 @@ function mountSidebar(sidebar) {
 }
 
 function sortFocusEntries(entries) {
-  return [...entries].sort((a, b) => {
-    const rank = e => (e.room?.pending_prompt || e.hasWaitingInput ? 3 : e.running ? 2 : 1);
-    const diff = rank(b) - rank(a);
-    if (diff !== 0) return diff;
-    const eA = Number(a.room?.attention?.energy ?? 0);
-    const eB = Number(b.room?.attention?.energy ?? 0);
-    if (eB !== eA) return eB - eA;
-    return String(b.sortDate).localeCompare(String(a.sortDate));
-  });
+  return [...entries].sort((a, b) =>
+    String(b.sortDate).localeCompare(String(a.sortDate)) || a.title.localeCompare(b.title, 'zh-Hans-CN'),
+  );
 }
 
 function collectSidebarEntries() {
@@ -143,7 +137,7 @@ function folderSection(key, sectionClass, headerHtml, rowItems, emptyHtml) {
   return { key, sectionClass, headerHtml, rowItems, emptyHtml, kind: 'folder' };
 }
 
-function hubSection(hubEntry, focusEntries = []) {
+function hubSection(hubEntry) {
   const speech = hubCardSpeech(hubEntry);
   const pp = hubEntry.room?.pending_prompt;
   const pendingTag = pp
@@ -151,30 +145,87 @@ function hubSection(hubEntry, focusEntries = []) {
         ? '<span class="contact-pending-tag is-confirm">待确认</span>'
         : '<span class="contact-pending-tag is-reply">等你回复</span>')
     : '';
-  const hasFocus = focusEntries.length > 0;
-  const anyFocusRunning = focusEntries.some(e => e.running);
-  const expanded = ui.focusDropdownOpen !== false;
-  const collapsedFocusSpeed = !expanded ? renderCollapsedSpeedCount(focusEntries, true) : '';
   const hubBolt = renderSidebarSpeedBolt(hubEntry.room);
-  const toggleBtn = hasFocus
-    ? `<button type="button" class="hub-focus-toggle ${anyFocusRunning ? 'is-live' : ''}" data-action="toggle-focus-dropdown" aria-expanded="${expanded}" title="${expanded ? '收起轻量关注主题' : '展开轻量关注主题'}">${anyFocusRunning ? '<i class="hub-focus-toggle-dot" aria-hidden="true"></i>' : ''}<span>${focusEntries.length}</span>${collapsedFocusSpeed}<i class="hub-focus-chevron" aria-hidden="true">${expanded ? '▾' : '▸'}</i></button>`
-    : '';
-  const dropdownHtml = hasFocus && expanded
-    ? `<div class="hub-focus-dropdown" role="list" aria-label="当前关注主题">${focusEntries.map(renderFocusDropdownRow).join('')}</div>`
-    : '';
-  const hubHtml = `<section class="sidebar-section summon-hub-anchor-section ${hasFocus ? 'has-focus-items' : ''}">
-        <div class="summon-hub-card-wrap ${hubEntry.selected ? 'selected' : ''} ${hasFocus ? 'has-focus-toggle' : ''}">
+  const hubHtml = `<section class="sidebar-section summon-hub-anchor-section">
+        <div class="summon-hub-card-wrap ${hubEntry.selected ? 'selected' : ''}">
           <button class="contact-row summon-hub-row ${hubEntry.selected ? 'selected' : ''} ${hubEntry.running ? 'is-working' : ''} ${pp ? 'has-pending-action' : ''}" data-action="select-room" data-id="${esc(hubEntry.id)}" data-node-id="${esc(hubEntry.nodeId || '')}" data-home-key="${esc(hubEntry.key)}" ${hubEntry.selected ? 'aria-current="page"' : ''} title="${esc(hubEntry.title)}">
             <span class="contact-avatar-wrap summon-hub-avatar-wrap">${groupAvatar(hubEntry.room, 48, `sidebar:hub:${hubEntry.nodeId || ''}:${hubEntry.id}`)}${hubEntry.running ? '<i class="presence-dot running" aria-hidden="true"></i>' : ''}</span>
-            <span class="contact-copy summon-hub-copy"><span class="contact-heading"><strong>${esc(hubEntry.title)}</strong>${hubBolt}${pendingTag}${hasFocus ? '' : renderContactTime(hubEntry.room)}</span><span class="contact-preview ${hubEntry.running ? 'is-working' : ''}">${esc(speech.text)}</span></span>
+            <span class="contact-copy summon-hub-copy"><span class="contact-heading"><strong>${esc(hubEntry.title)}</strong>${hubBolt}${pendingTag}${renderContactTime(hubEntry.room)}</span><span class="contact-preview ${hubEntry.running ? 'is-working' : ''}">${esc(speech.text)}</span></span>
             ${unreadRoomBadge(hubEntry.room)}
           </button>
-          ${toggleBtn}
         </div>
-        ${dropdownHtml}
       </section>`;
   const sig = hubHtml.replace(/(data-live-timer[^>]*>)[^<]*/g, '$1');
   return { key: 'sec:hub', kind: 'static', sig, renderHtml: () => hubHtml };
+}
+
+function focusSection(focusEntries) {
+  const open = ui.focusDropdownOpen !== false;
+  const anyRunning = focusEntries.some(e => e.running);
+  const canExpandAll = open && focusEntries.length > 2;
+  const expandedAll = Boolean(ui.focusListExpandedAll);
+  const windowed = canExpandAll && !expandedAll;
+  const anyConfirm = focusEntries.some(e => ['confirm', 'permission', 'secret'].includes(e.room?.pending_prompt?.kind));
+  const anyReply = !anyConfirm && focusEntries.some(e => Boolean(e.room?.pending_prompt || e.hasWaitingInput));
+  const anySelected = focusEntries.some(e => e.selected);
+  const selectedId = focusEntries.find(e => e.selected)?.id || null;
+  let totalUnread = 0;
+  let anyUnread = false;
+  let anyUnknownUnread = false;
+  for (const entry of focusEntries) {
+    const info = roomUnreadInfo(entry.room);
+    if (info.hasUnread) {
+      anyUnread = true;
+      if (info.count > 0) totalUnread += info.count;
+      else anyUnknownUnread = true;
+    }
+  }
+  const collapsedSpeed = !open ? renderCollapsedSpeedCount(focusEntries, true) : '';
+  const collapsedPending = !open
+    ? (anyConfirm ? '<span class="contact-pending-tag is-confirm">待确认</span>' : anyReply ? '<span class="contact-pending-tag is-reply">等你回复</span>' : '')
+    : '';
+  const unreadLabel = totalUnread > 0
+    ? (totalUnread > 99 ? '99+' : `${totalUnread}${anyUnknownUnread ? '+' : ''}`)
+    : '';
+  const collapsedUnread = !open && anyUnread
+    ? (unreadLabel
+        ? `<span class="unread-count ${anyConfirm ? 'is-confirm' : ''}" aria-label="${unreadLabel} 条未读">${unreadLabel}</span>`
+        : '<i class="unread-dot" aria-label="有新消息"></i>')
+    : '';
+  const rightHtml = !open
+    ? `<div class="focus-section-summary">${collapsedSpeed}${collapsedPending}${collapsedUnread}</div>`
+    : canExpandAll
+      ? `<button type="button" class="focus-expand-btn ${expandedAll ? 'is-expanded' : ''}" data-action="toggle-focus-expand-all" aria-expanded="${expandedAll}">${expandedAll ? '收起' : '展开全部'}</button>`
+      : '';
+  const headerHtml = `<div class="focus-section-head">
+    <button type="button" class="focus-section-toggle ${open ? '' : 'collapsed'}" data-action="toggle-focus-dropdown" aria-expanded="${open}" title="${open ? '收起轻量对话' : '展开轻量对话'}">
+      ${anyRunning ? '<i class="focus-section-pulse" aria-hidden="true"></i>' : ''}
+      <span>轻量对话</span>
+      <span class="focus-section-count ${anyRunning ? 'is-live' : ''}">${focusEntries.length}</span>
+      ${icon('chevronDown', 13)}
+    </button>
+    ${rightHtml}
+  </div>`;
+  const railStatusDot = anyConfirm
+    ? '<i class="focus-rail-status is-confirm" aria-hidden="true"></i>'
+    : anyReply
+      ? '<i class="focus-rail-status is-pending" aria-hidden="true"></i>'
+      : anyRunning
+        ? '<i class="focus-rail-status is-running" aria-hidden="true"></i>'
+        : anyUnread
+          ? '<i class="focus-rail-status is-unread" aria-hidden="true"></i>'
+          : '';
+  const railHtml = `<button type="button" class="focus-rail-trigger ${anySelected ? 'selected' : ''} ${anyConfirm ? 'has-confirm' : ''}" data-action="open-focus-rail-menu" title="轻量对话（${focusEntries.length}）" aria-label="轻量对话（${focusEntries.length}）">
+    ${icon('spark', 19)}
+    <span class="focus-rail-count">${focusEntries.length > 99 ? '99+' : focusEntries.length}</span>
+    ${railStatusDot}
+  </button>`;
+  const rowItems = open ? focusEntries.map(entry => {
+    const html = renderFocusNoteCard(entry);
+    const sig = html.replace(/(data-live-timer[^>]*>)[^<]*/g, '$1');
+    return { key: `focus:${entry.key}`, sig, renderHtml: () => html };
+  }) : [];
+  return { key: 'sec:focus', kind: 'focus', open, windowed, selectedId, headerHtml, railHtml, rowItems };
 }
 
 function archiveRow(assistantEntries) {
@@ -209,7 +260,8 @@ function buildSidebarSections(entries, creatingActive, claimListActions) {
   }
 
   const sections = [];
-  if (hubEntry) sections.push(hubSection(hubEntry, focusEntries));
+  if (hubEntry) sections.push(hubSection(hubEntry));
+  if (!query && focusEntries.length) sections.push(focusSection(focusEntries));
   if (ui.searchOpen) {
     sections.push({ key: 'sec:search', kind: 'search', creatingActive });
   }
@@ -327,6 +379,64 @@ function reconcileFolder(secMap, spec) {
   reconcileKeyedChildren(rec.list, listItems);
 }
 
+function syncFocusScrollFades(shell, list) {
+  if (!shell || !list) return;
+  if (!list.classList.contains('is-windowed')) {
+    shell.classList.remove('has-top-fade', 'has-bottom-fade');
+    return;
+  }
+  const hasTop = list.scrollTop > 3;
+  const hasBottom = (list.scrollTop + list.clientHeight) < (list.scrollHeight - 4);
+  shell.classList.toggle('has-top-fade', hasTop);
+  shell.classList.toggle('has-bottom-fade', hasBottom);
+}
+
+function reconcileFocus(secMap, spec) {
+  let rec = secMap.get(spec.key);
+  if (!rec) {
+    const el = document.createElement('section');
+    el.className = 'sidebar-section focus-notes-section';
+    const railSlot = document.createElement('div');
+    railSlot.style.display = 'contents';
+    const headSlot = document.createElement('div');
+    headSlot.style.display = 'contents';
+    const shell = document.createElement('div');
+    shell.className = 'focus-viewport-shell';
+    const list = document.createElement('div');
+    list.className = 'focus-note-list';
+    list.setAttribute('role', 'list');
+    list.setAttribute('aria-label', '轻量对话');
+    list.addEventListener('scroll', () => syncFocusScrollFades(shell, list), { passive: true });
+    shell.append(list);
+    el.append(railSlot, headSlot, shell);
+    rec = { el, railSlot, headSlot, shell, list, railSig: '', headSig: '', lastSelectedId: null };
+    secMap.set(spec.key, rec);
+  }
+  rec.el.classList.toggle('is-collapsed', !spec.open);
+  rec.shell.hidden = !spec.open;
+  rec.list.classList.toggle('is-windowed', spec.windowed);
+  if (rec.railSig !== spec.railHtml) {
+    rec.railSig = spec.railHtml;
+    rec.railSlot.innerHTML = spec.railHtml;
+  }
+  if (rec.headSig !== spec.headerHtml) {
+    rec.headSig = spec.headerHtml;
+    rec.headSlot.innerHTML = spec.headerHtml;
+  }
+  const selectionChanged = Boolean(spec.selectedId && spec.selectedId !== rec.lastSelectedId);
+  rec.lastSelectedId = spec.selectedId || null;
+  if (spec.open) {
+    reconcileKeyedChildren(rec.list, spec.rowItems);
+    requestAnimationFrame(() => {
+      if (selectionChanged && spec.windowed) {
+        const activeEl = rec.list.querySelector('.focus-note-wrap.selected');
+        activeEl?.scrollIntoView({ block: 'nearest' });
+      }
+      syncFocusScrollFades(rec.shell, rec.list);
+    });
+  }
+}
+
 function reconcileStatic(secMap, spec) {
   let rec = secMap.get(spec.key);
   if (!rec) {
@@ -355,6 +465,7 @@ function reconcileSidebar(scrollHost, sectionItems) {
     if (spec.kind === 'search') reconcileSearch(secMap, spec);
     else if (spec.kind === 'pinned') reconcilePinned(secMap, spec);
     else if (spec.kind === 'folder') reconcileFolder(secMap, spec);
+    else if (spec.kind === 'focus') reconcileFocus(secMap, spec);
     else reconcileStatic(secMap, spec);
   }
   for (const [k, rec] of secMap) {

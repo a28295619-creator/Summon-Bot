@@ -332,7 +332,7 @@ export class AttentionScheduler {
     }
     this.lastIdleScanMs = nowMs;
 
-    // 2. 0-token attention surface sweep (Focus cap <= 5, cooling warm-shelf, due resurface horizons)
+    // 2. 0-token attention surface sweep (tension-based cooling warm-shelf & due resurface horizons; no Focus slot cap)
     try { this.platform.attentionSurface?.reconcile?.(nowMs); } catch {}
 
     // 3. Unified Tension -> Dream background consolidation (always runs for context & memory hygiene)

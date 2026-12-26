@@ -1,6 +1,6 @@
 import { groupAvatar } from './avatars.js';
 import { act, render, renderTopbar, toast } from './commands.js';
-import { buildHomeEntries } from './conversation-list.js';
+import { buildHomeEntries, focusNotePreview, roomUnreadInfo } from './conversation-list.js';
 import { $, esc, icon } from './dom.js';
 import { navigate } from './navigation.js';
 import { folderIdForEntry, homeOrg, isPinnedEntry } from './session.js';
@@ -55,6 +55,46 @@ export function openMessageContextMenu(messageId, x, y) {
     ${extraItems}
   `, 'is-compact');
 }
+export function openFocusRailMenu(anchorEl) {
+  const hub = window.SummonHub;
+  const useMixed = Boolean(hub?.state?.initialized && hub.onlineNodes().length);
+  const sourceVisible = useMixed ? hub.mixedRooms(state.rooms) : state.rooms;
+  const visibleEntries = buildHomeEntries(sourceVisible);
+  const activeNodeId = hub?.state?.activeNodeId || '';
+  const hubEntry = visibleEntries.find(entry => entry.isHub && (!activeNodeId || entry.nodeId === activeNodeId))
+    || visibleEntries.find(entry => entry.isHub)
+    || null;
+  const focusEntries = visibleEntries
+    .filter(entry => entry.isFocus && (!hubEntry?.nodeId || !entry.nodeId || entry.nodeId === hubEntry.nodeId))
+    .sort((a, b) => String(b.sortDate).localeCompare(String(a.sortDate)) || a.title.localeCompare(b.title, 'zh-Hans-CN'));
+  if (!focusEntries.length) return;
+  const rect = anchorEl?.getBoundingClientRect?.() || { right: 78, top: 84 };
+  const itemsHtml = focusEntries.map(entry => {
+    const pp = entry.room?.pending_prompt;
+    const isConfirm = Boolean(pp && ['confirm', 'permission', 'secret'].includes(pp.kind));
+    const isPending = Boolean(pp || entry.hasWaitingInput);
+    const unread = roomUnreadInfo(entry.room);
+    const dotClass = isConfirm ? 'is-confirm' : isPending ? 'is-pending' : entry.running ? 'is-running' : unread.hasUnread ? 'is-unread' : 'is-idle';
+    const pendingTag = pp
+      ? (isConfirm ? '<span class="contact-pending-tag is-confirm">待确认</span>' : '<span class="contact-pending-tag is-reply">等你回复</span>')
+      : (entry.hasWaitingInput ? '<span class="contact-pending-tag is-reply">等你回复</span>' : '');
+    const unreadHtml = unread.html
+      ? (isConfirm ? unread.html.replace('class="unread-count"', 'class="unread-count is-confirm"') : unread.html)
+      : '';
+    return `<button type="button" class="focus-rail-item ${entry.selected ? 'selected' : ''}" data-action="select-room" data-id="${esc(entry.id)}" data-node-id="${esc(entry.nodeId || '')}" data-home-key="${esc(entry.key)}">
+      <span class="focus-note-top">
+        <i class="focus-note-dot ${dotClass}" aria-hidden="true"></i>
+        <strong class="focus-note-title">${esc(entry.title)}</strong>
+        ${pendingTag}${unreadHtml}
+      </span>
+      <span class="focus-rail-preview ${entry.running ? 'is-working' : ''}">${esc(focusNotePreview(entry))}</span>
+    </button>`;
+  }).join('');
+  openFloatingContextMenu(rect.right + 8, rect.top, `
+    <div class="focus-rail-menu-head"><strong>轻量对话</strong><span>${focusEntries.length}</span></div>
+    <div class="focus-rail-menu-list">${itemsHtml}</div>
+  `, 'focus-rail-popover');
+}
 export function openHomeEntryContextMenu(key, x, y) {
   const hub = window.SummonHub;
   const useMixed = Boolean(hub?.state?.initialized && hub.onlineNodes().length);
@@ -106,7 +146,7 @@ export function openHomeEntryContextMenu(key, x, y) {
       </div>
       <button type="button" class="floating-menu-item ${promoteAccent}" data-action="promote-room" data-id="${esc(entry.roomId)}"${nodeAttr}>${icon('spark', 16)}<span>升级为正式群聊</span></button>
       ${entry.shelved
-        ? `<button type="button" class="floating-menu-item" data-action="unshelve-room" data-id="${esc(entry.roomId)}"${nodeAttr}>${icon('archiveRestore', 16)}<span>拉回主群下拉</span></button>`
+        ? `<button type="button" class="floating-menu-item" data-action="unshelve-room" data-id="${esc(entry.roomId)}"${nodeAttr}>${icon('archiveRestore', 16)}<span>拉回轻量对话</span></button>`
         : `<button type="button" class="floating-menu-item" data-action="shelve-room" data-id="${esc(entry.roomId)}"${nodeAttr}>${icon('archive', 16)}<span>收下并收纳进群助手</span></button>`}
       <button type="button" class="floating-menu-item" data-action="open-room-chat-only" data-room="${esc(entry.roomId)}"${nodeAttr}>${icon('chat', 16)}<span>仅用群聊打开</span></button>
       <button type="button" class="floating-menu-item" data-action="home-details" data-room="${esc(entry.roomId)}"${nodeAttr}>${icon('info', 16)}<span>主题详情</span></button>

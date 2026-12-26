@@ -28,6 +28,7 @@ struct ConversationListView: View {
     @Environment(SummonAppUpdater.self) private var updater
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(SummonDisplayKey.appearance) private var appearanceRaw = SummonAppearance.system.rawValue
+    @AppStorage(SummonDisplayKey.font) private var fontPercentage = 100.0
     @State private var path: [ConversationRoute] = []
     @State private var query = ""
     @State private var org = HomeOrganization()
@@ -42,6 +43,7 @@ struct ConversationListView: View {
     @State private var archiveTargetRoom: SummonRoom?
     @State private var showArchiveConfirm = false
     @State private var focusDropdownOpen = true
+    @State private var focusExpandedAll = false
     @State private var assistantQuery = ""
     @State private var openingPush = false
     @FocusState private var searchFocused: Bool
@@ -174,6 +176,7 @@ struct ConversationListView: View {
                     .listRowBackground(Color.clear)
             }
             hubRow
+            focusSection
             if !directory.pinnedEntries.isEmpty {
                 pinnedGrid
                     .listRowInsets(EdgeInsets(top: 10, leading: 20, bottom: 16, trailing: 20))
@@ -270,72 +273,167 @@ struct ConversationListView: View {
     @ViewBuilder
     private var hubRow: some View {
         if let hubEntry = directory.hubEntry {
-            let items = directory.focusEntries
+            Button { openEntry(hubEntry) } label: {
+                rows.hubEntryLabel(hubEntry)
+            }
+            .buttonStyle(SummonPressStyle(compact: true))
+            .contextMenu {
+                entryContextMenu(hubEntry)
+            } preview: {
+                entryPreviewCard(hubEntry)
+            }
+            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: directory.focusEntries.isEmpty ? 10 : 4, trailing: 16))
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+        }
+    }
+
+    @ViewBuilder
+    private var focusSection: some View {
+        let items = directory.focusEntries
+        if !items.isEmpty {
             let anyRunning = items.contains(where: \.isWorking)
-            VStack(alignment: .leading, spacing: 4) {
-                Button { openEntry(hubEntry) } label: {
-                    rows.hubEntryLabel(
-                        hubEntry,
-                        focusCount: items.count,
-                        anyFocusRunning: anyRunning,
-                        focusExpanded: focusDropdownOpen
-                    ) {
+            let anyConfirm = items.contains { $0.room.pending_prompt?.isStrongConfirm == true }
+            let anyReply = !anyConfirm && items.contains { $0.room.pending_prompt != nil }
+            let anyUnread = items.contains { $0.room.attention?.has_unread == true }
+            let canExpandAll = focusDropdownOpen && items.count > 2
+            let isWindowed = canExpandAll && !focusExpandedAll
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .center, spacing: 6) {
+                    Button {
                         withAnimation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.86)) {
                             focusDropdownOpen.toggle()
                         }
+                    } label: {
+                        HStack(spacing: 6) {
+                            if anyRunning {
+                                Circle()
+                                    .fill(SummonTheme.ok)
+                                    .frame(width: 6.5, height: 6.5)
+                            }
+                            Text("轻量对话")
+                                .summonFont(.caption, weight: .semibold)
+                                .foregroundStyle(.secondary)
+                            Text("\(items.count)")
+                                .font(.caption2.weight(.semibold))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 1.5)
+                                .background(
+                                    anyRunning ? SummonTheme.ok.opacity(0.14) : SummonTheme.surface,
+                                    in: Capsule()
+                                )
+                                .foregroundStyle(anyRunning ? SummonTheme.ok : .secondary)
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.tertiary)
+                                .rotationEffect(.degrees(focusDropdownOpen ? 0 : -90))
+                        }
+                        .padding(.vertical, 3)
+                        .contentShape(Rectangle())
                     }
-                }
-                .buttonStyle(SummonPressStyle(compact: true))
-                .contextMenu {
-                    entryContextMenu(hubEntry)
-                } preview: {
-                    entryPreviewCard(hubEntry)
-                }
+                    .buttonStyle(.plain)
 
-                if !items.isEmpty && focusDropdownOpen {
-                    HStack(alignment: .top, spacing: 10) {
-                        Rectangle()
-                            .fill(SummonTheme.hairline)
-                            .frame(width: 1)
-                            .padding(.vertical, 4)
-                        VStack(alignment: .leading, spacing: 2) {
-                            ForEach(items) { focus in
-                                let dotColor: Color = focus.isWorking
-                                    ? Color.accentColor
-                                    : (focus.room.pending_prompt != nil ? Color.orange : Color.secondary.opacity(0.45))
-                                Button { openEntry(focus) } label: {
-                                    HStack(spacing: 9) {
-                                        Circle()
-                                            .fill(dotColor)
-                                            .frame(width: 6, height: 6)
-                                        Text(focus.title)
-                                            .summonFont(.footnote, weight: .medium)
-                                            .foregroundStyle(.primary)
-                                            .lineLimit(1)
-                                            .truncationMode(.tail)
-                                        Spacer(minLength: 4)
-                                    }
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 7)
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                                .contextMenu {
-                                    entryContextMenu(focus)
-                                } preview: {
-                                    entryPreviewCard(focus)
-                                }
+                    Spacer(minLength: 6)
+
+                    if !focusDropdownOpen {
+                        HStack(spacing: 5) {
+                            if anyConfirm || anyReply {
+                                Text(anyConfirm ? "待确认" : "等你回复")
+                                    .font(.caption2.weight(.bold))
+                                    .padding(.horizontal, 6).padding(.vertical, 2)
+                                    .background(
+                                        anyConfirm ? Color(red: 0.918, green: 0.345, blue: 0.047) : Color.orange.opacity(0.22),
+                                        in: Capsule()
+                                    )
+                                    .foregroundStyle(anyConfirm ? Color.white : Color.orange)
+                            }
+                            if anyUnread {
+                                Circle()
+                                    .fill(anyConfirm ? Color(red: 0.918, green: 0.345, blue: 0.047) : Color.primary)
+                                    .frame(width: 7, height: 7)
                             }
                         }
+                    } else if canExpandAll {
+                        Button {
+                            withAnimation(reduceMotion ? nil : .spring(response: 0.26, dampingFraction: 0.86)) {
+                                focusExpandedAll.toggle()
+                            }
+                        } label: {
+                            Text(focusExpandedAll ? "收起" : "展开全部")
+                                .font(.caption2.weight(.medium))
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 4)
+                                .background(
+                                    focusExpandedAll ? SummonTheme.surface : SummonTheme.surfaceElevated.opacity(0.85),
+                                    in: Capsule()
+                                )
+                                .overlay {
+                                    if !focusExpandedAll {
+                                        Capsule().strokeBorder(SummonTheme.hairline, lineWidth: 0.7)
+                                    }
+                                }
+                                .foregroundStyle(focusExpandedAll ? .primary : .secondary)
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .padding(.leading, 18)
-                    .padding(.trailing, 4)
-                    .padding(.top, 2)
+                }
+                .padding(.horizontal, 4)
+
+                if focusDropdownOpen {
+                    if isWindowed {
+                        let scale = CGFloat(min(160, max(90, fontPercentage)) / 100)
+                        let windowHeight = 178 * scale
+                        ScrollView(.vertical, showsIndicators: true) {
+                            VStack(spacing: 8) {
+                                ForEach(items) { focus in
+                                    focusNoteButton(focus)
+                                }
+                            }
+                            .padding(.top, 2)
+                            .padding(.trailing, 3)
+                            .padding(.bottom, 30)
+                        }
+                        .frame(height: windowHeight)
+                        .overlay(alignment: .bottom) {
+                            LinearGradient(
+                                stops: [
+                                    .init(color: SummonTheme.background.opacity(0), location: 0),
+                                    .init(color: SummonTheme.background.opacity(0.72), location: 0.62),
+                                    .init(color: SummonTheme.background, location: 1),
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                            .frame(height: 28)
+                            .allowsHitTesting(false)
+                        }
+                    } else {
+                        VStack(spacing: 8) {
+                            ForEach(items) { focus in
+                                focusNoteButton(focus)
+                            }
+                        }
+                        .padding(.top, 2)
+                        .padding(.trailing, 3)
+                        .padding(.bottom, 4)
+                    }
                 }
             }
-            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 10, trailing: 16))
+            .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 8, trailing: 16))
             .listRowSeparator(.hidden)
             .listRowBackground(Color.clear)
+        }
+    }
+
+    private func focusNoteButton(_ focus: HomeEntry) -> some View {
+        Button { openEntry(focus) } label: {
+            rows.focusNoteCard(focus)
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            entryContextMenu(focus)
+        } preview: {
+            entryPreviewCard(focus)
         }
     }
 
@@ -761,12 +859,14 @@ struct ConversationListView: View {
             }
             .tint(.red)
 
-            Button {
-                toggleEntryPin(entry)
-            } label: {
-                Label(pinned ? "取消置顶" : "置顶", systemImage: pinned ? "pin.slash.fill" : "pin.fill")
+            if !entry.isFocus && !entry.isArchived {
+                Button {
+                    toggleEntryPin(entry)
+                } label: {
+                    Label(pinned ? "取消置顶" : "置顶", systemImage: pinned ? "pin.slash.fill" : "pin.fill")
+                }
+                .tint(Color(uiColor: .systemGray2))
             }
-            .tint(Color(uiColor: .systemGray2))
         }
     }
 

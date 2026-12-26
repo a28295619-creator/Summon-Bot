@@ -166,7 +166,7 @@ export async function unshelveRoom(roomId) {
   await api(roomPath(room.id) + '/unshelve', 'POST', { revision: room.revision });
   await refresh();
   if (!(state.shelvedRooms || []).length && !(state.archivedRooms || []).length) ui.archiveDrawerOpen = false;
-  toast(isFocusRoom(room) ? `已将「${room.name}」拉回主群下拉` : `已将「${room.name}」拉回主列表`);
+  toast(isFocusRoom(room) ? `已将「${room.name}」拉回轻量对话` : `已将「${room.name}」拉回主列表`);
   render();
 }
 

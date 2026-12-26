@@ -110,6 +110,7 @@ internal class HomeUi {
     var showHidden by mutableStateOf(false)
     var showArchived by mutableStateOf(false)
     var focusDropdownOpen by mutableStateOf(true)
+    var focusExpandedAll by mutableStateOf(false)
     var detailsTarget by mutableStateOf<HomeDetailsTarget?>(null)
     var actionEntry by mutableStateOf<HomeEntry?>(null)
     var archiveTargetRoom by mutableStateOf<SummonRoom?>(null)

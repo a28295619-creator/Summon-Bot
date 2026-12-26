@@ -111,7 +111,7 @@ function renderFocusLifecycleCard(room) {
     <div class="focus-detail-actions">
       <button type="button" class="primary-button small-button" data-action="promote-room" data-id="${esc(room.id)}">升级为正式群聊</button>
       ${shelved
-        ? `<button type="button" class="secondary-button small-button" data-action="unshelve-room" data-id="${esc(room.id)}">拉回主群下拉</button>`
+        ? `<button type="button" class="secondary-button small-button" data-action="unshelve-room" data-id="${esc(room.id)}">拉回轻量对话</button>`
         : `<button type="button" class="secondary-button small-button" data-action="shelve-room" data-id="${esc(room.id)}">收下并归入群助手</button>`}
     </div>
   </div>`;

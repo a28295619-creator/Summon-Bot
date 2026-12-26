@@ -70,6 +70,7 @@ internal fun HomeConversationRow(
     entry: HomeEntry,
     bots: List<SummonBot>,
     isPinned: Boolean,
+    allowPin: Boolean = true,
     isSwipedOpen: Boolean,
     onSwipeOpenChanged: (Boolean) -> Unit,
     onClick: () -> Unit,
@@ -80,7 +81,7 @@ internal fun HomeConversationRow(
     val palette = LocalSummonPalette.current
     val isDark = LocalSummonIsDark.current
     val density = LocalDensity.current
-    val revealWidthPx = with(density) { 124.dp.toPx() }
+    val revealWidthPx = with(density) { (if (allowPin) 124.dp else 68.dp).toPx() }
     var dragOffset by remember(entry.key) { mutableFloatStateOf(0f) }
     var isDragging by remember(entry.key) { mutableStateOf(false) }
 
@@ -99,7 +100,7 @@ internal fun HomeConversationRow(
 
     Box(Modifier.fillMaxWidth()) {
         if (currentOffset < -1f) {
-            SwipeButtons(isDark, isPinned, onTogglePin, onHide)
+            SwipeButtons(isDark, isPinned, allowPin, onTogglePin, onHide)
         }
 
         Row(
@@ -148,25 +149,27 @@ internal fun HomeConversationRow(
 
 @Composable
 private fun BoxScope.SwipeButtons(
-    isDark: Boolean, isPinned: Boolean, onTogglePin: () -> Unit, onHide: () -> Unit,
+    isDark: Boolean, isPinned: Boolean, allowPin: Boolean, onTogglePin: () -> Unit, onHide: () -> Unit,
 ) {
     Row(
         Modifier.align(Alignment.CenterEnd).padding(end = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Surface(
-            shape = CircleShape,
-            color = if (isDark) Color(0xFF565A63) else Color(0xFFA6AAB3),
-            modifier = Modifier.size(46.dp).clip(CircleShape).clickable(onClick = onTogglePin),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    Icons.Filled.PushPin,
-                    if (isPinned) "取消置顶" else "置顶",
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp),
-                )
+        if (allowPin) {
+            Surface(
+                shape = CircleShape,
+                color = if (isDark) Color(0xFF565A63) else Color(0xFFA6AAB3),
+                modifier = Modifier.size(46.dp).clip(CircleShape).clickable(onClick = onTogglePin),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Filled.PushPin,
+                        if (isPinned) "取消置顶" else "置顶",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
         }
         Surface(

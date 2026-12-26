@@ -555,7 +555,7 @@ struct RoomDetailsView: View {
                     } catch { self.error = error.localizedDescription }
                 }
             } label: {
-                Text(room.isFocus ? "拉回主群下拉" : "拉回主列表")
+                Text(room.isFocus ? "拉回轻量对话" : "拉回主列表")
                     .summonFont(.subheadline, weight: .medium)
                     .foregroundStyle(.primary)
                     .frame(maxWidth: .infinity)

@@ -142,7 +142,7 @@ test('canvas sends require foreground interaction and host confirmation before d
   await assert.rejects(sdk.sendToBot({ text: 'invalid', targetBot: 'outsider' }), /不在当前群聊/);
   const pending = Promise.withResolvers();
   context.render = pending.resolve;
-  const result = sdk.sendToBot({ text: 'confirmed', quiet: true });
+  const result = sdk.sendToBot({ text: 'confirmed', compact: true });
   await pending.promise;
   assert.equal(events.some(Array.isArray), false);
   await act('canvas-confirm-send');
@@ -151,7 +151,7 @@ test('canvas sends require foreground interaction and host confirmation before d
   const requests = events.filter(Array.isArray);
   assert.equal(requests.length, 1);
   const [[path, method, body]] = requests;
-  assert.deepEqual([path, method, body.text, body.mentions, body.directed, body.quiet],
+  assert.deepEqual([path, method, body.text, body.mentions, body.directed, body.compact],
     [context.roomPath(room.id) + '/messages', 'POST', 'confirmed', ['lead'], true, true]);
 });
 

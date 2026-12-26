@@ -59,8 +59,8 @@ function write(changes, name, args, context, call, workspaceFile, postCommit = n
       trigger_message_id: detached.trigger_message_id,
       dispatched: detached.dispatched,
       handoff_guidance: detached.dispatched
-        ? '已将该话题平滑抽离至 Summon 主群下拉的轻量主题，主群原位已留极轻路标且新主题的 Summon 分身已自动接棒。请勿在主群重复回复或再开工作会话，直接静默结束本轮即可。'
-        : '已将该话题归整抽离至 Summon 主群下拉的轻量主题并留下主群路标（当前未附带新任务交接，新主题未额外唤醒）。请勿在主群重复回复，直接静默结束本轮即可。',
+        ? '已将该话题平滑抽离至独立的轻量对话区，主群原位已留极轻路标且新轻量对话的 Summon 分身已自动接棒。请勿在主群重复回复或再开工作会话，直接静默结束本轮即可。'
+        : '已将该话题归整抽离至独立的轻量对话区并留下主群路标（当前未附带新任务交接，新轻量对话未额外唤醒）。请勿在主群重复回复，直接静默结束本轮即可。',
     };
   }
   if (name === 'promote_focus') {

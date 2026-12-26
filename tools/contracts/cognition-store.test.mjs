@@ -93,7 +93,10 @@ test('claim supersession is atomic with indexing and decisions never rewrite the
 
 test('mandate confirmation checks actor and version, then enforces scope and rolling usage', t => {
   const { cognition: c, events } = fixture(t);
-  const { id } = c.createMandateDraft({ title: 'try', activate: true, room_id: 'r', resources: { engines: ['pi'] } }, lead);
+  const { id } = c.createMandateDraft({
+    title: 'try', activate: true, room_id: 'r', resources: { engines: ['pi'] },
+    frequency_limit: { max_per_period: 1, period_hours: 168 },
+  }, lead);
   assert.equal(c.checkMandateAuthority(id).code, 'mandate_draft');
   assert.throws(() => c.confirmMandate(id, { actor: lead }), { code: 'mandate_forbidden', status: 403 });
   assert.throws(() => c.confirmMandate(id, { version: 4 }), { code: 'mandate_stale', status: 409 });
@@ -105,7 +108,7 @@ test('mandate confirmation checks actor and version, then enforces scope and rol
     [{ workspacePath: 'area/project' }, 'mandate_workspace_forbidden'], [{ action: 'publish' }, 'mandate_action_forbidden'],
     [{ engineId: 'other' }, 'mandate_engine_not_allowed'],
   ]) assert.equal(check(input).code, code);
-  assert.equal(check({ workspacePath: 'area/experiments/test' }).allowed, true);
+  assert.equal(check({ workspacePath: 'area/experiments/test', expectedExperimentWorkspace: 'area/experiments/test' }).allowed, true);
   c.recordMandateRun(id, { run_id: 'one', status: 'running', duration_minutes: 5 });
   assert.equal(check().code, 'mandate_frequency_exhausted');
   assert.equal(check({ experimentId: 'one' }).allowed, true);

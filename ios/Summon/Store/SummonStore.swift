@@ -71,6 +71,7 @@ final class SummonStore {
     @ObservationIgnored var visibleResultBuffer: [String: (lastSeq: Int?, items: [String: SummonDeliveryMeta])] = [:]
     @ObservationIgnored var visibleFlushTask: Task<Void, Never>?
     @ObservationIgnored var sentVisibilityKeys: Set<String> = []
+    @ObservationIgnored var sentReadSeqByRoom: [String: Int] = [:]
     @ObservationIgnored var persistenceTask: Task<Void, Never>?
     @ObservationIgnored var avatarFetchTasks: [String: Task<UIImage?, Never>] = [:]
     @ObservationIgnored var roomReads: Set<String> = []

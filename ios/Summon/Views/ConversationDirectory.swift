@@ -22,7 +22,11 @@ struct ConversationDirectory {
             let singleLine: String
             let fullText: String
             if let activeBot {
-                singleLine = "\(activeBot.name) · 正在处理…"
+                if room.isFocus && (activeBot.id == room.lead_bot_id || activeBot.name == "Summon") {
+                    singleLine = "正在思考与处理…"
+                } else {
+                    singleLine = "\(activeBot.name) · 正在处理…"
+                }
                 let raw = SummonMarkdown.stripMarkdown(last?.content ?? "", singleLine: false)
                 fullText = raw.isEmpty ? singleLine : raw
             } else if let last {
@@ -30,6 +34,14 @@ struct ConversationDirectory {
                 if let card = last.card {
                     let source = card["source_room_name"].string ?? card["title"].string ?? (card["kind"].string == "reminder" ? "提醒" : card["kind"].string == "idea" ? "建议" : "动态")
                     singleLine = "\(source)：\(body)"
+                } else if room.isFocus {
+                    if last.senderId == "user" {
+                        singleLine = "我：\(body)"
+                    } else if last.senderId == room.lead_bot_id || store.name(for: last) == "Summon" {
+                        singleLine = body
+                    } else {
+                        singleLine = "\(store.name(for: last))：\(body)"
+                    }
                 } else {
                     let sender = store.name(for: last)
                     singleLine = "\(sender)：\(body)"
@@ -37,7 +49,7 @@ struct ConversationDirectory {
                 let raw = SummonMarkdown.stripMarkdown(last.content, singleLine: false)
                 fullText = raw.isEmpty ? singleLine : raw
             } else {
-                singleLine = room.isHub ? "随手问 · 通知与提醒" : "开始聊天"
+                singleLine = room.isHub ? "随手问 · 通知与提醒" : (room.isFocus ? "随时继续这个话题" : "开始聊天")
                 fullText = room.isHub ? "随手问点什么、搜动态，或说“几天后提醒我…”" : "还没有消息，点按开始对话。"
             }
             let date = last?.createdAt ?? room.updatedAt ?? room.createdAt ?? ""
@@ -138,14 +150,8 @@ struct ConversationDirectory {
         return visibleEntries
             .filter { $0.isFocus && (hubNode.isEmpty || $0.nodeID.isEmpty || $0.nodeID == hubNode) }
             .sorted { a, b in
-                if a.isWorking != b.isWorking { return a.isWorking }
-                let pa = a.room.pending_prompt != nil
-                let pb = b.room.pending_prompt != nil
-                if pa != pb { return pa }
-                let ea = a.room.attention?.energy ?? 0
-                let eb = b.room.attention?.energy ?? 0
-                if ea != eb { return ea > eb }
-                return a.sortDate > b.sortDate
+                if a.sortDate != b.sortDate { return a.sortDate > b.sortDate }
+                return a.title.localizedStandardCompare(b.title) == .orderedAscending
             }
     }
 

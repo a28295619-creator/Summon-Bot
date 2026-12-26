@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -49,6 +51,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -113,7 +116,10 @@ internal fun HomeContext.Conversations(
         }
         item(key = "status") { ConnectionStatus() }
         if (hubEntry != null) {
-            item(key = "summon-hub-anchor") { HubAnchor(hubEntry, sections.focusEntries) }
+            item(key = "summon-hub-anchor") { HubAnchor(hubEntry) }
+        }
+        if (sections.focusEntries.isNotEmpty()) {
+            item(key = "summon-focus-section") { FocusNotesSection(sections.focusEntries) }
         }
         if (pinnedEntries.isNotEmpty()) {
             item(key = "pinned-shelf") { PinnedShelf(pinnedEntries) }
@@ -227,111 +233,338 @@ private fun HomeContext.ConnectionStatus() {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun HomeContext.HubAnchor(hubEntry: HomeEntry, focusEntries: List<HomeEntry>) {
-    val hasFocus = focusEntries.isNotEmpty()
-    val anyFocusRunning = focusEntries.any { it.isWorking }
-    Column(Modifier.fillMaxWidth()) {
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = palette.surface,
-            border = BorderStroke(0.7.dp, palette.hairline),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .combinedClickable(
-                    onClick = { openEntry(hubEntry) },
-                    onLongClick = { ui.detailsTarget = HomeDetailsTarget.Room(hubEntry.roomId) },
-                ),
+private fun HomeContext.HubAnchor(hubEntry: HomeEntry) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = palette.surface,
+        border = BorderStroke(0.7.dp, palette.hairline),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .combinedClickable(
+                onClick = { openEntry(hubEntry) },
+                onLongClick = { ui.detailsTarget = HomeDetailsTarget.Room(hubEntry.roomId) },
+            ),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                HomeEntryAvatar(hubEntry, store.bots, 48.dp)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            hubEntry.title,
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (hasFocus) {
-                            Surface(
-                                shape = CircleShape,
-                                color = palette.background.copy(alpha = 0.72f),
-                                border = BorderStroke(0.6.dp, palette.hairline),
-                                modifier = Modifier.clip(CircleShape).clickable { ui.focusDropdownOpen = !ui.focusDropdownOpen },
-                            ) {
-                                Row(
-                                    Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    if (anyFocusRunning) {
-                                        Box(Modifier.size(5.dp).clip(CircleShape).background(Color(0xFF0A84FF)))
-                                    }
-                                    Text("${focusEntries.size}", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
-                                    Text(if (ui.focusDropdownOpen) "▾" else "▸", style = MaterialTheme.typography.labelSmall, color = palette.textTertiary)
-                                }
-                            }
-                        } else if (hubEntry.timestamp.isNotEmpty()) {
-                            Text(hubEntry.timestamp, style = MaterialTheme.typography.labelSmall, color = palette.textTertiary)
-                        }
-                    }
+            HomeEntryAvatar(hubEntry, store.bots, 48.dp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        hubEntry.preview,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (hubEntry.isWorking) palette.warn else palette.textSecondary,
+                        hubEntry.title,
+                        style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    hubEntry.room.pendingPrompt?.takeIf { !hubEntry.room.isArchived }?.let { pending ->
+                        Surface(
+                            shape = CircleShape,
+                            color = if (pending.isStrongConfirm) Color(0xFFEA580C) else Color(0x33F59E0B),
+                        ) {
+                            Text(
+                                if (pending.isStrongConfirm) "待确认" else "等你回复",
+                                color = if (pending.isStrongConfirm) Color.White else Color(0xFFD97706),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                    if (hubEntry.timestamp.isNotEmpty()) {
+                        Text(hubEntry.timestamp, style = MaterialTheme.typography.labelSmall, color = palette.textTertiary)
+                    }
+                }
+                Text(
+                    hubEntry.preview,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (hubEntry.isWorking) palette.warn else palette.textSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeContext.FocusNotesSection(focusEntries: List<HomeEntry>) {
+    val open = ui.focusDropdownOpen
+    val canExpandAll = open && focusEntries.size > 2
+    val expandedAll = ui.focusExpandedAll
+    val isWindowed = canExpandAll && !expandedAll
+    val anyRunning = focusEntries.any { it.isWorking }
+    val anyConfirm = focusEntries.any { it.room.pendingPrompt?.isStrongConfirm == true }
+    val anyReply = !anyConfirm && focusEntries.any { it.room.pendingPrompt != null }
+    val anyUnread = focusEntries.any { it.room.attention?.hasUnread == true }
+
+    Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 6.dp)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { ui.focusDropdownOpen = !ui.focusDropdownOpen }
+                    .padding(vertical = 3.dp, horizontal = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (anyRunning) {
+                    Box(Modifier.size(6.5.dp).clip(CircleShape).background(palette.ok))
+                }
+                Text(
+                    "轻量对话",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = palette.textSecondary,
+                )
+                Surface(
+                    shape = CircleShape,
+                    color = if (anyRunning) palette.ok.copy(alpha = 0.14f) else palette.surface,
+                ) {
+                    Text(
+                        "${focusEntries.size}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = if (anyRunning) palette.ok else palette.textSecondary,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                    )
+                }
+                Icon(
+                    Icons.Filled.ExpandMore,
+                    contentDescription = if (open) "收起轻量对话" else "展开轻量对话",
+                    tint = palette.textTertiary,
+                    modifier = Modifier.size(16.dp).rotate(if (open) 0f else -90f),
+                )
+            }
+
+            Spacer(Modifier.weight(1f))
+
+            if (!open) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    if (anyConfirm || anyReply) {
+                        Surface(
+                            shape = CircleShape,
+                            color = if (anyConfirm) Color(0xFFEA580C) else Color(0x33F59E0B),
+                        ) {
+                            Text(
+                                if (anyConfirm) "待确认" else "等你回复",
+                                color = if (anyConfirm) Color.White else Color(0xFFD97706),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                    if (anyUnread) {
+                        Box(
+                            Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(if (anyConfirm) Color(0xFFEA580C) else MaterialTheme.colorScheme.onSurface),
+                        )
+                    }
+                }
+            } else if (canExpandAll) {
+                Surface(
+                    shape = CircleShape,
+                    color = if (expandedAll) palette.surface else palette.surfaceElevated.copy(alpha = 0.85f),
+                    border = if (expandedAll) null else BorderStroke(0.7.dp, palette.hairline),
+                    modifier = Modifier.clip(CircleShape).clickable { ui.focusExpandedAll = !ui.focusExpandedAll },
+                ) {
+                    Text(
+                        if (expandedAll) "收起" else "展开全部",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                        color = if (expandedAll) MaterialTheme.colorScheme.onSurface else palette.textSecondary,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
                     )
                 }
             }
         }
-        if (hasFocus && ui.focusDropdownOpen) {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 34.dp, end = 16.dp, top = 2.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+
+        if (open) {
+            if (isWindowed) {
+                val scrollState = rememberScrollState()
+                val fontScale = LocalDensity.current.fontScale.coerceIn(0.9f, 1.6f)
+                val windowHeight = (188f * fontScale).dp
                 Box(
                     Modifier
-                        .width(1.dp)
-                        .height((focusEntries.size * 36).dp)
-                        .background(palette.hairline),
-                )
-                Column(Modifier.weight(1f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    focusEntries.forEach { focus ->
-                        val dotColor = when {
-                            focus.isWorking -> Color(0xFF0A84FF)
-                            focus.room.pendingPrompt != null -> Color(0xFFD97706)
-                            else -> palette.textTertiary.copy(alpha = 0.55f)
-                        }
-                        Row(
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .height(windowHeight),
+                ) {
+                    Column(
+                        Modifier
+                            .fillMaxSize()
+                            .verticalScroll(scrollState)
+                            .padding(top = 2.dp, end = 3.dp, bottom = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        focusEntries.forEach { focus -> FocusNoteCard(focus) }
+                    }
+                    if (scrollState.canScrollBackward) {
+                        Box(
                             Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .combinedClickable(
-                                    onClick = { openEntry(focus) },
-                                    onLongClick = { ui.swipedRowKey = null; ui.actionEntry = focus },
-                                )
-                                .padding(horizontal = 8.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(9.dp),
+                                .height(16.dp)
+                                .align(Alignment.TopCenter)
+                                .background(Brush.verticalGradient(listOf(palette.background, Color.Transparent))),
+                        )
+                    }
+                    if (scrollState.canScrollForward) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(28.dp)
+                                .align(Alignment.BottomCenter)
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(Color.Transparent, palette.background.copy(alpha = 0.72f), palette.background),
+                                    ),
+                                ),
+                        )
+                    }
+                }
+            } else {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 19.dp, top = 2.dp, bottom = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    focusEntries.forEach { focus -> FocusNoteCard(focus) }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun HomeContext.FocusNoteCard(focus: HomeEntry) {
+    val pending = focus.room.pendingPrompt?.takeIf { !focus.room.isArchived }
+    val isConfirm = pending?.isStrongConfirm == true
+    val hasPending = pending != null
+    val hasUnread = focus.room.attention?.hasUnread == true
+    val isLifted = focus.isWorking || hasPending || hasUnread
+    val shape = RoundedCornerShape(13.dp)
+    val confirmColor = Color(0xFFEA580C)
+    val dotColor = when {
+        isConfirm -> confirmColor
+        hasPending -> Color(0xFFD97706)
+        focus.isWorking -> palette.ok
+        hasUnread -> MaterialTheme.colorScheme.onSurface
+        else -> palette.textTertiary.copy(alpha = 0.45f)
+    }
+    val cardColor = when {
+        isConfirm -> if (palette.isDark) Color(0xFF281D1A) else Color(0xFFFFFAF6)
+        isLifted -> palette.surfaceElevated
+        else -> if (palette.isDark) palette.surface.copy(alpha = 0.55f) else palette.surfaceElevated.copy(alpha = 0.56f)
+    }
+    val cardBorder = when {
+        isConfirm -> BorderStroke(0.9.dp, confirmColor.copy(alpha = if (palette.isDark) 0.42f else 0.34f))
+        isLifted -> BorderStroke(0.9.dp, if (palette.isDark) Color(0x2EFFFFFF) else Color(0x29000000))
+        else -> BorderStroke(0.7.dp, palette.hairline)
+    }
+
+    Box(Modifier.fillMaxWidth().heightIn(min = 66.dp)) {
+        if (!palette.isDark && isLifted) {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .graphicsLayer {
+                        translationX = 2.dp.toPx()
+                        translationY = 2.5.dp.toPx()
+                        rotationZ = -0.45f
+                    }
+                    .clip(shape)
+                    .background(Color(0xFFE7E1D3))
+                    .border(0.8.dp, Color(0xFFD6CEBD), shape),
+            )
+        }
+        Surface(
+            shape = shape,
+            color = cardColor,
+            border = cardBorder,
+            shadowElevation = if (isLifted) 2.dp else 0.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 66.dp)
+                .clip(shape)
+                .combinedClickable(
+                    onClick = { openEntry(focus) },
+                    onLongClick = { ui.swipedRowKey = null; ui.actionEntry = focus },
+                ),
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(dotColor))
+                    Text(
+                        focus.title,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontWeight = if (isLifted) FontWeight.SemiBold else FontWeight.Medium,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (pending != null) {
+                        Surface(
+                            shape = CircleShape,
+                            color = if (isConfirm) confirmColor else Color(0x33F59E0B),
                         ) {
-                            Box(Modifier.size(6.dp).clip(CircleShape).background(dotColor))
                             Text(
-                                focus.title,
-                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                                color = MaterialTheme.colorScheme.onSurface,
+                                if (isConfirm) "待确认" else "等你回复",
+                                color = if (isConfirm) Color.White else Color(0xFFD97706),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp),
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
                             )
                         }
+                    }
+                    if (hasUnread) {
+                        Box(
+                            Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(if (isConfirm) confirmColor else MaterialTheme.colorScheme.onSurface),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(3.dp))
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        focus.preview,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (focus.isWorking) palette.ok else palette.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (focus.timestamp.isNotEmpty()) {
+                        Text(
+                            focus.timestamp,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (focus.isWorking) palette.ok else palette.textTertiary,
+                            maxLines = 1,
+                        )
                     }
                 }
             }
@@ -379,6 +612,7 @@ private fun HomeContext.Conversation(entry: HomeEntry) {
         entry = entry,
         bots = store.bots,
         isPinned = effectivePinned,
+        allowPin = !entry.isFocus && !entry.isArchived,
         isSwipedOpen = ui.swipedRowKey == entry.key,
         onSwipeOpenChanged = { open -> ui.swipedRowKey = if (open) entry.key else if (ui.swipedRowKey == entry.key) null else ui.swipedRowKey },
         onClick = { openEntry(entry) },

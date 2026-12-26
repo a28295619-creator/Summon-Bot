@@ -243,7 +243,7 @@ internal fun RoomDetailsContext.RoomActions(room: SummonRoom, canEdit: Boolean) 
                     },
             ) {
                 Box(Modifier.fillMaxWidth().padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
-                    Text(if (room.isFocus) "拉回主群下拉" else "拉回主列表", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium))
+                    Text(if (room.isFocus) "拉回轻量对话" else "拉回主列表", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium))
                 }
             }
         }

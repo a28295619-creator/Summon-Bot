@@ -125,7 +125,7 @@ test('resume checks goal revision, task revision and mandate before unblocking',
   assert.throws(() => resume({ goal_revision: 3 }), { code: 'goal_stale' });
   assert.throws(() => resume({ revision: 3 }), { code: 'task_stale' });
   platform.cognitionStore.checkMandateAuthority = (id, options) => {
-    assert.deepEqual([id, options], ['policy', { action: 'local_experiment', expectedVersion: 3 }]);
+    assert.deepEqual([id, options], ['policy', { action: null, expectedVersion: 3, roomId: 'r' }]);
     return { allowed: false, code: 'revoked' };
   };
   assert.throws(() => resume({}), { code: 'revoked' });

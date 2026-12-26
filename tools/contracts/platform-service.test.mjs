@@ -194,10 +194,12 @@ test('mandate validation uses the prepared experiment workspace and a later task
   const input = { engine: 'codex', mandate_id: 'permit', mandate_version: 4, experiment_id: 'trial', task_id: null };
   platform.cognitionStore.checkMandateAuthority = (id, args) => {
     assert.equal(id, 'permit');
-    assert.deepEqual(args, {
+    const { resolveWorkspacePath, ...rest } = args;
+    assert.equal(typeof resolveWorkspacePath, 'function');
+    assert.deepEqual(rest, {
       action: 'local_experiment', expectedVersion: 4, engineId: 'codex', roomId: room.id,
-      workspacePath: workspace, expectedExperimentWorkspace: workspace, experimentId: 'trial',
-      reservedCostUsd: 0, experimentStartedAt: null,
+      workspaceId: null, workspacePath: workspace, expectedExperimentWorkspace: workspace,
+      experimentId: 'trial', reservedCostUsd: 0, experimentStartedAt: null,
     });
     return { allowed: false, code: 'version_mismatch' };
   };
