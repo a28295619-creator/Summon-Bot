@@ -1,8 +1,16 @@
-import { isAcceleratedSpeed, readLocalCodexInheritedSpeed, speedDisplayLabel } from '../models/inference-speed.mjs';
+import { speedDisplayLabel } from '../models/inference-speed.mjs';
 import { summonHubRoomId } from '../bot-management/roles.mjs';
-import { LIVE_SESSION_STATUSES, speedSettingId } from './speed-records.mjs';
+import { LIVE_SESSION_STATUSES } from './speed-records.mjs';
+import { inheritedCodexTargets } from './speed-resolution.mjs';
 import { projectTankQuota } from './speed-quota.mjs';
 
+export function roomSpeedSnapshot(service, { roomId = null, activeSessions = null, defaultModelId = null } = {}) {
+  const settings = service.listSettings({ roomId });
+  const sessions = activeSessions ?? service.activeSessionRecords() ?? [];
+  return { settings, ...inheritedCodexTargets(service, sessions, settings, { roomId, defaultModelId }) };
+}
+
+// Keep the explicit room-wide clear action's existing presence check separate from advice eligibility.
 export function roomHasCodexInheritedActivity(service, roomId, activeSessions = null) {
   const sessions = Array.isArray(activeSessions) ? activeSessions : (service.activeSessionRecords() || []);
   return sessions.some(s => {
@@ -17,8 +25,9 @@ export function roomHasCodexInheritedActivity(service, roomId, activeSessions = 
   });
 }
 
-export function activeItemsForRoom(service, roomId, { activeSessions = null } = {}) {
-  const saved = service.listSettings({ roomId });
+export function activeItemsForRoom(service, roomId, { activeSessions = null, speedSnapshot = null } = {}) {
+  const { settings, inheritedRooms } = speedSnapshot ?? roomSpeedSnapshot(service, { roomId, activeSessions });
+  const saved = settings.filter(s => s.room_id === roomId);
   const items = [];
   const liveChat = saved.some(s => s.active && s.scope_kind === 'room_chat') ? service.resolveRoomChatTarget(roomId) : null;
   const tasks = service.getTasks();
@@ -26,46 +35,35 @@ export function activeItemsForRoom(service, roomId, { activeSessions = null } = 
   appendSavedSpeedItems({ service, saved, tasks, liveChat, items });
 
   // Surface inherited machine-wide Codex engine speed if Codex is active in this room and not explicitly overridden
-  const roomCodexOverride = saved.find(s => s.scope_kind === 'room_engine' && s.engine_id === 'codex');
-  const hasExplicitCodex = items.some(it => it.engine_id === 'codex');
-  if (!hasExplicitCodex && !roomCodexOverride?.override_inherited && roomHasCodexInheritedActivity(service, roomId, activeSessions)) {
-    const inherited = readLocalCodexInheritedSpeed();
-    if (inherited && isAcceleratedSpeed(inherited.speed)) {
-      const engTiers = service.models?.engineTiers?.('codex') || {};
-      const modelId = engTiers.standard?.model || null;
-      items.push({
-        id: speedSettingId({ roomId, scopeKind: 'room_engine', engineId: 'codex' }),
-        room_id: roomId,
-        scope_kind: 'room_engine',
-        scope_label: '本群 Codex 引擎',
-        purpose: 'engine',
-        task_id: null,
-        session_id: null,
-        engine_id: 'codex',
-        connection_id: null,
-        model_id: modelId,
-        speed: inherited.speed,
-        label: speedDisplayLabel(inherited.speed),
-        style: 'speed',
-        source: 'engine_config',
-        revision: roomCodexOverride?.revision || 0,
-        eligibility: 'eligible',
-        eligibility_reason: null,
-        billing_mode: 'subscription_allowance',
-        billing_short_label: '可能多用订阅额度',
-        billing_notice: '加速请求可能消耗更多订阅额度。关闭仅覆盖本群后续请求，保留机器全局配置。',
-        in_flight: true,
-        last_result: { status: 'unreported', reason: '来自引擎设置' },
-        updated_at: null,
-      });
-    }
+  const inherited = inheritedRooms.get(roomId);
+  if (inherited && !items.some(it => it.engine_id === 'codex')) {
+    items.push({
+      ...inherited,
+      scope_kind: 'room_engine',
+      scope_label: '本群 Codex 引擎',
+      purpose: 'engine',
+      task_id: null,
+      session_id: null,
+      engine_id: 'codex',
+      connection_id: null,
+      style: 'speed',
+      source: 'engine_config',
+      eligibility: 'eligible',
+      eligibility_reason: null,
+      billing_mode: 'subscription_allowance',
+      billing_short_label: '可能多用订阅额度',
+      billing_notice: '加速请求可能消耗更多订阅额度。关闭仅覆盖本群后续请求，保留机器全局配置。',
+      in_flight: true,
+      last_result: { status: 'unreported', reason: '来自引擎设置' },
+      updated_at: null,
+    });
   }
 
   return items;
 }
 
-export function roomSpeedSummary(service, roomId, { includePanel = false, catalog = null, tanks = null, activeSessions = null } = {}) {
-  const items = activeItemsForRoom(service, roomId, { activeSessions });
+export function roomSpeedSummary(service, roomId, { includePanel = false, catalog = null, tanks = null, activeSessions = null, speedSnapshot = null } = {}) {
+  const items = activeItemsForRoom(service, roomId, { activeSessions, speedSnapshot });
   const cat = catalog || (() => { try { return service.models.catalog(); } catch { return null; } })();
   const liveTanks = Array.isArray(tanks)
     ? tanks

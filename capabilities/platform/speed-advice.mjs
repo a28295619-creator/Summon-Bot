@@ -2,12 +2,23 @@ import { randomUUID } from 'node:crypto';
 import { summonHubRoomId } from '../bot-management/roles.mjs';
 import { reject } from './contract.mjs';
 import { activeItemsForRoom } from './speed-panel.mjs';
-import { cleanText, speedSettingRecords, speedAdviceRecords, windowKeyOf } from './speed-records.mjs';
+import { cleanText, speedSettingId, speedSettingRecords, speedAdviceRecords, windowKeyOf } from './speed-records.mjs';
 import { projectTankQuota, anchoredWindowReset } from './speed-quota.mjs';
 
 function buildTankAutoSig(service, tank, tankQuota) {
   if (!tank || !tankQuota) return null;
   return `${tankQuota.windows.map(w => `${w.window_key || windowKeyOf(w)}:${w.remaining_percent}:${anchoredWindowReset(service.windowSamples, tank.id, w)}`).join('|')}||${tankQuota.reset_credits?.status === 'known' ? tankQuota.reset_credits.availableCount : 'u'}||${tankQuota.balance_label || ''}`;
+}
+
+function tankAdviceTargets(tankCtx, includeInherited) {
+  const targets = [...(tankCtx?.active_scopes || [])];
+  if (includeInherited) {
+    for (const room of tankCtx?.inherited_codex_speed?.active_codex_rooms || []) {
+      const id = speedSettingId({ roomId: room.room_id, scopeKind: 'room_engine', engineId: 'codex' });
+      targets.push({ id, room_id: room.room_id, revision: room.revision });
+    }
+  }
+  return targets;
 }
 
 function publishTankAdvice(service, args = {}) {
@@ -29,12 +40,9 @@ function publishTankAdvice(service, args = {}) {
   const requestedCard = args.surface === 'hub_card' || args.surface === 'private_card';
   const contextSignature = cleanText(args.context_signature || '', 240) || tankCtx.snapshot_signature;
 
-  const affectedScopes = tankCtx.active_scopes || [];
-  const affectedRoomIds = [...new Set([
-    ...affectedScopes.map(s => s.room_id),
-    ...((tankCtx.inherited_codex_speed?.active_codex_rooms || []).map(r => r.room_id)),
-  ].filter(Boolean))];
-  const targetRevisions = Object.fromEntries(affectedScopes.map(s => [s.id, s.revision || 1]));
+  const affectedScopes = tankAdviceTargets(tankCtx, true);
+  const affectedRoomIds = [...new Set(affectedScopes.map(s => s.room_id).filter(Boolean))];
+  const targetRevisions = Object.fromEntries(affectedScopes.map(s => [s.id, s.revision]));
 
   // Strict idempotency: if an open Tank-level advice with the exact same context_signature already exists
   // at equal or stronger visibility, skip without withdrawing or re-posting duplicate cards.
@@ -77,7 +85,7 @@ function publishTankAdvice(service, args = {}) {
   }
 
   const hubRoom = service.store.get('rooms', summonHubRoomId) || service.getRoom?.()?.ensureSummonHubRoom?.() || null;
-  const hasTurnOffTarget = affectedScopes.length > 0 || (Boolean(tankCtx.inherited_codex_speed) && affectedRoomIds.length > 0);
+  const hasTurnOffTarget = affectedScopes.length > 0;
   const effectiveRecommendedAction = (!hasTurnOffTarget && recommendedAction === 'turn_off') ? 'view_resets' : recommendedAction;
   const offButtonLabel = affectedScopes.length > 1 || affectedRoomIds.length > 1
     ? '关闭全部加速'
@@ -254,35 +262,21 @@ function actOnTankAdvice(service, advice, cleanAction, reason, context) {
     // STRICT WHITELIST: an old Tank advice card may ONLY turn off the exact setting IDs & revisions
     // recorded when the card was generated — NEVER turn off settings activated or re-activated later!
     const targetRevs = advice.target_revisions && typeof advice.target_revisions === 'object' ? advice.target_revisions : {};
+    // Capture eligibility before clearing any explicit scopes. An affected room alone is never a target.
+    const current = service.collectActiveTankContexts().find(c => c.tank_id === tankId);
     const clearedIds = [];
     let anyInFlight = false;
-    for (const [settingId, expectedRev] of Object.entries(targetRevs)) {
-      const liveSetting = service.store.get(speedSettingRecords, settingId);
-      if (!liveSetting || !liveSetting.active) continue;
-      if ((liveSetting.revision || 1) !== Number(expectedRev)) continue;
-      affectedRooms.add(liveSetting.room_id);
+    for (const target of tankAdviceTargets(current, advice.includes_inherited_codex)) {
+      if (!affectedRooms.has(target.room_id) || !Object.hasOwn(targetRevs, target.id) || targetRevs[target.id] !== target.revision) continue;
       try {
         const res = service.clearSpeed({
-          room_id: liveSetting.room_id,
-          setting_id: liveSetting.id,
-          expected_revision: liveSetting.revision,
+          room_id: target.room_id,
+          setting_id: target.id,
+          expected_revision: target.revision,
         }, context);
         if (Array.isArray(res?.cleared_ids)) clearedIds.push(...res.cleared_ids);
         if (res?.in_flight) anyInFlight = true;
       } catch {}
-    }
-    if (advice.includes_inherited_codex) {
-      for (const rid of (advice.affected_room_ids || [])) {
-        const engId = `speed:room_engine:${rid}:codex`;
-        const liveEng = service.store.get(speedSettingRecords, engId);
-        // Never overwrite an explicit room_engine setting created after this advice!
-        if (liveEng && (liveEng.active || liveEng.override_inherited)) continue;
-        try {
-          const res = service.clearSpeed({ room_id: rid, scope: 'room_engine', engine_id: 'codex' }, context);
-          if (Array.isArray(res?.cleared_ids)) clearedIds.push(...res.cleared_ids);
-          if (res?.in_flight) anyInFlight = true;
-        } catch {}
-      }
     }
     const statusLabel = clearedIds.length
       ? (anyInFlight ? '已关闭后续加速' : '已关闭加速')
@@ -373,24 +367,33 @@ export function actOnAdvice(service, adviceId, { action, expected_revision = nul
   }
 
   const setting = service.store.get(speedSettingRecords, advice.setting_id);
-  const revToVerify = expected_revision != null ? Number(expected_revision) : advice.settings_revision;
 
   // Prevent stale advice cards from acting on a later re-activation!
   if (cleanAction === 'turn_off') {
-    const isInheritedAdvice = !setting && advice.settings_revision === 0 && advice.setting_id?.startsWith('speed:room_engine:');
-    if (!isInheritedAdvice && (!setting || !setting.active)) {
+    const { room_id: roomId, setting_id: id, settings_revision: revision } = advice;
+    if (expected_revision != null && Number(expected_revision) !== revision) {
+      reject('stale_revision', '卡片修订与建议不一致，请刷新后重试', 409);
+    }
+    const currentRevision = setting?.revision ?? 0;
+    if (currentRevision !== revision || (setting && (setting.id !== id || setting.room_id !== roomId))) {
+      settleAdvice(service, advice, 'withdrawn', '该建议已过期（加速已重新设置）');
+      reject('stale_revision', '该建议对应较早的加速设置，不能关闭后来重新开启的加速。', 409, { current_revision: currentRevision });
+    }
+    if (!setting?.active && !setting?.override_inherited
+        && id === speedSettingId({ roomId, scopeKind: 'room_engine', engineId: 'codex' })) {
+      const room = service.store.get('rooms', roomId);
+      const inherited = room && !room.archivedAt && activeItemsForRoom(service, roomId).some(item => item.id === id && item.revision === revision
+        && item.source === 'engine_config' && item.eligibility === 'eligible');
+      if (!inherited) {
+        settleAdvice(service, advice, 'withdrawn', '该建议已过期（当前无可用继承项）');
+        reject('stale_revision', '当前群已无对应的可用继承项，请刷新后重试', 409);
+      }
+    } else if (!setting?.active) {
       settleAdvice(service, advice, 'withdrawn', '加速已关闭');
       return { ok: true, already_off: true, advice: service.getAdvice(adviceId) };
     }
-    if (setting && revToVerify != null && Number.isFinite(revToVerify) && revToVerify > 0 && (setting.revision || 0) !== revToVerify) {
-      settleAdvice(service, advice, 'withdrawn', '该建议已过期（加速已重新设置）');
-      reject('stale_revision', '该建议对应较早的加速设置，不能关闭后来重新开启的加速。', 409, { current_revision: setting.revision });
-    }
-    const cleared = service.clearSpeed({
-      room_id: advice.room_id,
-      setting_id: advice.setting_id,
-      ...(setting ? { expected_revision: setting.revision } : { scope: 'room_engine', engine_id: 'codex' }),
-    }, context);
+    const cleared = service.clearSpeed({ room_id: roomId, setting_id: id, expected_revision: revision }, context);
+    if (!cleared.cleared_ids.includes(id)) reject('stale_revision', '当前加速设置已变化，请刷新后重试', 409);
     settleAdvice(service, advice, 'turned_off', cleared.in_flight ? '已关闭后续加速' : '已关闭加速');
     return { ok: true, action: 'turn_off', ...cleared };
   }

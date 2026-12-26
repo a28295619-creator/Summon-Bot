@@ -198,7 +198,7 @@ struct ChatConversationData {
                 status: activity.text.isEmpty ? "正在处理中" : activity.text,
                 ref: ref, speed: speed,
                 executionSpeed: WorkSpeed.execution(matched, fallback: speed),
-                startedAtMs: speed == nil ? nil : SummonDate.parse(activity.started_at ?? matched?["created_at"].string).map { $0.timeIntervalSince1970 * 1000 },
+                startedAtMs: SummonDate.parse(activity.started_at ?? matched?["created_at"].string).map { $0.timeIntervalSince1970 * 1000 },
                 waiting: activity.phase == "waiting_input"
             ))
         }
@@ -222,7 +222,7 @@ struct ChatConversationData {
             }
             result.append(ActiveBotItem(
                 id: key, bot: bot, name: name, status: status, ref: ref, speed: speed, executionSpeed: speed,
-                startedAtMs: speed == nil ? nil : SummonDate.parse(exec["created_at"].string).map { $0.timeIntervalSince1970 * 1000 },
+                startedAtMs: SummonDate.parse(exec["created_at"].string).map { $0.timeIntervalSince1970 * 1000 },
                 waiting: ["needs_input", "awaiting_input"].contains(rawStatus)
             ))
         }

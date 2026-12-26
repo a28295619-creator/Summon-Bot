@@ -18,12 +18,9 @@ struct WorkSpeed: Equatable {
     let state: State
 
     init?(scope: String?, state: String?) {
+        guard let scope, scope == "chat" || scope == "task" else { return nil }
         guard let state, let value = State(rawValue: state) else { return nil }
-        switch scope {
-        case "chat": self.scope = "聊天"
-        case "task": self.scope = "工作"
-        default: return nil
-        }
+        self.scope = scope
         self.state = value
     }
 
@@ -33,7 +30,8 @@ struct WorkSpeed: Equatable {
         return WorkSpeed(scope: row["speed_scope"].string, state: row["speed_state"].string)
     }
 
-    var label: String { "\(scope)·\(state.label)" }
+    var scopeLabel: String { scope == "chat" ? "聊天" : "工作" }
+    var label: String { "\(scopeLabel)·\(state.label)" }
     var badge: Text {
         let symbol = state == .downgraded ? "bolt.slash" : (state == .confirmed ? "bolt.fill" : "bolt")
         return Text("\(Image(systemName: symbol))\(label)")
@@ -52,6 +50,18 @@ struct ActiveBotItem: Identifiable, Equatable {
     var startedAtMs: Double? = nil
     var waiting = false
     var rowID: String { ref.map { "\($0.kind):\($0.id)" } ?? "bot:\(id):\(speed?.scope ?? "")" }
+}
+
+private struct ActivityRotationKey: Equatable {
+    struct Turn: Equatable {
+        let memberID: String
+        let ref: SummonReference?
+        let startedAtMs: Double?
+        let speedScope: String?
+    }
+    let roomID: String
+    let turns: [Turn]
+    let includesSummary: Bool
 }
 
 struct WorkStatusText: View {
@@ -78,7 +88,7 @@ struct WorkStatusText: View {
                 }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(name)，\(speed.scope)，\(speed.state.label)，\(detail)")
+            .accessibilityLabel("\(name)，\(speed.scopeLabel)，\(speed.state.label)，\(detail)")
         } else {
             Text("\(name) · \(detail)")
         }
@@ -121,11 +131,14 @@ extension ChatView {
         let includeSummary = summary?.isVisible == true && (speeds.isEmpty || !chatData.roomTasks.isEmpty
             || summary?.isLive != true || speeds.count < items.count || speeds.contains { $0.startedAtMs == nil })
         let count = speeds.count + (includeSummary ? 1 : 0)
+        let rotation = ActivityRotationKey(roomID: roomID, turns: items.map {
+            .init(memberID: $0.id, ref: $0.ref, startedAtMs: $0.startedAtMs, speedScope: $0.speed?.scope)
+        }, includesSummary: includeSummary)
         if count > 0 {
             let index = activityTickerIndex % count
             let item = index < speeds.count ? speeds[index] : nil
             workStatusBand(item == nil ? summary : nil, item: item)
-                .task(id: count) {
+                .task(id: rotation) {
                     await rotateActivity(count: count)
                 }
         } else if let current = completingTickerItem ?? nextTickerItem {
@@ -164,7 +177,7 @@ extension ChatView {
             }
             .padding(.horizontal, 14)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: safeIndex)
-            .task(id: items.count) {
+            .task(id: rotation) {
                 await rotateActivity(count: items.count)
             }
             .transition(.opacity.combined(with: .offset(y: reduceMotion ? 0 : 6)))

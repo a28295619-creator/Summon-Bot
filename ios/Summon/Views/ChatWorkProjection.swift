@@ -77,6 +77,12 @@ struct ChatWorkProjection {
         )
     }
 
+    // Keep the preferred sessions and any additional speed rows in the original time order.
+    private func includingSpeedRows(_ preferred: [WorkLiveExecItem], from items: [WorkLiveExecItem]) -> [WorkLiveExecItem] {
+        let preferredIDs = Set(preferred.map(\.id))
+        return items.filter { preferredIDs.contains($0.id) || $0.speed != nil }
+    }
+
     func buildWorkDrawerData() -> WorkDrawerData {
         let tasks = roomTasks
         let members = activeBotItems()
@@ -104,7 +110,7 @@ struct ChatWorkProjection {
         for task in tasks {
             let taskSessionSet = Set(task.session_ids ?? [])
             let matched = sortedExecs.filter { ex in
-                if let id = ex["task_id"].string, !id.isEmpty { return id == task.id }
+                if ex["task_id"].string?.isEmpty == false { return ex["task_id"].string == task.id }
                 if let rid = ex["execution_ref"]["id"].string, taskSessionSet.contains(rid) { return true }
                 return false
             }
@@ -112,10 +118,9 @@ struct ChatWorkProjection {
                 if let rid = ex["execution_ref"]["id"].string { boundSessionIDs.insert(rid) }
             }
             let items = matched.map { makeLiveExecItem($0, speeds: speeds) }
-            let hasHeavy = items.contains { $0.isHeavy }
-            let displayExecs = items.enumerated().compactMap { index, item in
-                item.isHeavy || item.speed != nil || (!hasHeavy && index == 0) ? item : nil
-            }
+            let heavy = items.filter(\.isHeavy)
+            let preferred = !heavy.isEmpty ? heavy : Array(items.prefix(1))
+            let displayExecs = includingSpeedRows(preferred, from: items)
             goals.append(WorkGoalModel(task: task, matchedCount: matched.count, displayExecs: displayExecs))
         }
 
@@ -123,8 +128,9 @@ struct ChatWorkProjection {
             guard let rid = ex["execution_ref"]["id"].string, !boundSessionIDs.contains(rid) else { return nil }
             return makeLiveExecItem(ex, speeds: speeds)
         }
-        let looseExecs = unboundItems.contains(where: { $0.isHeavy })
-            ? unboundItems.filter { $0.isHeavy || $0.speed != nil } : unboundItems
+        let heavyLoose = unboundItems.filter(\.isHeavy)
+        let preferredLoose = !heavyLoose.isEmpty ? heavyLoose : unboundItems
+        let looseExecs = includingSpeedRows(preferredLoose, from: unboundItems)
         let displayed = Set((goals.flatMap(\.displayExecs) + looseExecs).compactMap(\.execRef))
         let fallbackLive = (goals.isEmpty && looseExecs.isEmpty) ? members : members.filter {
             $0.speed != nil && $0.ref.map(displayed.contains) != true

@@ -4,6 +4,7 @@ import { roleCatalog, summonHubRoomId } from '../bot-management/roles.mjs';
 import { isSurfaceLifecycleTension } from '../platform/attention-surface.mjs';
 import { protocolVersion, user } from '../platform/contract.mjs';
 import { readUserProfile } from '../platform/user-profile.mjs';
+import { roomSpeedSnapshot } from '../platform/speed-panel.mjs';
 import { runCardAction } from './card-actions.mjs';
 import { runIdeaAction } from './idea-actions.mjs';
 
@@ -33,6 +34,7 @@ export function buildState({ platform, room, models, historyEpoch, userContext }
   const catalog = models.catalog();
   const visible = platform.listBots().filter(bot => platform.visibleBot(bot, userContext));
   const activeSessions = platform.activeSessionRecords();
+  const speedSnapshot = platform.inferenceSpeed && roomSpeedSnapshot(platform.inferenceSpeed, { activeSessions });
   const liveConvIds = platform.executions?.liveConversationIds?.() || new Set();
   const openPromptsByRoom = new Map();
   const roomActivitiesByRoom = new Map();
@@ -65,7 +67,7 @@ export function buildState({ platform, room, models, historyEpoch, userContext }
     return { ...view, activity };
   };
   const enrichRoom = roomItem => {
-    const inference_speed = platform.inferenceSpeed?.roomSpeedSummary?.(roomItem.id, { activeSessions }) || null;
+    const inference_speed = platform.inferenceSpeed?.roomSpeedSummary?.(roomItem.id, { speedSnapshot }) || null;
     if (roomItem.archived_at) {
       return { ...roomItem, activities: [], tasks: [], work_state: emptyWorkState(), inference_speed };
     }

@@ -1,7 +1,7 @@
-import { isAcceleratedSpeed, readLocalCodexInheritedSpeed, speedDisplayLabel } from '../models/inference-speed.mjs';
-import { activeItemsForRoom } from './speed-panel.mjs';
+import { speedDisplayLabel } from '../models/inference-speed.mjs';
+import { activeItemsForRoom, roomSpeedSnapshot } from './speed-panel.mjs';
 import { recordTankActivity, projectTankQuota, classifyResetChange, anchoredWindowReset } from './speed-quota.mjs';
-import { speedSettingRecords, LIVE_SESSION_STATUSES, speedSettingId, windowKeyOf } from './speed-records.mjs';
+import { windowKeyOf } from './speed-records.mjs';
 import { settleAdvice } from './speed-advice.mjs';
 import { summonHubRoomId } from '../bot-management/roles.mjs';
 
@@ -45,23 +45,12 @@ export function getActiveTankContextsForRoom(service, roomId) {
   return [...byTank.values()];
 }
 
-function collectLiveCodexRoomsWithoutOverride(service) {
-  const activeSessions = service.activeSessionRecords() || [];
-  const seen = new Set();
+function collectLiveCodexRoomsWithoutOverride(service, inheritedRooms) {
   const rooms = [];
-  for (const sess of activeSessions) {
-    if (!sess || sess.authority_revoked) continue;
-    const eng = sess.work_engine?.id || sess.engine;
-    if (eng !== 'codex' || !LIVE_SESSION_STATUSES.has(sess.status)) continue;
-    const rid = sess.origin_room?.id || (sess.space?.kind === 'room' ? sess.space.id : null);
-    if (!rid || seen.has(rid)) continue;
-    seen.add(rid);
+  for (const [rid, target] of inheritedRooms) {
     const room = service.store.get('rooms', rid);
     if (!room || room.archivedAt) continue;
-    const engSettingId = speedSettingId({ roomId: rid, scopeKind: 'room_engine', engineId: 'codex' });
-    const existingOverride = service.store.get(speedSettingRecords, engSettingId);
-    if (existingOverride?.override_inherited || existingOverride?.active) continue;
-    rooms.push({ room_id: rid, room_name: room.name || rid.slice(0, 8) });
+    rooms.push({ room_id: rid, room_name: room.name || rid.slice(0, 8), revision: target.revision });
   }
   return rooms;
 }
@@ -93,7 +82,11 @@ export function collectActiveTankContexts(service, { catalog: catalogInput = nul
 
   // 1. Explicit active saved settings across all non-archived rooms
   const tasks = service.getTasks?.();
-  for (const s of service.listSettings({ activeOnly: true })) {
+  const tiers = service.models?.engineTiers?.('codex') || {};
+  const defaultModelId = tiers.standard?.model || Object.values(tiers)[0]?.model || null;
+  const { settings, inheritedRooms, defaultFast } = roomSpeedSnapshot(service, { defaultModelId });
+  for (const s of settings) {
+    if (s.active !== true) continue;
     const room = service.store.get('rooms', s.room_id);
     if (!room || room.archivedAt) continue;
     if (s.scope_kind === 'task_engine' && s.task_id && tasks) {
@@ -109,17 +102,17 @@ export function collectActiveTankContexts(service, { catalog: catalogInput = nul
   }
 
   // 2. Machine-wide inherited Codex config.toml acceleration as a Tank-level fact (NOT a transient room setting)
-  const inherited = readLocalCodexInheritedSpeed();
-  if (inherited && isAcceleratedSpeed(inherited.speed)) {
+  const activeRooms = collectLiveCodexRoomsWithoutOverride(service, inheritedRooms);
+  if (defaultFast || activeRooms.length) {
     const codexTank = service.resolveTankForTarget({ engineId: 'codex', catalog, tanks });
     const bucket = ensureBucket(codexTank);
     if (bucket) {
       bucket.inheritedCodex = {
-        speed: inherited.speed,
-        label: speedDisplayLabel(inherited.speed),
+        speed: 'fast',
+        label: speedDisplayLabel('fast'),
         source: 'engine_config',
-        model_id: service.models?.engineTiers?.('codex')?.standard?.model || null,
-        active_codex_rooms: collectLiveCodexRoomsWithoutOverride(service),
+        model_id: defaultFast ? defaultModelId : null,
+        active_codex_rooms: activeRooms,
       };
     }
   }

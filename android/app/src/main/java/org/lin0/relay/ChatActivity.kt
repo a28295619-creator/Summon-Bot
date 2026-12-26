@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -40,7 +41,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-internal data class WorkSpeed(val label: String, val state: String) {
+internal data class WorkSpeed(val label: String, val state: String, val scope: String) {
     companion object {
         fun parse(scope: String?, state: String?): WorkSpeed? {
             val source = when (scope) {
@@ -55,7 +56,7 @@ internal data class WorkSpeed(val label: String, val state: String) {
                 "downgraded" -> "已降档"
                 else -> return null
             }
-            return WorkSpeed("$source·$status", state)
+            return WorkSpeed("$source·$status", state, scope)
         }
 
         fun fromExecution(execution: SummonJson?, fallback: WorkSpeed? = null): WorkSpeed? {
@@ -77,7 +78,7 @@ internal data class ActiveBotStatus(
     val startedAtMs: Long? = null,
     val waiting: Boolean = false,
 ) {
-    val rowId: String get() = ref?.let { "${it.kind}:${it.id}" } ?: "bot:$key:${speed?.label.orEmpty()}"
+    val rowId: String get() = ref?.let { "${it.kind}:${it.id}" } ?: "bot:$key:${speed?.scope.orEmpty()}"
 }
 
 private fun formatLiveProgress(raw: String?): String {
@@ -142,7 +143,7 @@ internal fun ChatRoomContext.rememberActivity(): ChatActivity {
             items += ActiveBotStatus(
                 activity.botId, bot, name, activity.text.ifBlank { "正在处理中" }, ref, speed,
                 executionSpeed = WorkSpeed.fromExecution(matched, speed),
-                startedAtMs = if (speed != null) parseWorkIsoMillis(activity.startedAt ?: matched?.get("created_at")?.string) else null,
+                startedAtMs = parseWorkIsoMillis(activity.startedAt ?: matched?.get("created_at")?.string),
                 waiting = activity.phase == "waiting_input",
             )
         }
@@ -166,7 +167,7 @@ internal fun ChatRoomContext.rememberActivity(): ChatActivity {
             items += ActiveBotStatus(
                 key, bot, name, status, ref, speed,
                 executionSpeed = speed,
-                startedAtMs = if (speed != null) parseWorkIsoMillis(exec["created_at"].string) else null,
+                startedAtMs = parseWorkIsoMillis(exec["created_at"].string),
                 waiting = rawStatus == "needs_input" || rawStatus == "awaiting_input",
             )
         }
@@ -298,12 +299,16 @@ internal fun ChatRoomContext.ActivityBand(activeBotItems: List<ActiveBotStatus>,
     val count = speeds.size + if (includeSummary) 1 else 0
     val rotationCount = if (count > 0) count else activeBotItems.size
     val speedItem = if (count > 0) speeds.getOrNull(ui.activityTickerIndex % count) else null
-    LaunchedEffect(roomID, rotationCount) {
-        if (ui.activityTickerIndex >= rotationCount) ui.activityTickerIndex = 0
-        if (rotationCount > 1) {
-            while (true) {
-                delay(3200)
-                ui.activityTickerIndex = (ui.activityTickerIndex + 1) % rotationCount
+    // A turn can change without changing the member list. Progress and speed labels can update in place.
+    val turns = activeBotItems.map { Triple(it.ref, it.startedAtMs, it.speed?.scope) }
+    key(roomID, turns, includeSummary) {
+        LaunchedEffect(activeBotItems.map { it.key }) {
+            if (ui.activityTickerIndex >= rotationCount) ui.activityTickerIndex = 0
+            if (rotationCount > 1) {
+                while (true) {
+                    delay(3200)
+                    ui.activityTickerIndex = (ui.activityTickerIndex + 1) % rotationCount
+                }
             }
         }
     }

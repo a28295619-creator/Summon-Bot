@@ -209,6 +209,7 @@ export function clearSpeed(service, args = {}, context = { actor: { kind: 'user'
       if (expectedRev != null) assertRevision(0, Number(expectedRev));
       totalInFlight = overrideInheritedSpeed({ service, totalInFlight, id, roomId, context, nowIso, clearedIds, ...standardTarget });
     } else if (scopeKind === 'room_engine' && roomId && (args.engine_id || 'codex') === 'codex' && inheritedCodexAccelerated) {
+      if (expectedRev != null) assertRevision(0, Number(expectedRev));
       totalInFlight = overrideInheritedSpeed({ service, totalInFlight, id, roomId, context, nowIso, clearedIds });
     } else if (roomId && !args.setting_id && !args.scope && !args.task_id && !args.engine_id) {
       totalInFlight = clearRemainingSettings({ service, roomId, totalInFlight, context, nowIso, clearedIds });

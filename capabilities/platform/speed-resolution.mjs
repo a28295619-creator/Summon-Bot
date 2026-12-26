@@ -1,14 +1,14 @@
 import { discoverSpeedCapabilities, isAcceleratedSpeed, readLocalCodexAccountId, readLocalCodexModelsCache } from '../models/inference-speed.mjs';
-import { speedSettingId, speedSettingRecords } from './speed-records.mjs';
+import { LIVE_SESSION_STATUSES, speedSettingId, speedSettingRecords } from './speed-records.mjs';
 import { connectionMatchesLocalCodex } from './speed-targets.mjs';
 
-function inheritedFast(caps) {
+function inheritedFast(caps, getAccount = readLocalCodexAccountId) {
   const fast = caps.tiers?.fast;
   if (caps.inherited_default?.speed !== 'fast' || fast?.status !== 'supported'
       || caps.billing?.mode !== 'subscription_allowance' || caps.billing.requires_explicit_cost_auth) return null;
   const cachedAccount = caps.source === 'codex_models_cache' && readLocalCodexModelsCache().accountId;
   if (cachedAccount || caps.target_kind === 'engine') {
-    const localAccount = readLocalCodexAccountId();
+    const localAccount = getAccount();
     if (!localAccount || (cachedAccount && cachedAccount !== localAccount)) return null;
   }
   return fast;
@@ -78,10 +78,63 @@ export function resolveChatSpeed(service, { roomId, purpose, connectionId, model
   return resolveEligibleChatSpeed({ service, setting, conn, caps, modelId, purpose, roomId });
 }
 
+function codexEngineCaps(service, modelId) {
+  const discoveredModels = service.engines?.cachedModels?.('codex')?.models || [];
+  return discoverSpeedCapabilities({ engineId: 'codex', modelId, discoveredModels });
+}
+
+function bindingApplies(setting) {
+  return setting && (setting.active || !setting.closed_reason);
+}
+
+function taskSpeedIds({ roomId, taskId, sessionId, engineId }) {
+  const candidates = [];
+  if (taskId) candidates.push(speedSettingId({ roomId, scopeKind: 'task_engine', taskId, engineId }));
+  if (sessionId) candidates.push(speedSettingId({ roomId, scopeKind: 'task_engine', sessionId, engineId }));
+  return candidates;
+}
+
+// Project eligibility for a subsequent turn. Do not resolve a task here: that can pause a binding.
+export function inheritedCodexTargets(service, sessions, settings, { roomId = null, defaultModelId = null } = {}) {
+  const running = service.getExecutions()?.platform?.exec?.running;
+  const byId = new Map(settings.map(s => [s.id, s]));
+  const inheritedRooms = new Map();
+  const byModel = new Map();
+  let account;
+  const getAccount = () => {
+    if (account === undefined) account = readLocalCodexAccountId();
+    return account;
+  };
+  const eligible = modelId => {
+    if (!modelId) return null;
+    if (!byModel.has(modelId)) byModel.set(modelId, inheritedFast(codexEngineCaps(service, modelId), getAccount));
+    return byModel.get(modelId);
+  };
+  for (const s of sessions) {
+    if (!s || s.authority_revoked || s.control?.state === 'paused' || !LIVE_SESSION_STATUSES.has(s.status)
+        || (s.work_engine?.id || s.engine) !== 'codex') continue;
+    const rid = s.origin_room?.id || (s.space?.kind === 'room' ? s.space.id : null);
+    if (!rid || (roomId && rid !== roomId) || inheritedRooms.has(rid)) continue;
+    const live = running?.get(s.id);
+    const target = live?.engineSpeed;
+    if (target?.localSubscription !== true || target.roomId !== rid || target.sessionId !== s.id
+        || (target.taskId && target.taskId !== s.task_id)
+        || live.settled || live.stopping || live.pendingSpeed || (s.latest_call_id && live.opId !== s.latest_call_id)) continue;
+    const id = speedSettingId({ roomId: rid, scopeKind: 'room_engine', engineId: 'codex' });
+    const saved = byId.get(id);
+    if (bindingApplies(saved) && (saved.active || saved.override_inherited)) continue;
+    const taskIds = taskSpeedIds({ roomId: rid, taskId: s.task_id, sessionId: s.id, engineId: 'codex' });
+    if (taskIds.some(cid => bindingApplies(byId.get(cid)))) continue;
+    const modelId = live.reportedModel || target.modelId;
+    const fast = eligible(modelId);
+    if (fast) inheritedRooms.set(rid, { id, room_id: rid, revision: saved?.revision ?? 0, model_id: modelId, speed: 'fast', label: fast.label });
+  }
+  return { inheritedRooms, defaultFast: eligible(defaultModelId) };
+}
+
 export function resolveEngineSpeed(service, { roomId, taskId = null, sessionId = null, engineId = 'codex', modelId = null, localSubscription = true }) {
   if (!roomId || engineId !== 'codex') return null;
-  const discoveredModels = service.engines?.cachedModels?.(engineId)?.models || [];
-  const caps = discoverSpeedCapabilities({ engineId, modelId, discoveredModels });
+  const caps = codexEngineCaps(service, modelId);
   return resolveCodexTurn(service, { roomId, taskId, sessionId, modelId, caps, localSubscription });
 }
 
@@ -94,7 +147,7 @@ function resolveCodexTurn(service, { roomId, taskId, sessionId, modelId, caps, l
   // 2. Room-level engine setting (either active acceleration OR explicit standard override of inherited config)
   const roomEngId = speedSettingId({ roomId, scopeKind: 'room_engine', engineId });
   const roomEng = service.store.get(speedSettingRecords, roomEngId);
-  if (roomEng && (roomEng.active || !roomEng.closed_reason)) {
+  if (bindingApplies(roomEng)) {
     if (roomEng.active && isAcceleratedSpeed(roomEng.speed) && roomEng.eligibility === 'eligible') {
       const tierCap = caps.tiers?.[roomEng.speed];
       if (tierCap && tierCap.status !== 'unsupported') {
@@ -211,12 +264,9 @@ function resolveEligibleChatSpeed({ service, setting, conn, caps, modelId, purpo
 }
 
 function resolveTaskSpeed({ service, taskId, roomId, engineId, sessionId, modelId, caps }) {
-  const candidates = [];
-  if (taskId) candidates.push(speedSettingId({ roomId, scopeKind: 'task_engine', taskId, engineId }));
-  if (sessionId) candidates.push(speedSettingId({ roomId, scopeKind: 'task_engine', sessionId, engineId }));
-  for (const cid of candidates) {
+  for (const cid of taskSpeedIds({ roomId, taskId, sessionId, engineId })) {
     const taskSetting = service.store.get(speedSettingRecords, cid);
-    if (taskSetting && (taskSetting.active || !taskSetting.closed_reason)) {
+    if (bindingApplies(taskSetting)) {
       if (taskSetting.active && isAcceleratedSpeed(taskSetting.speed) && taskSetting.eligibility === 'eligible') {
         const tierCap = caps.tiers?.[taskSetting.speed];
         if (tierCap && tierCap.status !== 'unsupported') {
