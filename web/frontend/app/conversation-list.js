@@ -11,7 +11,7 @@ import {
   isFocusRoom, isShelvedRoom, isSummonHubRoom, roomShelfPolicy, state, ui,
 } from './state.js';
 import { displayMedia } from './viewport.js';
-import { WORK_PHASE_RANK, formatElapsedClock, parseTimestampMs, roomLiveActivities } from './work-state.js';
+import { WORK_PHASE_RANK, formatElapsedClock, formatLivePhaseLabel, parseTimestampMs, roomLiveActivities } from './work-state.js';
 
 function roomReadMarkers() {
   if (ui.readMarkersEpoch !== ui.historyEpoch || !ui.readMarkers) {
@@ -97,10 +97,10 @@ function roomLivePreview(room) {
   const hasWaitingInput = displayItems.some(it => it.phase === 'waiting_input');
   const hasRunning = displayItems.some(it => it.phase !== 'waiting_input');
   const preview = hasWaitingInput
-    ? `${primary.name} · 等待输入`
+    ? (primary.botId ? `${primary.name} · 等待输入` : '等你回复…')
     : displayItems.length > 1
       ? `${displayItems.length} 位伙伴工作中`
-      : `${primary.name} · 工作中`;
+      : (primary.botId ? `${primary.name} · ${formatLivePhaseLabel(primary)}` : formatLivePhaseLabel(primary, { ellipsis: true }));
   return { primary, items: displayItems, hasWaitingInput, hasRunning, preview };
 }
 
@@ -264,10 +264,10 @@ export function focusNotePreview(entry) {
   if (entry.running || entry.hasWaitingInput) {
     const live = roomLivePreview(room);
     if (live) {
-      const isLead = live.primary?.botId === room.lead_bot_id || live.primary?.name === 'Summon';
-      if (live.hasWaitingInput) return isLead ? '正在等你回复…' : `${live.primary.name} · 等待输入`;
+      const isLead = !live.primary?.botId || live.primary?.botId === room.lead_bot_id || live.primary?.name === 'Summon';
+      if (live.hasWaitingInput) return isLead ? '等你回复…' : `${live.primary.name} · 等待输入`;
       if (live.items.length > 1) return `${live.items.length} 位伙伴工作中…`;
-      return isLead ? '正在思考与处理…' : `${live.primary.name} · 工作中`;
+      return isLead ? formatLivePhaseLabel(live.primary, { ellipsis: true }) : `${live.primary.name} · ${formatLivePhaseLabel(live.primary)}`;
     }
     return entry.preview || '正在处理…';
   }
@@ -343,15 +343,15 @@ function cleanHubSpeech(text) {
 export function hubCardSpeech(entry) {
   const room = entry?.room;
   if (!room) return { text: '随手问点什么、搜动态，或说“几天后提醒我…”', empty: true };
-  if (entry.running) {
+  if (entry.running || entry.hasWaitingInput) {
     const live = roomLivePreview(room);
     if (live) {
-      const isLead = live.primary?.botId === room.lead_bot_id || live.primary?.name === 'Summon';
+      const isLead = !live.primary?.botId || live.primary?.botId === room.lead_bot_id || live.primary?.name === 'Summon';
       const text = live.hasWaitingInput
-        ? (isLead ? '正在等你回复…' : `${live.primary.name} · 等待输入`)
+        ? (isLead ? '等你回复…' : `${live.primary.name} · 等待输入`)
         : live.items.length > 1
           ? `${live.items.length} 位伙伴正在处理…`
-          : (isLead ? '正在思考与处理…' : `${live.primary.name} · 工作中`);
+          : (isLead ? formatLivePhaseLabel(live.primary, { ellipsis: true }) : `${live.primary.name} · ${formatLivePhaseLabel(live.primary)}`);
       return { text, empty: false };
     }
   }

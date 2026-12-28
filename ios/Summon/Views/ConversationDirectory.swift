@@ -9,6 +9,151 @@ struct ConversationDirectory {
     let query: String
     let org: HomeOrganization
 
+    private struct LivePhaseItem {
+        let botID: String?
+        let name: String
+        let phase: String
+        let engine: String?
+    }
+
+    private func engineShortName(_ raw: String?) -> String {
+        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return "" }
+        switch trimmed.lowercased() {
+        case "codex": return "Codex"
+        case "claude-code": return "Claude Code"
+        case "agy": return "AGY"
+        case "opencode": return "OpenCode"
+        case "grok-build": return "Grok Build"
+        case "pi": return "Pi"
+        default: return trimmed
+        }
+    }
+
+    private func phaseRank(_ phase: String) -> Int {
+        switch phase {
+        case "waiting_input": return 5
+        case "session": return 4
+        case "tool": return 3
+        case "thinking", "waiting_return": return 2
+        case "planned": return 1
+        default: return 0
+        }
+    }
+
+    private func phaseLabel(phase: String, engine: String?, ellipsis: Bool) -> String {
+        let suffix = ellipsis ? "…" : ""
+        switch phase {
+        case "waiting_input":
+            return "等你回复\(suffix)"
+        case "session":
+            let normalized = engine?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
+            if normalized == "exec" { return "正在执行命令\(suffix)" }
+            let name = engineShortName(engine)
+            return name.isEmpty ? "等待工作引擎返回\(suffix)" : "等待 \(name) 返回\(suffix)"
+        case "tool":
+            return "正在执行工具\(suffix)"
+        case "waiting_return":
+            return "等待任务返回\(suffix)"
+        default:
+            return "正在思考\(suffix)"
+        }
+    }
+
+    private func liveStatus(for room: SummonRoom, sameNode: Bool) -> (isWorking: Bool, preview: String?) {
+        guard !room.isArchived, store.isConnected else { return (false, nil) }
+        let activities = sameNode ? store.activitiesForRoom(room.id) : (room.activities ?? [])
+        let rawExecs = (sameNode ? (store.workStateForRoom(room.id)?.live_executions ?? store.activeExecutionsForRoom(room.id)) : (room.work_state?.live_executions ?? []))
+            .filter { SummonStore.workingExecutionStatuses.contains($0["status"].stringValue) }
+            .sorted { a, b in
+                let aConv = (a["execution_ref"]["kind"].string == "conversation" || a["kind"].string == "conversation") ? 1 : 0
+                let bConv = (b["execution_ref"]["kind"].string == "conversation" || b["kind"].string == "conversation") ? 1 : 0
+                return aConv < bConv
+            }
+        var engineByRefID: [String: String] = [:]
+        for exec in rawExecs {
+            if let refID = exec["execution_ref"]["id"].string ?? exec["id"].string,
+               let eng = exec["engine"].string, !eng.isEmpty {
+                engineByRefID[refID] = eng
+            }
+        }
+        var seen = Set<String>()
+        var items: [LivePhaseItem] = []
+        for act in activities {
+            let phase = act.phase ?? "thinking"
+            if phase == "planned" { continue }
+            guard store.bot(id: act.bot_id)?.isPaused != true else { continue }
+            guard !seen.contains(act.bot_id) else { continue }
+            seen.insert(act.bot_id)
+            let botName = store.bot(id: act.bot_id)?.name ?? act.bot_id
+            let refID = act.execution_ref?.id
+            let engine = act.engine ?? (refID.flatMap { engineByRefID[$0] })
+            items.append(LivePhaseItem(botID: act.bot_id, name: botName, phase: phase, engine: engine))
+        }
+        for exec in rawExecs {
+            let rawBotID = exec["execution_actor"]["id"].string ?? exec["bot_id"].string ?? ""
+            if !rawBotID.isEmpty, store.bot(id: rawBotID)?.isPaused == true { continue }
+            let key = !rawBotID.isEmpty ? rawBotID : (exec["execution_ref"]["id"].string ?? exec["id"].string ?? "")
+            guard !key.isEmpty, !seen.contains(key) else { continue }
+            seen.insert(key)
+            let status = exec["status"].stringValue
+            let isConv = exec["execution_ref"]["kind"].string == "conversation" || exec["kind"].string == "conversation"
+            let phase: String
+            let engine: String?
+            if status == "needs_input" || status == "awaiting_input" {
+                phase = "waiting_input"
+                engine = exec["engine"].string
+            } else if isConv {
+                phase = status == "waiting" ? "waiting_return" : "thinking"
+                engine = nil
+            } else {
+                phase = "session"
+                engine = exec["engine"].string
+            }
+            let bot = rawBotID.isEmpty ? nil : store.bot(id: rawBotID)
+            let actorName = bot?.name ?? exec["execution_actor"]["name"].string ?? (engineShortName(engine).isEmpty ? "工作引擎" : engineShortName(engine))
+            items.append(LivePhaseItem(botID: bot?.id, name: actorName, phase: phase, engine: engine))
+        }
+        if items.isEmpty, room.work_state?.summary?.live == true {
+            items.append(LivePhaseItem(botID: nil, name: room.work_state?.summary?.title ?? "工作中", phase: "session", engine: nil))
+        }
+        if items.isEmpty, sameNode, let opt = store.optimisticWorkForRoom(room.id),
+           store.bot(id: opt.botID)?.isPaused != true {
+            let botName = store.bot(id: opt.botID)?.name ?? "Summon"
+            items.append(LivePhaseItem(botID: opt.botID, name: botName, phase: "thinking", engine: nil))
+        }
+        guard !items.isEmpty else { return (false, nil) }
+        let ranked = items.sorted { phaseRank($0.phase) > phaseRank($1.phase) }
+        let substantive = ranked.filter { $0.phase != "fast_read" }
+        let display = substantive.isEmpty ? ranked : substantive
+        let primary = display[0]
+        let hasWaitingInput = display.contains { $0.phase == "waiting_input" }
+        let hasRunning = display.contains { $0.phase != "waiting_input" }
+        let isLead = primary.botID == nil || primary.botID == room.lead_bot_id || primary.name == "Summon"
+        let text: String
+        if room.isFocus || room.isHub {
+            if hasWaitingInput {
+                text = isLead ? "等你回复…" : "\(primary.name) · 等待输入"
+            } else if display.count > 1 {
+                text = "\(display.count) 位伙伴工作中…"
+            } else if isLead {
+                text = phaseLabel(phase: primary.phase, engine: primary.engine, ellipsis: true)
+            } else {
+                text = "\(primary.name) · \(phaseLabel(phase: primary.phase, engine: primary.engine, ellipsis: false))"
+            }
+        } else {
+            if hasWaitingInput {
+                text = primary.botID != nil ? "\(primary.name) · 等待输入" : "等你回复…"
+            } else if display.count > 1 {
+                text = "\(display.count) 位伙伴工作中"
+            } else if primary.botID != nil {
+                text = "\(primary.name) · \(phaseLabel(phase: primary.phase, engine: primary.engine, ellipsis: false))"
+            } else {
+                text = phaseLabel(phase: primary.phase, engine: primary.engine, ellipsis: true)
+            }
+        }
+        return (hasRunning || hasWaitingInput, text)
+    }
+
     var allEntries: [HomeEntry] {
         let multiOnline = store.onlineNodes.count > 1
         let items = store.hubNodes.isEmpty
@@ -17,31 +162,12 @@ struct ConversationDirectory {
         return items.map { (nodeID, nodeName, room) in
             let last = room.lastMessage
             let sameNode = nodeID.isEmpty || nodeID == store.activeNodeID
-            let workingIDs = store.isConnected && sameNode ? store.workingBotIDsForRoom(room.id) : []
-            let activeBot = store.bots.first { workingIDs.contains($0.id) }
-            let hasLiveExec = !room.isArchived && store.isConnected && (
-                room.work_state?.summary?.live == true
-                || (room.work_state?.live_executions ?? []).contains {
-                    SummonStore.workingExecutionStatuses.contains($0["status"].stringValue)
-                }
-            )
-            let isWorkingRoom = activeBot != nil || hasLiveExec
+            let live = liveStatus(for: room, sameNode: sameNode)
+            let isWorkingRoom = live.isWorking
             let singleLine: String
             let fullText: String
-            if let activeBot {
-                if room.isFocus && (activeBot.id == room.lead_bot_id || activeBot.name == "Summon") {
-                    singleLine = "正在思考与处理…"
-                } else {
-                    singleLine = "\(activeBot.name) · 正在处理…"
-                }
-                let raw = SummonMarkdown.stripMarkdown(last?.content ?? "", singleLine: false)
-                fullText = raw.isEmpty ? singleLine : raw
-            } else if hasLiveExec {
-                let summaryText = SummonMarkdown.stripMarkdown(
-                    room.work_state?.summary?.detail ?? room.work_state?.summary?.title ?? "",
-                    singleLine: true
-                )
-                singleLine = summaryText.isEmpty ? "正在执行任务…" : summaryText
+            if let liveText = live.preview {
+                singleLine = liveText
                 let raw = SummonMarkdown.stripMarkdown(last?.content ?? "", singleLine: false)
                 fullText = raw.isEmpty ? singleLine : raw
             } else if let last {

@@ -1,7 +1,7 @@
 import { join, resolve } from 'node:path';
 import { assertInstallationWritable } from '../../../scripts/installation/installation-state.mjs';
 import { inspectServiceLock } from '../../../scripts/installation/service-lock.mjs';
-import { botRef, runtimeFailure, runtimeRecords as R } from '../storage/runtime-records.mjs';
+import { botRef, runtimeFailure, runtimeRecords as R, terminalCallStates } from '../storage/runtime-records.mjs';
 import { protectedEvent } from '../context/run-context.mjs';
 import { connectionPath } from '../agent/connections.mjs';
 import { createRedactor } from './config.mjs';
@@ -328,7 +328,7 @@ export class BotRuntime {
           const touchedRunIds = new Set();
           for (const waitId of waitSet) {
             const wait = inbox.wait(waitId);
-            if (wait && !['inline', 'access_revoked', 'completed', 'failed', 'cancelled', 'stopped'].includes(wait.status)) {
+            if (wait && wait.status !== 'inline' && wait.status !== 'access_revoked' && !terminalCallStates.has(wait.status)) {
               inbox.store.putRecord(R.wait, { ...wait, status: 'cancelled', result_position: wait.result_position || 'cancelled' });
               if (wait.run_id) touchedRunIds.add(wait.run_id);
               changed = true;

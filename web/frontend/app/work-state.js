@@ -9,7 +9,70 @@ function formatLiveStatusText(raw) {
 }
 
 export const WORK_QUIET_THRESHOLD_MS = 75000;
-export const WORK_PHASE_RANK = { waiting_input: 5, session: 4, tool: 3, thinking: 2, planned: 1, fast_read: 0 };
+export const WORK_PHASE_RANK = { waiting_input: 5, session: 4, tool: 3, thinking: 2, waiting_return: 2, planned: 1, fast_read: 0 };
+
+const ENGINE_SHORT_NAMES = {
+  codex: 'Codex',
+  'claude-code': 'Claude Code',
+  agy: 'AGY',
+  opencode: 'OpenCode',
+  'grok-build': 'Grok Build',
+  pi: 'Pi',
+};
+
+export function formatEngineShortName(engine) {
+  const key = String(engine || '').trim();
+  if (!key) return '';
+  return ENGINE_SHORT_NAMES[key.toLowerCase()] || key;
+}
+
+export function formatLivePhaseLabel(item, { ellipsis = false } = {}) {
+  const phase = item?.phase || 'thinking';
+  const suffix = ellipsis ? '…' : '';
+  if (phase === 'waiting_input') return `等你回复${suffix}`;
+  if (phase === 'session') {
+    const rawEngine = String(item?.engine || '').trim().toLowerCase();
+    if (rawEngine === 'exec') return `正在执行命令${suffix}`;
+    const eng = formatEngineShortName(item?.engine);
+    return eng ? `等待 ${eng} 返回${suffix}` : `等待工作引擎返回${suffix}`;
+  }
+  if (phase === 'tool') return `正在执行工具${suffix}`;
+  if (phase === 'waiting_return') return `等待任务返回${suffix}`;
+  return `正在思考${suffix}`;
+}
+
+function classifyExecutionItem(exec) {
+  const needsInput = ['needs_input', 'awaiting_input'].includes(exec.status);
+  if (needsInput) {
+    return {
+      phase: 'waiting_input',
+      engine: exec.engine || null,
+      text: exec.pending_requests?.[0]?.question ? `等待输入：${exec.pending_requests[0].question}` : '等待你的输入',
+    };
+  }
+  const isConversation = exec.execution_ref?.kind === 'conversation' || exec.kind === 'conversation';
+  if (isConversation) {
+    const isWaiting = exec.status === 'waiting';
+    return {
+      phase: isWaiting ? 'waiting_return' : 'thinking',
+      engine: null,
+      text: formatLiveStatusText(exec.live_progress || (isWaiting ? '等待任务返回' : '正在思考')),
+    };
+  }
+  return {
+    phase: 'session',
+    engine: exec.engine || null,
+    text: formatLiveStatusText(exec.live_progress || exec.work_summary || '正在执行任务'),
+  };
+}
+
+function sortLiveExecutions(execs) {
+  return [...(execs || [])].sort((a, b) => {
+    const aConv = (a?.execution_ref?.kind === 'conversation' || a?.kind === 'conversation') ? 1 : 0;
+    const bConv = (b?.execution_ref?.kind === 'conversation' || b?.kind === 'conversation') ? 1 : 0;
+    return aConv - bConv;
+  });
+}
 
 export function parseTimestampMs(value) {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
@@ -37,36 +100,42 @@ export function formatQuietDuration(ms) {
 
 export function collectRoomActivityItems(room, members) {
   const seen = new Set(), items = [];
+  const execs = sortLiveExecutions(ui.roomExecutions || []);
+  const engineByRefId = new Map();
+  for (const exec of execs) {
+    const refId = exec?.execution_ref?.id || exec?.id;
+    if (refId && exec?.engine) engineByRefId.set(refId, exec.engine);
+  }
   for (const act of ui.roomActivities || []) {
     const botId = act.bot_id;
     if (!botId || !botById(botId) || seen.has(botId)) continue;
     seen.add(botId);
+    const refId = act.execution_ref?.id;
     items.push({
       botId,
       name: nameOf(botId),
       text: act.text || '正在处理中',
       workSummary: act.work_summary || null,
       phase: act.phase || 'thinking',
+      engine: act.engine || (refId ? engineByRefId.get(refId) || null : null),
       ref: act.execution_ref || null,
       startedAt: parseTimestampMs(act.started_at),
       updatedAt: parseTimestampMs(act.updated_at || act.started_at),
     });
   }
-  for (const exec of ui.roomExecutions || []) {
+  for (const exec of execs) {
     if (!LIVE_EXEC_STATUSES.has(exec.status)) continue;
     const botId = exec.execution_actor?.id || exec.bot_id;
     if (!botId || !botById(botId) || seen.has(botId)) continue;
     seen.add(botId);
-    const needsInput = ['needs_input', 'awaiting_input'].includes(exec.status);
-    const text = needsInput
-      ? (exec.pending_requests?.[0]?.question ? `等待输入：${exec.pending_requests[0].question}` : '等待你的输入')
-      : formatLiveStatusText(exec.live_progress || exec.work_summary || '正在执行任务');
+    const meta = classifyExecutionItem(exec);
     items.push({
       botId,
       name: nameOf(botId),
-      text,
+      text: meta.text,
       workSummary: exec.work_summary || null,
-      phase: needsInput ? 'waiting_input' : 'session',
+      phase: meta.phase,
+      engine: meta.engine,
       ref: exec.execution_ref,
       startedAt: parseTimestampMs(exec.created_at),
       updatedAt: parseTimestampMs(exec.updated_at || exec.created_at),
@@ -81,6 +150,7 @@ export function collectRoomActivityItems(room, members) {
         text: room.auto_title_pending ? '正在理解需求并命名群聊' : '正在工作',
         workSummary: null,
         phase: 'thinking',
+        engine: null,
         ref: null,
         startedAt: opt.startedAt,
         updatedAt: opt.startedAt,
@@ -233,38 +303,44 @@ export function roomLiveActivities(room) {
     return collectRoomActivityItems(room, members);
   }
   const seen = new Set(), items = [];
+  const execs = sortLiveExecutions(room.work_state?.live_executions || []);
+  const engineByRefId = new Map();
+  for (const exec of execs) {
+    const refId = exec?.execution_ref?.id || exec?.id;
+    if (refId && exec?.engine) engineByRefId.set(refId, exec.engine);
+  }
   for (const act of room.activities || []) {
     const botId = act.bot_id;
     if (!botId || !botById(botId) || seen.has(botId)) continue;
     seen.add(botId);
+    const refId = act.execution_ref?.id;
     items.push({
       botId,
       name: nameOf(botId),
       text: act.text || '正在处理中',
       workSummary: act.work_summary || null,
       phase: act.phase || 'thinking',
+      engine: act.engine || (refId ? engineByRefId.get(refId) || null : null),
       ref: act.execution_ref || null,
       startedAt: parseTimestampMs(act.started_at),
       updatedAt: parseTimestampMs(act.updated_at || act.started_at),
     });
   }
-  for (const exec of room.work_state?.live_executions || []) {
+  for (const exec of execs) {
     if (!LIVE_EXEC_STATUSES.has(exec.status)) continue;
     const rawBotId = exec.execution_actor?.id || exec.bot_id || '';
     const key = rawBotId || exec.id || exec.execution_ref?.id;
     if (!key || seen.has(key)) continue;
     seen.add(key);
     const knownBot = Boolean(rawBotId && botById(rawBotId));
-    const needsInput = ['needs_input', 'awaiting_input'].includes(exec.status);
-    const text = needsInput
-      ? (exec.pending_requests?.[0]?.question ? `等待输入：${exec.pending_requests[0].question}` : '等待你的输入')
-      : formatLiveStatusText(exec.live_progress || exec.work_summary || '正在执行任务');
+    const meta = classifyExecutionItem(exec);
     items.push({
       botId: knownBot ? rawBotId : null,
-      name: knownBot ? nameOf(rawBotId) : (exec.execution_actor?.name || exec.engine || '工作引擎'),
-      text,
+      name: knownBot ? nameOf(rawBotId) : (exec.execution_actor?.name || formatEngineShortName(exec.engine) || '工作引擎'),
+      text: meta.text,
       workSummary: exec.work_summary || null,
-      phase: needsInput ? 'waiting_input' : 'session',
+      phase: meta.phase,
+      engine: meta.engine,
       ref: exec.execution_ref || null,
       startedAt: parseTimestampMs(exec.created_at),
       updatedAt: parseTimestampMs(exec.updated_at || exec.created_at),
@@ -278,6 +354,7 @@ export function roomLiveActivities(room) {
       text: formatLiveStatusText(summary.detail || summary.progress || summary.title || '正在执行任务'),
       workSummary: summary.detail || summary.title || null,
       phase: 'session',
+      engine: null,
       ref: null,
       startedAt: parseTimestampMs(summary.started_at),
       updatedAt: parseTimestampMs(summary.started_at),
@@ -292,6 +369,7 @@ export function roomLiveActivities(room) {
         text: room.auto_title_pending ? '正在理解需求并命名群聊' : '正在工作',
         workSummary: null,
         phase: 'thinking',
+        engine: null,
         ref: null,
         startedAt: opt.startedAt,
         updatedAt: opt.startedAt,

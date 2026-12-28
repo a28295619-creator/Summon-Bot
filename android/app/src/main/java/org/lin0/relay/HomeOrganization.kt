@@ -117,9 +117,12 @@ internal data class HomeEntry(
     val pinnedPreview: String
         get() {
             if (isWorking) {
-                val liveExec = room.workState?.liveExecutions.orEmpty().firstOrNull {
-                    it["status"].stringValue in setOf("opening", "running", "submitted", "waiting", "queued", "needs_input", "awaiting_input")
+                val liveExecs = room.workState?.liveExecutions.orEmpty().filter {
+                    it["status"].stringValue in liveExecStatuses
                 }
+                val liveExec = liveExecs.firstOrNull {
+                    it["execution_ref"]["kind"].string != "conversation" && it["kind"].string != "conversation"
+                } ?: liveExecs.firstOrNull()
                 val execText = SummonMarkdown.stripMarkdown(
                     liveExec?.get("live_progress")?.string ?: liveExec?.get("work_summary")?.string.orEmpty(),
                     singleLine = true,
@@ -146,9 +149,143 @@ internal data class HomeEntry(
         }
 }
 
+private data class LivePhaseItem(
+    val botId: String?,
+    val name: String,
+    val phase: String,
+    val engine: String?,
+)
+
+private val liveExecStatuses = setOf("opening", "running", "submitted", "waiting", "queued", "needs_input", "awaiting_input")
+
+private fun engineShortName(raw: String?): String {
+    val trimmed = raw?.trim().orEmpty()
+    if (trimmed.isEmpty()) return ""
+    return when (trimmed.lowercase()) {
+        "codex" -> "Codex"
+        "claude-code" -> "Claude Code"
+        "agy" -> "AGY"
+        "opencode" -> "OpenCode"
+        "grok-build" -> "Grok Build"
+        "pi" -> "Pi"
+        else -> trimmed
+    }
+}
+
+private fun livePhaseRank(phase: String): Int = when (phase) {
+    "waiting_input" -> 5
+    "session" -> 4
+    "tool" -> 3
+    "thinking", "waiting_return" -> 2
+    "planned" -> 1
+    else -> 0
+}
+
+private fun livePhaseLabel(phase: String, engine: String?, ellipsis: Boolean): String {
+    val suffix = if (ellipsis) "…" else ""
+    return when (phase) {
+        "waiting_input" -> "等你回复$suffix"
+        "session" -> {
+            val normalized = engine?.trim()?.lowercase().orEmpty()
+            if (normalized == "exec") {
+                "正在执行命令$suffix"
+            } else {
+                val eng = engineShortName(engine)
+                if (eng.isEmpty()) "等待工作引擎返回$suffix" else "等待 $eng 返回$suffix"
+            }
+        }
+        "tool" -> "正在执行工具$suffix"
+        "waiting_return" -> "等待任务返回$suffix"
+        else -> "正在思考$suffix"
+    }
+}
+
+private fun resolveRoomLiveStatus(store: SummonStore, room: SummonRoom, sameNode: Boolean): Pair<Boolean, String?> {
+    if (room.isArchived || !store.isConnected) return false to null
+    val activities = if (sameNode) store.activitiesForRoom(room.id) else room.activities.orEmpty()
+    val rawExecs = (if (sameNode) (store.workStateForRoom(room.id)?.liveExecutions ?: store.activeExecutionsForRoom(room.id)) else room.workState?.liveExecutions.orEmpty())
+        .filter { it["status"].stringValue in liveExecStatuses }
+        .sortedBy { if (it["execution_ref"]["kind"].string == "conversation" || it["kind"].string == "conversation") 1 else 0 }
+    val engineByRefId = buildMap {
+        for (exec in rawExecs) {
+            val refId = exec["execution_ref"]["id"].string ?: exec["id"].string
+            val eng = exec["engine"].string
+            if (!refId.isNullOrBlank() && !eng.isNullOrBlank()) put(refId, eng)
+        }
+    }
+    val seen = mutableSetOf<String>()
+    val items = mutableListOf<LivePhaseItem>()
+    for (act in activities) {
+        val phase = act.phase ?: "thinking"
+        if (phase == "planned") continue
+        if (store.bot(act.botId)?.isPaused == true) continue
+        if (!seen.add(act.botId)) continue
+        val name = store.bot(act.botId)?.name ?: act.botId
+        val engine = act.engine ?: act.executionRef?.id?.let { engineByRefId[it] }
+        items.add(LivePhaseItem(act.botId, name, phase, engine))
+    }
+    for (exec in rawExecs) {
+        val rawBotId = exec["execution_actor"]["id"].string ?: exec["bot_id"].string.orEmpty()
+        if (rawBotId.isNotEmpty() && store.bot(rawBotId)?.isPaused == true) continue
+        val key = rawBotId.ifEmpty { exec["execution_ref"]["id"].string ?: exec["id"].string.orEmpty() }
+        if (key.isEmpty() || !seen.add(key)) continue
+        val status = exec["status"].stringValue
+        val isConv = exec["execution_ref"]["kind"].string == "conversation" || exec["kind"].string == "conversation"
+        val phase: String
+        val engine: String?
+        if (status == "needs_input" || status == "awaiting_input") {
+            phase = "waiting_input"
+            engine = exec["engine"].string
+        } else if (isConv) {
+            phase = if (status == "waiting") "waiting_return" else "thinking"
+            engine = null
+        } else {
+            phase = "session"
+            engine = exec["engine"].string
+        }
+        val bot = rawBotId.takeIf { it.isNotEmpty() }?.let { store.bot(it) }
+        val actorName = bot?.name ?: exec["execution_actor"]["name"].string ?: engineShortName(engine).ifEmpty { "工作引擎" }
+        items.add(LivePhaseItem(bot?.id, actorName, phase, engine))
+    }
+    if (items.isEmpty() && room.workState?.summary?.live == true) {
+        items.add(LivePhaseItem(null, room.workState?.summary?.title.orEmpty().ifEmpty { "工作中" }, "session", null))
+    }
+    if (items.isEmpty() && sameNode) {
+        val opt = store.optimisticWorkForRoom(room.id)
+        if (opt != null && store.bot(opt.botId)?.isPaused != true) {
+            items.add(LivePhaseItem(opt.botId, store.bot(opt.botId)?.name ?: "Summon", "thinking", null))
+        }
+    }
+    if (items.isEmpty()) return false to null
+    val ranked = items.sortedByDescending { livePhaseRank(it.phase) }
+    val substantive = ranked.filter { it.phase != "fast_read" }
+    val display = substantive.ifEmpty { ranked }
+    val primary = display.first()
+    val hasWaitingInput = display.any { it.phase == "waiting_input" }
+    val hasRunning = display.any { it.phase != "waiting_input" }
+    val isLead = primary.botId == null || primary.botId == room.leadBotId || primary.name == "Summon"
+    val isFocusOrHub = room.isFocus || room.id == SUMMON_HUB_ROOM_ID
+    val text = if (isFocusOrHub) {
+        when {
+            hasWaitingInput -> if (isLead) "等你回复…" else "${primary.name} · 等待输入"
+            display.size > 1 -> "${display.size} 位伙伴工作中…"
+            isLead -> livePhaseLabel(primary.phase, primary.engine, ellipsis = true)
+            else -> "${primary.name} · ${livePhaseLabel(primary.phase, primary.engine, ellipsis = false)}"
+        }
+    } else {
+        when {
+            hasWaitingInput -> if (primary.botId != null) "${primary.name} · 等待输入" else "等你回复…"
+            display.size > 1 -> "${display.size} 位伙伴工作中"
+            primary.botId != null -> "${primary.name} · ${livePhaseLabel(primary.phase, primary.engine, ellipsis = false)}"
+            else -> livePhaseLabel(primary.phase, primary.engine, ellipsis = true)
+        }
+    }
+    return (hasRunning || hasWaitingInput) to text
+}
+
 @Composable
 internal fun HomeContext.rememberEntries(): List<HomeEntry> {
-    val allEntries = remember(store.rooms, store.bots, store.hubNodes, store.filterNodeID, store.remoteNodeRooms, store.remoteNodeBots, store.isConnected, store.settings.userName, store.roomActivities, store.activeNodeID) {
+    val allEntries = remember(store.rooms, store.bots, store.hubNodes, store.filterNodeID, store.remoteNodeRooms, store.remoteNodeBots, store.isConnected, store.settings.userName, store.roomActivities, store.roomWorkStates, store.roomExecutions, store.optimisticRoomWork, store.activeNodeID) {
         val groupRooms = store.rooms.filter { it.isGroup }
         val multiOnline = store.onlineNodes.size > 1
 
@@ -161,21 +298,9 @@ internal fun HomeContext.rememberEntries(): List<HomeEntry> {
             .map { (nodeId, nodeName, room) ->
                 val last = room.lastMessage
                 val sameNode = nodeId.isEmpty() || nodeId == store.activeNodeID
-                val workingIDs = if (store.isConnected && sameNode) store.workingBotIDsForRoom(room.id) else emptySet()
-                val activeBot = store.bots.firstOrNull { it.id in workingIDs }
-                val hasLiveExec = !room.isArchived && store.isConnected && (
-                    room.workState?.summary?.live == true
-                        || room.workState?.liveExecutions.orEmpty().any {
-                            it["status"].stringValue in setOf("opening", "running", "submitted", "waiting", "queued", "needs_input", "awaiting_input")
-                        }
-                )
-                val isWorkingRoom = activeBot != null || hasLiveExec
+                val (isWorkingRoom, livePreview) = resolveRoomLiveStatus(store, room, sameNode)
                 val summary = when {
-                    activeBot != null -> if (room.isFocus && (activeBot.id == room.leadBotId || activeBot.name == "Summon")) "正在思考与处理…" else "${activeBot.name} · 正在处理…"
-                    hasLiveExec -> SummonMarkdown.stripMarkdown(
-                        room.workState?.summary?.detail ?: room.workState?.summary?.title.orEmpty(),
-                        singleLine = true,
-                    ).ifEmpty { "正在执行任务…" }
+                    livePreview != null -> livePreview
                     last != null && last.card != null -> {
                         val c = last.card
                         val src = c["source_room_name"].string ?: c["title"].string ?: when (c["kind"].string) {

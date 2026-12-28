@@ -478,6 +478,25 @@ export class DeliveryDispatcher {
         continue;
       }
       runs = runs.filter(run => !run.retry_at || Date.parse(run.retry_at) <= Date.now());
+      const hollowWaiting = runs.filter(candidate => candidate.state === 'waiting' && !inbox.hasOpenWaits(candidate.id) &&
+        !(candidate.route_ids || []).some(routeId => {
+          const r = inbox.store.getRecord(R.route, routeId);
+          return r?.state === 'pending' && Boolean(inbox.event(r.event_id));
+        }));
+      if (hollowWaiting.length) {
+        let stagedInputs = false;
+        for (const candidate of hollowWaiting) {
+          const finalState = candidate.result ? 'completed' : 'stopped';
+          inbox.putRun({ id: candidate.id, state: finalState });
+          if (['room', 'pi'].includes(conversation?.kind) && candidate.result) {
+            this.recovery.receipts?.stageInputs?.(inbox, conversation, candidate.id, finalState, candidate.result);
+            stagedInputs = true;
+          }
+          inbox.cleanupTerminalRun(conversation.id, candidate.id);
+        }
+        if (stagedInputs) this.recovery.receipts?.flushInputs?.(inbox);
+        runs = runs.filter(candidate => !hollowWaiting.includes(candidate));
+      }
       const eligible = runs.find(run => run.state === 'waiting' && this.ledger.waitReady(inbox, run));
       let run = eligible || runs.find(run => run.state !== 'waiting');
       if (run && run.state === 'pending' && !run.receipt_group && !inbox.hasOpenWaits(run.id) &&

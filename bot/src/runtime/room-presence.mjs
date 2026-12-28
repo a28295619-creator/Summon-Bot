@@ -202,6 +202,7 @@ export class RoomPresence {
           bot_id: botId,
           phase: needsInput ? 'waiting_input' : 'session',
           text,
+          engine: session.engine || null,
           work_summary: session.work_summary || null,
           execution_ref: sessionRef(session.id),
           ...liveSpeedFields(this.platform, roomId, sessionRef(session.id), session),

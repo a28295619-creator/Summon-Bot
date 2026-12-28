@@ -4,6 +4,7 @@ import { isVerifiedNativeToolRecord, supportsSearchSource } from '../services/we
 import { discoverLocalTools } from './local-history-scanner.mjs';
 import { migrateSharedKnowledgeBase } from './cognition-migration.mjs';
 import { conversationRecords, sessionRecords } from './executions.mjs';
+import { callRecords, receiptOutcomes, waitRecords } from './calls.mjs';
 
 export class PlatformStartup {
   constructor({
@@ -197,6 +198,17 @@ export function recoverCalls({
       if (session.control?.stop_status === 'pending') {
         const { affected_targets: _ignored, ...restControl } = session.control;
         store.save(sessionRecords, { id: session.id, control: { ...restControl, state: 'active', stop_status: 'stopped' } });
+      }
+    }
+    // Heal legacy platform-waits left in 'processed' after non-terminal progress receipts.
+    for (const row of store.db.prepare(`SELECT data FROM records WHERE kind='platform-waits' AND json_extract(data,'$.status')='processed'`).all()) {
+      const wait = JSON.parse(row.data);
+      const call = wait.call_id ? store.get(callRecords, wait.call_id) : null;
+      if (!call || receiptOutcomes.has(call.status)) {
+        calls.recordSettledWait?.(wait, 'processed', wait.result_position || null, wait.availability);
+        store.remove(waitRecords, wait.id);
+      } else {
+        store.save(waitRecords, { id: wait.id, status: 'waiting', updated_at: new Date().toISOString() });
       }
     }
     // Reconcile dispatch blocks recorded during update drain / restart window (P0.5)

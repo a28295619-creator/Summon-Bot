@@ -45,7 +45,8 @@ export class DeliveryReceipts {
             this.onWaitSettled?.(live, wait.state, resultPosition, availability);
             this.store.remove(waitRecords, wait.id);
           } else {
-            this.store.save(waitRecords, { id: wait.id, status: wait.state, availability, processed_at,
+            // Non-terminal progress receipt consumed: return wait to 'waiting' so active indexes and cleanup keep tracking it.
+            this.store.save(waitRecords, { id: wait.id, status: 'waiting', availability, processed_at,
               ...(resultPosition ? { result_position: resultPosition } : {}) });
           }
         }

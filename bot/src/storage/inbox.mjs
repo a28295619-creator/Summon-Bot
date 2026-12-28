@@ -146,7 +146,7 @@ export class Inbox {
       if (!run || !terminalRunStates.has(run.state)) return;
 
       for (const wait of this.waits(runId)) {
-        if (wait.status === 'inline' || wait.status === 'access_revoked' || terminalCallStates.has(wait.status)) {
+        if (wait.status === 'inline' || wait.status === 'access_revoked' || wait.status === 'processed' || terminalCallStates.has(wait.status)) {
           this.store.deleteRecord(R.wait, wait.id);
         }
       }
@@ -294,6 +294,12 @@ export class Inbox {
     this.store.putRecord(R.wait, { ...wait,
       ...(latest && { status: settledStatus, result_position: event.result_position ?? event.id }),
       processed_event_ids: [...new Set([...(wait.processed_event_ids || []), event.id])] });
+    if (latest && terminalCallStates.has(event.status)) {
+      const localCall = this.store.getRecord(R.call, wait.call_id);
+      if (localCall && ['prepared', 'submitting', 'submitted', 'unknown'].includes(localCall.state)) {
+        this.store.putRecord(R.call, { ...localCall, state: event.status, settled_at: now() });
+      }
+    }
   }
 
   attachReturnWaits(conversationId, runId, waits) {

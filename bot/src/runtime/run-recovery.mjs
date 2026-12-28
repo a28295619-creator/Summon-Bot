@@ -4,6 +4,8 @@ import {
 } from '../storage/runtime-records.mjs';
 
 const terminalRunStates = new Set(['completed', 'stopped', 'failed', 'cancelled', 'access_revoked', 'archived']);
+const settledLocalWaitStates = new Set(['inline', 'access_revoked', ...terminalCallStates]);
+const settledPlatformWaitStates = new Set(['inline', 'cancelled', 'access_revoked']);
 
 export class RunRecovery {
   constructor({ platform, inboxes, controls, receipts, inspection, wake, readFor }) {
@@ -19,15 +21,25 @@ export class RunRecovery {
   reconcileReturnWaits(inbox, extraOwnerRunIds = []) {
     const owners = new Set((extraOwnerRunIds || []).filter(Boolean));
     const ts = now();
-    // Reconcile both 'waiting' and 'pending_delivery' local waits against platform truth.
-    const openWaits = [
-      ...inbox.list(R.wait, 'status', 'waiting'),
-      ...inbox.list(R.wait, 'status', 'pending_delivery'),
-    ];
+    // Reconcile all non-terminal local waits (including 'received' and legacy 'processed') against platform truth.
+    const openWaits = inbox.store.listRecords(R.wait)
+      .filter(wait => !settledLocalWaitStates.has(wait.status));
+    const settleLocalCall = (callId, nextStatus) => {
+      if (!callId || !terminalCallStates.has(nextStatus)) return;
+      const localCall = inbox.store.getRecord(R.call, callId);
+      if (localCall && ['prepared', 'submitting', 'submitted', 'unknown'].includes(localCall.state)) {
+        inbox.store.putRecord(R.call, { ...localCall, state: nextStatus, settled_at: ts });
+      }
+    };
     for (const wait of openWaits) {
       const ownerRun = inbox.run(wait.run_id);
       if (!ownerRun || terminalRunStates.has(ownerRun.state)) {
-        inbox.store.putRecord(R.wait, { ...wait, status: 'cancelled', result_position: wait.result_position || 'cancelled' });
+        inbox.store.deleteRecord(R.wait, wait.id);
+        for (const route of inbox.list(R.route, 'wait_id', wait.id)) {
+          if (route.state === 'pending') {
+            inbox.store.putRecord(R.route, { ...route, state: 'cancelled', processed_at: ts, orphan_cleanup: true });
+          }
+        }
         continue;
       }
       const published = this.platform.store.get(waitRecords, wait.id);
@@ -40,13 +52,16 @@ export class RunRecovery {
         );
         if (!call || terminalCallStates.has(call.status) || sessionGoneOrTerminal) {
           const nextStatus = call && terminalCallStates.has(call.status) ? call.status : 'cancelled';
-          inbox.store.putRecord(R.wait, { ...wait, status: nextStatus, result_position: call?.result_ref?.id || nextStatus });
+          inbox.store.putRecord(R.wait, { ...wait, status: nextStatus, result_position: wait.result_position || call?.result_ref?.id || nextStatus });
+          settleLocalCall(wait.call_id, nextStatus);
           for (const route of inbox.list(R.route, 'wait_id', wait.id)) {
             if (route.state === 'pending' && (!inbox.event(route.event_id) || nextStatus === 'cancelled')) {
               inbox.store.putRecord(R.route, { ...route, state: 'cancelled', processed_at: ts, orphan_cleanup: true });
             }
           }
           owners.add(wait.run_id);
+        } else if (wait.status === 'processed') {
+          inbox.store.putRecord(R.wait, { ...wait, status: 'waiting' });
         }
         continue;
       }
@@ -55,15 +70,29 @@ export class RunRecovery {
           ownerRun.conversation_id !== wait.conversation_id) continue;
       if (published.status === 'pending_delivery') {
         this.platform.deliveries.resumeAwaitedReceipt(published);
+        if (wait.status === 'processed') inbox.store.putRecord(R.wait, { ...wait, status: 'waiting' });
       } else if (published.status === 'inline' || terminalCallStates.has(published.status)) {
         inbox.store.putRecord(R.wait, { ...wait, status: published.status, result_position: published.result_position || published.status });
+        settleLocalCall(wait.call_id, published.status);
         owners.add(wait.run_id);
+      } else if (published.status === 'processed') {
+        const call = this.platform.store.get(callRecords, wait.call_id);
+        if (!call || terminalCallStates.has(call.status)) {
+          const nextStatus = call && terminalCallStates.has(call.status) ? call.status : 'cancelled';
+          inbox.store.putRecord(R.wait, { ...wait, status: nextStatus, result_position: published.result_position || wait.result_position || nextStatus });
+          settleLocalCall(wait.call_id, nextStatus);
+          owners.add(wait.run_id);
+        } else if (wait.status === 'processed') {
+          inbox.store.putRecord(R.wait, { ...wait, status: 'waiting' });
+        }
       } else if (published.status === 'access_revoked' && published.latest_event_id === wait.latest_event_id) {
         const route = inbox.store.getRecord(R.route, recordKey(published.latest_event_id, wait.id));
         if (route?.state === 'access_revoked') {
           inbox.settleWait(route, route.state);
           owners.add(wait.run_id);
         }
+      } else if (wait.status === 'processed') {
+        inbox.store.putRecord(R.wait, { ...wait, status: 'waiting' });
       }
     }
     // Heal any pending routes whose backing event no longer exists.
@@ -72,6 +101,8 @@ export class RunRecovery {
       inbox.store.putRecord(R.route, { ...route, state: 'cancelled', processed_at: ts, dangling_event_cleanup: true });
       if (route.run_id) owners.add(route.run_id);
     }
+    // Also sweep any hollow waiting runs that already have zero open waits and zero resolvable pending routes.
+    for (const waitingRun of inbox.runsInStates(['waiting'])) owners.add(waitingRun.id);
     for (const id of owners) {
       const run = inbox.run(id);
       if (!run || run.state !== 'waiting') continue;
@@ -267,11 +298,43 @@ export class RunRecovery {
             status,
           };
           inbox.store.putRecord(R.call, { ...record, state: status, result: slimRecovered, recovered_at: now() });
+          const actualCallTerminal = actual.status !== 'prepared' && terminalCallStates.has(actual.status);
           for (const wait of actual.wait_refs || []) {
             if (wait.run_id !== runId) continue;
             const prior = inbox.wait(wait.id);
-            inbox.store.putRecord(R.wait, { ...wait, ...prior, target: wait.target || prior?.target,
-              ...(wait.status === 'inline' && { status: 'inline', result_position: wait.result_position }) });
+            if (settledPlatformWaitStates.has(wait.status)) {
+              if (!prior) continue;
+              if (!settledLocalWaitStates.has(prior.status)) {
+                inbox.store.putRecord(R.wait, {
+                  ...prior,
+                  target: wait.target || prior.target,
+                  status: wait.status,
+                  result_position: wait.result_position || prior.result_position || wait.status,
+                });
+              }
+              continue;
+            }
+            if (wait.status === 'processed') {
+              if (actualCallTerminal) {
+                if (!prior) continue;
+                if (!settledLocalWaitStates.has(prior.status)) {
+                  inbox.store.putRecord(R.wait, {
+                    ...prior,
+                    target: wait.target || prior.target,
+                    status: actual.status,
+                    result_position: wait.result_position || prior.result_position || actual.result_ref?.id || actual.status,
+                  });
+                }
+                continue;
+              }
+              if (prior && settledLocalWaitStates.has(prior.status)) continue;
+              const activeStatus = prior?.status && prior.status !== 'processed' ? prior.status : 'waiting';
+              inbox.store.putRecord(R.wait, { ...wait, ...prior, target: wait.target || prior?.target, status: activeStatus });
+              continue;
+            }
+            if (prior && settledLocalWaitStates.has(prior.status)) continue;
+            const activeStatus = prior?.status && prior.status !== 'processed' ? prior.status : wait.status;
+            inbox.store.putRecord(R.wait, { ...wait, ...prior, target: wait.target || prior?.target, status: activeStatus });
           }
         });
       } else if (record.state === 'prepared') inbox.store.putRecord(R.call, { ...record, state: 'not_submitted' });

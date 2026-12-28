@@ -319,6 +319,7 @@ struct SummonRoomActivity: Codable, Equatable, Sendable, Identifiable {
     var bot_id: String
     var phase: String?
     var text: String
+    var engine: String?
     var work_summary: String?
     var execution_ref: SummonReference?
     var speed_scope: SummonJSONValue?

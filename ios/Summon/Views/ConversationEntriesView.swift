@@ -22,9 +22,12 @@ struct HomeEntry: Identifiable {
 
     var pinnedPreview: String {
         if isWorking {
-            if let liveExec = (room.work_state?.live_executions ?? []).first(where: {
+            let liveExecs = (room.work_state?.live_executions ?? []).filter {
                 SummonStore.workingExecutionStatuses.contains($0["status"].stringValue)
-            }) {
+            }
+            if let liveExec = liveExecs.first(where: {
+                $0["execution_ref"]["kind"].string != "conversation" && $0["kind"].string != "conversation"
+            }) ?? liveExecs.first {
                 let raw = liveExec["live_progress"].string ?? liveExec["work_summary"].string ?? ""
                 let clean = SummonMarkdown.stripMarkdown(raw, singleLine: true)
                 if !clean.isEmpty { return clean }
