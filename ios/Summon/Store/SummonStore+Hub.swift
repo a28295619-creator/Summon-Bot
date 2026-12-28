@@ -69,9 +69,14 @@ extension SummonStore {
             method: "POST",
             body: .object(["action": .string(action)])
         )
+        if let parsed = SummonRoomSpeed.fromJSON(res["room_speed"]) {
+            let rid = res["room_speed"]["room_id"].string ?? activeRoomID
+            if let rid, !rid.isEmpty { applyRoomSpeedSnapshot(parsed, for: rid) }
+        }
         if let activeID = activeRoomID {
             await loadRoom(activeID)
         }
+        if action.hasPrefix("speed_") { scheduleRefresh(includeRemote: false) }
         _ = try? await loadSummonDetail()
         return res["dispatched_room_id"].string
     }

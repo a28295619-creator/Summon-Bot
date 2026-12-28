@@ -67,6 +67,10 @@ final class SummonStore {
     private(set) var roomWorkStates: [String: SummonRoomWorkState] = [:]
     private(set) var optimisticRoomWork: [String: SummonOptimisticWork] = [:]
     private(set) var roomSuspendedRuns: [String: [SummonJSONValue]] = [:]
+    var roomSpeedSnapshots: [String: SummonRoomSpeed] = [:]
+    var optimisticSpeedTargets: [String: Bool] = [:]
+    var speedLoadingRooms: Set<String> = []
+    var speedErrors: [String: String] = [:]
     var roomMessageStates: [String: [String: SummonJSONValue]] { timeline.roomMessageStates }
     var errorMessage: String?
 
@@ -93,6 +97,13 @@ final class SummonStore {
     @ObservationIgnored private var roomVersions: [String: Int] = [:]
     @ObservationIgnored private var roomStopEpochs: [String: Int] = [:]
     @ObservationIgnored var taskSnapshots: [String: TaskSnapshot] = [:]
+    @ObservationIgnored var knownSpeedTargets: [String: SummonSpeedTarget] = [:]
+    @ObservationIgnored var speedToggleTasks: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored var speedToggleTaskIDs: [String: UUID] = [:]
+    @ObservationIgnored var speedToggleIntents: [String: SpeedToggleIntent] = [:]
+    @ObservationIgnored var speedToggleWaiters: [UUID: (roomID: String, continuation: CheckedContinuation<Void, Never>)] = [:]
+    @ObservationIgnored var speedPanelLoadSeq: [String: Int] = [:]
+    @ObservationIgnored var speedMutationSeq: [String: Int] = [:]
     @ObservationIgnored var scheduledRoomID: String?
     @ObservationIgnored private(set) var nodeGeneration = 0
     @ObservationIgnored private var otherComposers: [String: LocalComposer] = [:]
@@ -153,6 +164,13 @@ final class SummonStore {
         submittingSecrets.removeAll()
         for task in avatarFetchTasks.values { task.cancel() }
         avatarFetchTasks.removeAll()
+        for task in speedToggleTasks.values { task.cancel() }
+        speedToggleTasks.removeAll()
+        speedToggleTaskIDs.removeAll()
+        speedToggleIntents.removeAll()
+        resumeRoomSpeedWaiters()
+        optimisticSpeedTargets.removeAll()
+        speedLoadingRooms.removeAll()
         roomReads.removeAll()
         latestReadsWaiting.removeAll()
         olderReads.removeAll(); scheduledRoomID = nil
@@ -402,6 +420,15 @@ final class SummonStore {
         mergeRoomWork(in: \.rooms, previousRoomTasks: previousRoomTasks)
         mergeRoomWork(in: \.shelvedRooms, previousRoomTasks: previousRoomTasks)
         mergeRoomWork(in: \.archivedRooms, previousRoomTasks: previousRoomTasks)
+        for idx in rooms.indices {
+            rooms[idx].inference_speed = mergeRoomSpeed(rooms[idx].inference_speed, for: rooms[idx].id)
+        }
+        for idx in shelvedRooms.indices {
+            shelvedRooms[idx].inference_speed = mergeRoomSpeed(shelvedRooms[idx].inference_speed, for: shelvedRooms[idx].id)
+        }
+        for idx in archivedRooms.indices {
+            archivedRooms[idx].inference_speed = mergeRoomSpeed(archivedRooms[idx].inference_speed, for: archivedRooms[idx].id)
+        }
         roomTasks = Dictionary(uniqueKeysWithValues: (rooms + shelvedRooms + archivedRooms).compactMap { r in
             let list = roomWorkStates[r.id]?.tasks ?? r.tasks ?? []
             guard !list.isEmpty else { return nil }
@@ -517,11 +544,20 @@ final class SummonStore {
         schedulePersistence()
     }
 
+    func setRoomInferenceSpeed(_ speed: SummonRoomSpeed, for roomID: String) {
+        roomSpeedSnapshots[roomID] = speed
+        if let idx = rooms.firstIndex(where: { $0.id == roomID }) { rooms[idx].inference_speed = speed }
+        if let idx = shelvedRooms.firstIndex(where: { $0.id == roomID }) { shelvedRooms[idx].inference_speed = speed }
+        if let idx = archivedRooms.firstIndex(where: { $0.id == roomID }) { archivedRooms[idx].inference_speed = speed }
+    }
+
     func resetRoomHistory(to epoch: String?) {
         liveStatusRoomID = nil
         historyEpoch = epoch
         timeline.reset()
         roomActivities = [:]; roomSuspendedRuns = [:]; roomExecutions = [:]; roomTasks = [:]; roomWorkStates = [:]
+        roomSpeedSnapshots = [:]; speedErrors = [:]
+        knownSpeedTargets = [:]; speedPanelLoadSeq = [:]; speedMutationSeq = [:]
         roomVersions = [:]; roomStopEpochs = [:]; taskSnapshots = [:]
     }
 
@@ -601,6 +637,7 @@ final class SummonStore {
         updatedRoom.tasks = nextTasks
         updatedRoom.activities = nextActivities
         updatedRoom.work_state = isStaleWorkState ? roomWorkStates[id] : (snapshot.work_state ?? updatedRoom.work_state)
+        updatedRoom.inference_speed = mergeRoomSpeed(snapshot.inference_speed ?? updatedRoom.inference_speed, for: id)
         upsertRoom(updatedRoom)
         if id == activeRoomID {
             liveStatusRoomID = !isStaleWorkState && room(id: id) == updatedRoom ? id : nil
@@ -998,6 +1035,18 @@ final class SummonStore {
     private func clearServerState() {
         for task in avatarFetchTasks.values { task.cancel() }
         avatarFetchTasks.removeAll()
+        for task in speedToggleTasks.values { task.cancel() }
+        speedToggleTasks.removeAll()
+        speedToggleTaskIDs.removeAll()
+        speedToggleIntents.removeAll()
+        resumeRoomSpeedWaiters()
+        knownSpeedTargets.removeAll()
+        speedPanelLoadSeq.removeAll()
+        speedMutationSeq.removeAll()
+        roomSpeedSnapshots = [:]
+        optimisticSpeedTargets = [:]
+        speedLoadingRooms = []
+        speedErrors = [:]
         userProfile = nil; userAvatarImages = [:]
         bots = []; rooms = []; shelvedRooms = []; archivedRooms = []; lastFocusDetached = nil; handledFocusDetachIDs = []; timeline.reset(); roomExecutions = [:]
         roomActivities = [:]; roomTasks = [:]; roomWorkStates = [:]; draftTaskIDs = [:]; draftTaskTitles = [:]; optimisticRoomWork = [:]; roomSuspendedRuns = [:]

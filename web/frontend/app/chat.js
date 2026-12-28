@@ -4,7 +4,6 @@ import { $, esc, formatDay, icon } from './dom.js';
 import { renderRoomPendingPrompts } from './execution-prompts.js';
 import { HUB_FILTER_LABELS, collectHubLiveItems, isLegacySupersededHubCard } from './hub-feed.js';
 import { botActivity, botAvatar, currentAccent, face, nameOf, serverUserProfile } from './identity.js';
-import { renderRoomSpeedHeaderControl, roomSpeedState } from './inference-speed.js';
 import { resizeComposer, updateComposerButton } from './input-size.js';
 import { renderReference } from './message-parts.js';
 import { renderChatMessage } from './messages.js';
@@ -228,18 +227,12 @@ function patchChatHeader(refs, { room, title, archived, members, bot, liveWork, 
   const headerAvatarState = bot
     ? `${bot.id}:${botAvatarSig(bot)}:${workingBotIds.has(bot.id) ? 1 : 0}`
     : `${(room.members || []).slice(0, 4).map(id => `${id}:${botById(id) ? botAvatarSig(id) : ''}:${workingBotIds.has(id) ? 1 : 0}`).join('|')}`;
-  const speedSnap = roomSpeedState(room);
-  const speedOpen = ui.menu === 'speed' && ui.roomId === room.id;
-  const speedPending = ui.speedPendingSync?.[room.id] || null;
-  const speedSig = speedSnap || speedPending
-    ? `${speedSnap?.active ? 1 : 0}|${speedSnap?.badge_label || ''}|${speedSnap?.downgraded ? 1 : 0}|${speedSnap?.paused ? 1 : 0}|${speedSnap?.has_advice ? 1 : 0}|${speedOpen ? 1 : 0}|${speedOpen && ui.speedPanelLoading ? 1 : 0}|${speedOpen && ui.speedBusy ? 1 : 0}|${speedPending?.failedAt || ''}|${speedOpen ? JSON.stringify({ items: speedSnap?.items, quotas: speedSnap?.quotas, advice: speedSnap?.advice, chat_capabilities: speedSnap?.chat_capabilities }) : ''}`
-    : '';
   const canvasCatalog = isHub || archived ? null : getRoomCanvasCatalog(room.id);
   const canvasView = isHub || archived ? null : getRoomCanvasViewState(room.id);
   const canvasSig = canvasCatalog
     ? `${canvasCatalog.files.map(f => f.name).join(',')}|${canvasCatalog.history.length}|${canvasView?.mode || 'chat'}|${canvasView?.file || ''}|${isCanvasChatCollapsed(room.id) ? 1 : 0}|${ui.menu === 'canvas-menu' ? 1 : 0}`
     : '';
-  const headerSig = `${room.id}|${title}|${archived}|${room.room_lifecycle || ''}|${members.length}|${liveWork ? `${liveWork.headerText}|${liveWork.startedAt}|${liveWork.hasWaitingInput}|${liveWork.isQuiet}` : ''}|${isHub ? `${activeHubFilter}|${ui.menu === 'hub-filter'}` : ''}|${!!ui.detailOpen}|${bot ? botActivity(bot).text : ''}|${headerAvatarState}|${speedSig}|${canvasSig}`;
+  const headerSig = `${room.id}|${title}|${archived}|${room.room_lifecycle || ''}|${members.length}|${liveWork ? `${liveWork.headerText}|${liveWork.startedAt}|${liveWork.hasWaitingInput}|${liveWork.isQuiet}` : ''}|${isHub ? `${activeHubFilter}|${ui.menu === 'hub-filter'}` : ''}|${!!ui.detailOpen}|${bot ? botActivity(bot).text : ''}|${headerAvatarState}|${canvasSig}`;
   if (refs._headerSig !== headerSig) {
     const hadFilterMenu = Boolean($('.hub-filter-menu', refs.header));
     refs._headerSig = headerSig;
@@ -264,13 +257,11 @@ function patchChatHeader(refs, { room, title, archived, members, bot, liveWork, 
           </button>${hubFilterMenu}
         </div>`
       : '';
-    const speedControlHtml = archived ? '' : renderRoomSpeedHeaderControl(room);
     refs.header.innerHTML = `<div class="header-left"><button class="mobile-back icon-button" data-action="room-back" aria-label="返回会话">${icon('chevronBack',23)}</button>
         <button type="button" class="sidebar-toggle-btn" data-action="toggle-sidebar" title="收起 / 展开侧栏" aria-label="收起 / 展开侧栏">${icon('panel',18)}</button></div>
       <div class="chat-header-center">
         <button type="button" class="chat-title-pill ${liveWork ? 'is-working' : ''}" data-action="toggle-details" aria-expanded="${!!ui.detailOpen}" title="${isHub ? '查看待触发提醒、常驻伙伴与偏好' : '展开右侧会话详情侧栏'}">${bot ? avatar(bot.id,30,`slot:title:${room.id}`,workingBotIds.has(bot.id) ? 'work' : 'idle') : groupAvatar(room,30,`slot:title-group:${room.id}`)}
           <span class="chat-title-copy"><strong>${esc(title)}</strong>${subtitleHtml}</span></button>
-        ${speedControlHtml}
       </div>
       <div class="chat-header-actions">${archived
           ? `<button type="button" class="secondary-button small-button" data-action="restore-room" data-id="${esc(room.id)}">移出停用</button>`

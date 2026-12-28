@@ -265,6 +265,8 @@ internal suspend fun SummonStore.deliver(id: String, queryFirst: Boolean) {
                 uploaded += SummonReference("file", prepared.id).toJson()
             }
             if (connection != connectionGeneration || node != nodeGeneration || !protocolReady) return
+            awaitPendingRoomSpeed(item.roomID)
+            if (connection != connectionGeneration || node != nodeGeneration || !protocolReady) return
             val body = SummonJson.Obj(buildMap {
                 put("text", SummonJson.Str(message.content)); put("clientId", SummonJson.Str(id))
                 put("attachments", SummonJson.Arr(uploaded)); put("references", SummonJson.Arr(message.references.map(SummonReference::toJson)))

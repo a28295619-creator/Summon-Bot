@@ -2,10 +2,10 @@ import { discoverSpeedCapabilities, isAcceleratedSpeed, readLocalCodexAccountId,
 import { LIVE_SESSION_STATUSES, speedSettingId, speedSettingRecords } from './speed-records.mjs';
 import { connectionMatchesLocalCodex } from './speed-targets.mjs';
 
-function inheritedFast(caps, getAccount = readLocalCodexAccountId) {
-  const fast = caps.tiers?.fast;
-  if (caps.inherited_default?.speed !== 'fast' || fast?.status !== 'supported'
-      || caps.billing?.mode !== 'subscription_allowance' || caps.billing.requires_explicit_cost_auth) return null;
+export function inheritedFast(caps, getAccount = readLocalCodexAccountId) {
+  const fast = caps?.tiers?.fast;
+  if (caps?.inherited_default?.speed !== 'fast' || fast?.status !== 'supported'
+      || caps?.billing?.mode !== 'subscription_allowance' || caps?.billing?.requires_explicit_cost_auth) return null;
   const cachedAccount = caps.source === 'codex_models_cache' && readLocalCodexModelsCache().accountId;
   if (cachedAccount || caps.target_kind === 'engine') {
     const localAccount = getAccount();
@@ -83,8 +83,8 @@ function codexEngineCaps(service, modelId) {
   return discoverSpeedCapabilities({ engineId: 'codex', modelId, discoveredModels });
 }
 
-function bindingApplies(setting) {
-  return setting && (setting.active || !setting.closed_reason);
+export function bindingApplies(setting) {
+  return Boolean(setting && (setting.active || !setting.closed_reason));
 }
 
 function taskSpeedIds({ roomId, taskId, sessionId, engineId }) {

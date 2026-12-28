@@ -5,41 +5,48 @@ struct ComposerShellLayout: Layout {
     let expanded: Bool
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        guard subviews.count >= 3 else { return .zero }
+        guard subviews.count >= 4 else { return .zero }
         let width = proposal.width ?? 320
         let input = subviews[0]
         let leading = subviews[1]
-        let send = subviews[2]
-        let dismiss = subviews.count > 3 ? subviews[3] : nil
+        let speed = subviews[2]
+        let send = subviews[3]
+        let dismiss = subviews.count > 4 ? subviews[4] : nil
 
         let leadingSize = leading.sizeThatFits(.unspecified)
+        let speedSize = speed.sizeThatFits(.unspecified)
         let sendSize = send.sizeThatFits(.unspecified)
         let dismissSize = dismiss?.sizeThatFits(.unspecified) ?? .zero
 
         if expanded {
             let inputWidth = max(40, width - 16)
             let inputSize = input.sizeThatFits(ProposedViewSize(width: inputWidth, height: nil))
-            let row2Height = max(leadingSize.height, max(sendSize.height, dismissSize.height))
+            let row2Height = max(leadingSize.height, max(speedSize.height, max(sendSize.height, dismissSize.height)))
             return CGSize(width: width, height: 3 + inputSize.height + 6 + row2Height)
         } else {
             let gap: CGFloat = 8
-            let inputWidth = max(40, width - leadingSize.width - sendSize.width - gap * 2)
+            let toolGap: CGFloat = 6
+            let trailingWidth = speedSize.width + toolGap + sendSize.width
+            let inputWidth = max(40, width - leadingSize.width - trailingWidth - gap * 2)
             let inputSize = input.sizeThatFits(ProposedViewSize(width: inputWidth, height: nil))
-            let height = max(leadingSize.height, max(sendSize.height, inputSize.height))
+            let height = max(leadingSize.height, max(speedSize.height, max(sendSize.height, inputSize.height)))
             return CGSize(width: width, height: height)
         }
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        guard subviews.count >= 3 else { return }
+        guard subviews.count >= 4 else { return }
         let input = subviews[0]
         let leading = subviews[1]
-        let send = subviews[2]
-        let dismiss = subviews.count > 3 ? subviews[3] : nil
+        let speed = subviews[2]
+        let send = subviews[3]
+        let dismiss = subviews.count > 4 ? subviews[4] : nil
 
         let leadingSize = leading.sizeThatFits(.unspecified)
+        let speedSize = speed.sizeThatFits(.unspecified)
         let sendSize = send.sizeThatFits(.unspecified)
         let dismissSize = dismiss?.sizeThatFits(.unspecified) ?? .zero
+        let toolGap: CGFloat = 6
 
         if expanded {
             let inputWidth = max(40, bounds.width - 16)
@@ -50,28 +57,37 @@ struct ComposerShellLayout: Layout {
                 proposal: ProposedViewSize(width: inputWidth, height: inputSize.height)
             )
             let row2Y = bounds.minY + 3 + inputSize.height + 6
-            let row2Height = max(leadingSize.height, max(sendSize.height, dismissSize.height))
+            let row2Height = max(leadingSize.height, max(speedSize.height, max(sendSize.height, dismissSize.height)))
+            let sendX = bounds.maxX - sendSize.width
+            let speedX = sendX - toolGap - speedSize.width
             leading.place(
                 at: CGPoint(x: bounds.minX, y: row2Y + (row2Height - leadingSize.height) / 2),
                 anchor: .topLeading,
                 proposal: ProposedViewSize(leadingSize)
             )
+            speed.place(
+                at: CGPoint(x: speedX, y: row2Y + (row2Height - speedSize.height) / 2),
+                anchor: .topLeading,
+                proposal: ProposedViewSize(speedSize)
+            )
             send.place(
-                at: CGPoint(x: bounds.maxX - sendSize.width, y: row2Y + (row2Height - sendSize.height) / 2),
+                at: CGPoint(x: sendX, y: row2Y + (row2Height - sendSize.height) / 2),
                 anchor: .topLeading,
                 proposal: ProposedViewSize(sendSize)
             )
             if let dismiss, dismissSize.width > 0 {
                 dismiss.place(
-                    at: CGPoint(x: bounds.maxX - sendSize.width - 8 - dismissSize.width, y: row2Y + (row2Height - dismissSize.height) / 2),
+                    at: CGPoint(x: speedX - 8 - dismissSize.width, y: row2Y + (row2Height - dismissSize.height) / 2),
                     anchor: .topLeading,
                     proposal: ProposedViewSize(dismissSize)
                 )
             }
         } else {
             let gap: CGFloat = 8
-            let inputWidth = max(40, bounds.width - leadingSize.width - sendSize.width - gap * 2)
+            let trailingWidth = speedSize.width + toolGap + sendSize.width
+            let inputWidth = max(40, bounds.width - leadingSize.width - trailingWidth - gap * 2)
             let inputSize = input.sizeThatFits(ProposedViewSize(width: inputWidth, height: nil))
+            let sendX = bounds.maxX - sendSize.width
             leading.place(
                 at: CGPoint(x: bounds.minX, y: bounds.midY - leadingSize.height / 2),
                 anchor: .topLeading,
@@ -82,8 +98,13 @@ struct ComposerShellLayout: Layout {
                 anchor: .topLeading,
                 proposal: ProposedViewSize(width: inputWidth, height: inputSize.height)
             )
+            speed.place(
+                at: CGPoint(x: sendX - toolGap - speedSize.width, y: bounds.midY - speedSize.height / 2),
+                anchor: .topLeading,
+                proposal: ProposedViewSize(speedSize)
+            )
             send.place(
-                at: CGPoint(x: bounds.maxX - sendSize.width, y: bounds.midY - sendSize.height / 2),
+                at: CGPoint(x: sendX, y: bounds.midY - sendSize.height / 2),
                 anchor: .topLeading,
                 proposal: ProposedViewSize(sendSize)
             )
@@ -215,7 +236,7 @@ struct InlineMentionTextView: UIViewRepresentable {
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: MentionUITextView, context: Context) -> CGSize? {
         let width = proposal.width ?? 280
-        let compactWidth = isExpanded ? max(80, width - 68) : width
+        let compactWidth = isExpanded ? max(80, width - 108) : width
         context.coordinator.checkOverflow(in: uiView, compactWidth: compactWidth)
         let fitting = uiView.sizeThatFits(CGSize(width: max(width, 40), height: .greatestFiniteMagnitude))
         let lineHeight = uiView.font?.lineHeight ?? 21

@@ -269,6 +269,38 @@ struct HubCardRow: View {
                     Text(label).summonFont(.caption2).foregroundStyle(.tertiary)
                 }
             }
+        } else if kind == "speed_advice" {
+            if !isActed {
+                let isViewResets = card["speed_action_kind"].string == "view_resets"
+                let offLabel = (card["speed_label"].string?.isEmpty == false ? card["speed_label"].string : nil)
+                    ?? (card["speed_tier"].string == "ultrafast" ? "关闭超高速" : "关闭加速")
+                HStack(spacing: 8) {
+                    Spacer()
+                    Button("保持开启") { runAction("speed_keep_on") }
+                        .summonFont(.caption, weight: .medium)
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(busy)
+                    if isViewResets {
+                        Button("知道了") { runAction("speed_dismiss") }
+                            .summonFont(.caption, weight: .medium)
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
+                            .disabled(busy)
+                    } else {
+                        Button(offLabel) { runAction("speed_turn_off") }
+                            .summonFont(.caption, weight: .medium)
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
+                            .disabled(busy)
+                    }
+                }
+            } else if let label = card["status_label"].string, !label.isEmpty {
+                HStack {
+                    Spacer()
+                    Text(label).summonFont(.caption2).foregroundStyle(.tertiary)
+                }
+            }
         }
     }
 }

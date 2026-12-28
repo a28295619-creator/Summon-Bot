@@ -253,6 +253,7 @@ data class SummonRoom(
     val tasks: List<SummonRoomTask> = emptyList(),
     val workState: SummonRoomWorkState? = null,
     val activities: List<SummonRoomActivity>? = null,
+    val inferenceSpeed: SummonRoomSpeed? = null,
 ) {
     val isHub: Boolean get() = id == SUMMON_HUB_ROOM_ID
     val resolvedRoomLifecycle: String get() = when (roomLifecycle) {
@@ -337,7 +338,94 @@ data class SummonRoom(
             tasks = json["tasks"].array.orEmpty().mapNotNull(SummonRoomTask::parse),
             workState = SummonRoomWorkState.parse(json["work_state"]),
             activities = json["activities"].array?.let { SummonRoomActivity.list(json["activities"]) },
+            inferenceSpeed = SummonRoomSpeed.parse(json["inference_speed"]),
         )
+    }
+}
+
+data class SummonSpeedTarget(
+    val scope: String,
+    val engineId: String? = null,
+    val name: String? = null,
+    val settingId: String? = null,
+    val revision: Int = 0,
+    val supported: Boolean = false,
+    val enabled: Boolean = false,
+    val speed: String = "standard",
+    val label: String = "标准",
+    val source: String = "default",
+    val inherited: Boolean = false,
+    val explicitStandard: Boolean = false,
+    val paused: Boolean = false,
+    val modelId: String? = null,
+    val connectionId: String? = null,
+    val connectionName: String? = null,
+    val billingMode: String? = null,
+    val billingShortLabel: String? = null,
+    val requiresExplicitCostAuth: Boolean = false,
+    val reason: String? = null,
+) {
+    val targetKey: String
+        get() = if (scope == "room_chat") "chat" else "engine:${engineId.orEmpty()}"
+
+    companion object {
+        fun parse(json: SummonJson, defaultScope: String): SummonSpeedTarget? {
+            if (json.obj == null) return null
+            val scope = json["scope"].string ?: defaultScope
+            val engineId = json["engine_id"].string
+            if (scope == "room_engine" && engineId.isNullOrBlank()) return null
+            return SummonSpeedTarget(
+                scope = scope,
+                engineId = engineId,
+                name = json["name"].string,
+                settingId = json["setting_id"].string,
+                revision = json["revision"].int ?: 0,
+                supported = json["supported"].bool != false,
+                enabled = json["enabled"].bool == true,
+                speed = json["speed"].string ?: "standard",
+                label = json["label"].string ?: "标准",
+                source = json["source"].string ?: "default",
+                inherited = json["inherited"].bool == true,
+                explicitStandard = json["explicit_standard"].bool == true,
+                paused = json["paused"].bool == true,
+                modelId = json["model_id"].string,
+                connectionId = json["connection_id"].string,
+                connectionName = json["connection_name"].string,
+                billingMode = json["billing_mode"].string,
+                billingShortLabel = json["billing_short_label"].string,
+                requiresExplicitCostAuth = json["requires_explicit_cost_auth"].bool == true,
+                reason = json["reason"].string,
+            )
+        }
+    }
+}
+
+data class SummonRoomSpeed(
+    val active: Boolean = false,
+    val hasTargets: Boolean = false,
+    val chat: SummonSpeedTarget? = null,
+    val engines: List<SummonSpeedTarget> = emptyList(),
+    val hasActiveTaskSpeed: Boolean = false,
+) {
+    companion object {
+        fun parse(json: SummonJson): SummonRoomSpeed? {
+            if (json.obj == null) return null
+            val targetsObj = json["targets"].takeIf { it.obj != null }
+            val chat = targetsObj?.let { SummonSpeedTarget.parse(it["chat"], "room_chat") }
+            val engines = targetsObj?.get("engines")?.array.orEmpty()
+                .mapNotNull { SummonSpeedTarget.parse(it, "room_engine") }
+            val hasTaskSpeed = json["items"].array.orEmpty().any { item ->
+                item["scope_kind"].string == "task_engine" &&
+                    (item["eligibility"].string ?: "eligible") == "eligible"
+            }
+            return SummonRoomSpeed(
+                active = json["active"].bool == true,
+                hasTargets = targetsObj != null,
+                chat = chat,
+                engines = engines,
+                hasActiveTaskSpeed = hasTaskSpeed,
+            )
+        }
     }
 }
 

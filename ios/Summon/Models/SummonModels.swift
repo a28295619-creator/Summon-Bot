@@ -253,6 +253,7 @@ struct SummonRoom: Codable, Identifiable, Equatable, Sendable {
     var tasks: [SummonRoomTask]? = nil
     var work_state: SummonRoomWorkState? = nil
     var activities: [SummonRoomActivity]? = nil
+    var inference_speed: SummonRoomSpeed? = nil
     var createdAt: String?
     var updatedAt: String?
 
@@ -357,6 +358,110 @@ struct SummonUserProfile: Codable, Equatable, Sendable {
     }
 }
 
+struct SummonSpeedTarget: Codable, Equatable, Sendable, Identifiable {
+    var scope: String
+    var engine_id: String? = nil
+    var name: String? = nil
+    var setting_id: String? = nil
+    var revision: Int? = 0
+    var supported: Bool? = false
+    var enabled: Bool? = false
+    var speed: String? = "standard"
+    var label: String? = "标准"
+    var source: String? = "default"
+    var inherited: Bool? = false
+    var explicit_standard: Bool? = false
+    var paused: Bool? = false
+    var model_id: String? = nil
+    var connection_id: String? = nil
+    var connection_name: String? = nil
+    var billing_mode: String? = nil
+    var billing_short_label: String? = nil
+    var requires_explicit_cost_auth: Bool? = false
+    var reason: String? = nil
+
+    var id: String { targetKey }
+    var targetKey: String { scope == "room_chat" ? "chat" : "engine:\(engine_id ?? "")" }
+    var resolvedRevision: Int { revision ?? 0 }
+    var isSupported: Bool { supported != false }
+    var isEnabled: Bool { enabled == true }
+    var isPaused: Bool { paused == true }
+    var requiresExplicitCostAuth: Bool { requires_explicit_cost_auth == true }
+
+    static func fromJSON(_ json: SummonJSONValue, defaultScope: String) -> SummonSpeedTarget? {
+        guard json.object != nil else { return nil }
+        let scope = json["scope"].string ?? defaultScope
+        let engineID = json["engine_id"].string
+        if scope == "room_engine", (engineID ?? "").isEmpty { return nil }
+        return SummonSpeedTarget(
+            scope: scope,
+            engine_id: engineID,
+            name: json["name"].string,
+            setting_id: json["setting_id"].string,
+            revision: json["revision"].int ?? 0,
+            supported: json["supported"].bool != false,
+            enabled: json["enabled"].bool == true,
+            speed: json["speed"].string ?? "standard",
+            label: json["label"].string ?? "标准",
+            source: json["source"].string ?? "default",
+            inherited: json["inherited"].bool == true,
+            explicit_standard: json["explicit_standard"].bool == true,
+            paused: json["paused"].bool == true,
+            model_id: json["model_id"].string,
+            connection_id: json["connection_id"].string,
+            connection_name: json["connection_name"].string,
+            billing_mode: json["billing_mode"].string,
+            billing_short_label: json["billing_short_label"].string,
+            requires_explicit_cost_auth: json["requires_explicit_cost_auth"].bool == true,
+            reason: json["reason"].string
+        )
+    }
+}
+
+struct SummonRoomSpeed: Codable, Equatable, Sendable {
+    struct Targets: Codable, Equatable, Sendable {
+        var chat: SummonSpeedTarget? = nil
+        var engines: [SummonSpeedTarget]? = nil
+    }
+
+    struct ItemStub: Codable, Equatable, Sendable {
+        var scope_kind: String? = nil
+        var eligibility: String? = nil
+    }
+
+    var active: Bool? = false
+    var targets: Targets? = nil
+    var items: [ItemStub]? = nil
+
+    var hasTargets: Bool { targets != nil }
+    var hasActiveTaskSpeed: Bool {
+        (items ?? []).contains { item in
+            item.scope_kind == "task_engine" && (item.eligibility ?? "eligible") == "eligible"
+        }
+    }
+
+    static func fromJSON(_ json: SummonJSONValue) -> SummonRoomSpeed? {
+        guard json.object != nil else { return nil }
+        let targetsValue = json["targets"]
+        let parsedTargets: Targets? = targetsValue.object != nil
+            ? Targets(
+                chat: SummonSpeedTarget.fromJSON(targetsValue["chat"], defaultScope: "room_chat"),
+                engines: (targetsValue["engines"].array ?? []).compactMap {
+                    SummonSpeedTarget.fromJSON($0, defaultScope: "room_engine")
+                }
+            )
+            : nil
+        let parsedItems: [ItemStub]? = json["items"].array?.map { item in
+            ItemStub(scope_kind: item["scope_kind"].string, eligibility: item["eligibility"].string)
+        }
+        return SummonRoomSpeed(
+            active: json["active"].bool == true,
+            targets: parsedTargets,
+            items: parsedItems
+        )
+    }
+}
+
 struct SummonFieldSummary: Codable, Equatable, Sendable {
     var active_tensions: Int? = 0
     var open_ideas: Int? = 0
@@ -388,6 +493,7 @@ struct SummonRoomSnapshot: Decodable, Sendable {
     var suspendedRuns: [SummonJSONValue]?
     var tasks: [SummonJSONValue]?
     var work_state: SummonRoomWorkState?
+    var inference_speed: SummonRoomSpeed?
     var taskCursor: String?
     var taskPatches: [SummonTaskCollectionPatch]?
     var messageStates: [String: SummonJSONValue]?

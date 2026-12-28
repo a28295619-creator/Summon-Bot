@@ -91,6 +91,7 @@ internal class ChatRoomUi {
     var activityTickerIndex by mutableIntStateOf(0)
     var lastWorkingTickerItem by mutableStateOf<ActiveBotStatus?>(null)
     var showReferences by mutableStateOf(false)
+    var showSpeedSheet by mutableStateOf(false)
     var sentRevision by mutableIntStateOf(0)
     var confirmStopRoom by mutableStateOf(false)
     var stopRoomPauseWakeups by mutableStateOf(true)
@@ -541,6 +542,9 @@ private fun ChatRoomContext.ChatDialogs(references: List<SummonReference>, canva
         if (ref !in references) store.setDraftReferences(references + ref, roomID)
         ui.showReferences = false
     }, onDismiss = { ui.showReferences = false })
+    if (ui.showSpeedSheet) {
+        RoomSpeedSheet(onDismiss = { ui.showSpeedSheet = false })
+    }
     if (ui.confirmStopRoom) StopRoomDialog()
     ui.confirmStopTask?.let { taskToStop ->
         val isIdleWaiting = isAndroidIdleWaitingTask(taskToStop)

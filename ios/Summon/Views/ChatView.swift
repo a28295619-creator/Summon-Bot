@@ -22,6 +22,7 @@ struct ChatView: View {
     @State var selectedPhotos: [PhotosPickerItem] = []
     @State private var staging = false
     @State private var showReferences = false
+    @State var showSpeedSettings = false
     @State var showDetails = false
     @State var showModels = false
     @State var executionsExpanded = false
@@ -150,6 +151,9 @@ struct ChatView: View {
             SummonReferencePicker(roomID: roomID) { ref in
                 if !references.contains(ref) { store.setDraftReferences(references + [ref], for: roomID) }
             }
+        }
+        .summonSheet(isPresented: $showSpeedSettings) {
+            ChatSpeedSheetView(roomID: roomID)
         }
         .onChange(of: roomWorkState?.summary?.isVisible) { _, visible in
             if visible == false { executionsExpanded = false }
@@ -465,10 +469,17 @@ struct ChatView: View {
                     ChatMessageEditor(
                         chatData: chatData, draftText: draftText, roomMentionTargets: roomMentionTargets,
                         composerAccent: composerAccent, staging: staging, hasMessageContent: hasMessageContent,
+                        isSpeedActive: store.isRoomAnySpeedActive(roomID),
                         composing: $composing, activeMentionQuery: $activeMentionQuery,
                         pendingMentionInsert: $pendingMentionInsert, composerTextOverflows: $composerTextOverflows,
                         showPhotos: $showPhotos, showFiles: $showFiles,
-                        quoteScrollID: $quoteScrollID, localError: $localError, send: send
+                        quoteScrollID: $quoteScrollID, localError: $localError,
+                        openSpeedSettings: {
+                            composing = false
+                            store.speedErrors.removeValue(forKey: roomID)
+                            showSpeedSettings = true
+                        },
+                        send: send
                     )
                 }
             }
@@ -671,6 +682,7 @@ private struct ChatMessageEditor: View {
     let composerAccent: Color
     let staging: Bool
     let hasMessageContent: Bool
+    let isSpeedActive: Bool
     @Binding var composing: Bool
     @Binding var activeMentionQuery: SummonMentionParser.ActiveQuery?
     @Binding var pendingMentionInsert: ChatView.PendingMentionInsert?
@@ -679,6 +691,7 @@ private struct ChatMessageEditor: View {
     @Binding var showFiles: Bool
     @Binding var quoteScrollID: String?
     @Binding var localError: String?
+    let openSpeedSettings: () -> Void
     let send: () -> Void
 
     private var store: SummonStore { chatData.store }
@@ -818,6 +831,7 @@ private struct ChatMessageEditor: View {
                 onPendingInsertHandled: { pendingMentionInsert = nil }
             )
             attachmentMenu
+            speedButton
             sendButton(canSend: canSend)
             if showDismissWait {
                 dismissWaitButton
@@ -847,6 +861,26 @@ private struct ChatMessageEditor: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("添加图片或文件")
+    }
+
+    @ViewBuilder
+    private var speedButton: some View {
+        Button { openSpeedSettings() } label: {
+            ZStack {
+                Circle()
+                    .fill(isSpeedActive
+                        ? SummonTheme.warn.opacity(colorScheme == .dark ? 0.20 : 0.15)
+                        : Color.primary.opacity(colorScheme == .dark ? 0.11 : 0.065))
+                Image(systemName: isSpeedActive ? "bolt.fill" : "bolt")
+                    .font(.system(size: 15, weight: isSpeedActive ? .semibold : .medium))
+                    .foregroundStyle(isSpeedActive ? SummonTheme.warn : .primary.opacity(0.74))
+            }
+            .frame(width: 34, height: 34)
+            .contentShape(Circle())
+        }
+        .buttonStyle(SummonPressStyle(compact: true))
+        .disabled(!store.protocolReady || chatData.room?.isArchived == true)
+        .accessibilityLabel(isSpeedActive ? "加速设置，已开启加速" : "加速设置")
     }
 
     @ViewBuilder

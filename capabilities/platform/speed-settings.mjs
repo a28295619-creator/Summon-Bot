@@ -10,16 +10,23 @@ export async function setSpeed(service, args = {}, context = { actor: { kind: 'u
   const { speed, scopeKind, roomId } = parseSpeedRequest(args, context, service);
 
   if (speed === 'standard') {
-    // Only an explicit set can create a first chat/task override. A plain clear keeps its existing semantics.
+    // Only an explicit set can create a first chat/engine/task override. A plain clear keeps its existing semantics.
     const engineId = scopeKind === 'room_chat' ? null : String(args.engine_id || 'codex').trim();
     const taskId = scopeKind === 'task_engine' && typeof args.task_id === 'string' ? args.task_id.trim() || null : null;
     const sessionId = scopeKind === 'task_engine' && typeof args.session_id === 'string' ? args.session_id.trim() || null : null;
     const target = scopeKind === 'room_chat'
       ? service.resolveRoomChatTarget(roomId, context?.actor?.kind === 'bot' ? context.actor.id : null)
       : null;
-    const standardTarget = engineId === 'codex' || target?.connection?.kind === 'codex'
-      ? { scopeKind, taskId, sessionId, engineId, connectionId: target?.connection.id, modelId: target?.modelId }
-      : null;
+    if (scopeKind === 'room_chat' && target && !checkAuthForActor(service, context?.actor, target.connection.id)) {
+      return { ok: false, code: 'connection_forbidden', reason: '当前角色无权使用该模型连接', preserved: true };
+    }
+    const standardTarget = scopeKind === 'room_engine'
+      ? { scopeKind, taskId: null, sessionId: null, engineId, connectionId: null, modelId: null, protocol: null }
+      : scopeKind === 'room_chat' && target
+        ? { scopeKind, taskId: null, sessionId: null, engineId: null, connectionId: target.connection.id, modelId: target.modelId, protocol: target.capabilities?.protocol || target.connection?.api || null }
+        : (engineId === 'codex' || target?.connection?.kind === 'codex'
+          ? { scopeKind, taskId, sessionId, engineId, connectionId: target?.connection.id, modelId: target?.modelId, protocol: target?.capabilities?.protocol || null }
+          : null);
     return clearSpeed(service, {
       room_id: roomId,
       scope: scopeKind,
@@ -39,6 +46,18 @@ export async function setSpeed(service, args = {}, context = { actor: { kind: 'u
     }
     if (!checkAuthForActor(service, context?.actor, target.connection.id)) {
       return { ok: false, code: 'connection_forbidden', reason: '当前角色无权使用该模型连接', preserved: true };
+    }
+    const expectedConnId = typeof args.expected_connection_id === 'string' && args.expected_connection_id.trim()
+      ? args.expected_connection_id.trim()
+      : null;
+    if (expectedConnId && target.connection.id !== expectedConnId) {
+      return {
+        ok: false,
+        code: 'target_changed',
+        preserved: true,
+        reason: `当前群聊天连接已切换至 ${target.connection.name || target.connection.id}，已刷新最新加速设置，请确认后再开启`,
+        room_speed: service.roomSpeedSummary(roomId, { includePanel: true }),
+      };
     }
     targetCaps = target.capabilities;
     connectionId = target.connection.id;
@@ -70,8 +89,26 @@ export async function setSpeed(service, args = {}, context = { actor: { kind: 'u
     modelId = target.modelId;
   }
 
+  const expectedModelId = typeof args.expected_model_id === 'string' && args.expected_model_id.trim()
+    ? args.expected_model_id.trim()
+    : null;
+  if (expectedModelId && modelId !== expectedModelId) {
+    return {
+      ok: false,
+      code: 'target_changed',
+      preserved: true,
+      reason: `当前目标模型已切换至 ${modelId || '未配置'}，已刷新最新加速设置，请确认后再开启`,
+      room_speed: service.roomSpeedSummary(roomId, { includePanel: true }),
+    };
+  }
+
   const terms = checkSpeedTerms({ targetCaps, speed, engineId, args, context, modelId, connectionId });
-  if (terms.ok === false) return terms;
+  if (terms.ok === false) {
+    return {
+      ...terms,
+      room_speed: service.roomSpeedSummary(roomId, { includePanel: true }),
+    };
+  }
   const { tierCap, billing } = terms;
 
   const { id, saved } = saveSpeedSetting({ service, roomId, scopeKind, taskId, sessionId, engineId, args, taskTitle, connectionId, protocol, modelId, speed, tierCap, billing, context });
@@ -211,6 +248,18 @@ export function clearSpeed(service, args = {}, context = { actor: { kind: 'user'
     } else if (scopeKind === 'room_engine' && roomId && (args.engine_id || 'codex') === 'codex' && inheritedCodexAccelerated) {
       if (expectedRev != null) assertRevision(0, Number(expectedRev));
       totalInFlight = overrideInheritedSpeed({ service, totalInFlight, id, roomId, context, nowIso, clearedIds });
+    } else if (scopeKind === 'room_chat' && roomId && (args.scope === 'room_chat' || args.setting_id === id) && inheritedCodexAccelerated) {
+      const chatTarget = service.resolveRoomChatTarget(roomId, context?.actor?.kind === 'bot' ? context.actor.id : null);
+      if (chatTarget?.connection?.kind === 'codex') {
+        if (!checkAuthForActor(service, context?.actor, chatTarget.connection.id)) reject('connection_forbidden', '当前角色无权使用该模型连接', 403);
+        if (expectedRev != null) assertRevision(0, Number(expectedRev));
+        totalInFlight = overrideInheritedSpeed({
+          service, totalInFlight, id, roomId, context, nowIso, clearedIds,
+          scopeKind: 'room_chat', engineId: null,
+          connectionId: chatTarget.connection.id, modelId: chatTarget.modelId,
+          protocol: chatTarget.capabilities?.protocol || chatTarget.connection.api || null,
+        });
+      }
     } else if (roomId && !args.setting_id && !args.scope && !args.task_id && !args.engine_id) {
       totalInFlight = clearRemainingSettings({ service, roomId, totalInFlight, context, nowIso, clearedIds });
     }
@@ -268,7 +317,22 @@ function checkSpeedTerms({ targetCaps, speed, engineId, args, context, modelId, 
   }
 
   const billing = targetCaps.billing || billingTermsForTarget({ engineId });
-  if (billing.requires_explicit_cost_auth && args.cost_authorized !== true && context?.actor?.kind === 'bot') {
+  const expectedBillingMode = typeof args.expected_billing_mode === 'string' && args.expected_billing_mode.trim()
+    ? args.expected_billing_mode.trim()
+    : null;
+  if (expectedBillingMode && billing.mode && billing.mode !== expectedBillingMode) {
+    return {
+      ok: false,
+      code: 'target_changed',
+      preserved: true,
+      reason: `当前目标计费方式已变更（${billing.short_label || billing.mode}），已刷新最新加速设置，请确认后再开启`,
+    };
+  }
+  const unapprovedPaidTarget = billing.requires_explicit_cost_auth && (
+    (context?.actor?.kind === 'bot' && args.cost_authorized !== true)
+    || args.cost_authorized === false
+  );
+  if (unapprovedPaidTarget) {
     return {
       ok: false,
       code: 'cost_authorization_required',
@@ -278,7 +342,9 @@ function checkSpeedTerms({ targetCaps, speed, engineId, args, context, modelId, 
       label: tierCap.label || speedDisplayLabel(speed),
       model_id: modelId,
       billing,
-      reason: `当前连接（${connectionId || engineId} / ${modelId}）开启 ${tierCap.label || speed} 可能${billing.short_label}，请在首次请求前向用户说明费用影响并取得明确授权后再传 cost_authorized: true。`,
+      reason: context?.actor?.kind === 'bot'
+        ? `当前连接（${connectionId || engineId} / ${modelId}）开启 ${tierCap.label || speed} 可能${billing.short_label}，请在首次请求前向用户说明费用影响并取得明确授权后再传 cost_authorized: true。`
+        : `当前目标（${modelId || connectionId || engineId}）开启加速将${billing.short_label}，设置已刷新，请确认后再开启`,
     };
   }
   return { billing, tierCap };
@@ -391,16 +457,20 @@ function clearSavedSpeed({ service, roomId, existing, context, targetRoomId, exp
     assertRevision(existing.revision || 1, Number(expectedRev));
   }
   totalInFlight += service.inFlightCount(existing.id);
+  const isChat = existing.scope_kind === 'room_chat';
   const isInheritedOverride = existing.scope_kind === 'room_engine' && existing.engine_id === 'codex';
   service.store.save(speedSettingRecords, {
     ...existing,
+    ...(standardTarget?.connectionId ? { connection_id: standardTarget.connectionId } : {}),
+    ...(standardTarget?.modelId ? { model_id: standardTarget.modelId } : {}),
     speed: 'standard',
+    label: '标准',
     active: false,
     closed_reason: null,
     override_inherited: Boolean(standardTarget) || isInheritedOverride,
     last_result: null,
     wire_value: 'default',
-    turn_wire_value: 'default',
+    turn_wire_value: isChat ? null : 'default',
     eligibility: 'eligible',
     eligibility_reason: null,
     revision: (existing.revision || 1) + 1,
@@ -413,8 +483,10 @@ function clearSavedSpeed({ service, roomId, existing, context, targetRoomId, exp
 }
 
 function overrideInheritedSpeed({ service, totalInFlight, id, roomId, context, nowIso, clearedIds, existing,
-  scopeKind = 'room_engine', taskId = null, sessionId = null, engineId = 'codex', connectionId = null, modelId = null }) {
+  scopeKind = 'room_engine', taskId = null, sessionId = null, engineId = 'codex', connectionId = null, modelId = null, protocol = null }) {
   const chat = scopeKind === 'room_chat';
+  const resolvedProtocol = protocol || (chat ? 'openai-codex-responses' : (engineId === 'codex' ? 'codex-app-server' : 'bridge'));
+  const useServiceTier = ['openai-codex-responses', 'openai-responses', 'codex-app-server'].includes(resolvedProtocol);
   totalInFlight += service.inFlightCount(id);
   service.store.save(speedSettingRecords, {
     id,
@@ -425,16 +497,16 @@ function overrideInheritedSpeed({ service, totalInFlight, id, roomId, context, n
     session_id: sessionId,
     engine_id: engineId,
     connection_id: connectionId,
-    protocol: chat ? 'openai-codex-responses' : 'codex-app-server',
+    protocol: resolvedProtocol,
     model_id: modelId,
     speed: 'standard',
     active: false,
     closed_reason: null,
     override_inherited: true,
-    wire_param: 'service_tier',
-    wire_value: 'default',
-    turn_wire_param: chat ? null : 'serviceTierForTurn',
-    turn_wire_value: chat ? null : 'default',
+    wire_param: useServiceTier ? 'service_tier' : null,
+    wire_value: useServiceTier ? 'default' : null,
+    turn_wire_param: chat || !useServiceTier ? null : 'serviceTierForTurn',
+    turn_wire_value: chat || !useServiceTier ? null : 'default',
     label: '标准',
     style: 'speed',
     source: 'user',

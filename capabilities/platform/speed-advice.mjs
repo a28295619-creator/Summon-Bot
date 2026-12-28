@@ -486,6 +486,8 @@ export function syncTensionsAfterClear(service, _roomId) {
 }
 
 function publishAdviceCard({ service, surface, targetSetting, roomId, message, headline, room, adviceId, recommendedAction }) {
+  // Business rooms suppress speed-close reminders and banners; only Summon Hub surfaces advice cards.
+  if (roomId !== summonHubRoomId) return null;
   let cardMessageId = null;
   const proactiveSettings = service.getNerves()?.readProactiveSettings?.();
   const canPostPrivateCard = surface === 'private_card' && proactiveSettings?.implicit_proactive_enabled !== false;

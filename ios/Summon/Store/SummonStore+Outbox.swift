@@ -152,6 +152,8 @@ extension SummonStore {
                     attachments.append(SummonReference(kind: "file", id: file.id).json)
                 }
                 guard connection == connectionGeneration, node == nodeGeneration, protocolReady else { return }
+                await awaitPendingRoomSpeed(item.roomID)
+                guard !Task.isCancelled, connection == connectionGeneration, node == nodeGeneration, protocolReady else { return }
                 var body: [String: SummonJSONValue] = ["text": .string(message.content), "clientId": .string(id),
                     "attachments": .array(attachments), "references": .array(message.references.map(\.json)),
                     "mentions": .array(message.mentions.map(SummonJSONValue.string))]

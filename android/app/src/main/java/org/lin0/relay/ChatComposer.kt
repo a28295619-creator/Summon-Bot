@@ -26,9 +26,11 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -50,6 +52,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextRange
@@ -131,6 +134,7 @@ internal fun ChatRoomContext.Composer(
             ComposerLayout(hasInlineContext, showDismissWait, editor, textMeasurer, composerTextStyle) {
                 ChatTextInput(editor, text, composerTextStyle, composerPlaceholder, draft.composerAccent)
                 AttachmentButton(attachments, pickers, subtleBtnBg)
+                SpeedButton(subtleBtnBg)
                 SendButton(canSend, draft.composerAccent, subtleBtnBg)
                 if (showDismissWait) DismissWaitButton(unansweredOpenReply)
             }
@@ -303,6 +307,35 @@ private fun ChatRoomContext.AttachmentButton(
 }
 
 @Composable
+private fun ChatRoomContext.SpeedButton(subtleBtnBg: Color) {
+    val focusManager = LocalFocusManager.current
+    val isActive = store.isRoomAnySpeedActive(roomID)
+    val bgColor = if (isActive) palette.warn.copy(alpha = if (palette.isDark) 0.20f else 0.15f) else subtleBtnBg
+    val iconTint = if (isActive) palette.warn else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
+    Surface(
+        shape = CircleShape,
+        color = bgColor,
+        modifier = Modifier
+            .size(34.dp)
+            .clip(CircleShape)
+            .clickable(enabled = store.protocolReady && room?.isArchived != true) {
+                focusManager.clearFocus()
+                store.speedErrors = store.speedErrors - roomID
+                ui.showSpeedSheet = true
+            },
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = if (isActive) Icons.Filled.Bolt else Icons.Outlined.Bolt,
+                contentDescription = if (isActive) "加速设置（已开启加速）" else "加速设置",
+                tint = iconTint,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+@Composable
 private fun ChatRoomContext.SendButton(canSend: Boolean, composerAccent: Color, subtleBtnBg: Color) {
     Surface(
         shape = CircleShape,
@@ -364,16 +397,19 @@ private fun ComposerLayout(
     Layout(content = content, modifier = Modifier.fillMaxWidth()) { measurables, constraints ->
         val maxWidth = constraints.maxWidth
         val gapPx = 8.dp.roundToPx()
+        val toolGapPx = 6.dp.roundToPx()
         val expandedPadPx = 8.dp.roundToPx()
         val rowGapPx = 6.dp.roundToPx()
         val topPadPx = 3.dp.roundToPx()
 
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
         val leadingPlaceable = measurables[1].measure(loose)
-        val sendPlaceable = measurables[2].measure(loose)
-        val dismissPlaceable = if (measurables.size > 3) measurables[3].measure(loose) else null
+        val speedPlaceable = measurables[2].measure(loose)
+        val sendPlaceable = measurables[3].measure(loose)
+        val dismissPlaceable = if (measurables.size > 4) measurables[4].measure(loose) else null
+        val trailingWidth = speedPlaceable.width + toolGapPx + sendPlaceable.width
 
-        val compactInputWidth = (maxWidth - leadingPlaceable.width - sendPlaceable.width - gapPx * 2).coerceAtLeast(80)
+        val compactInputWidth = (maxWidth - leadingPlaceable.width - trailingWidth - gapPx * 2).coerceAtLeast(80)
         val rawText = fieldValue.text
         val textOverflows = when {
             rawText.isEmpty() -> false
@@ -391,16 +427,19 @@ private fun ComposerLayout(
             val inputPlaceable = measurables[0].measure(
                 Constraints(minWidth = expandedInputWidth, maxWidth = expandedInputWidth, minHeight = 0, maxHeight = constraints.maxHeight),
             )
-            val row2Height = maxOf(leadingPlaceable.height, sendPlaceable.height, dismissPlaceable?.height ?: 0)
+            val row2Height = maxOf(leadingPlaceable.height, speedPlaceable.height, sendPlaceable.height, dismissPlaceable?.height ?: 0)
             val totalHeight = topPadPx + inputPlaceable.height + rowGapPx + row2Height
             layout(maxWidth, totalHeight) {
                 inputPlaceable.placeRelative(expandedPadPx, topPadPx)
                 val row2Y = topPadPx + inputPlaceable.height + rowGapPx
+                val sendX = maxWidth - sendPlaceable.width
+                val speedX = sendX - toolGapPx - speedPlaceable.width
                 leadingPlaceable.placeRelative(0, row2Y + (row2Height - leadingPlaceable.height) / 2)
-                sendPlaceable.placeRelative(maxWidth - sendPlaceable.width, row2Y + (row2Height - sendPlaceable.height) / 2)
+                speedPlaceable.placeRelative(speedX, row2Y + (row2Height - speedPlaceable.height) / 2)
+                sendPlaceable.placeRelative(sendX, row2Y + (row2Height - sendPlaceable.height) / 2)
                 if (dismissPlaceable != null) {
                     dismissPlaceable.placeRelative(
-                        maxWidth - sendPlaceable.width - gapPx - dismissPlaceable.width,
+                        speedX - gapPx - dismissPlaceable.width,
                         row2Y + (row2Height - dismissPlaceable.height) / 2,
                     )
                 }
@@ -409,11 +448,13 @@ private fun ComposerLayout(
             val inputPlaceable = measurables[0].measure(
                 Constraints(minWidth = compactInputWidth, maxWidth = compactInputWidth, minHeight = 0, maxHeight = constraints.maxHeight),
             )
-            val totalHeight = maxOf(leadingPlaceable.height, sendPlaceable.height, inputPlaceable.height)
+            val totalHeight = maxOf(leadingPlaceable.height, speedPlaceable.height, sendPlaceable.height, inputPlaceable.height)
             layout(maxWidth, totalHeight) {
+                val sendX = maxWidth - sendPlaceable.width
                 leadingPlaceable.placeRelative(0, (totalHeight - leadingPlaceable.height) / 2)
                 inputPlaceable.placeRelative(leadingPlaceable.width + gapPx, (totalHeight - inputPlaceable.height) / 2)
-                sendPlaceable.placeRelative(maxWidth - sendPlaceable.width, (totalHeight - sendPlaceable.height) / 2)
+                speedPlaceable.placeRelative(sendX - toolGapPx - speedPlaceable.width, (totalHeight - speedPlaceable.height) / 2)
+                sendPlaceable.placeRelative(sendX, (totalHeight - sendPlaceable.height) / 2)
             }
         }
     }

@@ -128,6 +128,14 @@ class SummonStore(internal val app: Context) {
         internal set
     var roomMessageStates by mutableStateOf<Map<String, Map<String, SummonJson>>>(emptyMap())
         internal set
+    var roomSpeedSnapshots by mutableStateOf<Map<String, SummonRoomSpeed>>(emptyMap())
+        internal set
+    var optimisticSpeedTargets by mutableStateOf<Map<String, Boolean>>(emptyMap())
+        internal set
+    var speedLoadingRooms by mutableStateOf<Set<String>>(emptySet())
+        internal set
+    var speedErrors by mutableStateOf<Map<String, String>>(emptyMap())
+        internal set
     var errorMessage by mutableStateOf<String?>(null)
 
     internal var drafts by mutableStateOf<Map<String, String>>(emptyMap())
@@ -154,6 +162,11 @@ class SummonStore(internal val app: Context) {
     internal val roomStopEpochs = mutableMapOf<String, Int>()
     internal data class TaskSnapshot(val cursor: String, val records: List<SummonJson>, val tasks: List<SummonRoomTask>)
     internal val taskSnapshots = mutableMapOf<String, TaskSnapshot>()
+    internal val knownSpeedTargets = mutableMapOf<String, SummonSpeedTarget>()
+    internal val speedToggleJobs = mutableMapOf<String, Job>()
+    internal val speedToggleIntents = mutableMapOf<String, SpeedToggleIntent>()
+    internal val speedPanelLoadSeq = mutableMapOf<String, Int>()
+    internal val speedMutationSeq = mutableMapOf<String, Int>()
     internal var nodeGeneration = 0
     internal var otherComposers = mutableMapOf<String, SummonJson>()
     internal var connectionGeneration = 0
@@ -267,6 +280,11 @@ class SummonStore(internal val app: Context) {
         submittingSecrets = emptySet()
         avatarFetchInFlight.values.forEach { it.cancel() }
         avatarFetchInFlight.clear()
+        speedToggleJobs.values.forEach { it.cancel() }
+        speedToggleJobs.clear()
+        speedToggleIntents.clear()
+        optimisticSpeedTargets = emptyMap()
+        speedLoadingRooms = emptySet()
         roomReads.clear()
         latestReadsWaiting.clear()
         olderReads.clear(); scheduledRoomID = null
@@ -458,6 +476,16 @@ class SummonStore(internal val app: Context) {
 
     private fun clearServerState() {
         roomVersions.clear(); roomStopEpochs.clear(); taskSnapshots.clear()
+        speedToggleJobs.values.forEach { it.cancel() }
+        speedToggleJobs.clear()
+        speedToggleIntents.clear()
+        knownSpeedTargets.clear()
+        speedPanelLoadSeq.clear()
+        speedMutationSeq.clear()
+        roomSpeedSnapshots = emptyMap()
+        optimisticSpeedTargets = emptyMap()
+        speedLoadingRooms = emptySet()
+        speedErrors = emptyMap()
         avatarFetchInFlight.values.forEach { it.cancel() }
         avatarFetchInFlight.clear()
         userProfile = null; userAvatarBitmaps = emptyMap()

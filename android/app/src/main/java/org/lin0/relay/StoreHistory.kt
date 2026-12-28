@@ -34,6 +34,8 @@ internal fun SummonStore.resetRoomHistory(epoch: String?) {
     historyEpoch = epoch
     messageHistory = emptyMap(); deliveries = emptyMap(); messageSummaries = emptyMap(); cursors = emptyMap()
     roomActivities = emptyMap(); roomSuspendedRuns = emptyMap(); roomMessageStates = emptyMap(); roomExecutions = emptyMap(); roomTasks = emptyMap(); roomWorkStates = emptyMap()
+    roomSpeedSnapshots = emptyMap(); speedErrors = emptyMap()
+    knownSpeedTargets.clear(); speedPanelLoadSeq.clear(); speedMutationSeq.clear()
     roomVersions.clear(); roomStopEpochs.clear(); taskSnapshots.clear()
 }
 
@@ -148,7 +150,8 @@ private fun SummonStore.applyLatestRoomWork(
     }
     roomSuspendedRuns = roomSuspendedRuns + (id to nextSuspended)
     val resolvedWorkState = if (isStaleWorkState) roomWorkStates[id] else (incomingWorkState ?: room.workState)
-    val updatedRoom = room.copy(tasks = nextTasks, workState = resolvedWorkState, activities = nextActivities)
+    val resolvedSpeed = mergeRoomSpeed(id, SummonRoomSpeed.parse(snapshot["inference_speed"]) ?: room.inferenceSpeed)
+    val updatedRoom = room.copy(tasks = nextTasks, workState = resolvedWorkState, activities = nextActivities, inferenceSpeed = resolvedSpeed)
     upsertRoom(updatedRoom)
     if (id == activeRoomID) {
         liveStatusRoomID = id.takeIf { !isStaleWorkState && this.room(id) == updatedRoom }

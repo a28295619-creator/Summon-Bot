@@ -102,7 +102,12 @@ suspend fun SummonStore.actOnMessageCard(messageId: String, action: String): Str
         "POST",
         SummonJson.obj("action" to SummonJson.Str(action)),
     )
+    SummonRoomSpeed.parse(res["room_speed"])?.let { parsed ->
+        val rid = res["room_speed"]["room_id"].string ?: activeRoomID
+        if (!rid.isNullOrBlank()) applyRoomSpeedSnapshot(rid, parsed)
+    }
     activeRoomID?.let { loadRoom(it) }
+    if (action.startsWith("speed_")) scheduleRefresh(includeRemote = false)
     runCatching { loadSummonDetail() }
     return res["dispatched_room_id"].string
 }

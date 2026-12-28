@@ -270,6 +270,7 @@ function applyStateSnapshot(synced, activeID, generation) {
         ui.speedPanelData[r.id] = {
           ...(prevPanel.quotas ? { quotas: prevPanel.quotas } : {}),
           ...(prevPanel.chat_capabilities !== undefined ? { chat_capabilities: prevPanel.chat_capabilities } : {}),
+          ...(prevPanel.targets ? { targets: prevPanel.targets } : {}),
           ...r.inference_speed,
         };
       }

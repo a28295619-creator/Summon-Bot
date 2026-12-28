@@ -284,9 +284,9 @@ private fun SummonStore.applyServerState(state: SummonJson, requestedVersions: M
             if (kept != null) r.copy(workState = kept, tasks = kept.tasks ?: previousRoomTasks[r.id] ?: r.tasks) else r
         }
     }
-    rooms = rooms.map(::mergeWork)
-    shelvedRooms = shelvedRooms.map(::mergeWork)
-    archivedRooms = archivedRooms.map(::mergeWork)
+    rooms = rooms.map(::mergeWork).map { r -> mergeRoomSpeed(r.id, r.inferenceSpeed)?.let { r.copy(inferenceSpeed = it) } ?: r }
+    shelvedRooms = shelvedRooms.map(::mergeWork).map { r -> mergeRoomSpeed(r.id, r.inferenceSpeed)?.let { r.copy(inferenceSpeed = it) } ?: r }
+    archivedRooms = archivedRooms.map(::mergeWork).map { r -> mergeRoomSpeed(r.id, r.inferenceSpeed)?.let { r.copy(inferenceSpeed = it) } ?: r }
     roomWorkStates = updatedWorkStates
     roomTasks = (rooms + shelvedRooms + archivedRooms).associate { r ->
         r.id to (updatedWorkStates[r.id]?.tasks ?: r.tasks)

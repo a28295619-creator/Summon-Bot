@@ -1,37 +1,46 @@
-import { discoverSpeedCapabilities, readLocalCodexAccountId } from '../models/inference-speed.mjs';
+import { discoverSpeedCapabilities, readLocalCodexAccountId, readLocalCodexModelsCache } from '../models/inference-speed.mjs';
 import { projectTankQuota } from './speed-quota.mjs';
 
-export function connectionMatchesLocalCodex(models, conn) {
+export function connectionMatchesLocalCodex(models, conn, getAccount = readLocalCodexAccountId) {
   if (!conn || conn.kind !== 'codex') return false;
   if (conn.authMode === 'codex-local') return true;
-  const localAcct = readLocalCodexAccountId();
+  const localAcct = getAccount();
   if (!localAcct) return false;
   const usageAcct = models.usageFor?.(conn.id)?.accountId || null;
   return Boolean(usageAcct && usageAcct === localAcct);
 }
 
-export function resolveRoomChatTarget(service, roomId, preferredBotId = null) {
+export function resolveRoomChatTarget(service, roomId, preferredBotId = null, { catalog: catalogInput = null, getAccount = readLocalCodexAccountId } = {}) {
   const room = roomId ? service.store.get('rooms', roomId) : null;
   const botId = preferredBotId
     || room?.lead_bot_id
     || (room?.members || []).find(m => m !== 'user')
     || null;
   const bot = botId ? service.store.get('platform-bots', botId) : null;
-  let catalog;
-  try { catalog = service.models.catalog(); } catch { return null; }
+  let catalog = catalogInput;
+  if (!catalog) {
+    try { catalog = service.models.catalog(); } catch { return null; }
+  }
   const selection = bot
-    ? service.models.resolveForBot(bot, 'conversation')
+    ? (service.models.resolveAllForBot
+      ? service.models.resolveAllForBot(bot, catalog)?.conversation
+      : service.models.resolveForBot(bot, 'conversation'))
     : (catalog.roleRouting?.conversation || (catalog.activeId ? { connection_id: catalog.activeId, id: catalog.connections.find(c => c.id === catalog.activeId)?.model } : null));
   const connectionId = selection?.connection_id || catalog.activeId || null;
   const connection = connectionId ? catalog.connections.find(c => c.id === connectionId) : null;
   const modelId = selection?.id || selection?.model || connection?.model || null;
   if (!connection) return null;
+  const local = connectionMatchesLocalCodex(service.models, connection, getAccount);
   const discoveredModels = service.models.connModelsCache?.get?.(connection.id)?.models || [];
+  const advertised = discoveredModels.find(m => (m?.id || m?.model || m?.slug) === modelId);
+  const localModels = local && !Array.isArray(advertised?.serviceTiers) && !Array.isArray(advertised?.additionalSpeedTiers)
+    ? service.engines?.cachedModels?.('codex')?.models
+    : null;
   const caps = discoverSpeedCapabilities({
     connection,
     modelId,
-    discoveredModels,
-    accountMatchesLocalCodex: connectionMatchesLocalCodex(service.models, connection),
+    discoveredModels: localModels?.length ? [...localModels, ...discoveredModels] : discoveredModels,
+    accountMatchesLocalCodex: local,
   });
   return { botId: bot?.id || botId, connection, modelId, capabilities: caps };
 }
@@ -39,15 +48,16 @@ export function resolveRoomChatTarget(service, roomId, preferredBotId = null) {
 export async function resolveEngineTarget(service, engineId = 'codex', { modelId = null, fresh = false } = {}) {
   const cleanEngine = String(engineId || 'codex').trim();
   const eng = service.engines?.get?.(cleanEngine, { fresh: false });
-  let discoveredModels = [];
-  if (eng && (eng.available || eng.installed)) {
+  const tiers = service.models?.engineTiers?.(cleanEngine) || {};
+  const effectiveModel = String(modelId || tiers.standard?.model || Object.values(tiers)[0]?.model || '').trim() || null;
+  let discoveredModels = !fresh ? (service.engines?.cachedModels?.(cleanEngine)?.models || []) : [];
+  const hasLocalCodexMeta = !fresh && cleanEngine === 'codex' && effectiveModel && readLocalCodexModelsCache().bySlug.has(effectiveModel);
+  if (eng && (eng.available || eng.installed) && !discoveredModels.length && !hasLocalCodexMeta) {
     try {
       const res = await service.engines.discoverModels(cleanEngine, { fresh });
       discoveredModels = Array.isArray(res?.models) ? res.models : [];
     } catch {}
   }
-  const tiers = service.models?.engineTiers?.(cleanEngine) || {};
-  const effectiveModel = String(modelId || tiers.standard?.model || Object.values(tiers)[0]?.model || '').trim() || null;
   const caps = discoverSpeedCapabilities({ engineId: cleanEngine, modelId: effectiveModel, discoveredModels });
   return { engine: eng || null, engineId: cleanEngine, modelId: effectiveModel, capabilities: caps };
 }
@@ -73,7 +83,10 @@ export function resolveTankForTarget(service, { connectionId = null, engineId = 
 export async function capabilitiesForRoom(service, roomId, { botId = null, engineId = null, modelId = null } = {}) {
   const chatTarget = service.resolveRoomChatTarget(roomId, botId);
   const engineTargets = {};
-  const engineList = engineId ? [engineId] : ['codex'];
+  const rawEngines = engineId
+    ? [engineId]
+    : (service.engines?.list?.({ fresh: false }) || []).filter(e => e?.available || e?.installed).map(e => e.id);
+  const engineList = rawEngines.length ? rawEngines : ['codex'];
   for (const engId of engineList) {
     const eng = service.engines?.get?.(engId, { fresh: false });
     if (eng?.available || eng?.installed || engId === engineId) {

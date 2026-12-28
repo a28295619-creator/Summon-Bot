@@ -1,5 +1,6 @@
 import { api, loadCurrent, render, scheduleRefresh, toast } from './commands.js';
 import { $, esc } from './dom.js';
+import { awaitPendingRoomSpeed } from './inference-speed.js';
 import { persistClientSession } from './session.js';
 import { SUMMON_HUB_ROOM_ID, activeNodeId, composerKey, isShelvedRoom, newClientId, preferredWorkingBotId, roomById, roomPath, ui } from './state.js';
 import { LIVE_EXEC_STATUSES } from './work-state.js';
@@ -103,6 +104,7 @@ export async function sendLocalMessage(entry, scrollToEnd = false) {
       catch (error) { if (error.status !== 404) throw error; }
     }
     if (!receipt) {
+      await awaitPendingRoomSpeed(entry.roomId, entry.nodeId);
       try { receipt = await api(path, 'POST', { ...entry.payload, clientId: entry.clientId }, { nodeId:entry.nodeId }); }
       catch (error) {
         error.messageRejected = [400,413,415,422].includes(error.status);

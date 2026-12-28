@@ -286,6 +286,26 @@ private fun HubCardBody(
                         }
                     }
                 }
+            } else if (kind == "speed_advice") {
+                if (!isActed) {
+                    val isViewResets = card["speed_action_kind"].string == "view_resets"
+                    val offLabel = card["speed_label"].string?.takeIf { it.isNotBlank() }
+                        ?: if (card["speed_tier"].string == "ultrafast") "关闭超高速" else "关闭加速"
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                        OutlinedButton(enabled = !busy, onClick = { runAction("speed_keep_on") }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)) { Text("保持开启") }
+                        if (isViewResets) {
+                            Button(enabled = !busy, onClick = { runAction("speed_dismiss") }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp)) { Text("知道了") }
+                        } else {
+                            Button(enabled = !busy, onClick = { runAction("speed_turn_off") }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp)) { Text(offLabel) }
+                        }
+                    }
+                } else {
+                    card["status_label"].string?.takeIf { it.isNotBlank() }?.let { label ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            Text(label, style = MaterialTheme.typography.labelSmall, color = palette.textTertiary)
+                        }
+                    }
+                }
             }
         }
     }

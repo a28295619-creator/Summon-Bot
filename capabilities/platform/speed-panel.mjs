@@ -1,13 +1,230 @@
-import { speedDisplayLabel } from '../models/inference-speed.mjs';
+import { discoverSpeedCapabilities, isAcceleratedSpeed, readLocalCodexAccountId, speedDisplayLabel } from '../models/inference-speed.mjs';
 import { summonHubRoomId } from '../bot-management/roles.mjs';
-import { LIVE_SESSION_STATUSES } from './speed-records.mjs';
-import { inheritedCodexTargets } from './speed-resolution.mjs';
+import { LIVE_SESSION_STATUSES, speedSettingId } from './speed-records.mjs';
+import { bindingApplies, inheritedCodexTargets, inheritedFast } from './speed-resolution.mjs';
 import { projectTankQuota } from './speed-quota.mjs';
+import { connectionMatchesLocalCodex } from './speed-targets.mjs';
+
+function makeLocalAccountReader() {
+  let account;
+  return () => {
+    if (account === undefined) account = readLocalCodexAccountId();
+    return account;
+  };
+}
+
+function hostConfigurableEngines(service, { catalog = null, getAccount = makeLocalAccountReader() } = {}) {
+  const rawList = service.engines?.list?.({ fresh: false }) || service.engines?.available?.() || [];
+  const out = [];
+  for (const eng of rawList) {
+    if (!eng?.id || !eng.available) continue;
+    const tiers = (catalog && service.models?.engineTiersFor
+      ? service.models.engineTiersFor(catalog, eng.id)
+      : service.models?.engineTiers?.(eng.id)) || {};
+    const modelId = String(tiers.standard?.model || Object.values(tiers)[0]?.model || '').trim() || null;
+    const discoveredModels = service.engines?.cachedModels?.(eng.id)?.models || [];
+    const caps = discoverSpeedCapabilities({ engineId: eng.id, modelId, discoveredModels });
+    const fastTier = caps?.tiers?.fast || null;
+    if (!fastTier || fastTier.status === 'unsupported') continue;
+    const hasHostApiKey = eng.id === 'codex' && Boolean(process.env.CODEX_API_KEY || process.env.OPENAI_API_KEY);
+    out.push({
+      engine_id: eng.id,
+      name: eng.short_label || eng.name || eng.id,
+      model_id: modelId,
+      caps,
+      billing: caps.billing || null,
+      defaultInheritedFast: eng.id === 'codex' && !hasHostApiKey ? inheritedFast(caps, getAccount) : null,
+    });
+  }
+  return out;
+}
+
+function projectChatSpeedTarget(service, roomId, savedChat, { chatTarget = undefined, getAccount = makeLocalAccountReader() } = {}) {
+  const settingId = speedSettingId({ roomId, scopeKind: 'room_chat' });
+  const revision = savedChat?.revision ?? 0;
+  const resolvedChat = chatTarget !== undefined ? chatTarget : (service.resolveRoomChatTarget?.(roomId) || null);
+  if (!resolvedChat) {
+    return {
+      scope: 'room_chat',
+      setting_id: settingId,
+      revision,
+      supported: false,
+      enabled: false,
+      speed: 'standard',
+      label: '标准',
+      source: 'unconfigured',
+      inherited: false,
+      explicit_standard: false,
+      paused: false,
+      model_id: null,
+      connection_id: null,
+      connection_name: null,
+      billing_mode: null,
+      billing_short_label: null,
+      requires_explicit_cost_auth: false,
+      reason: '当前群尚未配置主对话模型连接',
+    };
+  }
+  const conn = resolvedChat.connection || null;
+  const modelId = resolvedChat.modelId || null;
+  const caps = resolvedChat.capabilities || {};
+  const fastTier = caps.tiers?.fast || null;
+  const billing = caps.billing || null;
+  const supported = Boolean(fastTier && fastTier.status !== 'unsupported');
+  const activeSetting = bindingApplies(savedChat) ? savedChat : null;
+
+  let enabled = false;
+  let speed = 'standard';
+  let label = '标准';
+  let source = 'default';
+  let inherited = false;
+  let explicitStandard = false;
+  let paused = false;
+  let reason = supported ? null : (fastTier?.reason || `当前模型 ${modelId || ''} 不支持加速`.trim());
+
+  if (activeSetting) {
+    if (!activeSetting.active || !isAcceleratedSpeed(activeSetting.speed)) {
+      source = activeSetting.source || 'user';
+      explicitStandard = true;
+    } else {
+      const connMismatch = Boolean(activeSetting.connection_id && conn?.id && conn.id !== activeSetting.connection_id);
+      const billingMismatch = Boolean(billing?.mode && activeSetting.billing_mode && billing.mode !== activeSetting.billing_mode);
+      const boundTier = caps.tiers?.[activeSetting.speed];
+      const tierUnsupported = !boundTier || boundTier.status === 'unsupported';
+      const persistedPaused = Boolean(activeSetting.eligibility && activeSetting.eligibility !== 'eligible');
+      if (!connMismatch && !billingMismatch && !tierUnsupported && !persistedPaused) {
+        enabled = true;
+        speed = activeSetting.speed;
+        label = boundTier.label || activeSetting.label || speedDisplayLabel(activeSetting.speed);
+        source = activeSetting.source || 'user';
+        reason = null;
+      } else {
+        source = activeSetting.source || 'user';
+        paused = true;
+        reason = connMismatch
+          ? `模型连接已切换至 ${conn?.name || conn?.id}，需重新开启确认`
+          : billingMismatch
+            ? `计费方式已变更（${billing?.short_label || billing?.mode}），需重新开启确认`
+            : tierUnsupported
+              ? (boundTier?.reason || `当前模型 ${modelId || ''} 不支持 ${activeSetting.label || activeSetting.speed}`.trim())
+              : (activeSetting.eligibility_reason || '加速已暂停');
+      }
+    }
+  } else {
+    const local = Boolean(conn?.kind === 'codex' && service.models && connectionMatchesLocalCodex(service.models, conn, getAccount));
+    const inhFast = (local && caps.protocol === 'openai-codex-responses'
+      && billing?.mode === 'subscription_allowance' && !billing?.requires_explicit_cost_auth)
+      ? inheritedFast(caps, getAccount)
+      : null;
+    if (inhFast) {
+      enabled = true;
+      speed = 'fast';
+      label = inhFast.label || 'Fast';
+      source = 'engine_config';
+      inherited = true;
+      reason = null;
+    }
+  }
+
+  return {
+    scope: 'room_chat',
+    setting_id: settingId,
+    revision,
+    supported,
+    enabled,
+    speed,
+    label,
+    source,
+    inherited,
+    explicit_standard: explicitStandard,
+    paused,
+    model_id: modelId,
+    connection_id: conn?.id || null,
+    connection_name: conn?.name || null,
+    billing_mode: billing?.mode || null,
+    billing_short_label: billing?.short_label || null,
+    requires_explicit_cost_auth: Boolean(billing?.requires_explicit_cost_auth),
+    reason,
+  };
+}
+
+function projectEngineSpeedTargets(roomId, savedSettings, engineDescriptors) {
+  const byId = new Map((savedSettings || []).map(s => [s.id, s]));
+  return (engineDescriptors || []).map(desc => {
+    const settingId = speedSettingId({ roomId, scopeKind: 'room_engine', engineId: desc.engine_id });
+    const saved = byId.get(settingId) || null;
+    const revision = saved?.revision ?? 0;
+    const activeSetting = bindingApplies(saved) ? saved : null;
+
+    let enabled = false;
+    let speed = 'standard';
+    let label = '标准';
+    let source = 'default';
+    let inherited = false;
+    let explicitStandard = false;
+    let paused = false;
+    let reason = null;
+
+    if (activeSetting) {
+      if (activeSetting.active && isAcceleratedSpeed(activeSetting.speed)
+          && (!activeSetting.eligibility || activeSetting.eligibility === 'eligible')) {
+        const boundTier = desc.caps.tiers?.[activeSetting.speed];
+        if (boundTier && boundTier.status !== 'unsupported') {
+          enabled = true;
+          speed = activeSetting.speed;
+          label = boundTier.label || activeSetting.label || speedDisplayLabel(activeSetting.speed);
+          source = activeSetting.source || 'user';
+        } else {
+          source = activeSetting.source || 'user';
+          paused = true;
+          reason = boundTier?.reason || `当前模型不支持 ${activeSetting.label || activeSetting.speed}`;
+        }
+      } else if (activeSetting.active) {
+        source = activeSetting.source || 'user';
+        paused = true;
+        reason = activeSetting.eligibility_reason || '加速已暂停';
+      } else {
+        source = activeSetting.source || 'user';
+        explicitStandard = true;
+      }
+    } else if (desc.defaultInheritedFast) {
+      enabled = true;
+      speed = 'fast';
+      label = desc.defaultInheritedFast.label || 'Fast';
+      source = 'engine_config';
+      inherited = true;
+    }
+
+    return {
+      scope: 'room_engine',
+      engine_id: desc.engine_id,
+      name: desc.name,
+      setting_id: settingId,
+      revision,
+      supported: true,
+      enabled,
+      speed,
+      label,
+      source,
+      inherited,
+      explicit_standard: explicitStandard,
+      paused,
+      model_id: desc.model_id,
+      billing_mode: desc.billing?.mode || null,
+      billing_short_label: desc.billing?.short_label || null,
+      requires_explicit_cost_auth: Boolean(desc.billing?.requires_explicit_cost_auth),
+      reason,
+    };
+  });
+}
 
 export function roomSpeedSnapshot(service, { roomId = null, activeSessions = null, defaultModelId = null } = {}) {
   const settings = service.listSettings({ roomId });
   const sessions = activeSessions ?? service.activeSessionRecords() ?? [];
-  return { settings, ...inheritedCodexTargets(service, sessions, settings, { roomId, defaultModelId }) };
+  return {
+    settings,
+    ...inheritedCodexTargets(service, sessions, settings, { roomId, defaultModelId }),
+  };
 }
 
 // Keep the explicit room-wide clear action's existing presence check separate from advice eligibility.
@@ -63,30 +280,37 @@ export function activeItemsForRoom(service, roomId, { activeSessions = null, spe
 }
 
 export function roomSpeedSummary(service, roomId, { includePanel = false, catalog = null, tanks = null, activeSessions = null, speedSnapshot = null } = {}) {
-  const items = activeItemsForRoom(service, roomId, { activeSessions, speedSnapshot });
-  const cat = catalog || (() => { try { return service.models.catalog(); } catch { return null; } })();
-  const liveTanks = Array.isArray(tanks)
-    ? tanks
-    : (cat ? service.models.buildQuotaTanks(cat, service.engines?.available?.() || []) : []);
-  const itemTankIds = new Set();
-  for (const it of items) {
-    const t = service.resolveTankForTarget({ connectionId: it.connection_id, engineId: it.engine_id, catalog: cat, tanks: liveTanks });
-    if (t?.id) itemTankIds.add(t.id);
+  const snap = speedSnapshot ?? roomSpeedSnapshot(service, { roomId, activeSessions });
+  const items = activeItemsForRoom(service, roomId, { activeSessions, speedSnapshot: snap });
+
+  let openAdvice = [];
+  if (roomId === summonHubRoomId) {
+    const roomScopedAdvice = service.listAdvice({ roomId, status: 'open' }).filter(adv => {
+      if (adv.scope === 'tank') return false;
+      const match = items.find(it => it.id === adv.setting_id && it.revision === adv.settings_revision);
+      return Boolean(match);
+    });
+    const tankScopedAdvice = service.listAdvice({ scope: 'tank', status: 'open' }).filter(adv => Boolean(adv.tank_id));
+    openAdvice = [...tankScopedAdvice, ...roomScopedAdvice];
   }
-  const roomScopedAdvice = service.listAdvice({ roomId, status: 'open' }).filter(adv => {
-    if (adv.scope === 'tank') return false;
-    const match = items.find(it => it.id === adv.setting_id && it.revision === adv.settings_revision);
-    return Boolean(match);
-  });
-  const tankScopedAdvice = service.listAdvice({ scope: 'tank', status: 'open' }).filter(adv =>
-    (adv.tank_id && itemTankIds.has(adv.tank_id))
-    || (roomId === summonHubRoomId && Boolean(adv.tank_id)),
-  );
-  const openAdvice = [...tankScopedAdvice, ...roomScopedAdvice];
   const base = speedBadge(items, openAdvice);
 
   if (!includePanel) return base;
 
+  const cat = catalog || (() => { try { return service.models?.catalog?.() || null; } catch { return null; } })();
+  const getAccount = makeLocalAccountReader();
+  const engineDescriptors = hostConfigurableEngines(service, { catalog: cat, getAccount });
+  const roomSaved = snap.settings.filter(s => s.room_id === roomId);
+  const savedChat = roomSaved.find(s => s.scope_kind === 'room_chat' && s.id === speedSettingId({ roomId, scopeKind: 'room_chat' })) || null;
+  const chatTarget = service.resolveRoomChatTarget?.(roomId, null, { catalog: cat, getAccount }) || null;
+  const targets = {
+    chat: projectChatSpeedTarget(service, roomId, savedChat, { chatTarget, getAccount }),
+    engines: projectEngineSpeedTargets(roomId, roomSaved, engineDescriptors),
+  };
+
+  const liveTanks = Array.isArray(tanks)
+    ? tanks
+    : (cat ? (service.models?.buildQuotaTanks?.(cat, service.engines?.available?.() || []) || []) : []);
   const quotaTanks = [];
   const seenTankIds = new Set();
   const addTank = tank => {
@@ -97,7 +321,6 @@ export function roomSpeedSummary(service, roomId, { includePanel = false, catalo
   for (const it of items) {
     addTank(service.resolveTankForTarget({ connectionId: it.connection_id, engineId: it.engine_id, catalog: cat, tanks: liveTanks }));
   }
-  const chatTarget = service.resolveRoomChatTarget(roomId);
   if (!quotaTanks.length && chatTarget) {
     addTank(service.resolveTankForTarget({ connectionId: chatTarget.connection.id, catalog: cat, tanks: liveTanks }));
   }
@@ -122,6 +345,7 @@ export function roomSpeedSummary(service, roomId, { includePanel = false, catalo
   } : null;
   return {
     ...base,
+    targets,
     room_id: roomId,
     quotas: quotaTanks,
     chat_capabilities: chatCapabilities,
