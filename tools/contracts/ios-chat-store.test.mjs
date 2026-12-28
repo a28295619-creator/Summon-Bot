@@ -88,7 +88,11 @@ test('hub and prompt selection filter internal messages, answered prompts and ar
   ordered(body(chat, 'var answeredPromptIDs:'), 'includePending: false', 'msg.promptAnswer', 'msg.promptResponse?["prompt_message_id"]');
   ordered(body(chat, 'var unansweredStructuredPrompts:'), 'room?.isArchived != true', 'visibleMessages.reversed()', '!answered.contains(msg.id)', '["confirm", "permission", "secret"]');
   ordered(body(chat, 'var waitingUserTask:'), 'task.isWaiting', '!task.isGateLocked', 'task.effectiveRuntimeStatus == nil');
-  assert.ok(chat.includes('MessagePromptCardView(message: msg, roomID: roomID, prompt: prompt).id(msg.id)'));
+  ordered(body(chat, 'var chatData:'), 'ChatConversationData(store: store, roomID: roomID, hubFilter: hubFilter)');
+  ordered(body(chat, 'var composer:'), 'ChatPromptDock(chatData: chatData,');
+  ordered(body(chat, 'struct ChatPromptDock:'), 'let prompts = chatData.unansweredStructuredPrompts',
+    'if let msg = prompts.first, let prompt = msg.prompt',
+    'MessagePromptCardView(message: msg, roomID: chatData.roomID, prompt: prompt).id(msg.id)');
 });
 
 test('drawer associates live sessions, favors heavy runs, and gives the approval gate priority', () => {
@@ -106,8 +110,12 @@ test('drawer associates live sessions, favors heavy runs, and gives the approval
 
 test('execution answers key by reference, version and request and clear only on success', () => {
   ordered(body(chat, 'var executionPromptIdentity:'), '["kind"]', '["id"]', '["control_version"]');
-  assert.match(chat, /ForEach\(chatData\.pendingInputExecutions, id: \\\.executionPromptIdentity\)/);
-  assert.match(chat, /ForEach\(pendingRequests, id: \\\.pendingRequestID\)/);
+  ordered(body(chat, 'var composer:'), 'ChatExecutionInputs(chatData: chatData,');
+  ordered(body(chat, 'struct ChatExecutionInputs:'), 'let inputs = chatData.pendingInputExecutions',
+    'ForEach(inputs, id: \\.executionPromptIdentity) { pendingExec in',
+    'let pendingRequests = pendingExec["pending_requests"].array ?? []',
+    'ForEach(pendingRequests, id: \\.pendingRequestID) { request in',
+    'ExecutionPendingPromptCard(exec: pendingExec, request: request)');
   ordered(body(chat, 'func submitValue('), '!busy, !value.isEmpty', 'defer { busy = false }',
     'try await store.submitPendingExecutionInput', 'exec["control_version"].int ?? 1', 'request["request_id"].string ?? request["id"].string',
     'selectedChoice = ""', 'freeText = ""', 'catch', 'onError(');
