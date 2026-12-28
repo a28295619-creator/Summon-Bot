@@ -161,7 +161,7 @@ private struct RoomCanvasBootSentinel: Codable {
     let at: Double
 }
 
-private struct RoomCanvasCachedPage: Codable {
+private struct RoomCanvasCachedPage: Codable, Sendable {
     let scope: String
     let file: String
     let mtime: Int64
@@ -205,11 +205,86 @@ final class RoomCanvasController {
     }
 
     @ObservationIgnored private var scopeKey: String = ""
+    @ObservationIgnored private var preferenceKey = ""
+    @ObservationIgnored private var probeAgain = false
+    @ObservationIgnored private var probedStream = -1
+    @ObservationIgnored private var probedFiles = -1
+    @ObservationIgnored private var initialFile: String?
+    @ObservationIgnored private var createRequested = false
+    @ObservationIgnored private var actionTask: Task<Void, Never>?
+    @ObservationIgnored private var historyTask: Task<Void, Never>?
+    @ObservationIgnored private var coveredByDetails = false
+    @ObservationIgnored private var themeDirty = false
+    @ObservationIgnored private var dataDirty = false
+    @ObservationIgnored var parkWebView: (() -> Bool)?
+    @ObservationIgnored var resumeWebView: (() -> Bool)?
     @ObservationIgnored private var checkedAt: Date? = nil
     @ObservationIgnored private var failedAt: Date? = nil
     @ObservationIgnored private var mountedPage: RoomCanvasCachedPage?
     @ObservationIgnored private var mountedFromCache = false
-    @ObservationIgnored private var dataRevisions: [String: CanvasDataRevision] = [:]
+    private typealias RPCResponse = (ok: Bool, result: SummonJSONValue?, binaryData: Data?, error: String?)
+
+    @MainActor
+    private final class DataSignal {
+        private var waiters: [CheckedContinuation<Void, Never>] = []
+        private var done = false
+
+        func wait() async {
+            if done { return }
+            await withCheckedContinuation { waiters.append($0) }
+        }
+
+        func finish() {
+            done = true
+            let pending = waiters
+            waiters.removeAll()
+            for waiter in pending { waiter.resume() }
+        }
+    }
+
+    // A read batch shares one snapshot, but each SDK Promise has its own delivery receipt.
+    @MainActor
+    private final class DataRead {
+        var tickets: Set<UInt64> = []
+        var result: RPCResponse?
+        let ready = DataSignal()
+        let delivered = DataSignal()
+        var revision: CanvasDataRevision?
+    }
+
+    @MainActor
+    private final class DataWrite {
+        var refresh: DataRead?
+        let ticket: UInt64
+        let delivered = DataSignal()
+        var revision: CanvasDataRevision?
+        init(ticket: UInt64) { self.ticket = ticket }
+    }
+
+    @MainActor
+    private final class DataAccess {
+        var through: UInt64? = 0
+        var revision: CanvasDataRevision?
+        var read: DataRead?
+        var write: DataWrite?
+    }
+    @ObservationIgnored private var dataRevisions: [String: DataAccess] = [:]
+
+    func clearDataAccess() {
+        let accesses = dataRevisions.values
+        dataRevisions.removeAll()
+        for access in accesses {
+            let read = access.read
+            let write = access.write
+            access.read = nil
+            access.write = nil
+            read?.ready.finish()
+            read?.delivered.finish()
+            write?.refresh?.ready.finish()
+            write?.delivered.finish()
+        }
+    }
+
     @ObservationIgnored private var cachedRoomFiles: (fetchedAt: Date, items: [SummonJSONValue])? = nil
     @ObservationIgnored private var probeTask: Task<Void, Never>? = nil
     @ObservationIgnored private var retryTask: Task<Void, Never>? = nil
@@ -255,11 +330,34 @@ final class RoomCanvasController {
     }
 
     private func storageKey(store: SummonStore) -> String {
-        "\(store.settings.storageKey)::\(store.activeNodeID ?? "local")::\(roomID)"
+        guard let room = store.room(id: roomID) else { return "" }
+        let fields = [store.settings.storageKey, store.settings.hubUsername ?? "", store.activeNodeID ?? "",
+                      roomID, store.roomWorkspaceID(for: room), room.room_workspace?.path ?? ""]
+        return fields.map { "\($0.utf8.count):\($0)" }.joined()
     }
 
-    private func computeScope(store: SummonStore, room: SummonRoom) -> String {
-        "\(store.settings.storageKey)|\(store.activeNodeID ?? "local")|\(store.historyEpoch ?? "")|\(room.id)|\(store.roomWorkspaceID(for: room))"
+    private func computeScope(store: SummonStore) -> String {
+        guard store.activeRoomID == roomID, let room = store.room(id: roomID),
+              !room.isHub, !room.isArchived else { return "" }
+        return storageKey(store: store) + "|\(room.room_workspace?.write != false)|\(store.historyEpoch ?? "")|\(store.connectionGeneration)|\(store.nodeGeneration)"
+    }
+
+    func lifecycleKey(store: SummonStore) -> String {
+        computeScope(store: store) + "|\(store.protocolReady)|\(store.canvasStreamGeneration)|\(store.canvasStreamRevoked)"
+    }
+
+    func current(_ store: SummonStore) -> Bool {
+        !store.canvasStreamRevoked && !scopeKey.isEmpty && scopeKey == computeScope(store: store)
+    }
+
+    func accepts(_ store: SummonStore, _ id: String) -> Bool {
+        !id.isEmpty && id == mountID && isCanvasActive && !coveredByDetails && activeFile == mountedFile && current(store)
+    }
+
+    var confirmedEmpty: Bool { catalogChecked && catalogError == nil && files.isEmpty }
+
+    func canDesign(_ store: SummonStore) -> Bool {
+        current(store) && store.protocolReady && !busyAction && (hasCanvasFiles || confirmedEmpty)
     }
 
     private func loadHomePref(key: String) -> RoomCanvasHomePref? {
@@ -289,225 +387,329 @@ final class RoomCanvasController {
     }
 
     func bootstrap(store: SummonStore, isDark: Bool) {
-        isDarkSnapshot = isDark
-        guard let room = store.room(id: roomID), !room.isHub, !room.isArchived else {
-            dispose(store: store)
-            mode = "chat"
+        guard !store.canvasStreamRevoked else { revoke(store); return }
+        updateTheme(isDark: isDark)
+        let nextScope = computeScope(store: store)
+        guard !nextScope.isEmpty else {
+            leaveRoom(store: store)
             return
         }
-        let nextScope = computeScope(store: store, room: room)
-        let skey = storageKey(store: store)
         if scopeKey != nextScope {
-            let previousSentinel = loadBootSentinel(key: skey)
-            dispose(store: store, clearSentinel: !mountID.isEmpty)
+            leaveRoom(store: store)
+            let skey = storageKey(store: store)
             scopeKey = nextScope
-            files = []
-            history = []
-            catalogChecked = false
-            checkedAt = nil
-            failedAt = nil
-            dataRevisions.removeAll()
-            cachedRoomFiles = nil
-            if let collapsedObj = defaults.object(forKey: Self.splitCollapsedPrefix + skey) as? Bool {
-                splitChatCollapsed = collapsedObj
-            } else {
-                splitChatCollapsed = false
-            }
-            if let pref = loadHomePref(key: skey) {
-                homeIsCanvas = pref.mode == "canvas"
-                homeFile = pref.file.isEmpty ? "index.html" : pref.file
-                if pref.mode == "canvas" {
-                    let target = pref.file.isEmpty ? "index.html" : pref.file
-                    if let sentinel = previousSentinel, sentinel.state == "mounting", sentinel.file == target {
-                        saveBootSentinel(nil, key: skey)
-                        mode = "chat"
-                        activeFile = target
-                        crashNotice = "上次加载画布「\(target)」时异常中断，已自动安全打开群聊。"
-                    } else {
-                        mode = "canvas"
-                        activeFile = target
-                    }
+            preferenceKey = skey
+            splitChatCollapsed = defaults.bool(forKey: Self.splitCollapsedPrefix + skey)
+            let pref = loadHomePref(key: skey)
+            homeIsCanvas = pref?.mode == "canvas"
+            homeFile = pref?.file ?? "index.html"
+            activeFile = homeIsCanvas ? homeFile : "index.html"
+            if homeIsCanvas {
+                if let sentinel = loadBootSentinel(key: skey), sentinel.state == "mounting", sentinel.file == homeFile {
+                    saveBootSentinel(nil, key: skey)
+                    crashNotice = "上次加载画布「\(homeFile)」时异常中断，已自动安全打开群聊。"
                 } else {
-                    mode = "chat"
-                    activeFile = "index.html"
+                    initialFile = homeFile
                 }
-            } else {
-                homeIsCanvas = false
-                homeFile = "index.html"
-                mode = "chat"
-                activeFile = "index.html"
             }
         }
-        if store.protocolReady {
-            probe(store: store, force: false)
-            if mode == "canvas" && mountedHTML == nil && !mountLoading {
-                loadCanvas(store: store, file: activeFile, fresh: false, isDark: isDark)
-            }
-        }
+        if store.protocolReady { probe(store: store, force: false) }
     }
 
     func updateTheme(isDark: Bool) {
         guard isDarkSnapshot != isDark else { return }
         isDarkSnapshot = isDark
-        if mountReady {
-            pushEventToWebView?("theme.changed", RoomCanvasRuntimeBundle.themeSnapshot(isDark: isDark))
-        }
+        themeDirty = true
+        flushEvents()
     }
 
     func notifyRoomDataChanged() {
         cachedRoomFiles = nil
-        if mountReady {
-            pushEventToWebView?("data.changed", .object(["roomId": .string(roomID)]))
-        }
+        dataDirty = true
+        flushEvents()
+    }
+
+    private func flushEvents() {
+        guard isCanvasActive, !coveredByDetails, mountReady, let send = pushEventToWebView else { return }
+        if themeDirty { send("theme.changed", RoomCanvasRuntimeBundle.themeSnapshot(isDark: isDarkSnapshot)) }
+        if dataDirty { send("data.changed", .object(["roomId": .string(roomID)])) }
+        themeDirty = false
+        dataDirty = false
+    }
+
+    private func catalogInvalidated(_ store: SummonStore) -> Bool {
+        probedStream != store.canvasStreamGeneration || probedFiles != store.canvasFileGeneration
     }
 
     func handleStreamEvent(store: SummonStore, eventType: String) {
         cachedRoomFiles = nil
-        guard let room = store.room(id: roomID), !room.isHub, !room.isArchived else { return }
+        guard current(store) else { return }
+        // A file event may already be covered by a probe started before this observer ran.
+        if eventType == "file" && !catalogInvalidated(store) { return }
+        if catalogLoading && catalogInvalidated(store) { probeAgain = true; return }
+        if debounceProbeTask != nil && eventType != "file" { return }
         debounceProbeTask?.cancel()
         let delayMs: UInt64 = eventType == "file" ? 250 : 700
         debounceProbeTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(delayMs))
             guard !Task.isCancelled, let self else { return }
-            self.probe(store: store, force: true)
+            self.debounceProbeTask = nil
+            // Ordinary chat traffic can join a running listing without starving it.
+            if !self.catalogLoading || self.catalogInvalidated(store) { self.probe(store: store, force: true) }
         }
     }
 
     func probe(store: SummonStore, force: Bool) {
-        guard store.protocolReady, let room = store.room(id: roomID), !room.isHub, !room.isArchived else { return }
-        if catalogLoading && !force { return }
-        if !force {
+        guard current(store), store.protocolReady, !busyAction, let room = store.room(id: roomID) else { return }
+        if catalogLoading {
+            if force || catalogInvalidated(store) { probeAgain = true }
+            return
+        }
+        if !force && !catalogInvalidated(store) {
             if let checkedAt, catalogError == nil, Date().timeIntervalSince(checkedAt) < 5.0 { return }
             if let failedAt, Date().timeIntervalSince(failedAt) < 2.0 { return }
         }
+        debounceProbeTask?.cancel(); debounceProbeTask = nil
         retryTask?.cancel(); retryTask = nil
-        probeTask?.cancel()
-        let expectedScope = computeScope(store: store, room: room)
+        probedStream = store.canvasStreamGeneration
+        probedFiles = store.canvasFileGeneration
         catalogLoading = true
-        let roomWsID = store.roomWorkspaceID(for: room)
+        let ws = store.roomWorkspaceID(for: room)
         probeTask = Task { [weak self] in
             guard let self else { return }
-            do {
-                let listing = try await store.listWorkspaceDirectory(workspaceID: roomWsID, directory: "canvas", all: true)
-                guard !Task.isCancelled, self.scopeKey == expectedScope else { return }
-                let items = listing["items"].array ?? listing["entries"].array ?? []
-                let htmlFiles: [RoomCanvasFileItem] = items.compactMap { entry in
-                    let kind = entry["kind"].string ?? entry["type"].string ?? ""
-                    if kind == "directory" { return nil }
-                    let rawPath = entry["path"].string ?? ""
-                    let name = entry["name"].string ?? (rawPath as NSString).lastPathComponent
-                    guard name.range(of: "\\.html?$", options: [.regularExpression, .caseInsensitive]) != nil else { return nil }
-                    let path = rawPath.isEmpty ? "canvas/\(name)" : rawPath
-                    let mtime = entry["mtime_ms"].int64 ?? entry["mtime"].int64 ?? 0
-                    let size = entry["size"].int64 ?? 0
-                    return RoomCanvasFileItem(name: name, path: path, mtime: mtime, size: size)
-                }.sorted { lhs, rhs in
-                    if lhs.name == "index.html" { return true }
-                    if rhs.name == "index.html" { return false }
-                    return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+            defer {
+                if !Task.isCancelled {
+                    self.catalogLoading = false
+                    self.probeTask = nil
+                    if self.probeAgain {
+                        self.probeAgain = false
+                        self.probe(store: store, force: true)
+                    }
                 }
-                self.files = htmlFiles
+            }
+            do {
+                let pages = try await self.listPages(store, ws, "canvas")
+                guard !Task.isCancelled, self.current(store) else { return }
+                // Never consume a reload or publish even an empty listing from an older generation.
+                if self.probeAgain || self.catalogInvalidated(store) { self.probeAgain = true; return }
+                self.files = pages
                 self.catalogError = nil
                 self.failedAt = nil
                 self.checkedAt = Date()
                 self.catalogChecked = true
-                if !htmlFiles.isEmpty && !self.isCanvasActive && !htmlFiles.contains(where: { $0.name == self.activeFile }) {
-                    self.activeFile = self.resolvedDefaultFile(preferred: self.activeFile)
-                }
-                if self.isCanvasActive && !self.mountLoading && !self.mountedFile.isEmpty {
-                    if let updated = htmlFiles.first(where: { $0.name == self.mountedFile }) {
-                        let changed = self.mountedPage?.mtime != updated.mtime || self.mountedPage?.size != updated.size
-                        if self.reloadPending {
-                            self.refreshPage(store: store, download: changed)
-                        } else if changed {
-                            self.updateAvailable = RoomCanvasUpdateNotice(file: updated.name, mtime: updated.mtime, size: updated.size)
+                if !self.mountedFile.isEmpty {
+                    if let item = pages.first(where: { $0.name == self.mountedFile }) {
+                        if self.mountReady {
+                            let changed = !self.matches(item)
+                            if !self.isCanvasActive && changed {
+                                self.discardPage(store)
+                            } else if self.reloadPending {
+                                self.refreshPage(store: store, download: changed)
+                            } else {
+                                self.updateAvailable = changed ? RoomCanvasUpdateNotice(file: item.name, mtime: item.mtime, size: item.size) : nil
+                            }
                         }
                     } else {
-                        if self.mountedFromCache { self.clearDiskCache() }
-                        self.handleCanvasFailure(store: store, file: self.mountedFile, reason: "文件已移除或访问权限已变更")
+                        self.discardPage(store)
+                        self.clearDiskCache()
                     }
                 }
-                var historyItems: [RoomCanvasHistoryItem] = []
-                if let histListing = try? await store.listWorkspaceDirectory(workspaceID: roomWsID, directory: "canvas/.history", all: true) {
-                    let rawHist = histListing["items"].array ?? histListing["entries"].array ?? []
-                    historyItems = rawHist.compactMap { entry in
-                        let kind = entry["kind"].string ?? entry["type"].string ?? ""
-                        if kind == "directory" { return nil }
-                        let rawPath = entry["path"].string ?? ""
-                        let name = entry["name"].string ?? (rawPath as NSString).lastPathComponent
-                        guard name.range(of: "\\.html?$", options: [.regularExpression, .caseInsensitive]) != nil else { return nil }
-                        let path = rawPath.isEmpty ? "canvas/.history/\(name)" : rawPath
-                        let mtime = entry["mtime_ms"].int64 ?? entry["mtime"].int64 ?? 0
-                        return RoomCanvasHistoryItem(name: name, path: path, mtime: mtime)
-                    }.sorted { $0.name > $1.name }
+                if !pages.contains(where: { $0.name == self.activeFile }) {
+                    self.crashNotice = nil
+                    self.activeFile = self.resolvedDefaultFile()
                 }
-                guard !Task.isCancelled, self.scopeKey == expectedScope else { return }
-                self.history = historyItems
-                self.checkedAt = Date()
-                self.catalogLoading = false
+                let target = self.initialFile
+                self.initialFile = nil
+                if let target, pages.contains(where: { $0.name == target }) {
+                    self.openCanvas(store: store, file: target, isDark: self.isDarkSnapshot)
+                }
+                if self.crashNotice != nil { self.fetchRecoveryHistory(store, ws) }
+                if self.createRequested {
+                    self.createRequested = false
+                    if self.confirmedEmpty { self.createWorkbench(store, ws) }
+                    else { self.showToast("群内已有画布，未套用模板") }
+                }
             } catch {
-                guard !Task.isCancelled, self.scopeKey == expectedScope else { return }
-                self.catalogLoading = false
-                if case SummonAPIError.http(let status, _, _) = error, [401, 403, 404].contains(status) {
-                    self.files = []
-                    self.history = []
-                    self.catalogError = nil
-                    self.failedAt = nil
-                    self.checkedAt = Date()
-                    self.catalogChecked = true
-                    self.clearDiskCache()
-                    if self.reloadPending {
-                        self.handleCanvasFailure(store: store, file: self.activeFile, reason: "文件已移除或访问权限已变更")
-                    }
+                guard !Task.isCancelled, self.current(store) else { return }
+                if self.accessLost(error) {
+                    self.revoke(store)
                 } else {
+                    if self.probeAgain || self.catalogInvalidated(store) { self.probeAgain = true; return }
+                    self.createRequested = false
+                    if self.reloadPending && self.catalogError == nil { self.showToast("暂时无法检查目录，确认后将刷新画布") }
                     self.catalogError = error.localizedDescription
                     self.failedAt = Date()
-                    if self.reloadPending {
-                        self.refreshPage(store: store, download: false)
-                        self.showToast("无法检查新版，已刷新本地画布")
-                    }
                     self.retryTask = Task { [weak self] in
                         try? await Task.sleep(for: .milliseconds(2500))
-                        guard !Task.isCancelled, let self else { return }
-                        self.probe(store: store, force: true)
+                        guard !Task.isCancelled else { return }
+                        self?.probe(store: store, force: true)
                     }
                 }
             }
         }
     }
 
-    func openCanvas(store: SummonStore, file: String? = nil, fresh: Bool = false, isDark: Bool, exactFile: Bool = false) {
-        guard let room = store.room(id: roomID), !room.isArchived, !room.isHub else { return }
-        isDarkSnapshot = isDark
-        let targetFile = exactFile ? (file?.isEmpty == false ? file! : "index.html") : resolvedDefaultFile(preferred: file ?? activeFile)
-        let sameFileAlreadyMounted = !fresh && mode == "canvas" && mountedFile == targetFile && mountedHTML != nil && !mountLoading
+    // Commit only a complete listing. A missing later page cannot prove an empty directory.
+    private func listPages(_ store: SummonStore, _ ws: String, _ dir: String) async throws -> [RoomCanvasFileItem] {
+        var result: [RoomCanvasFileItem] = []
+        var seen = Set<String>()
+        var cursor: String?
+        while true {
+            guard !Task.isCancelled, current(store) else { throw CancellationError() }
+            let page: SummonJSONValue
+            do {
+                page = try await store.listWorkspaceDirectory(workspaceID: ws, directory: dir, cursor: cursor)
+            } catch SummonAPIError.http(404, _, "ENOENT") where cursor == nil {
+                return []
+            }
+            guard page["directory"].string == dir, page.object?["next_cursor"] != nil,
+                  (page["ref"]["id"].string ?? ws) == ws,
+                  let items = page["items"].array ?? page["entries"].array else { throw SummonAPIError.invalidResponse }
+            for entry in items {
+                guard let name = entry["name"].string else { throw SummonAPIError.invalidResponse }
+                let kind = entry["kind"].string ?? entry["type"].string
+                if kind == "directory" { continue }
+                guard kind == "file", !name.contains("/"), !name.contains("\\"),
+                      entry["path"].string == "\(dir)/\(name)" else { throw SummonAPIError.invalidResponse }
+                let lower = name.lowercased()
+                guard lower.hasSuffix(".htm") || lower.hasSuffix(".html") else { continue }
+                guard let mtime = entry["mtime_ms"].int64, let size = entry["size"].int64 else { throw SummonAPIError.invalidResponse }
+                result.append(RoomCanvasFileItem(name: name, path: "\(dir)/\(name)", mtime: mtime, size: size))
+            }
+            if page["next_cursor"] == .null { break }
+            guard let next = page["next_cursor"].string, !next.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !items.isEmpty,
+                  seen.insert(next).inserted else { throw SummonAPIError.invalidResponse }
+            cursor = next
+        }
+        return await Task.detached(priority: .userInitiated) { [result] in
+            result.sorted { a, b in
+                if a.name == "index.html" || b.name == "index.html" { return b.name != "index.html" }
+                return a.name.localizedStandardCompare(b.name) == .orderedAscending
+            }
+        }.value
+    }
+
+    private func readHistory(_ store: SummonStore, _ ws: String) async throws -> [RoomCanvasHistoryItem] {
+        let items = try await listPages(store, ws, "canvas/.history")
+        return items.map { RoomCanvasHistoryItem(name: $0.name, path: $0.path, mtime: $0.mtime) }
+            .sorted { $0.name > $1.name }
+    }
+
+    private func fetchRecoveryHistory(_ store: SummonStore, _ ws: String) {
+        guard historyTask == nil, history.isEmpty else { return }
+        historyTask = Task { [weak self] in
+            guard let self else { return }
+            defer { if !Task.isCancelled { self.historyTask = nil } }
+            guard let snapshots = try? await self.readHistory(store, ws),
+                  !Task.isCancelled, self.current(store), self.crashNotice != nil else { return }
+            self.history = snapshots
+        }
+    }
+
+    private func matches(_ item: RoomCanvasFileItem) -> Bool {
+        guard let page = mountedPage else { return false }
+        return page.scope == scopeKey && page.file == item.name && page.mtime == item.mtime && page.size == item.size
+    }
+
+    private func accessLost(_ error: Error) -> Bool {
+        guard case SummonAPIError.http(let status, _, let code) = error else { return false }
+        return status == 401 || status == 403 || code == "workspace_not_found" || code == "room_not_found"
+    }
+
+    private func revoke(_ store: SummonStore) {
+        discardPage(store)
+        files = []
+        catalogChecked = false
+        catalogError = "画布访问权限已失效"
+        checkedAt = nil
+        initialFile = nil
+        createRequested = false
+        probeAgain = false
+        actionTask?.cancel(); actionTask = nil
+        historyTask?.cancel(); historyTask = nil
+        probeTask?.cancel(); probeTask = nil
+        retryTask?.cancel(); retryTask = nil
+        debounceProbeTask?.cancel(); debounceProbeTask = nil
+        catalogLoading = false
+        busyAction = false
+        clearDiskCache()
+    }
+
+    private func discardPage(_ store: SummonStore) {
+        dispose(store: store)
+        mode = "chat"
+        history = []
+        crashNotice = nil
+    }
+
+    func openCanvas(store: SummonStore, file: String? = nil, fresh: Bool = false, isDark: Bool) {
+        guard current(store), hasCanvasFiles, !busyAction else { return }
+        initialFile = nil
+        updateTheme(isDark: isDark)
+        let targetFile = resolvedDefaultFile(preferred: file ?? activeFile)
+        guard let item = files.first(where: { $0.name == targetFile }) else { return }
+        if coveredByDetails {
+            initialFile = targetFile
+            return
+        }
+        let sameFileAlreadyMounted = !fresh && mountReady && matches(item) && mountedHTML != nil &&
+            (isCanvasActive || resumeWebView?() == true)
         mode = "canvas"
         activeFile = targetFile
         crashNotice = nil
         if updateAvailable?.file != targetFile { updateAvailable = nil }
-        if !sameFileAlreadyMounted {
+        if sameFileAlreadyMounted {
+            flushEvents()
+        } else {
             loadCanvas(store: store, file: targetFile, fresh: fresh, isDark: isDark)
         }
     }
 
-    func switchToChat(store: SummonStore) {
+    private func park(_ store: SummonStore) {
         reloadPending = false
-        clearPendingSend(reason: "已切回群聊")
-        if !mountReady {
-            dispose(store: store)
-        }
+        let safe = current(store) && mountReady && pendingSend == nil &&
+            dataRevisions.values.allSatisfy { $0.read == nil && $0.write == nil } &&
+            files.contains(where: { $0.name == mountedFile && matches($0) }) && parkWebView?() == true
+        if !safe { dispose(store: store) }
+    }
+
+    func switchToChat(store: SummonStore) {
+        if !coveredByDetails { park(store) }
+        initialFile = nil
         mode = "chat"
     }
 
+    func setDetailsVisible(_ store: SummonStore, _ visible: Bool) {
+        guard current(store), visible != coveredByDetails else { return }
+        if visible && isCanvasActive { park(store) }
+        coveredByDetails = visible
+        if visible { return }
+        if isCanvasActive {
+            if mountReady, files.contains(where: { matches($0) }), resumeWebView?() == true {
+                flushEvents()
+            } else if files.contains(where: { $0.name == activeFile }) {
+                loadCanvas(store: store, file: activeFile, fresh: false, isDark: isDarkSnapshot)
+            } else {
+                discardPage(store)
+            }
+        } else if let target = initialFile, files.contains(where: { $0.name == target }) {
+            openCanvas(store: store, file: target, isDark: isDarkSnapshot)
+        }
+    }
+
+    func dropParkedPage(_ store: SummonStore, _ id: String) {
+        if (!isCanvasActive || coveredByDetails) && mountID == id { dispose(store: store) }
+    }
+
     func reloadCanvas(store: SummonStore) {
-        guard isCanvasActive, !reloadPending, !mountLoading else { return }
+        guard current(store), isCanvasActive, !reloadPending, !mountLoading else { return }
         guard mountReady, store.protocolReady else {
             refreshPage(store: store, download: !mountReady)
             return
         }
         // An event may supersede a probe. Let the next completed catalog lookup serve this tap.
         reloadPending = true
-        probe(store: store, force: true)
+        if !catalogLoading { probe(store: store, force: true) }
     }
 
     private func refreshPage(store: SummonStore, download: Bool) {
@@ -535,6 +737,7 @@ final class RoomCanvasController {
     }
 
     func toggleHomePreference(store: SummonStore) {
+        guard current(store), isCanvasActive else { return }
         let skey = storageKey(store: store)
         let target = resolvedDefaultFile(preferred: activeFile)
         if homeIsCanvas && homeFile == target {
@@ -549,77 +752,73 @@ final class RoomCanvasController {
         }
     }
 
-    func applyWorkbenchTemplate(store: SummonStore, isDark: Bool) {
-        guard !busyAction, let room = store.room(id: roomID), !room.isArchived, !room.isHub else { return }
+    func applyWorkbenchTemplate(store: SummonStore) {
+        guard canDesign(store), confirmedEmpty, !catalogLoading,
+              store.room(id: roomID)?.room_workspace?.write != false else { return }
+        createRequested = true
+        probe(store: store, force: true)
+    }
+
+    private func createWorkbench(_ store: SummonStore, _ ws: String) {
         busyAction = true
-        let wsID = store.roomWorkspaceID(for: room)
-        Task { [weak self] in
-            defer { self?.busyAction = false }
+        actionTask = Task { [weak self] in
             guard let self else { return }
-            do {
-                let saved = try await store.writeWorkspaceFile(workspaceID: wsID, relPath: "canvas/index.html", content: RoomCanvasRuntimeBundle.shared.workbenchHtml)
-                let newMtime = saved["revision"].int64.map { ($0 + 500) / 1000 } ?? Int64(Date().timeIntervalSince1970 * 1000)
-                let newSize = saved["size"].int64 ?? Int64(RoomCanvasRuntimeBundle.shared.workbenchHtml.utf8.count)
-                let item = RoomCanvasFileItem(name: "index.html", path: "canvas/index.html", mtime: newMtime, size: newSize)
-                if let idx = self.files.firstIndex(where: { $0.name == "index.html" }) {
-                    self.files[idx] = item
-                } else {
-                    self.files.insert(item, at: 0)
+            defer {
+                if !Task.isCancelled {
+                    self.busyAction = false
+                    self.probe(store: store, force: true)
                 }
-                self.probe(store: store, force: true)
-                self.dispose(store: store)
-                self.openCanvas(store: store, file: "index.html", fresh: true, isDark: isDark, exactFile: true)
-                self.showToast("已套用内置工作台模板，可随时点「改页面」定制")
+            }
+            do {
+                let html = await Task.detached { RoomCanvasRuntimeBundle.shared.workbenchHtml }.value
+                guard !Task.isCancelled, self.current(store), store.protocolReady, self.confirmedEmpty else { return }
+                _ = try await store.writeWorkspaceFile(workspaceID: ws, relPath: "canvas/index.html", content: html, createOnly: true)
+                guard !Task.isCancelled, self.current(store) else { return }
+                self.initialFile = "index.html"
+                self.catalogChecked = false
+                self.showToast("已套用内置工作台模板，可在群聊设置中改页面")
             } catch {
-                self.showToast(error.localizedDescription)
+                guard !Task.isCancelled, self.current(store) else { return }
+                if case SummonAPIError.http(409, _, _) = error {
+                    self.catalogChecked = false
+                    self.showToast("画布已存在，未覆盖，正在重新检查")
+                } else { self.showToast(error.localizedDescription) }
             }
         }
     }
 
-    func rollbackLatest(store: SummonStore, isDark: Bool) {
-        guard !busyAction, let room = store.room(id: roomID), !room.isArchived, !room.isHub else { return }
+    func rollbackLatest(store: SummonStore) {
+        guard current(store), !busyAction, crashNotice != nil, !catalogLoading,
+              let room = store.room(id: roomID) else { return }
+        let target = activeFile
+        let ws = store.roomWorkspaceID(for: room)
         busyAction = true
-        let targetFile = (isCanvasActive && !mountedFile.isEmpty) ? mountedFile : resolvedDefaultFile(preferred: activeFile)
-        let wsID = store.roomWorkspaceID(for: room)
-        Task { [weak self] in
-            defer { self?.busyAction = false }
+        actionTask = Task { [weak self] in
             guard let self else { return }
-            do {
-                if let histListing = try? await store.listWorkspaceDirectory(workspaceID: wsID, directory: "canvas/.history", all: true) {
-                    let rawHist = histListing["items"].array ?? histListing["entries"].array ?? []
-                    self.history = rawHist.compactMap { entry in
-                        let kind = entry["kind"].string ?? entry["type"].string ?? ""
-                        if kind == "directory" { return nil }
-                        let rawPath = entry["path"].string ?? ""
-                        let name = entry["name"].string ?? (rawPath as NSString).lastPathComponent
-                        guard name.range(of: "\\.html?$", options: [.regularExpression, .caseInsensitive]) != nil else { return nil }
-                        let path = rawPath.isEmpty ? "canvas/.history/\(name)" : rawPath
-                        let mtime = entry["mtime_ms"].int64 ?? entry["mtime"].int64 ?? 0
-                        return RoomCanvasHistoryItem(name: name, path: path, mtime: mtime)
-                    }.sorted { $0.name > $1.name }
+            defer {
+                if !Task.isCancelled {
+                    self.busyAction = false
+                    self.probe(store: store, force: true)
                 }
-                guard let latest = self.historyForActiveFile(targetFile).first else {
-                    self.showToast("画布「\(targetFile)」暂无可回滚的历史快照")
+            }
+            do {
+                let snapshots = try await self.readHistory(store, ws)
+                guard !Task.isCancelled, self.current(store), self.crashNotice != nil, self.activeFile == target else { return }
+                self.history = snapshots
+                guard let latest = self.historyForActiveFile(target).first else {
+                    self.showToast("画布「\(target)」暂无可回滚的历史快照")
                     return
                 }
-                let raw = try await store.readWorkspaceRaw(workspaceID: wsID, relPath: latest.path, preview: false)
-                guard let html = String(data: raw.data, encoding: .utf8), !html.isEmpty else {
-                    throw SummonAPIError.invalidResponse
-                }
-                let saved = try await store.writeWorkspaceFile(workspaceID: wsID, relPath: "canvas/\(targetFile)", content: html)
-                let newMtime = saved["revision"].int64.map { ($0 + 500) / 1000 } ?? Int64(Date().timeIntervalSince1970 * 1000)
-                let newSize = saved["size"].int64 ?? Int64(html.utf8.count)
-                let item = RoomCanvasFileItem(name: targetFile, path: "canvas/\(targetFile)", mtime: newMtime, size: newSize)
-                if let idx = self.files.firstIndex(where: { $0.name == targetFile }) {
-                    self.files[idx] = item
-                } else {
-                    self.files.append(item)
-                }
-                self.probe(store: store, force: true)
-                self.dispose(store: store)
-                self.openCanvas(store: store, file: targetFile, fresh: true, isDark: isDark, exactFile: true)
-                self.showToast("已将 \(targetFile) 回滚至 \(latest.name)")
+                let raw = try await store.readWorkspaceRaw(workspaceID: ws, relPath: latest.path, preview: false)
+                guard let html = String(data: raw.data, encoding: .utf8), !html.isEmpty else { throw SummonAPIError.invalidResponse }
+                guard !Task.isCancelled, self.current(store), self.crashNotice != nil, self.activeFile == target else { return }
+                _ = try await store.writeWorkspaceFile(workspaceID: ws, relPath: "canvas/\(target)", content: html)
+                guard !Task.isCancelled, self.current(store) else { return }
+                self.initialFile = target
+                self.crashNotice = nil
+                self.showToast("已将 \(target) 回滚至 \(latest.name)")
             } catch {
+                guard !Task.isCancelled, self.current(store) else { return }
                 self.showToast("回滚失败：\(error.localizedDescription)")
             }
         }
@@ -627,13 +826,16 @@ final class RoomCanvasController {
 
     private func loadCanvas(store: SummonStore, file: String, fresh: Bool, isDark: Bool,
                             localPage: RoomCanvasCachedPage? = nil) {
-        guard let room = store.room(id: roomID), !room.isArchived, !room.isHub else { return }
+        guard current(store), let room = store.room(id: roomID) else { return }
         loadTask?.cancel()
         readyTimerTask?.cancel()
         clearPendingSend(reason: "画布已重新加载")
 
         let nextMountID = SummonStore.newID()
-        let expectedScope = computeScope(store: store, room: room)
+        let expectedScope = scopeKey
+        clearDataAccess()
+        themeDirty = false
+        dataDirty = false
         let skey = storageKey(store: store)
         mountID = nextMountID
         mountedFile = file
@@ -653,17 +855,25 @@ final class RoomCanvasController {
             do {
                 let rawHtml: String
                 let item = self.files.first(where: { $0.name == file })
-                if !fresh, let cached = localPage ?? self.readDiskCache(file: file),
-                   cached.scope == expectedScope, cached.file == file,
-                   (localPage != nil || !self.catalogChecked || (item?.mtime == cached.mtime && item?.size == cached.size)) {
+                var cachedPage = localPage
+                if !fresh && cachedPage == nil {
+                    let roomKey = self.roomID
+                    cachedPage = await Task.detached(priority: .userInitiated) {
+                        RoomCanvasController.readDiskCache(roomID: roomKey, file: file)
+                    }.value
+                }
+                guard !Task.isCancelled, self.accepts(store, nextMountID) else { return }
+                if !fresh, let cached = cachedPage, cached.scope == expectedScope, cached.file == file,
+                   localPage != nil || (item?.mtime == cached.mtime && item?.size == cached.size) {
                     rawHtml = cached.html
                     self.mountedFromCache = true
                     self.mountedPage = cached
-                    if !self.catalogLoading { self.probe(store: store, force: false) }
                 } else {
-                    let res = try await self.downloadWithRetry(store: store, workspaceID: wsID, relPath: "canvas/\(file)")
-                    guard !Task.isCancelled, self.mountID == nextMountID, self.scopeKey == expectedScope else { return }
-                    guard let decoded = String(data: res.data, encoding: .utf8) else {
+                    let res = try await self.downloadWithRetry(store: store, workspaceID: wsID, relPath: "canvas/\(file)", id: nextMountID)
+                    let data = res.data
+                    let text = await Task.detached(priority: .userInitiated) { String(data: data, encoding: .utf8) }.value
+                    guard !Task.isCancelled, self.accepts(store, nextMountID) else { return }
+                    guard let decoded = text else {
                         throw SummonAPIError.http(422, "画布文件不是有效的 UTF-8 文本")
                     }
                     rawHtml = decoded
@@ -671,31 +881,43 @@ final class RoomCanvasController {
                     let size = Int64(res.data.count)
                     self.mountedPage = RoomCanvasCachedPage(scope: expectedScope, file: file, mtime: mtime, size: size, html: rawHtml)
                 }
-                guard !Task.isCancelled, self.mountID == nextMountID, self.scopeKey == expectedScope, self.mode == "canvas" else { return }
-                guard !rawHtml.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                self.mountProgressText = "正在启动画布…"
+                let injected = await Task.detached(priority: .userInitiated) { () -> String? in
+                    guard !rawHtml.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+                    return RoomCanvasRuntimeBundle.injectHTML(rawHtml: rawHtml, mountID: nextMountID, isDark: isDark)
+                }.value
+                guard !Task.isCancelled, self.accepts(store, nextMountID) else { return }
+                guard let injected else {
                     self.handleCanvasFailure(store: store, file: file, reason: "画布文件为空白内容")
                     return
                 }
-                self.mountProgressText = "正在启动画布…"
-                self.mountedHTML = RoomCanvasRuntimeBundle.injectHTML(rawHtml: rawHtml, mountID: nextMountID, isDark: isDark)
+                self.mountedHTML = injected
                 self.startReadyDeadline(store: store, mountID: nextMountID, file: file)
             } catch {
-                guard !Task.isCancelled, self.mountID == nextMountID else { return }
-                if case SummonAPIError.http(let status, _, _) = error, [401, 403, 404].contains(status) {
+                guard !Task.isCancelled, self.accepts(store, nextMountID) else { return }
+                if self.accessLost(error) {
+                    self.revoke(store)
+                    return
+                }
+                if case SummonAPIError.http(404, _, _) = error {
+                    self.discardPage(store)
                     self.clearDiskCache()
+                    self.probe(store: store, force: true)
+                    return
                 }
                 self.handleCanvasFailure(store: store, file: file, reason: error.localizedDescription)
             }
         }
     }
 
-    private func downloadWithRetry(store: SummonStore, workspaceID: String, relPath: String) async throws -> SummonRawResponse {
+    private func downloadWithRetry(store: SummonStore, workspaceID: String, relPath: String, id: String) async throws -> SummonRawResponse {
         var delayMs: UInt64 = 1000
         let deadline = Date().addingTimeInterval(60)
-        while !Task.isCancelled {
+        while !Task.isCancelled && accepts(store, id) {
             do {
                 return try await store.readWorkspaceRaw(workspaceID: workspaceID, relPath: relPath, preview: false)
             } catch {
+                guard !Task.isCancelled, accepts(store, id) else { throw CancellationError() }
                 if case SummonAPIError.http(let status, _, _) = error, [502, 503, 504].contains(status), Date() < deadline {
                     mountProgressText = "正在等待主机恢复…"
                     try await Task.sleep(for: .milliseconds(delayMs))
@@ -712,19 +934,21 @@ final class RoomCanvasController {
         readyTimerTask?.cancel()
         readyTimerTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(8))
-            guard !Task.isCancelled, let self, self.mountID == expectedMountID, !self.mountReady else { return }
+            guard !Task.isCancelled, let self, self.accepts(store, expectedMountID), !self.mountReady else { return }
             self.handleCanvasFailure(store: store, file: file, reason: "画布脚本启动超时")
         }
     }
 
     func markMountReady(store: SummonStore, mountID incomingMountID: String) {
-        guard incomingMountID == mountID else { return }
+        guard accepts(store, incomingMountID), !mountReady else { return }
         mountReady = true
         mountLoading = false
         readyTimerTask?.cancel(); readyTimerTask = nil
         saveBootSentinel(RoomCanvasBootSentinel(file: mountedFile, state: "ready", at: Date().timeIntervalSince1970), key: storageKey(store: store))
+        flushEvents()
         if !mountedFromCache, let page = mountedPage {
-            writeDiskCache(page)
+            let roomKey = roomID
+            Task.detached(priority: .utility) { RoomCanvasController.writeDiskCache(roomID: roomKey, page: page) }
         }
         if catalogChecked && !catalogLoading {
             if let liveItem = files.first(where: { $0.name == mountedFile }) {
@@ -738,7 +962,10 @@ final class RoomCanvasController {
     }
 
     func handleRuntimeError(store: SummonStore, mountID incomingMountID: String, message: String) {
-        guard incomingMountID == mountID else { return }
+        guard accepts(store, incomingMountID) else {
+            dropParkedPage(store, incomingMountID)
+            return
+        }
         handleCanvasFailure(store: store, file: mountedFile, reason: message.isEmpty ? "脚本异常" : message)
     }
 
@@ -747,6 +974,7 @@ final class RoomCanvasController {
         mode = "chat"
         activeFile = file.isEmpty ? "index.html" : file
         crashNotice = "画布未能打开（\(reason)），已退回群聊。底层任务仍在继续。"
+        if let room = store.room(id: roomID) { fetchRecoveryHistory(store, store.roomWorkspaceID(for: room)) }
     }
 
     func dispose(store: SummonStore, clearSentinel: Bool = true) {
@@ -754,19 +982,44 @@ final class RoomCanvasController {
         readyTimerTask?.cancel(); readyTimerTask = nil
         clearPendingSend(reason: "画布已关闭")
         mountID = ""
+        updateAvailable = nil
+        pushEventToWebView = nil
+        parkWebView = nil
+        resumeWebView = nil
+        clearDataAccess()
+        cachedRoomFiles = nil
         mountedHTML = nil
         mountedFile = ""
         mountLoading = false
         mountReady = false
         reloadPending = false
         mountedPage = nil
-        if clearSentinel {
-            saveBootSentinel(nil, key: storageKey(store: store))
+        if clearSentinel && !preferenceKey.isEmpty {
+            saveBootSentinel(nil, key: preferenceKey)
         }
     }
 
-    func cancelBackgroundWork() {
-        reloadPending = false
+    func leaveRoom(store: SummonStore) {
+        dispose(store: store, clearSentinel: !mountID.isEmpty)
+        mode = "chat"
+        scopeKey = ""
+        preferenceKey = ""
+        coveredByDetails = false
+        files = []
+        history = []
+        catalogChecked = false
+        catalogLoading = false
+        catalogError = nil
+        checkedAt = nil
+        failedAt = nil
+        probeAgain = false
+        createRequested = false
+        initialFile = nil
+        busyAction = false
+        crashNotice = nil
+        toastMessage = nil
+        actionTask?.cancel(); actionTask = nil
+        historyTask?.cancel(); historyTask = nil
         probeTask?.cancel(); probeTask = nil
         retryTask?.cancel(); retryTask = nil
         debounceProbeTask?.cancel(); debounceProbeTask = nil
@@ -781,11 +1034,16 @@ final class RoomCanvasController {
         pending.reject(reason)
     }
 
-    func confirmPendingSend(store: SummonStore) {
-        guard let pending = pendingSend else { return }
+    func confirmPendingSend(store: SummonStore, pending: RoomCanvasPendingSend) {
+        guard pending === pendingSend else { return }
+        let id = mountID
         pendingSend = nil
         Task { [weak self] in
-            guard let self else { return }
+            guard let self, self.accepts(store, id), store.foreground,
+                  store.room(id: self.roomID)?.members.contains(pending.targetBotID) == true else {
+                pending.reject("请求已失效")
+                return
+            }
             do {
                 let msgID = try await store.sendCanvasDirectedMessage(
                     roomID: pending.roomID,
@@ -793,20 +1051,28 @@ final class RoomCanvasController {
                     targetBotID: pending.targetBotID,
                     compact: pending.compact
                 )
+                guard self.accepts(store, id) else { pending.reject("请求已失效"); return }
                 self.showToast("已定向发送给 \(pending.targetName)")
                 pending.resolve(.object([
                     "ok": .bool(true),
                     "messageId": msgID.map(SummonJSONValue.string) ?? .null,
                 ]))
             } catch {
-                self.showToast(error.localizedDescription)
+                if self.accepts(store, id) {
+                    if self.accessLost(error) { self.revoke(store) }
+                    else { self.showToast(error.localizedDescription) }
+                }
                 pending.reject(error.localizedDescription)
             }
         }
     }
 
-    func prefillPendingSend(store: SummonStore, openChat: () -> Void) {
-        guard let pending = pendingSend else { return }
+    func prefillPendingSend(store: SummonStore, pending: RoomCanvasPendingSend, openChat: () -> Void) {
+        guard pending === pendingSend else { return }
+        guard accepts(store, mountID), store.room(id: roomID)?.members.contains(pending.targetBotID) == true else {
+            clearPendingSend(reason: "请求已失效")
+            return
+        }
         pendingSend = nil
         store.startCanvasPrefill(
             roomID: pending.roomID,
@@ -819,8 +1085,49 @@ final class RoomCanvasController {
         openChat()
     }
 
-    func handleRPC(store: SummonStore, incomingMountID: String, method: String, params: SummonJSONValue) async -> (ok: Bool, result: SummonJSONValue?, binaryData: Data?, error: String?) {
-        guard incomingMountID == mountID, mode == "canvas" else {
+    private func exactRevision(_ value: SummonJSONValue) -> CanvasDataRevision? {
+        guard let number = value.double, number >= 0, number <= 9_007_199_254_740_991,
+              let revision = Int64(exactly: number) else { return nil }
+        return .exact(revision)
+    }
+
+    func dataDelivered(_ store: SummonStore, id: String, params: SummonJSONValue, ticket: UInt64, through: UInt64) {
+        guard accepts(store, id), let name = params["name"].string?.trimmingCharacters(in: .whitespacesAndNewlines),
+              let access = dataRevisions[name] else { return }
+        if let write = access.write, write.ticket == ticket {
+            access.write = nil
+            access.revision = write.revision
+            access.read = write.refresh
+            access.through = write.refresh == nil ? through : nil
+            write.delivered.finish()
+            return
+        }
+        guard let read = access.read, read.tickets.remove(ticket) != nil else { return }
+        // Later receipts for this identical snapshot must not invalidate a chained save.
+        if access.through == nil {
+            access.through = through
+            access.revision = read.revision
+        }
+        if read.tickets.isEmpty {
+            access.read = nil
+            read.delivered.finish()
+        }
+    }
+
+    func handleRPC(store: SummonStore, incomingMountID: String, ticket: UInt64, method: String, params: SummonJSONValue) async -> (ok: Bool, result: SummonJSONValue?, binaryData: Data?, error: String?) {
+        let response = await performRPC(store: store, incomingMountID: incomingMountID, ticket: ticket, method: method, params: params)
+        // The save runs immediately. Deliver its result after every copy of the
+        // coalesced snapshot, so a late copy cannot revert the saved UI.
+        if method == "writeData", !Task.isCancelled, accepts(store, incomingMountID),
+           let name = params["name"].string?.trimmingCharacters(in: .whitespacesAndNewlines),
+           let access = dataRevisions[name], access.write?.ticket == ticket {
+            await access.read?.delivered.wait()
+        }
+        return response
+    }
+
+    private func performRPC(store: SummonStore, incomingMountID: String, ticket: UInt64, method: String, params: SummonJSONValue) async -> RPCResponse {
+        guard !Task.isCancelled, accepts(store, incomingMountID) else {
             return (false, nil, nil, "画布实例已过期")
         }
         guard let room = store.room(id: roomID), !room.isHub, !room.isArchived else {
@@ -830,7 +1137,8 @@ final class RoomCanvasController {
         do {
             switch method {
             case "getRoomState":
-                let roomFiles = await loadCachedRoomFiles(store: store)
+                let roomFiles = await loadCachedRoomFiles(store: store, id: incomingMountID)
+                guard !Task.isCancelled, accepts(store, incomingMountID) else { throw CancellationError() }
                 let snap = store.buildCanvasRoomSnapshot(
                     room: room,
                     loadedRoomFiles: roomFiles,
@@ -873,62 +1181,95 @@ final class RoomCanvasController {
                     "revision": raw.revision.map { .number(Double($0)) } ?? .null,
                 ])
                 return (true, meta, raw.data, nil)
-            case "readData":
+            case "readData", "writeData":
                 let name = (params["name"].string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 guard name.range(of: SummonStore.canvasSafeDataNameRegex, options: .regularExpression) != nil else {
                     return (false, nil, nil, "无效的数据文件名")
                 }
-                let dataKey = "\(scopeKey)::\(name)"
-                do {
-                    let raw = try await store.readWorkspaceRaw(workspaceID: roomWsID, relPath: "canvas/data/\(name)", preview: false)
-                    if let rev = raw.revision { dataRevisions[dataKey] = .exact(rev) }
-                    else { dataRevisions.removeValue(forKey: dataKey) }
-                    if name.lowercased().hasSuffix(".json") {
-                        let parsed = try JSONDecoder().decode(SummonJSONValue.self, from: raw.data)
-                        return (true, parsed, nil, nil)
+                let access = dataRevisions[name] ?? DataAccess()
+                dataRevisions[name] = access
+                let path = "canvas/data/\(name)"
+                if method == "readData" {
+                    // Reserve the next batch before suspending. A 409 reread and an automatic
+                    // refresh share that batch regardless of which task resumes first.
+                    let writer = access.write
+                    if let existing = (writer == nil ? access.read : writer?.refresh) {
+                        existing.tickets.insert(ticket)
+                        await existing.ready.wait()
+                        guard !Task.isCancelled, accepts(store, incomingMountID), access.read === existing,
+                              let reply = existing.result else { throw CancellationError() }
+                        return reply
                     }
-                    let text = String(data: raw.data, encoding: .utf8) ?? ""
-                    return (true, .string(text), nil, nil)
-                } catch SummonAPIError.http(404, _, _) {
-                    dataRevisions[dataKey] = .missing
-                    return (true, .null, nil, nil)
+                    let batch = DataRead()
+                    batch.tickets.insert(ticket)
+                    if let writer {
+                        writer.refresh = batch
+                        await writer.delivered.wait()
+                        guard !Task.isCancelled, accepts(store, incomingMountID), access.read === batch else { throw CancellationError() }
+                    } else {
+                        access.read = batch
+                        access.through = nil
+                    }
+                    let response: RPCResponse
+                    do {
+                        let raw = try await store.readWorkspaceRaw(workspaceID: roomWsID, relPath: path, preview: false)
+                        let bytes = raw.data
+                        let parsed = try await Task.detached(priority: .userInitiated) { () throws -> SummonJSONValue in
+                            if name.lowercased().hasSuffix(".json") {
+                                return try JSONDecoder().decode(SummonJSONValue.self, from: bytes)
+                            }
+                            return .string(String(data: bytes, encoding: .utf8) ?? "")
+                        }.value
+                        guard !Task.isCancelled, accepts(store, incomingMountID), access.read === batch else { throw CancellationError() }
+                        if let revision = raw.revision, (0...9_007_199_254_740_991).contains(revision) {
+                            batch.revision = .exact(revision)
+                        }
+                        response = (true, parsed, nil, nil)
+                    } catch SummonAPIError.http(404, _, let code) where code == "file_not_found" || code == "ENOENT" {
+                        guard !Task.isCancelled, accepts(store, incomingMountID), access.read === batch else { throw CancellationError() }
+                        batch.revision = .missing
+                        response = (true, .null, nil, nil)
+                    }
+                    batch.result = response
+                    batch.ready.finish()
+                    return response
                 }
-            case "writeData":
-                let name = (params["name"].string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                guard name.range(of: SummonStore.canvasSafeDataNameRegex, options: .regularExpression) != nil else {
-                    return (false, nil, nil, "无效的数据文件名（禁止路径分隔符）")
+                // Writes never queue. Only an already delivered snapshot can authorize an implicit save.
+                guard access.write == nil, let through = access.through, ticket > through else {
+                    return (false, nil, nil, "同名数据操作重叠，请重新读取后再保存")
                 }
-                let dataKey = "\(scopeKey)::\(name)"
+                let expected: CanvasDataRevision?
+                if let explicit = params.object?["revision"] {
+                    expected = explicit == .null ? .missing : exactRevision(explicit)
+                } else {
+                    expected = access.revision
+                }
+                guard let expected else { return (false, nil, nil, "数据版本未确认，请重新读取后再保存") }
+                let write = DataWrite(ticket: ticket)
+                access.write = write
                 let dataVal = params["data"]
                 let content: String
                 if case .string(let s) = dataVal {
                     content = s
                 } else {
                     let payload = dataVal == .null ? SummonJSONValue.object([:]) : dataVal
-                    content = payload.prettyPrinted
+                    content = await Task.detached { payload.prettyPrinted }.value
                 }
-                var expectedRev: Int64? = nil
-                var createOnly = false
-                if let explicitObj = params.object, explicitObj.keys.contains("revision") {
-                    if let rev = params["revision"].int64 { expectedRev = rev }
-                    else if params["revision"] == .null { createOnly = true }
-                } else if let tracked = dataRevisions[dataKey] {
-                    switch tracked {
-                    case .exact(let rev): expectedRev = rev
-                    case .missing: createOnly = true
-                    }
+                let expectedRev: Int64?
+                switch expected {
+                case .exact(let rev): expectedRev = rev
+                case .missing: expectedRev = nil
                 }
+                guard !Task.isCancelled, accepts(store, incomingMountID), access.write === write else { throw CancellationError() }
                 let saved = try await store.writeWorkspaceFile(
-                    workspaceID: roomWsID,
-                    relPath: "canvas/data/\(name)",
-                    content: content,
-                    revision: expectedRev,
-                    createOnly: createOnly
+                    workspaceID: roomWsID, relPath: path, content: content,
+                    revision: expectedRev, createOnly: expectedRev == nil
                 )
-                if let rev = saved["revision"].int64 { dataRevisions[dataKey] = .exact(rev) }
+                guard !Task.isCancelled, accepts(store, incomingMountID), access.write === write else { throw CancellationError() }
+                write.revision = exactRevision(saved["revision"])
                 return (true, .object([
                     "ok": .bool(true),
-                    "path": .string("canvas/data/\(name)"),
+                    "path": .string(path),
                     "revision": saved["revision"],
                     "saved": saved,
                 ]), nil, nil)
@@ -984,19 +1325,40 @@ final class RoomCanvasController {
                 return (false, nil, nil, "不支持的画布方法：\(method)")
             }
         } catch {
-            return (false, nil, nil, error.localizedDescription)
+            if !Task.isCancelled, accepts(store, incomingMountID), accessLost(error) {
+                if case SummonAPIError.http(let status, _, let code) = error,
+                   status == 401 || code == "room_not_found" ||
+                    (["readData", "writeData"].contains(method) && (code == "workspace_not_found" || code == "workspace_forbidden")) {
+                    revoke(store)
+                } else { probe(store: store, force: true) }
+            }
+            if method == "writeData", case SummonAPIError.http(409, _, _) = error {
+                return (false, nil, nil, "409 数据已变更，请重新读取后再保存")
+            }
+            let failure: RPCResponse = (false, nil, nil, error.localizedDescription)
+            if method == "readData", !Task.isCancelled, accepts(store, incomingMountID),
+               let name = params["name"].string?.trimmingCharacters(in: .whitespacesAndNewlines),
+               let batch = dataRevisions[name]?.read, batch.tickets.contains(ticket) {
+                batch.result = failure
+                batch.ready.finish()
+            }
+            return failure
         }
     }
 
-    private func loadCachedRoomFiles(store: SummonStore) async -> [SummonJSONValue] {
+    private func loadCachedRoomFiles(store: SummonStore, id: String) async -> [SummonJSONValue] {
         if let cached = cachedRoomFiles, Date().timeIntervalSince(cached.fetchedAt) < 30.0 {
             return cached.items
         }
-        if let items = try? await store.loadRoomFilesForCanvas(roomID: roomID) {
+        do {
+            let items = try await store.loadRoomFilesForCanvas(roomID: roomID)
+            guard !Task.isCancelled, accepts(store, id) else { return [] }
             cachedRoomFiles = (Date(), items)
             return items
+        } catch {
+            if !Task.isCancelled, accepts(store, id), accessLost(error) { revoke(store) }
+            return cachedRoomFiles?.items ?? []
         }
-        return cachedRoomFiles?.items ?? []
     }
 
     private func showToast(_ text: String) {
@@ -1009,14 +1371,14 @@ final class RoomCanvasController {
         }
     }
 
-    private static func safeCacheToken(_ value: String) -> String {
+    nonisolated private static func safeCacheToken(_ value: String) -> String {
         Data(value.utf8).base64EncodedString()
             .replacingOccurrences(of: "+", with: "-")
             .replacingOccurrences(of: "/", with: "_")
             .replacingOccurrences(of: "=", with: "")
     }
 
-    private func cacheFileURL(file: String) -> URL? {
+    nonisolated private static func cacheFileURL(roomID: String, file: String) -> URL? {
         guard let caches = try? FileManager.default.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true) else {
             return nil
         }
@@ -1027,14 +1389,14 @@ final class RoomCanvasController {
         return dir.appending(path: "\(safeRoom)__\(safeFile).json")
     }
 
-    private func readDiskCache(file: String) -> RoomCanvasCachedPage? {
-        guard let url = cacheFileURL(file: file),
+    nonisolated private static func readDiskCache(roomID: String, file: String) -> RoomCanvasCachedPage? {
+        guard let url = cacheFileURL(roomID: roomID, file: file),
               let data = try? Data(contentsOf: url) else { return nil }
         return try? JSONDecoder().decode(RoomCanvasCachedPage.self, from: data)
     }
 
-    private func writeDiskCache(_ page: RoomCanvasCachedPage) {
-        guard let url = cacheFileURL(file: page.file),
+    nonisolated private static func writeDiskCache(roomID: String, page: RoomCanvasCachedPage) {
+        guard let url = cacheFileURL(roomID: roomID, file: page.file),
               let data = try? JSONEncoder().encode(page) else { return }
         try? data.write(to: url, options: .atomic)
     }

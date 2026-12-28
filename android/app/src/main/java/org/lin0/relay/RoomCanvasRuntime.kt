@@ -11,6 +11,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
@@ -93,6 +97,43 @@ data class RoomCanvasRuntimeBundle(
             return raw.replace("</", "<\\/")
         }
 
+        // Android onPause() does not stop media or JS. Keep this guard local to this
+        // document. Do not retain pages with audio graphs or detached players.
+        private const val PARK_GUARD = """
+            (() => {
+                let hidden = false, unsafe = false;
+                for (const key of ['AudioContext','webkitAudioContext','Audio']) {
+                    const ctor = window[key];
+                    if (!ctor) continue;
+                    window[key] = new Proxy(ctor, { construct(target, args, type) {
+                        if (hidden) throw new DOMException('Hidden', 'NotAllowedError');
+                        unsafe = true;
+                        return Reflect.construct(target, args, type);
+                    }});
+                }
+                const play = HTMLMediaElement.prototype.play;
+                HTMLMediaElement.prototype.play = function(...args) {
+                    if (hidden) return Promise.reject(new DOMException('Hidden', 'NotAllowedError'));
+                    unsafe = true;
+                    return play.apply(this, args);
+                };
+                document.addEventListener('play', e => {
+                    if (hidden && e.target instanceof HTMLMediaElement) e.target.pause();
+                }, true);
+                let inert = false;
+                Object.defineProperty(window, '__summonParkCanvas', {value: value => {
+                    hidden = value;
+                    if (hidden) {
+                        inert = document.documentElement.inert;
+                        document.activeElement?.blur?.();
+                        document.querySelectorAll('audio,video').forEach(m => m.pause());
+                    }
+                    document.documentElement.inert = hidden || inert;
+                    return !unsafe;
+                }});
+            })();
+        """
+
         private val HEAD_OPEN_RE = Regex("<head[^>]*>", RegexOption.IGNORE_CASE)
         private val VIEWPORT_META_RE = Regex("<meta[^>]+name\\s*=\\s*[\"']?viewport[\"']?", RegexOption.IGNORE_CASE)
 
@@ -105,7 +146,7 @@ data class RoomCanvasRuntimeBundle(
                 .replace("__SUMMON_MOUNT_ID__", mountLiteral)
                 .replace("__SUMMON_INITIAL_THEME__", themeLiteral)
                 .replace("__SUMMON_TRANSPORT__", "\"android\"")
-            val sdkTag = "<script>\n$sdkBody\n</script>"
+            val sdkTag = "<script>\n$PARK_GUARD\n</script>\n<script>\n$sdkBody\n</script>"
             val viewportMeta = if (VIEWPORT_META_RE.containsMatchIn(rawHtml)) {
                 ""
             } else {
@@ -164,6 +205,15 @@ data class RoomCanvasRpcResponse(
     val binaryBytes: ByteArray? = null,
     val error: String? = null,
 )
+
+internal fun canvasScopeKey(store: SummonStore, room: SummonRoom?, live: Boolean = true): String {
+    if (room == null || room.isHub || room.isArchived) return ""
+    val fields = mutableListOf(store.settings.storageKey, store.settings.hubUsername.orEmpty(),
+        store.activeNodeID.orEmpty(), room.id, store.roomWorkspaceId(room), room.roomWorkspace?.path.orEmpty())
+    if (live) fields.addAll(listOf(room.roomWorkspace?.write.toString(), store.historyEpoch.orEmpty(),
+        store.connectionGeneration.toString(), store.nodeGeneration.toString()))
+    return fields.joinToString("") { "${it.length}:$it" }
+}
 
 // The navigation entry survives rotation. A new visit should use the saved home preference.
 class RoomCanvasSession : ViewModel() {
@@ -234,11 +284,70 @@ class RoomCanvasController(
 
     private val prefs = context.getSharedPreferences("SummonNative.canvas.v1", Context.MODE_PRIVATE)
     private var scopeKey = ""
+    private var preferenceKey = ""
+    private var probeAgain = false
+    private var probedStream = -1
+    private var probedFiles = -1
+    private var initialFile: String? = null
+    private var createRequested = false
+    private var actionJob: Job? = null
+    private var historyJob: Job? = null
+    private var coveredByDetails = false
+    private var themeDirty = false
+    private var dataDirty = false
+    internal var parkWebView: (() -> Boolean)? = null
+    internal var resumeWebView: (() -> Boolean)? = null
+    val confirmedEmpty get() = catalogChecked && catalogError == null && files.isEmpty()
+
+    private fun current(store: SummonStore) = !store.canvasStreamRevoked && scopeKey.isNotEmpty() && store.activeRoomID == roomID &&
+        scopeKey == canvasScopeKey(store, store.room(roomID))
+
+    internal fun accepts(store: SummonStore, id: String) = id.isNotEmpty() && id == mountID &&
+        isCanvasActive && !coveredByDetails && activeFile == mountedFile && current(store)
+
+    fun canDesign(store: SummonStore) = current(store) && store.protocolReady && !busyAction &&
+        (hasCanvasFiles || confirmedEmpty)
     private var checkedAtMs = 0L
     private var failedAtMs = 0L
     private var mountedPage: CachedCanvasPage? = null
     private var mountedFromCache = false
-    private val dataRevisions = mutableMapOf<String, CanvasDataRevision>()
+    // A read batch shares one snapshot, but each SDK Promise has its own delivery receipt.
+    private class DataRead {
+        val tickets = mutableSetOf<Long>()
+        val result = CompletableDeferred<RoomCanvasRpcResponse>()
+        val delivered = CompletableDeferred<Unit>()
+        var revision: CanvasDataRevision? = null
+    }
+
+    private class DataWrite(val ticket: Long) {
+        var refresh: DataRead? = null
+        val delivered = CompletableDeferred<Unit>()
+        var revision: CanvasDataRevision? = null
+    }
+
+    private class DataAccess {
+        var through: Long? = 0L
+        var revision: CanvasDataRevision? = null
+        var read: DataRead? = null
+        var write: DataWrite? = null
+    }
+    private val dataRevisions = mutableMapOf<String, DataAccess>()
+
+    internal fun clearDataAccess() {
+        val accesses = dataRevisions.values.toList()
+        dataRevisions.clear()
+        accesses.forEach { access ->
+            val read = access.read
+            val write = access.write
+            access.read = null
+            access.write = null
+            read?.result?.cancel()
+            read?.delivered?.cancel()
+            write?.refresh?.result?.cancel()
+            write?.delivered?.cancel()
+        }
+    }
+
     private var cachedRoomFiles: Pair<Long, List<SummonJson>>? = null
     private var probeJob: Job? = null
     private var retryJob: Job? = null
@@ -278,11 +387,7 @@ class RoomCanvasController(
         return preferred?.ifBlank { null } ?: "index.html"
     }
 
-    private fun storageKey(store: SummonStore): String =
-        "${store.settings.storageKey}::${store.activeNodeID ?: "local"}::$roomID"
-
-    private fun computeScope(store: SummonStore, room: SummonRoom): String =
-        "${store.settings.storageKey}|${store.activeNodeID ?: "local"}|${store.historyEpoch.orEmpty()}|${room.id}|${store.roomWorkspaceId(room)}"
+    private fun storageKey(store: SummonStore) = canvasScopeKey(store, store.room(roomID), live = false)
 
     private fun readHomePref(skey: String): Pair<String, String>? {
         val raw = prefs.getString("home:$skey", null) ?: return null
@@ -315,26 +420,23 @@ class RoomCanvasController(
     }
 
     fun bootstrap(store: SummonStore, isDark: Boolean) {
-        isDarkSnapshot = isDark
-        val room = store.room(roomID)
-        if (room == null || room.isHub || room.isArchived) {
-            dispose(store)
-            mode = "chat"
+        if (store.canvasStreamRevoked) {
+            revoke(store)
             return
         }
-        val nextScope = computeScope(store, room)
+        updateTheme(isDark)
+        val room = store.room(roomID)
+        val nextScope = canvasScopeKey(store, room)
+        if (nextScope.isEmpty() || store.activeRoomID != roomID) {
+            leaveRoom(store)
+            return
+        }
         val skey = storageKey(store)
         if (scopeKey != nextScope) {
+            leaveRoom(store)
             val previousSentinel = readBootSentinel(skey)
-            dispose(store, clearSentinel = mountID.isNotEmpty())
             scopeKey = nextScope
-            files = emptyList()
-            history = emptyList()
-            catalogChecked = false
-            checkedAtMs = 0L
-            failedAtMs = 0L
-            dataRevisions.clear()
-            cachedRoomFiles = null
+            preferenceKey = skey
             splitChatCollapsed = prefs.getBoolean("collapsed:$skey", false)
             val pref = readHomePref(skey)
             homeIsCanvas = pref?.first == "canvas"
@@ -349,152 +451,148 @@ class RoomCanvasController(
                     activeFile = target
                     crashNotice = "上次加载画布「$target」时异常中断，已自动安全打开群聊。"
                 } else {
-                    mode = "canvas"
+                    initialFile = target
                     activeFile = target
                 }
             } else {
                 mode = "chat"
                 activeFile = initial?.second?.ifBlank { "index.html" } ?: "index.html"
             }
-            session.view = mode to activeFile
         }
-        if (store.protocolReady) {
-            probe(store, force = false)
-            if (mode == "canvas" && mountedHTML == null && !mountLoading) {
-                loadCanvas(store, activeFile, fresh = false, isDark = isDark)
-            }
-        }
+        if (store.protocolReady) probe(store, force = false)
     }
 
     fun updateTheme(isDark: Boolean) {
         if (isDarkSnapshot == isDark) return
         isDarkSnapshot = isDark
-        if (mountReady) {
-            pushEventToWebView?.invoke("theme.changed", RoomCanvasRuntimeBundle.themeSnapshot(isDark))
-        }
+        themeDirty = true
+        flushEvents()
     }
 
     fun notifyRoomDataChanged() {
         cachedRoomFiles = null
-        if (mountReady) {
-            pushEventToWebView?.invoke("data.changed", SummonJson.obj("roomId" to SummonJson.Str(roomID)))
-        }
+        dataDirty = true
+        flushEvents()
     }
+
+    private fun flushEvents() {
+        if (!isCanvasActive || coveredByDetails || !mountReady) return
+        val send = pushEventToWebView ?: return
+        if (themeDirty) send("theme.changed", RoomCanvasRuntimeBundle.themeSnapshot(isDarkSnapshot))
+        if (dataDirty) send("data.changed", SummonJson.obj("roomId" to SummonJson.Str(roomID)))
+        themeDirty = false
+        dataDirty = false
+    }
+
+    private fun catalogInvalidated(store: SummonStore) =
+        probedStream != store.canvasStreamGeneration || probedFiles != store.canvasFileGeneration
 
     fun handleStreamEvent(store: SummonStore, eventType: String) {
         cachedRoomFiles = null
         val room = store.room(roomID) ?: return
-        if (room.isHub || room.isArchived) return
+        if (room.isHub || room.isArchived || !current(store)) return
+        // A file event may already be covered by a probe started before this observer ran.
+        if (eventType == "file" && !catalogInvalidated(store)) return
+        if (catalogLoading && catalogInvalidated(store)) {
+            probeAgain = true
+            return
+        }
+        if (debounceProbeJob?.isActive == true && eventType != "file") return
         debounceProbeJob?.cancel()
         val delayMs = if (eventType == "file") 250L else 700L
         debounceProbeJob = scope.launch {
             delay(delayMs)
-            probe(store, force = true)
+            debounceProbeJob = null
+            // Ordinary chat traffic can join a running listing without starving it.
+            if (!catalogLoading || catalogInvalidated(store)) probe(store, force = true)
         }
     }
 
     fun probe(store: SummonStore, force: Boolean) {
         val room = store.room(roomID) ?: return
         if (!store.protocolReady || room.isHub || room.isArchived) return
-        if (catalogLoading && !force) return
+        if (!current(store) || busyAction) return
+        if (catalogLoading) {
+            if (force || catalogInvalidated(store)) probeAgain = true
+            return
+        }
         val now = System.currentTimeMillis()
-        if (!force) {
+        if (!force && !catalogInvalidated(store)) {
             if (checkedAtMs > 0L && catalogError == null && now - checkedAtMs < 5000L) return
             if (failedAtMs > 0L && now - failedAtMs < 2000L) return
         }
+        debounceProbeJob?.cancel(); debounceProbeJob = null
         retryJob?.cancel(); retryJob = null
-        probeJob?.cancel()
-        val expectedScope = computeScope(store, room)
+        probedStream = store.canvasStreamGeneration
+        probedFiles = store.canvasFileGeneration
         catalogLoading = true
-        val roomWsId = store.roomWorkspaceId(room)
+        val wsId = store.roomWorkspaceId(room)
         probeJob = scope.launch {
             try {
-                val listing = store.listWorkspaceDirectory(roomWsId, "canvas", all = true)
-                if (scopeKey != expectedScope) return@launch
-                val items = listing["items"].array ?: listing["entries"].array.orEmpty()
-                val htmlFiles = items.mapNotNull { entry ->
-                    val kind = entry["kind"].string ?: entry["type"].string.orEmpty()
-                    if (kind == "directory") return@mapNotNull null
-                    val rawPath = entry["path"].string.orEmpty()
-                    val name = entry["name"].string ?: rawPath.substringAfterLast('/')
-                    if (!HTML_EXT_RE.containsMatchIn(name)) return@mapNotNull null
-                    val path = rawPath.ifEmpty { "canvas/$name" }
-                    val mtime = entry["mtime_ms"].long ?: entry["mtime"].long ?: 0L
-                    val size = entry["size"].long ?: 0L
-                    RoomCanvasFileItem(name, path, mtime, size)
-                }.sortedWith { a, b ->
-                    when {
-                        a.name == "index.html" && b.name != "index.html" -> -1
-                        b.name == "index.html" && a.name != "index.html" -> 1
-                        else -> a.name.compareTo(b.name, ignoreCase = true)
-                    }
+                val pages = listPages(store, wsId, "canvas")
+                if (!current(store)) return@launch
+                // Never consume a reload or publish even an empty listing from an older generation.
+                if (probeAgain || catalogInvalidated(store)) {
+                    probeAgain = true
+                    return@launch
                 }
-                files = htmlFiles
+                files = pages
                 catalogError = null
                 failedAtMs = 0L
                 checkedAtMs = System.currentTimeMillis()
                 catalogChecked = true
-                if (htmlFiles.isNotEmpty() && !isCanvasActive && htmlFiles.none { it.name == activeFile }) {
-                    activeFile = resolvedDefaultFile(activeFile)
-                }
-                if (isCanvasActive && !mountLoading && mountedFile.isNotEmpty()) {
-                    val updated = htmlFiles.firstOrNull { it.name == mountedFile }
-                    if (updated == null) {
-                        if (mountedFromCache) clearDiskCache()
-                        handleCanvasFailure(store, mountedFile, "文件已移除或访问权限已变更")
-                    } else {
-                        val changed = mountedPage?.mtime != updated.mtime || mountedPage?.size != updated.size
-                        if (reloadPending) {
-                            refreshPage(store, download = changed)
-                        } else if (changed) {
-                            updateAvailable = RoomCanvasUpdateNotice(updated.name, updated.mtime, updated.size)
-                        }
+                val item = pages.firstOrNull { it.name == mountedFile }
+                if (mountedFile.isNotEmpty() && item == null) {
+                    discardPage(store)
+                    clearDiskCache()
+                } else if (item != null && mountReady) {
+                    val changed = !matches(item)
+                    when {
+                        !isCanvasActive && changed -> discardPage(store)
+                        reloadPending -> refreshPage(store, download = changed)
+                        changed -> updateAvailable = RoomCanvasUpdateNotice(item.name, item.mtime, item.size)
+                        else -> updateAvailable = null
                     }
                 }
-                val histItems = runCatching {
-                    val histListing = store.listWorkspaceDirectory(roomWsId, "canvas/.history", all = true)
-                    val rawHist = histListing["items"].array ?: histListing["entries"].array.orEmpty()
-                    rawHist.mapNotNull { entry ->
-                        val kind = entry["kind"].string ?: entry["type"].string.orEmpty()
-                        if (kind == "directory") return@mapNotNull null
-                        val rawPath = entry["path"].string.orEmpty()
-                        val name = entry["name"].string ?: rawPath.substringAfterLast('/')
-                        if (!HTML_EXT_RE.containsMatchIn(name)) return@mapNotNull null
-                        val path = rawPath.ifEmpty { "canvas/.history/$name" }
-                        val mtime = entry["mtime_ms"].long ?: entry["mtime"].long ?: 0L
-                        RoomCanvasHistoryItem(name, path, mtime)
-                    }.sortedByDescending { it.name }
-                }.getOrElse { emptyList() }
-                if (scopeKey != expectedScope) return@launch
-                history = histItems
-                checkedAtMs = System.currentTimeMillis()
-                catalogLoading = false
+                if (pages.none { it.name == activeFile }) {
+                    crashNotice = null
+                    activeFile = resolvedDefaultFile()
+                }
+                val target = initialFile
+                initialFile = null
+                if (target != null && pages.any { it.name == target }) {
+                    openCanvas(store, target, isDark = isDarkSnapshot)
+                }
+                session.view = mode to activeFile
+                if (crashNotice != null) fetchRecoveryHistory(store, wsId)
+                if (createRequested) {
+                    createRequested = false
+                    if (confirmedEmpty) createWorkbench(store, wsId)
+                    else showToast("群内已有画布，未套用模板")
+                }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                if (scopeKey != expectedScope) return@launch
-                catalogLoading = false
-                val status = (error as? SummonApiException)?.status
-                if (status in setOf(401, 403, 404)) {
-                    files = emptyList()
-                    history = emptyList()
-                    catalogError = null
-                    failedAtMs = 0L
-                    checkedAtMs = System.currentTimeMillis()
-                    catalogChecked = true
-                    clearDiskCache()
-                    if (reloadPending) {
-                        handleCanvasFailure(store, activeFile, "文件已移除或访问权限已变更")
-                    }
+                if (!current(store)) return@launch
+                if (accessLost(error)) {
+                    revoke(store)
                 } else {
+                    if (probeAgain || catalogInvalidated(store)) {
+                        probeAgain = true
+                        return@launch
+                    }
+                    createRequested = false
+                    if (reloadPending && catalogError == null) showToast("暂时无法检查目录，确认后将刷新画布")
                     catalogError = error.localizedMessage ?: "探测画布失败"
                     failedAtMs = System.currentTimeMillis()
-                    if (reloadPending) {
-                        refreshPage(store, download = false)
-                        showToast("无法检查新版，已刷新本地画布")
-                    }
-                    retryJob = scope.launch {
-                        delay(2500L)
+                    retryJob = scope.launch { delay(2500L); probe(store, force = true) }
+                }
+            } finally {
+                if (probeJob == currentCoroutineContext()[Job]) {
+                    catalogLoading = false
+                    probeJob = null
+                    if (probeAgain) {
+                        probeAgain = false
                         probe(store, force = true)
                     }
                 }
@@ -502,43 +600,154 @@ class RoomCanvasController(
         }
     }
 
-    fun openCanvas(store: SummonStore, file: String? = null, fresh: Boolean = false, isDark: Boolean, exactFile: Boolean = false) {
-        val room = store.room(roomID) ?: return
-        if (room.isArchived || room.isHub) return
-        isDarkSnapshot = isDark
-        val targetFile = if (exactFile) {
-            file?.takeIf { it.isNotBlank() } ?: "index.html"
-        } else {
-            resolvedDefaultFile(file ?: activeFile)
+    // Only a complete directory is authoritative. A missing later page is not an empty directory.
+    private suspend fun listPages(store: SummonStore, ws: String, dir: String): List<RoomCanvasFileItem> {
+        val result = mutableListOf<RoomCanvasFileItem>()
+        val seen = mutableSetOf<String>()
+        var cursor: String? = null
+        do {
+            currentCoroutineContext().ensureActive()
+            if (!current(store)) throw CancellationException()
+            val page = try {
+                store.listWorkspaceDirectory(ws, dir, cursor)
+            } catch (error: SummonApiException) {
+                if (cursor == null && error.status == 404 && error.code == "ENOENT") return emptyList()
+                throw error
+            }
+            val items = page["items"].array ?: page["entries"].array ?: throw SummonApiException.invalidResponse
+            if (page["directory"].string != dir || page.obj?.containsKey("next_cursor") != true ||
+                (page["ref"]["id"].string?.let { it != ws } == true)) throw SummonApiException.invalidResponse
+            for (entry in items) {
+                val name = entry["name"].string ?: throw SummonApiException.invalidResponse
+                val kind = entry["kind"].string ?: entry["type"].string
+                if (kind == "directory") continue
+                if (kind != "file" || '/' in name || '\\' in name || entry["path"].string != "$dir/$name") {
+                    throw SummonApiException.invalidResponse
+                }
+                if (!name.endsWith(".htm", ignoreCase = true) && !name.endsWith(".html", ignoreCase = true)) continue
+                result.add(RoomCanvasFileItem(name, "$dir/$name",
+                    entry["mtime_ms"].long ?: throw SummonApiException.invalidResponse,
+                    entry["size"].long ?: throw SummonApiException.invalidResponse))
+            }
+            if (page["next_cursor"] == SummonJson.Null) break
+            val next = page["next_cursor"].string ?: throw SummonApiException.invalidResponse
+            if (next.isBlank() || items.isEmpty() || !seen.add(next)) throw SummonApiException.invalidResponse
+            cursor = next
+        } while (true)
+        return withContext(Dispatchers.Default) {
+            result.sortedWith(compareBy<RoomCanvasFileItem> { it.name != "index.html" }.thenBy { it.name.lowercase() })
         }
-        val sameMounted = !fresh && mode == "canvas" && mountedFile == targetFile && mountedHTML != null && !mountLoading
+    }
+
+    private suspend fun readHistory(store: SummonStore, ws: String) =
+        listPages(store, ws, "canvas/.history").map { RoomCanvasHistoryItem(it.name, it.path, it.mtime) }
+            .sortedByDescending { it.name }
+
+    private fun fetchRecoveryHistory(store: SummonStore, ws: String) {
+        if (historyJob?.isActive == true || history.isNotEmpty()) return
+        historyJob = scope.launch {
+            val snapshots = runCatching { readHistory(store, ws) }.getOrNull() ?: return@launch
+            currentCoroutineContext().ensureActive()
+            if (current(store) && crashNotice != null) history = snapshots
+        }
+    }
+
+    private fun matches(item: RoomCanvasFileItem) = mountedPage?.let {
+        it.scope == scopeKey && it.file == item.name && it.mtime == item.mtime && it.size == item.size
+    } == true
+
+    private fun accessLost(error: Exception) = error is SummonApiException &&
+        (error.status == 401 || error.status == 403 || error.code in setOf("workspace_not_found", "room_not_found"))
+
+    private fun revoke(store: SummonStore) {
+        discardPage(store)
+        files = emptyList()
+        catalogChecked = false
+        catalogError = "画布访问权限已失效"
+        checkedAtMs = 0L
+        initialFile = null
+        createRequested = false
+        probeAgain = false
+        actionJob?.cancel(); actionJob = null
+        historyJob?.cancel(); historyJob = null
+        probeJob?.cancel(); probeJob = null
+        retryJob?.cancel(); retryJob = null
+        debounceProbeJob?.cancel(); debounceProbeJob = null
+        catalogLoading = false
+        busyAction = false
+        clearDiskCache()
+    }
+
+    private fun discardPage(store: SummonStore) {
+        dispose(store)
+        mode = "chat"
+        session.view = mode to activeFile
+        history = emptyList()
+        crashNotice = null
+    }
+
+    fun openCanvas(store: SummonStore, file: String? = null, fresh: Boolean = false, isDark: Boolean) {
+        if (!current(store) || busyAction || !hasCanvasFiles) return
+        initialFile = null
+        updateTheme(isDark)
+        val targetFile = resolvedDefaultFile(file ?: activeFile)
+        val item = files.firstOrNull { it.name == targetFile } ?: return
+        if (coveredByDetails) {
+            initialFile = targetFile
+            return
+        }
+        val sameMounted = !fresh && mountReady && matches(item) && mountedHTML != null &&
+            (isCanvasActive || resumeWebView?.invoke() == true)
         mode = "canvas"
         activeFile = targetFile
         session.view = mode to activeFile
         crashNotice = null
         if (updateAvailable?.file != targetFile) updateAvailable = null
-        if (!sameMounted) {
-            loadCanvas(store, targetFile, fresh = fresh, isDark = isDark)
-        }
+        if (sameMounted) flushEvents() else loadCanvas(store, targetFile, fresh = fresh, isDark = isDark)
+    }
+
+    private fun park(store: SummonStore) {
+        reloadPending = false
+        val safe = current(store) && mountReady && pendingSend == null &&
+            dataRevisions.values.none { it.read != null || it.write != null } &&
+            files.any { it.name == mountedFile && matches(it) } && parkWebView?.invoke() == true
+        if (!safe) dispose(store)
     }
 
     fun switchToChat(store: SummonStore) {
-        reloadPending = false
-        clearPendingSend("已切回群聊")
-        if (!mountReady) dispose(store)
+        if (!coveredByDetails) park(store)
+        initialFile = null
         mode = "chat"
         session.view = mode to activeFile
     }
 
+    fun setDetailsVisible(store: SummonStore, visible: Boolean) {
+        if (!current(store) || visible == coveredByDetails) return
+        if (visible && isCanvasActive) park(store)
+        coveredByDetails = visible
+        if (visible) return
+        if (isCanvasActive) {
+            if (mountReady && files.any { matches(it) } && resumeWebView?.invoke() == true) flushEvents()
+            else if (files.any { it.name == activeFile }) loadCanvas(store, activeFile, false, isDarkSnapshot)
+            else discardPage(store)
+        } else if (initialFile != null && files.any { it.name == initialFile }) {
+            openCanvas(store, initialFile, isDark = isDarkSnapshot)
+        }
+    }
+
+    fun dropParkedPage(store: SummonStore, id: String) {
+        if ((!isCanvasActive || coveredByDetails) && mountID == id) dispose(store)
+    }
+
     fun reloadCanvas(store: SummonStore) {
-        if (!isCanvasActive || reloadPending || mountLoading) return
+        if (!current(store) || !isCanvasActive || reloadPending || mountLoading) return
         if (!mountReady || !store.protocolReady) {
             refreshPage(store, download = !mountReady)
             return
         }
         // An event may supersede a probe. Let the next completed catalog lookup serve this tap.
         reloadPending = true
-        probe(store, force = true)
+        if (!catalogLoading) probe(store, force = true)
     }
 
     private fun refreshPage(store: SummonStore, download: Boolean) {
@@ -566,6 +775,7 @@ class RoomCanvasController(
     }
 
     fun toggleHomePreference(store: SummonStore) {
+        if (!current(store) || !isCanvasActive) return
         val skey = storageKey(store)
         val target = resolvedDefaultFile(activeFile)
         if (homeIsCanvas && homeFile == target) {
@@ -580,87 +790,74 @@ class RoomCanvasController(
         }
     }
 
-    fun applyWorkbenchTemplate(store: SummonStore, isDark: Boolean) {
-        val room = store.room(roomID) ?: return
-        if (busyAction || room.isArchived || room.isHub) return
+    fun applyWorkbenchTemplate(store: SummonStore) {
+        if (!canDesign(store) || !confirmedEmpty || catalogLoading || store.room(roomID)?.roomWorkspace?.write == false) return
+        createRequested = true
+        probe(store, force = true)
+    }
+
+    private fun createWorkbench(store: SummonStore, wsId: String) {
         busyAction = true
-        val wsId = store.roomWorkspaceId(room)
-        scope.launch {
+        actionJob = scope.launch {
             try {
-                val html = RoomCanvasRuntimeBundle.load(context).workbenchHtml
-                val saved = store.writeWorkspaceFile(wsId, "canvas/index.html", html)
-                val newMtime = saved["revision"].long?.let { (it + 500L) / 1000L } ?: System.currentTimeMillis()
-                val newSize = saved["size"].long ?: html.toByteArray(Charsets.UTF_8).size.toLong()
-                val item = RoomCanvasFileItem("index.html", "canvas/index.html", newMtime, newSize)
-                files = if (files.any { it.name == "index.html" }) {
-                    files.map { if (it.name == "index.html") item else it }
-                } else {
-                    listOf(item) + files
-                }
-                probe(store, force = true)
-                dispose(store)
-                openCanvas(store, file = "index.html", fresh = true, isDark = isDark, exactFile = true)
-                showToast("已套用内置工作台模板，可随时点「改页面」定制")
+                val html = withContext(Dispatchers.IO) { RoomCanvasRuntimeBundle.load(context).workbenchHtml }
+                if (!current(store) || !confirmedEmpty || !store.protocolReady) return@launch
+                store.writeWorkspaceFile(wsId, "canvas/index.html", html, createOnly = true)
+                if (!current(store)) return@launch
+                initialFile = "index.html"
+                catalogChecked = false
+                showToast("已套用内置工作台模板，可在群聊设置中改页面")
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                showToast(error.localizedMessage ?: "套用工作台模板失败，原画布未改动")
+                if (!current(store)) return@launch
+                if ((error as? SummonApiException)?.status == 409) {
+                    catalogChecked = false
+                    showToast("画布已存在，未覆盖，正在重新检查")
+                } else showToast(error.localizedMessage ?: "套用工作台模板失败")
             } finally {
-                busyAction = false
+                if (actionJob == currentCoroutineContext()[Job]) {
+                    busyAction = false
+                    probe(store, force = true)
+                }
             }
         }
     }
 
-    fun rollbackLatest(store: SummonStore, isDark: Boolean) {
+    fun rollbackLatest(store: SummonStore) {
         val room = store.room(roomID) ?: return
-        if (busyAction || room.isArchived || room.isHub) return
-        val targetFile = if (isCanvasActive && mountedFile.isNotEmpty()) mountedFile else resolvedDefaultFile(activeFile)
+        if (!current(store) || busyAction || crashNotice == null || catalogLoading) return
+        val targetFile = activeFile
         busyAction = true
         val wsId = store.roomWorkspaceId(room)
-        scope.launch {
+        actionJob = scope.launch {
             try {
-                val latestHistory = runCatching {
-                    val histListing = store.listWorkspaceDirectory(wsId, "canvas/.history", all = true)
-                    val rawHist = histListing["items"].array ?: histListing["entries"].array.orEmpty()
-                    rawHist.mapNotNull { entry ->
-                        val kind = entry["kind"].string ?: entry["type"].string.orEmpty()
-                        if (kind == "directory") return@mapNotNull null
-                        val rawPath = entry["path"].string.orEmpty()
-                        val name = entry["name"].string ?: rawPath.substringAfterLast('/')
-                        if (!HTML_EXT_RE.containsMatchIn(name)) return@mapNotNull null
-                        val path = rawPath.ifEmpty { "canvas/.history/$name" }
-                        val mtime = entry["mtime_ms"].long ?: entry["mtime"].long ?: 0L
-                        RoomCanvasHistoryItem(name, path, mtime)
-                    }.sortedByDescending { it.name }
-                }.getOrNull()
-                if (latestHistory != null) history = latestHistory
+                val latestHistory = readHistory(store, wsId)
+                if (!current(store) || crashNotice == null || activeFile != targetFile) return@launch
+                history = latestHistory
                 val latest = historyForActiveFile(targetFile).firstOrNull()
                 if (latest == null) {
                     showToast("画布「$targetFile」暂无可回滚的历史快照")
                     return@launch
                 }
                 val raw = store.readWorkspaceRaw(wsId, latest.path, preview = false)
-                val html = raw.bytes.toString(Charsets.UTF_8)
+                val html = withContext(Dispatchers.Default) { raw.bytes.toString(Charsets.UTF_8) }
+                if (!current(store) || crashNotice == null || activeFile != targetFile) return@launch
                 if (html.isEmpty()) throw SummonApiException.invalidResponse
-                val saved = store.writeWorkspaceFile(wsId, "canvas/$targetFile", html)
-                val newMtime = saved["revision"].long?.let { (it + 500L) / 1000L } ?: System.currentTimeMillis()
-                val newSize = saved["size"].long ?: html.toByteArray(Charsets.UTF_8).size.toLong()
-                val item = RoomCanvasFileItem(targetFile, "canvas/$targetFile", newMtime, newSize)
-                files = if (files.any { it.name == targetFile }) {
-                    files.map { if (it.name == targetFile) item else it }
-                } else {
-                    files + item
-                }
-                probe(store, force = true)
-                dispose(store)
-                openCanvas(store, file = targetFile, fresh = true, isDark = isDark, exactFile = true)
+                store.writeWorkspaceFile(wsId, "canvas/$targetFile", html)
+                if (!current(store)) return@launch
+                initialFile = targetFile
+                crashNotice = null
                 showToast("已将 $targetFile 回滚至 ${latest.name}")
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                showToast("回滚失败：${error.localizedMessage ?: "未知错误"}")
+                if (current(store)) showToast("回滚失败：${error.localizedMessage ?: "未知错误"}")
             } finally {
-                busyAction = false
+                if (actionJob == currentCoroutineContext()[Job]) {
+                    busyAction = false
+                    probe(store, force = true)
+                }
             }
         }
     }
@@ -673,13 +870,16 @@ class RoomCanvasController(
         localPage: CachedCanvasPage? = null,
     ) {
         val room = store.room(roomID) ?: return
-        if (room.isArchived || room.isHub) return
+        if (!current(store)) return
         loadJob?.cancel()
         readyTimerJob?.cancel()
         clearPendingSend("画布已重新加载")
 
         val nextMountId = SummonStore.newID()
-        val expectedScope = computeScope(store, room)
+        val expectedScope = scopeKey
+        clearDataAccess()
+        themeDirty = false
+        dataDirty = false
         val skey = storageKey(store)
         mountID = nextMountId
         mountedFile = file
@@ -697,51 +897,62 @@ class RoomCanvasController(
         loadJob = scope.launch {
             try {
                 val item = files.firstOrNull { it.name == file }
-                val cached = if (fresh) null else localPage ?: readDiskCache(file)
+                val cached = if (fresh) null else localPage ?: withContext(Dispatchers.IO) { readDiskCache(file) }
+                if (!accepts(store, nextMountId)) return@launch
                 val rawHtml: String = if (cached != null && cached.scope == expectedScope && cached.file == file &&
-                    (localPage != null || !catalogChecked || (item != null && item.mtime == cached.mtime && item.size == cached.size))
+                    (localPage != null || (item != null && item.mtime == cached.mtime && item.size == cached.size))
                 ) {
                     mountedFromCache = true
                     mountedPage = cached
-                    if (!catalogLoading) probe(store, force = false)
                     cached.html
                 } else {
-                    val res = downloadWithRetry(store, wsId, "canvas/$file")
-                    if (mountID != nextMountId || scopeKey != expectedScope) return@launch
-                    val decoded = res.bytes.toString(Charsets.UTF_8)
+                    val res = downloadWithRetry(store, wsId, "canvas/$file", nextMountId)
+                    val decoded = withContext(Dispatchers.Default) { res.bytes.toString(Charsets.UTF_8) }
+                    if (!accepts(store, nextMountId)) return@launch
                     val mtime = res.revision?.let { (it + 500L) / 1000L } ?: item?.mtime ?: 0L
                     val size = res.bytes.size.toLong()
                     mountedPage = CachedCanvasPage(expectedScope, file, mtime, size, decoded)
                     decoded
                 }
-                if (mountID != nextMountId || scopeKey != expectedScope || mode != "canvas") return@launch
-                if (rawHtml.isBlank()) {
-                    handleCanvasFailure(store, file, "画布文件为空白内容")
-                    return@launch
-                }
+                if (!accepts(store, nextMountId)) return@launch
                 mountProgressText = "正在启动画布…"
-                mountedHTML = RoomCanvasRuntimeBundle.injectHTML(context, rawHtml, nextMountId, isDark)
+                val html = withContext(Dispatchers.Default) {
+                    if (rawHtml.isBlank()) throw SummonApiException("画布文件为空白内容")
+                    RoomCanvasRuntimeBundle.injectHTML(context, rawHtml, nextMountId, isDark)
+                }
+                if (!accepts(store, nextMountId)) return@launch
+                mountedHTML = html
                 startReadyDeadline(store, nextMountId, file)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                if (mountID != nextMountId) return@launch
-                val status = (error as? SummonApiException)?.status
-                if (status in setOf(401, 403, 404)) clearDiskCache()
+                if (!accepts(store, nextMountId)) return@launch
+                if (accessLost(error)) {
+                    revoke(store)
+                    return@launch
+                }
+                if ((error as? SummonApiException)?.status == 404) {
+                    discardPage(store)
+                    clearDiskCache()
+                    probe(store, force = true)
+                    return@launch
+                }
                 handleCanvasFailure(store, file, error.localizedMessage ?: "文件无法读取")
             }
         }
     }
 
-    private suspend fun downloadWithRetry(store: SummonStore, workspaceId: String, relPath: String): SummonRawResponse {
+    private suspend fun downloadWithRetry(store: SummonStore, workspaceId: String, relPath: String, id: String): SummonRawResponse {
         var delayMs = 1000L
         val deadline = System.currentTimeMillis() + 60_000L
         while (true) {
+            if (!accepts(store, id)) throw CancellationException()
             try {
                 return store.readWorkspaceRaw(workspaceId, relPath, preview = false)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: SummonApiException) {
+                if (!accepts(store, id)) throw CancellationException()
                 if (error.status in setOf(502, 503, 504) && System.currentTimeMillis() < deadline) {
                     mountProgressText = "正在等待主机恢复…"
                     delay(delayMs)
@@ -757,19 +968,20 @@ class RoomCanvasController(
         readyTimerJob?.cancel()
         readyTimerJob = scope.launch {
             delay(8000L)
-            if (mountID == expectedMountId && !mountReady) {
+            if (accepts(store, expectedMountId) && !mountReady) {
                 handleCanvasFailure(store, file, "画布脚本启动超时")
             }
         }
     }
 
     fun markMountReady(store: SummonStore, incomingMountId: String) {
-        if (incomingMountId != mountID) return
+        if (!accepts(store, incomingMountId) || mountReady) return
         mountReady = true
         mountLoading = false
         readyTimerJob?.cancel(); readyTimerJob = null
         writeBootSentinel(storageKey(store), "ready", mountedFile)
-        if (!mountedFromCache) mountedPage?.let { writeDiskCache(it) }
+        flushEvents()
+        if (!mountedFromCache) mountedPage?.let { page -> scope.launch(Dispatchers.IO) { writeDiskCache(page) } }
         if (catalogChecked && !catalogLoading) {
             val liveItem = files.firstOrNull { it.name == mountedFile }
             if (liveItem != null) {
@@ -784,7 +996,10 @@ class RoomCanvasController(
     }
 
     fun handleRuntimeError(store: SummonStore, incomingMountId: String, message: String) {
-        if (incomingMountId != mountID) return
+        if (!accepts(store, incomingMountId)) {
+            dropParkedPage(store, incomingMountId)
+            return
+        }
         handleCanvasFailure(store, mountedFile, message.ifBlank { "脚本异常" })
     }
 
@@ -794,6 +1009,7 @@ class RoomCanvasController(
         activeFile = file.ifBlank { "index.html" }
         session.view = mode to activeFile
         crashNotice = "画布未能打开（$reason），已退回群聊。底层任务仍在继续。"
+        store.room(roomID)?.let { fetchRecoveryHistory(store, store.roomWorkspaceId(it)) }
     }
 
     fun dispose(store: SummonStore, clearSentinel: Boolean = true) {
@@ -801,19 +1017,44 @@ class RoomCanvasController(
         readyTimerJob?.cancel(); readyTimerJob = null
         clearPendingSend("画布已关闭")
         mountID = ""
+        updateAvailable = null
+        pushEventToWebView = null
+        parkWebView = null
+        resumeWebView = null
+        clearDataAccess()
+        cachedRoomFiles = null
         mountedHTML = null
         mountedFile = ""
         mountLoading = false
         mountReady = false
         reloadPending = false
         mountedPage = null
-        if (clearSentinel) {
-            writeBootSentinel(storageKey(store), null)
+        if (clearSentinel && preferenceKey.isNotEmpty()) {
+            writeBootSentinel(preferenceKey, null)
         }
     }
 
-    fun cancelBackgroundWork() {
-        reloadPending = false
+    fun leaveRoom(store: SummonStore) {
+        dispose(store, clearSentinel = mountID.isNotEmpty())
+        mode = "chat"
+        scopeKey = ""
+        preferenceKey = ""
+        coveredByDetails = false
+        files = emptyList()
+        history = emptyList()
+        catalogChecked = false
+        catalogLoading = false
+        catalogError = null
+        checkedAtMs = 0L
+        failedAtMs = 0L
+        probeAgain = false
+        createRequested = false
+        initialFile = null
+        busyAction = false
+        crashNotice = null
+        toastMessage = null
+        historyJob?.cancel(); historyJob = null
+        actionJob?.cancel(); actionJob = null
         probeJob?.cancel(); probeJob = null
         retryJob?.cancel(); retryJob = null
         debounceProbeJob?.cancel(); debounceProbeJob = null
@@ -828,10 +1069,16 @@ class RoomCanvasController(
         current.reject(reason)
     }
 
-    fun confirmPendingSend(store: SummonStore) {
-        val current = pendingSend ?: return
+    fun confirmPendingSend(store: SummonStore, current: RoomCanvasPendingSend) {
+        if (current !== pendingSend) return
+        val id = mountID
+        if (!accepts(store, id) || !store.foreground || store.room(roomID)?.members?.contains(current.targetBotId) != true) return clearPendingSend("请求已失效")
         pendingSend = null
         scope.launch {
+            if (!accepts(store, id) || !store.foreground || store.room(roomID)?.members?.contains(current.targetBotId) != true) {
+                current.reject("请求已失效")
+                return@launch
+            }
             try {
                 val msgId = store.sendCanvasDirectedMessage(
                     roomId = current.roomId,
@@ -839,6 +1086,10 @@ class RoomCanvasController(
                     targetBotId = current.targetBotId,
                     compact = current.compact,
                 )
+                if (!accepts(store, id)) {
+                    current.reject("请求已失效")
+                    return@launch
+                }
                 showToast("已定向发送给 ${current.targetName}")
                 current.resolve(
                     SummonJson.obj(
@@ -850,14 +1101,17 @@ class RoomCanvasController(
                 throw error
             } catch (error: Exception) {
                 val msg = error.localizedMessage ?: "发送失败"
-                showToast(msg)
+                if (accepts(store, id)) {
+                    if (accessLost(error)) revoke(store) else showToast(msg)
+                }
                 current.reject(msg)
             }
         }
     }
 
-    fun prefillPendingSend(store: SummonStore, openChat: () -> Unit) {
-        val current = pendingSend ?: return
+    fun prefillPendingSend(store: SummonStore, current: RoomCanvasPendingSend, openChat: () -> Unit) {
+        if (current !== pendingSend) return
+        if (!accepts(store, mountID) || store.room(roomID)?.members?.contains(current.targetBotId) != true) return clearPendingSend("请求已失效")
         pendingSend = null
         store.startCanvasPrefill(
             roomId = current.roomId,
@@ -870,13 +1124,58 @@ class RoomCanvasController(
         openChat()
     }
 
+    private fun exactRevision(value: SummonJson): CanvasDataRevision.Exact? {
+        val number = value.double ?: return null
+        if (number < 0 || number > 9_007_199_254_740_991.0 || number % 1.0 != 0.0) return null
+        return CanvasDataRevision.Exact(number.toLong())
+    }
+
+    internal fun dataDelivered(store: SummonStore, id: String, params: SummonJson, ticket: Long, through: Long) {
+        if (!accepts(store, id)) return
+        val access = dataRevisions[params["name"].string.orEmpty().trim()] ?: return
+        val write = access.write
+        if (write?.ticket == ticket) {
+            access.write = null
+            access.revision = write.revision
+            access.read = write.refresh
+            access.through = if (write.refresh == null) through else null
+            write.delivered.complete(Unit)
+            return
+        }
+        val read = access.read ?: return
+        if (!read.tickets.remove(ticket)) return
+        // Later receipts for this identical snapshot must not invalidate a chained save.
+        if (access.through == null) {
+            access.through = through
+            access.revision = read.revision
+        }
+        if (read.tickets.isEmpty()) {
+            access.read = null
+            read.delivered.complete(Unit)
+        }
+    }
+
     suspend fun handleRPC(
+        store: SummonStore, incomingMountId: String, ticket: Long, method: String, params: SummonJson,
+    ): RoomCanvasRpcResponse {
+        val response = performRPC(store, incomingMountId, ticket, method, params)
+        // A save chained from the first coalesced reply can run immediately. Deliver its
+        // result after the other identical replies, so none can revert the saved UI.
+        if (method == "writeData" && accepts(store, incomingMountId)) {
+            val access = dataRevisions[params["name"].string.orEmpty().trim()]
+            if (access != null && access.write?.ticket == ticket) access.read?.delivered?.await()
+        }
+        return response
+    }
+
+    private suspend fun performRPC(
         store: SummonStore,
         incomingMountId: String,
+        ticket: Long,
         method: String,
         params: SummonJson,
     ): RoomCanvasRpcResponse {
-        if (incomingMountId != mountID || mode != "canvas") {
+        if (!accepts(store, incomingMountId)) {
             return RoomCanvasRpcResponse(ok = false, error = "画布实例已过期")
         }
         val room = store.room(roomID)
@@ -887,7 +1186,8 @@ class RoomCanvasController(
         return try {
             when (method) {
                 "getRoomState" -> {
-                    val roomFiles = loadCachedRoomFiles(store)
+                    val roomFiles = loadCachedRoomFiles(store, incomingMountId)
+                    if (!accepts(store, incomingMountId)) throw CancellationException()
                     val snap = store.buildCanvasRoomSnapshot(
                         room = room,
                         loadedRoomFiles = roomFiles,
@@ -933,66 +1233,85 @@ class RoomCanvasController(
                     )
                     RoomCanvasRpcResponse(ok = true, result = meta, binaryBytes = raw.bytes)
                 }
-                "readData" -> {
+                "readData", "writeData" -> {
                     val name = params["name"].string.orEmpty().trim()
                     if (!CANVAS_SAFE_DATA_NAME_RE.matches(name)) {
                         return RoomCanvasRpcResponse(ok = false, error = "无效的数据文件名")
                     }
-                    val dataKey = "$scopeKey::$name"
-                    try {
-                        val raw = store.readWorkspaceRaw(roomWsId, "canvas/data/$name", preview = false)
-                        if (raw.revision != null) dataRevisions[dataKey] = CanvasDataRevision.Exact(raw.revision)
-                        else dataRevisions.remove(dataKey)
-                        val text = raw.bytes.toString(Charsets.UTF_8)
-                        val parsed = if (name.lowercase().endsWith(".json")) SummonJson.parse(text) else SummonJson.Str(text)
-                        RoomCanvasRpcResponse(ok = true, result = parsed)
-                    } catch (err: SummonApiException) {
-                        if (err.status == 404) {
-                            dataRevisions[dataKey] = CanvasDataRevision.Missing
-                            RoomCanvasRpcResponse(ok = true, result = SummonJson.Null)
+                    val access = dataRevisions.getOrPut(name) { DataAccess() }
+                    val path = "canvas/data/$name"
+                    if (method == "readData") {
+                        // Reserve the next batch before suspending. A 409 reread and an automatic
+                        // refresh share that batch regardless of which coroutine resumes first.
+                        val writer = access.write
+                        val existing = if (writer == null) access.read else writer.refresh
+                        if (existing != null) {
+                            existing.tickets.add(ticket)
+                            val reply = existing.result.await()
+                            if (!accepts(store, incomingMountId) || access.read !== existing) throw CancellationException()
+                            return reply
+                        }
+                        val batch = DataRead()
+                        batch.tickets.add(ticket)
+                        if (writer == null) {
+                            access.read = batch
+                            access.through = null
                         } else {
-                            throw err
+                            writer.refresh = batch
+                            writer.delivered.await()
+                            if (!accepts(store, incomingMountId) || access.read !== batch) throw CancellationException()
                         }
-                    }
-                }
-                "writeData" -> {
-                    val name = params["name"].string.orEmpty().trim()
-                    if (!CANVAS_SAFE_DATA_NAME_RE.matches(name)) {
-                        return RoomCanvasRpcResponse(ok = false, error = "无效的数据文件名（禁止路径分隔符）")
-                    }
-                    val dataKey = "$scopeKey::$name"
-                    val dataVal = params["data"]
-                    val content = if (dataVal is SummonJson.Str) {
-                        dataVal.value
-                    } else {
-                        val payload = if (dataVal == SummonJson.Null) SummonJson.obj() else dataVal
-                        payload.pretty
-                    }
-                    var expectedRev: Long? = null
-                    var createOnly = false
-                    val paramObj = params.obj
-                    if (paramObj != null && paramObj.containsKey("revision")) {
-                        val revNode = params["revision"]
-                        if (revNode == SummonJson.Null) createOnly = true
-                        else expectedRev = revNode.long
-                    } else {
-                        when (val tracked = dataRevisions[dataKey]) {
-                            is CanvasDataRevision.Exact -> expectedRev = tracked.value
-                            CanvasDataRevision.Missing -> createOnly = true
-                            null -> Unit
+                        val response = try {
+                            val raw = store.readWorkspaceRaw(roomWsId, path, preview = false)
+                            val parsed = withContext(Dispatchers.Default) {
+                                val text = raw.bytes.toString(Charsets.UTF_8)
+                                if (name.endsWith(".json", ignoreCase = true)) SummonJson.parse(text) else SummonJson.Str(text)
+                            }
+                            if (!accepts(store, incomingMountId) || access.read !== batch) throw CancellationException()
+                            batch.revision = raw.revision?.takeIf { it in 0L..9_007_199_254_740_991L }?.let { CanvasDataRevision.Exact(it) }
+                            RoomCanvasRpcResponse(ok = true, result = parsed)
+                        } catch (err: SummonApiException) {
+                            if (err.status != 404 || err.code !in setOf("file_not_found", "ENOENT")) throw err
+                            if (!accepts(store, incomingMountId) || access.read !== batch) throw CancellationException()
+                            batch.revision = CanvasDataRevision.Missing
+                            RoomCanvasRpcResponse(ok = true, result = SummonJson.Null)
                         }
+                        batch.result.complete(response)
+                        response
+                    } else {
+                        // Writes never queue. Only an already delivered snapshot can authorize an implicit save.
+                        if (access.write != null || ticket <= (access.through ?: Long.MAX_VALUE)) {
+                            return RoomCanvasRpcResponse(ok = false, error = "同名数据操作重叠，请重新读取后再保存")
+                        }
+                        val expected = when (val explicit = params.obj?.get("revision")) {
+                            null -> access.revision
+                            SummonJson.Null -> CanvasDataRevision.Missing
+                            else -> exactRevision(explicit)
+                        } ?: return RoomCanvasRpcResponse(ok = false, error = "数据版本未确认，请重新读取后再保存")
+                        val write = DataWrite(ticket)
+                        access.write = write
+                        val data = params["data"]
+                        val content = if (data is SummonJson.Str) data.value else withContext(Dispatchers.Default) {
+                            (if (data == SummonJson.Null) SummonJson.obj() else data).pretty
+                        }
+                        currentCoroutineContext().ensureActive()
+                        if (!accepts(store, incomingMountId) || access.write !== write) throw CancellationException()
+                        val saved = store.writeWorkspaceFile(
+                            roomWsId, path, content, (expected as? CanvasDataRevision.Exact)?.value,
+                            createOnly = expected == CanvasDataRevision.Missing,
+                        )
+                        if (!accepts(store, incomingMountId) || access.write !== write) throw CancellationException()
+                        write.revision = exactRevision(saved["revision"])
+                        RoomCanvasRpcResponse(
+                            ok = true,
+                            result = SummonJson.obj(
+                                "ok" to SummonJson.Bool(true),
+                                "path" to SummonJson.Str(path),
+                                "revision" to saved["revision"],
+                                "saved" to saved,
+                            ),
+                        )
                     }
-                    val saved = store.writeWorkspaceFile(roomWsId, "canvas/data/$name", content, expectedRev, createOnly)
-                    saved["revision"].long?.let { dataRevisions[dataKey] = CanvasDataRevision.Exact(it) }
-                    RoomCanvasRpcResponse(
-                        ok = true,
-                        result = SummonJson.obj(
-                            "ok" to SummonJson.Bool(true),
-                            "path" to SummonJson.Str("canvas/data/$name"),
-                            "revision" to saved["revision"],
-                            "saved" to saved,
-                        ),
-                    )
                 }
                 "sendToBot" -> {
                     if (!store.foreground || store.activeRoomID != room.id || mode != "canvas") {
@@ -1037,23 +1356,44 @@ class RoomCanvasController(
                 }
                 else -> RoomCanvasRpcResponse(ok = false, error = "不支持的画布方法：$method")
             }
-        } catch (error: CancellationException) {
-            throw error
         } catch (error: Exception) {
-            RoomCanvasRpcResponse(ok = false, error = error.localizedMessage ?: "操作失败")
+            if (error is CancellationException) {
+                currentCoroutineContext().ensureActive()
+                if (!accepts(store, incomingMountId)) throw error
+                // A cancelled underlying request on a still-live document must also settle its callers.
+                val access = dataRevisions[params["name"].string.orEmpty().trim()]
+                if (access?.write?.ticket != ticket && access?.read?.tickets?.contains(ticket) != true) throw error
+            }
+            if (accepts(store, incomingMountId) && error is SummonApiException) {
+                if (error.status == 401 || error.code == "room_not_found" ||
+                    (method in setOf("readData", "writeData") && error.code in setOf("workspace_not_found", "workspace_forbidden"))) revoke(store)
+                else if (accessLost(error)) probe(store, force = true)
+            }
+            val message = if (method == "writeData" && (error as? SummonApiException)?.status == 409)
+                "409 数据已变更，请重新读取后再保存" else error.localizedMessage ?: "操作失败"
+            val failure = RoomCanvasRpcResponse(ok = false, error = message)
+            if (method == "readData" && accepts(store, incomingMountId)) {
+                val batch = dataRevisions[params["name"].string.orEmpty().trim()]?.read
+                if (batch != null && ticket in batch.tickets) batch.result.complete(failure)
+            }
+            failure
         }
     }
 
-    private suspend fun loadCachedRoomFiles(store: SummonStore): List<SummonJson> {
+    private suspend fun loadCachedRoomFiles(store: SummonStore, id: String): List<SummonJson> {
         val now = System.currentTimeMillis()
         cachedRoomFiles?.let { (at, items) ->
             if (now - at < 30_000L) return items
         }
         return runCatching {
             val items = store.loadRoomFilesForCanvas(roomID)
-            cachedRoomFiles = now to items
+            if (accepts(store, id)) cachedRoomFiles = now to items
             items
-        }.getOrElse { cachedRoomFiles?.second.orEmpty() }
+        }.getOrElse { error ->
+            if (error is CancellationException) throw error
+            if (error is SummonApiException && accessLost(error) && accepts(store, id)) revoke(store)
+            cachedRoomFiles?.second.orEmpty()
+        }
     }
 
     private fun showToast(text: String) {
@@ -1110,6 +1450,5 @@ class RoomCanvasController(
 
     companion object {
         private const val SPLIT_WIDTH_KEY = "splitWidth"
-        private val HTML_EXT_RE = Regex("\\.html?$", RegexOption.IGNORE_CASE)
     }
 }

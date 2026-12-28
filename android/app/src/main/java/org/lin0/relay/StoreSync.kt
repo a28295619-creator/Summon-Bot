@@ -106,6 +106,10 @@ internal fun SummonStore.startStream() {
                     current.consume { event ->
                         withContext(Dispatchers.Main.immediate) {
                             if (connection == connectionGeneration && foreground) {
+                                if (!isConnected) {
+                                    canvasStreamRevoked = false
+                                    canvasStreamGeneration++
+                                }
                                 isConnected = true
                                 when (event) {
                                     is SummonStreamEvent.NodeChanged -> if (event.nodeID == activeNodeID) {
@@ -123,6 +127,7 @@ internal fun SummonStore.startStream() {
                                             else -> {
                                                 activeRoomID?.takeIf { event.roomID == null || it == event.roomID }?.let { scheduleActiveRoomRefresh(it) }
                                                 val canvasRoom = event.roomID ?: activeRoomID
+                                                if (event.eventType == "file" && canvasRoom == activeRoomID) canvasFileGeneration++
                                                 if (canvasRoom != null && (event.eventType == null || event.eventType in setOf("message", "execution", "file", "room", "change", "state"))) {
                                                     roomCanvasLastEventType = roomCanvasLastEventType + (canvasRoom to (event.eventType ?: "change"))
                                                     roomCanvasEvents = roomCanvasEvents + (canvasRoom to ((roomCanvasEvents[canvasRoom] ?: 0) + 1))
@@ -145,6 +150,7 @@ internal fun SummonStore.startStream() {
                                         else -> {
                                             activeRoomID?.takeIf { event.roomID == null || it == event.roomID }?.let { scheduleActiveRoomRefresh(it) }
                                             val canvasRoom = event.roomID ?: activeRoomID
+                                            if (event.eventType == "file" && canvasRoom == activeRoomID) canvasFileGeneration++
                                             if (canvasRoom != null && (event.eventType == null || event.eventType in setOf("message", "execution", "file", "room", "change", "state"))) {
                                                 roomCanvasLastEventType = roomCanvasLastEventType + (canvasRoom to (event.eventType ?: "change"))
                                                 roomCanvasEvents = roomCanvasEvents + (canvasRoom to ((roomCanvasEvents[canvasRoom] ?: 0) + 1))
@@ -167,7 +173,9 @@ internal fun SummonStore.startStream() {
                 if (connection != connectionGeneration) return@launch
                 liveStatusRoomID = null
                 isConnected = false
-                if ((error as? SummonApiException)?.status == 401) {
+                val status = (error as? SummonApiException)?.status
+                if (status == 401 || status == 403) canvasStreamRevoked = true
+                if (status == 401) {
                     protocolNotice = "账号会话已失效，请在设置中重新登录。"
                     return@launch
                 }

@@ -67,6 +67,10 @@ class SummonStore(internal val app: Context) {
         internal set
     var roomCanvasLastEventType by mutableStateOf<Map<String, String>>(emptyMap())
         internal set
+    // Stream retries keep connectionGeneration. Record invalidation before UI notifications coalesce.
+    internal var canvasStreamGeneration by mutableStateOf(0)
+    internal var canvasStreamRevoked by mutableStateOf(false)
+    internal var canvasFileGeneration = 0
     var roomCanvasDataTicks by mutableStateOf<Map<String, Int>>(emptyMap())
         internal set
     var isLoading by mutableStateOf(false)
@@ -251,6 +255,7 @@ class SummonStore(internal val app: Context) {
             }
         }
         connectionGeneration++
+        canvasStreamRevoked = false
         foreground = false
         streamJob?.cancel(); streamJob = null
         refreshJob?.cancel(); refreshJob = null

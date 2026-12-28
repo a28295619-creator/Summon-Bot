@@ -33,6 +33,10 @@ final class SummonStore {
     var canvasPrefills: [String: SummonCanvasPrefill] = [:]
     private(set) var roomCanvasEvents: [String: Int] = [:]
     private(set) var roomCanvasLastEventType: [String: String] = [:]
+    // Stream retries keep connectionGeneration. Record invalidation before UI notifications coalesce.
+    private(set) var canvasStreamGeneration = 0
+    private(set) var canvasStreamRevoked = false
+    @ObservationIgnored private(set) var canvasFileGeneration = 0
     private(set) var roomCanvasDataTicks: [String: Int] = [:]
     private(set) var selectedRoomID: String?
     private(set) var isLoading = false
@@ -137,6 +141,7 @@ final class SummonStore {
     func disconnect() {
         recordHiddenPresence()
         connectionGeneration += 1
+        canvasStreamRevoked = false
         foreground = false
         streamTask?.cancel(); streamTask = nil
         refreshTask?.cancel(); refreshTask = nil
@@ -922,6 +927,9 @@ final class SummonStore {
 
     func handleStreamFailure(_ error: Error) -> Bool {
         isConnected = false
+        if case SummonAPIError.http(let status, _, _) = error, status == 401 || status == 403 {
+            canvasStreamRevoked = true
+        }
         if case SummonAPIError.http(401, _, _) = error {
             self.protocolNotice = "账号会话已失效，请在设置中重新登录。"
             return false
@@ -932,6 +940,10 @@ final class SummonStore {
 
     func receiveStream(_ event: SummonStreamEvent, connection: Int) {
         guard foreground, connection == connectionGeneration else { return }
+        if !isConnected {
+            canvasStreamRevoked = false
+            canvasStreamGeneration += 1
+        }
         isConnected = true
         switch event {
         case .connected:
@@ -964,6 +976,7 @@ final class SummonStore {
         }
         if let room = activeRoomID, changedRoom == nil || changedRoom == room { scheduleActiveRoomRefresh(room) }
         let canvasTargetRoom = changedRoom ?? activeRoomID
+        if eventType == "file", canvasTargetRoom == activeRoomID { canvasFileGeneration += 1 }
         if let canvasTargetRoom, let evt = eventType, ["message", "execution", "file", "room", "change", "state"].contains(evt) {
             roomCanvasLastEventType[canvasTargetRoom] = evt
             roomCanvasEvents[canvasTargetRoom, default: 0] += 1

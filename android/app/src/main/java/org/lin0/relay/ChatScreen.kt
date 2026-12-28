@@ -2,12 +2,8 @@ package org.lin0.relay
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -62,7 +58,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -183,7 +184,8 @@ fun ChatScreen(
     val ui = remember(roomID) { ChatRoomUi() }
     val viewport = remember { ChatViewport() }
     val context = LocalContext.current
-    val canvasSession: RoomCanvasSession = viewModel(key = "${store.settings.storageKey}::${store.activeNodeID}::$roomID")
+    val canvasScope = canvasScopeKey(store, room)
+    val canvasSession: RoomCanvasSession = viewModel(key = "canvas:$roomID:$canvasScope")
     val canvas = remember(canvasSession) { RoomCanvasController(roomID, context, scope, canvasSession) }
     val chat = ChatRoomContext(store, roomID, room, scope, palette, ui, viewport)
     val timeline = chat.rememberTimeline(ui.hubFilter)
@@ -201,15 +203,19 @@ fun ChatScreen(
     val pickers = chat.rememberPickers()
     chat.ObserveTimeline(listState, dragging, timeline.visibleMessages)
 
-    LaunchedEffect(canvas, store.protocolReady, store.activeNodeID, store.historyEpoch, room?.isArchived, room?.isHub) {
+    LaunchedEffect(canvas, store.protocolReady, store.activeRoomID, store.canvasStreamGeneration, store.canvasStreamRevoked) {
         canvas.bootstrap(store, palette.isDark)
     }
-    LaunchedEffect(palette.isDark) {
+    LaunchedEffect(canvas, store.activeRoomID, ui.showDetails) {
+        canvas.setDetailsVisible(store, ui.showDetails)
+    }
+    LaunchedEffect(canvas, palette.isDark) {
         canvas.updateTheme(palette.isDark)
     }
     val canvasEventSeq = store.roomCanvasEvents[roomID] ?: 0
-    LaunchedEffect(canvasEventSeq) {
-        if (canvasEventSeq > 0) {
+    val initialEvent = remember(canvas) { canvasEventSeq }
+    LaunchedEffect(canvas, canvasEventSeq) {
+        if (canvasEventSeq != initialEvent) {
             canvas.handleStreamEvent(store, store.roomCanvasLastEventType[roomID] ?: "change")
         }
     }
@@ -227,7 +233,7 @@ fun ChatScreen(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            canvas.cancelBackgroundWork()
+            canvas.leaveRoom(store)
         }
     }
 
@@ -236,14 +242,18 @@ fun ChatScreen(
     val topBarClearance = statusBarTop + 62.dp
     val bottomClearance = with(density) { viewport.composerHeightPx.toDp() }.coerceAtLeast(86.dp) + 12.dp
 
-    val showingCanvas = chat.supportsRoomCanvas() && canvas.isCanvasActive
+    val showingCanvas = chat.supportsRoomCanvas() && canvas.isCanvasActive && store.activeRoomID == roomID &&
+        !store.canvasStreamRevoked
     val focusManager = LocalFocusManager.current
     BackHandler(enabled = showingCanvas && !ui.showDetails) { canvas.switchToChat(store) }
 
     fun startCanvasDesign() {
+        if (!canvas.canDesign(store)) return
         val targetFile = canvas.resolvedDefaultFile(canvas.activeFile)
         if (!store.startCanvasDesignMode(roomID, targetFile)) {
             ui.localError = store.errorMessage
+        } else {
+            canvas.switchToChat(store)
         }
     }
 
@@ -258,11 +268,6 @@ fun ChatScreen(
         }
         val showSplit = showingCanvas && splitWidth > 0.dp
         val covered = showingCanvas && !showSplit
-        val chatOffset by animateFloatAsState(
-            targetValue = if (covered) -0.25f else 0f,
-            animationSpec = tween(320),
-            label = "Chat behind canvas",
-        )
         LaunchedEffect(covered) {
             if (covered) focusManager.clearFocus()
         }
@@ -273,7 +278,7 @@ fun ChatScreen(
             Modifier.align(Alignment.TopEnd)
                 .fillMaxHeight()
                 .width(if (showSplit) splitWidth else totalWidth)
-                .graphicsLayer { translationX = size.width * chatOffset }
+                .focusProperties { canFocus = !covered }
                 .then(if (covered) Modifier.clearAndSetSemantics { } else Modifier),
         ) {
             if (showSplit) {
@@ -282,14 +287,13 @@ fun ChatScreen(
             }
             Box(Modifier.fillMaxSize()) {
                 chat.Stream(timeline, listState, if (showSplit) 8.dp else topBarClearance, bottomClearance, onJumpRoom)
-                if (!showSplit) {
+                if (!showingCanvas) {
                     ChatHeader(
                         chat = chat,
                         canvas = canvas,
                         topBarClearance = topBarClearance,
                         workingBotIDs = activity.workingBotIDs,
                         onBack = onBack,
-                        onStartCanvasDesign = ::startCanvasDesign,
                     )
                 }
                 if (!showingCanvas && chat.supportsRoomCanvas() && chat.hasAnyCanvasBanner(canvas)) {
@@ -311,13 +315,11 @@ fun ChatScreen(
                 }
             }
         }
-        AnimatedVisibility(
-            visible = showingCanvas,
-            enter = slideInHorizontally(tween(320)) { it },
-            exit = slideOutHorizontally(tween(320)) { it },
-        ) {
+        // Keep the AndroidView at a stable composition site. Only mount after the first open.
+        if (showingCanvas || canvas.mountedHTML != null) {
             chat.CanvasModeScreen(
                 canvas = canvas,
+                visible = showingCanvas,
                 totalWidth = totalWidth,
                 splitWidth = splitWidth,
                 canSplit = canSplit,
@@ -325,7 +327,7 @@ fun ChatScreen(
             )
         }
     }
-    chat.ChatDialogs(draft.references)
+    chat.ChatDialogs(draft.references, canvas, ::startCanvasDesign)
 }
 
 @Composable
@@ -359,7 +361,6 @@ private fun BoxScope.ChatHeader(
     topBarClearance: Dp,
     workingBotIDs: Set<String>,
     onBack: () -> Unit,
-    onStartCanvasDesign: () -> Unit,
 ) {
     with(chat) {
         Box(
@@ -375,81 +376,134 @@ private fun BoxScope.ChatHeader(
                     )
                 ),
         )
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .align(Alignment.TopCenter)
-                .statusBarsPadding()
-                .padding(horizontal = 14.dp, vertical = 8.dp),
-        ) {
-            Surface(
-                shape = CircleShape,
-                color = palette.glassPill,
-                border = BorderStroke(0.8.dp, palette.bubbleStroke),
-                shadowElevation = 2.dp,
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onBack),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowBack,
-                        "返回",
-                        tint = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.size(20.dp),
-                    )
+        RoomHeader(
+            leading = {
+                HeaderPill(onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", modifier = Modifier.size(20.dp))
                 }
-            }
-            Surface(
-                shape = CircleShape,
-                color = palette.glassPill,
-                border = BorderStroke(0.8.dp, palette.bubbleStroke),
-                shadowElevation = 2.dp,
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(horizontal = if (supportsRoomCanvas()) 76.dp else 0.dp)
-                    .clip(CircleShape)
-                    .clickable { ui.showDetails = true },
-            ) {
-                Row(
-                    Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                ) {
-                    if (directBot != null) {
-                        MemberAvatar(directBot, 24.dp, motion = workMotion(directBot.id), animated = true)
-                    } else if (room != null) {
-                        RoomAvatar(room, store.bots, 24.dp, showOutline = false, workingBotIDs = workingBotIDs, animated = !room.isArchived)
-                    }
-                    Column(horizontalAlignment = Alignment.Start) {
-                        Text(
-                            title,
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.widthIn(max = 190.dp),
-                        )
-                        if (room?.isFocus == true && !room.isArchived) {
+            },
+            trailing = {
+                if (isHub) HubFilter(ui)
+                else if (supportsRoomCanvas() && canvas.hasCanvasFiles && store.activeRoomID == roomID &&
+                    !store.canvasStreamRevoked) ChatCanvasHeaderButton(canvas)
+            },
+            onTitle = { ui.showDetails = true },
+            workingBotIDs = workingBotIDs,
+        )
+    }
+}
+
+// Measure the two actions first. The title and its text share the screen axis,
+// even when the trailing action is absent or wider than the back button.
+@Composable
+internal fun ChatRoomContext.RoomHeader(
+    leading: @Composable () -> Unit,
+    trailing: @Composable () -> Unit,
+    onTitle: (() -> Unit)? = null,
+    workingBotIDs: Set<String> = emptySet(),
+) {
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.35f))) {
+        Layout(
+            modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 14.dp, vertical = 4.dp),
+            content = {
+                Box { leading() }
+                Box { trailing() }
+                HeaderPill(onTitle) {
+                    Layout(content = {
+                        val focus = onTitle != null && room?.isFocus == true && !room.isArchived
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
-                                "轻量关注",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = palette.textTertiary,
-                                maxLines = 1,
+                                title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontWeight = FontWeight.SemiBold, lineHeight = 17.sp,
+                                ),
                             )
+                            if (focus) Text(
+                                "轻量关注", maxLines = 1, color = palette.textTertiary,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
+                            )
+                        }
+                        if (onTitle != null) Box {
+                            if (directBot != null) {
+                                MemberAvatar(directBot, 24.dp, motion = workMotion(directBot.id), animated = true)
+                            } else if (room != null) {
+                                RoomAvatar(room, store.bots, 24.dp, showOutline = false, workingBotIDs = workingBotIDs, animated = !room.isArchived)
+                            }
+                        }
+                    }) { children, bounds ->
+                        val label = children.first().measure(bounds.copy(minWidth = 0, minHeight = 0))
+                        val space = (bounds.maxWidth - label.width) / 2 - 4.dp.roundToPx()
+                        val size = minOf(24.dp.roundToPx(), space)
+                        val avatar = if (size >= 16.dp.roundToPx()) children.getOrNull(1)?.measure(
+                            androidx.compose.ui.unit.Constraints.fixed(size, size)
+                        ) else null
+                        val inset = if (avatar == null) 0 else size + 4.dp.roundToPx()
+                        val h = maxOf(label.height, avatar?.height ?: 0)
+                        layout(label.width + 2 * inset, h) {
+                            avatar?.placeRelative(0, (h - size) / 2)
+                            label.placeRelative(inset, (h - label.height) / 2)
                         }
                     }
                 }
+            },
+        ) { children, bounds ->
+            val width = bounds.maxWidth
+            val h = 48.dp.roundToPx()
+            val side = bounds.copy(minWidth = 0, maxWidth = maxOf(h, width * 3 / 10), minHeight = 0, maxHeight = h)
+            val start = children[0].measure(side)
+            val end = children[1].measure(side)
+            val margin = maxOf(start.width, end.width) + 6.dp.roundToPx()
+            val center = children[2].measure(side.copy(maxWidth = (width - 2 * margin).coerceAtLeast(0)))
+            layout(width, h) {
+                start.placeRelative(0, (h - start.height) / 2)
+                end.placeRelative(width - end.width, (h - end.height) / 2)
+                center.placeRelative((width - center.width) / 2, (h - center.height) / 2)
             }
-            if (isHub) HubFilter(ui, palette)
-            else ChatCanvasHeaderButton(chat, canvas, onStartCanvasDesign)
         }
     }
 }
 
 @Composable
-private fun BoxScope.HubFilter(ui: ChatRoomUi, palette: SummonPalette) {
+internal fun ChatRoomContext.HeaderPill(onClick: (() -> Unit)?, content: @Composable () -> Unit) {
+    val touch = if (onClick != null) Modifier.clip(CircleShape).clickable(onClick = onClick) else Modifier
+    Box(Modifier.height(48.dp).widthIn(min = 48.dp).then(touch), contentAlignment = Alignment.Center) {
+        Surface(
+            shape = CircleShape, color = palette.glassPill,
+            border = BorderStroke(0.8.dp, palette.bubbleStroke), shadowElevation = 2.dp,
+            modifier = Modifier.height(44.dp).widthIn(min = 44.dp),
+        ) {
+            Row(
+                Modifier.padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+            ) { content() }
+        }
+    }
+}
+
+@Composable
+internal fun HeaderActionLabel(icon: ImageVector, description: String, text: String) {
+    Layout(content = {
+        Icon(icon, description, modifier = Modifier.size(20.dp))
+        Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+    }) { children, bounds ->
+        val symbol = children.first().measure(bounds.copy(minWidth = 0, minHeight = 0))
+        val gap = 4.dp.roundToPx()
+        val available = bounds.maxWidth - symbol.width - gap
+        val label = if (children[1].maxIntrinsicWidth(bounds.maxHeight) <= available) {
+            children[1].measure(bounds.copy(minWidth = 0, minHeight = 0, maxWidth = available))
+        } else null
+        val h = maxOf(symbol.height, label?.height ?: 0)
+        layout(symbol.width + (label?.let { gap + it.width } ?: 0), h) {
+            symbol.placeRelative(0, (h - symbol.height) / 2)
+            label?.placeRelative(symbol.width + gap, (h - label.height) / 2)
+        }
+    }
+}
+
+@Composable
+private fun ChatRoomContext.HubFilter(ui: ChatRoomUi) {
     val filterLabel = when (ui.hubFilter) {
         "question" -> "待处理"
         "idea" -> "建议"
@@ -457,22 +511,9 @@ private fun BoxScope.HubFilter(ui: ChatRoomUi, palette: SummonPalette) {
         "reminder" -> "提醒"
         else -> "全部"
     }
-    Box(Modifier.align(Alignment.CenterEnd)) {
-        Surface(
-            shape = CircleShape,
-            color = palette.glassPill,
-            border = BorderStroke(0.8.dp, palette.bubbleStroke),
-            shadowElevation = 2.dp,
-            modifier = Modifier.clip(CircleShape).clickable { ui.hubFilterMenu = true },
-        ) {
-            Row(
-                Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                Text(filterLabel, style = MaterialTheme.typography.labelMedium)
-                Icon(Icons.Filled.ExpandMore, "筛选", modifier = Modifier.size(15.dp))
-            }
+    Box {
+        HeaderPill({ ui.hubFilterMenu = true }) {
+            HeaderActionLabel(Icons.Filled.ExpandMore, "筛选，$filterLabel", filterLabel)
         }
         DropdownMenu(ui.hubFilterMenu, { ui.hubFilterMenu = false }) {
             listOf("all" to "全部", "question" to "待处理", "idea" to "建议", "relay" to "通知", "reminder" to "提醒").forEach { (key, label) ->
@@ -487,11 +528,13 @@ private fun BoxScope.HubFilter(ui: ChatRoomUi, palette: SummonPalette) {
 }
 
 @Composable
-private fun ChatRoomContext.ChatDialogs(references: List<SummonReference>) {
+private fun ChatRoomContext.ChatDialogs(references: List<SummonReference>, canvas: RoomCanvasController, onDesign: () -> Unit) {
     if (ui.showDetails) {
         BackHandler { ui.showDetails = false }
         Surface(Modifier.fillMaxSize(), color = palette.background) {
-            RoomDetailsScreen(store, roomID) { ui.showDetails = false }
+            RoomDetailsScreen(store, roomID, onBack = { ui.showDetails = false }, canvasActions = {
+                if (supportsRoomCanvas()) CanvasSettings(canvas, onDesign)
+            })
         }
     }
     if (ui.showReferences) SummonReferencePicker(store, roomID, onSelect = { ref ->

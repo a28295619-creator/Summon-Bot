@@ -7,7 +7,9 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -31,8 +33,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Dashboard
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Refresh
@@ -76,58 +76,32 @@ internal fun ChatRoomContext.hasAnyCanvasBanner(canvas: RoomCanvasController): B
         canvas.toastMessage != null
 
 @Composable
-internal fun BoxScope.ChatCanvasHeaderButton(
-    chat: ChatRoomContext,
-    canvas: RoomCanvasController,
-    onStartDesign: () -> Unit,
-) {
-    with(chat) {
-        if (!supportsRoomCanvas()) return
-        var menuOpen by remember { mutableStateOf(false) }
-        Box(Modifier.align(Alignment.CenterEnd)) {
-            val hasPage = canvas.hasCanvasFiles
-            val tint = if (hasPage) MaterialTheme.colorScheme.onSurface else palette.textSecondary
-            Surface(
-                shape = CircleShape,
-                color = palette.glassPill,
-                border = BorderStroke(0.8.dp, palette.bubbleStroke),
-                shadowElevation = 2.dp,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .clickable {
-                        if (hasPage) canvas.openCanvas(store, isDark = palette.isDark)
-                        else menuOpen = true
-                    },
-            ) {
-                Row(
-                    Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Icon(Icons.Filled.Dashboard, null, modifier = Modifier.size(15.dp), tint = tint)
-                    Text(
-                        "画布",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = if (hasPage) FontWeight.SemiBold else FontWeight.Medium,
-                        color = tint,
-                    )
-                }
+internal fun ChatRoomContext.ChatCanvasHeaderButton(canvas: RoomCanvasController) {
+    HeaderPill({ canvas.openCanvas(store, isDark = palette.isDark) }) {
+        HeaderActionLabel(Icons.Filled.Dashboard, "打开画布", "画布")
+    }
+}
+
+@Composable
+internal fun ChatRoomContext.CanvasSettings(canvas: RoomCanvasController, onDesign: () -> Unit) {
+    Column {
+        Text("画布", style = MaterialTheme.typography.titleSmall)
+        if (canvas.catalogError != null || !canvas.catalogChecked) {
+            TextButton(enabled = store.protocolReady && !canvas.catalogLoading, onClick = { canvas.probe(store, force = true) }) {
+                Text(if (canvas.catalogLoading) "正在检查画布…" else "重新检查画布")
             }
-            if (!hasPage) {
-                DropdownMenu(menuOpen, { menuOpen = false }) {
-                    DropdownMenuItem(
-                        text = { Text("让 AI 定制画布") },
-                        leadingIcon = { Icon(Icons.Filled.Edit, null, modifier = Modifier.size(18.dp)) },
-                        onClick = { menuOpen = false; onStartDesign() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("套用工作台模板") },
-                        enabled = !canvas.busyAction,
-                        leadingIcon = { Icon(Icons.Filled.Layers, null, modifier = Modifier.size(18.dp)) },
-                        onClick = { menuOpen = false; canvas.applyWorkbenchTemplate(store, palette.isDark) },
-                    )
-                }
-            }
+        }
+        TextButton(
+            enabled = canvas.canDesign(store),
+            onClick = { ui.showDetails = false; onDesign() },
+        ) {
+            Text(if (canvas.hasCanvasFiles) "改页面" else "让 AI 定制画布")
+        }
+        if (canvas.confirmedEmpty) {
+            TextButton(
+                enabled = canvas.canDesign(store) && !canvas.catalogLoading && room?.roomWorkspace?.write != false,
+                onClick = { ui.showDetails = false; canvas.applyWorkbenchTemplate(store) },
+            ) { Text("套用工作台模板") }
         }
     }
 }
@@ -135,20 +109,24 @@ internal fun BoxScope.ChatCanvasHeaderButton(
 @Composable
 internal fun ChatRoomContext.CanvasModeScreen(
     canvas: RoomCanvasController,
+    visible: Boolean,
     totalWidth: Dp,
     splitWidth: Dp,
     canSplit: Boolean,
     onStartDesign: () -> Unit,
 ) {
-    Column(Modifier.fillMaxSize()) {
-        CanvasHeader(canvas)
+    val hidden = Modifier.graphicsLayer { alpha = 0f; translationX = size.width }
+        .clearAndSetSemantics { }.focusProperties { canFocus = false }
+    Column(Modifier.fillMaxSize().then(if (visible) Modifier else hidden)) {
+        if (visible) CanvasHeader(canvas)
+        else Spacer(Modifier.fillMaxWidth().statusBarsPadding().height(56.dp))
         Surface(
             color = palette.background,
             modifier = Modifier.weight(1f).fillMaxWidth().padding(end = splitWidth),
         ) {
             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).fillMaxHeight()) {
-                    if (hasAnyCanvasBanner(canvas)) {
+                    if (visible && hasAnyCanvasBanner(canvas)) {
                         CanvasNoticeBanners(
                             canvas = canvas,
                             onStartDesign = onStartDesign,
@@ -162,7 +140,9 @@ internal fun ChatRoomContext.CanvasModeScreen(
                         CanvasSurface(canvas)
                     }
                 }
-                if (splitWidth > 0.dp) {
+                if (!visible) {
+                    if (canSplit) Spacer(Modifier.width(if (splitWidth == 0.dp) 32.dp else if (totalWidth >= 900.dp) 10.dp else 1.dp))
+                } else if (splitWidth > 0.dp) {
                     CanvasSplitDivider(canvas, totalWidth)
                 } else if (canSplit) {
                     IconButton(onClick = { canvas.setSplitCollapsed(false, store) }, modifier = Modifier.width(32.dp)) {
@@ -178,50 +158,21 @@ internal fun ChatRoomContext.CanvasModeScreen(
 private fun ChatRoomContext.CanvasHeader(canvas: RoomCanvasController) {
     var menuOpen by remember { mutableStateOf(false) }
     Surface(color = palette.background) {
-        Box(
-            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 14.dp, vertical = 8.dp),
-        ) {
-            Surface(
-                shape = CircleShape,
-                color = palette.glassPill,
-                border = BorderStroke(0.8.dp, palette.bubbleStroke),
-                shadowElevation = 2.dp,
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .height(40.dp)
-                    .clip(CircleShape)
-                    .clickable { canvas.switchToChat(store) },
-            ) {
-                Row(
-                    Modifier.padding(start = 6.dp, end = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null, modifier = Modifier.size(20.dp))
-                    Text("群聊", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        RoomHeader(
+            leading = {
+                HeaderPill({ canvas.switchToChat(store) }) {
+                    HeaderActionLabel(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "返回群聊", "群聊")
                 }
-            }
-            Text(
-                title,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.align(Alignment.Center).padding(horizontal = 80.dp),
-            )
-            Box(Modifier.align(Alignment.CenterEnd)) {
-                Surface(
-                    shape = CircleShape,
-                    color = palette.glassPill,
-                    border = BorderStroke(0.8.dp, palette.bubbleStroke),
-                    shadowElevation = 2.dp,
-                    modifier = Modifier.size(40.dp).clip(CircleShape).clickable { menuOpen = true },
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
+            },
+            trailing = {
+                Box {
+                    HeaderPill({ menuOpen = true }) {
                         Icon(Icons.Filled.MoreHoriz, "画布选项", modifier = Modifier.size(20.dp))
                     }
+                    CanvasOptionsDropdown(canvas, menuOpen) { menuOpen = false }
                 }
-                CanvasOptionsDropdown(canvas, menuOpen) { menuOpen = false }
-            }
-        }
+            },
+        )
     }
 }
 
@@ -370,7 +321,7 @@ internal fun ChatRoomContext.CanvasNoticeBanners(
                             Text("重试", style = MaterialTheme.typography.labelMedium)
                         }
                         if (fileHist.isNotEmpty()) {
-                            OutlinedButton(onClick = { canvas.rollbackLatest(store, palette.isDark) }) {
+                            OutlinedButton(onClick = { canvas.rollbackLatest(store) }) {
                                 Text("回滚上一版", style = MaterialTheme.typography.labelMedium)
                             }
                         }
@@ -458,15 +409,15 @@ internal fun ChatRoomContext.CanvasNoticeBanners(
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
-                                onClick = { canvas.confirmPendingSend(store) },
+                                onClick = { canvas.confirmPendingSend(store, pending) },
                                 colors = ButtonDefaults.buttonColors(containerColor = palette.ok),
                             ) {
                                 Text("确认发送", style = MaterialTheme.typography.labelMedium)
                             }
-                            OutlinedButton(onClick = { canvas.prefillPendingSend(store, onRevealChat) }) {
+                            OutlinedButton(onClick = { canvas.prefillPendingSend(store, pending, onRevealChat) }) {
                                 Text("填到输入框", style = MaterialTheme.typography.labelMedium)
                             }
-                            OutlinedButton(onClick = { canvas.clearPendingSend("用户已取消发送") }) {
+                            OutlinedButton(onClick = { if (canvas.pendingSend === pending) canvas.clearPendingSend("用户已取消发送") }) {
                                 Text("取消", style = MaterialTheme.typography.labelMedium)
                             }
                         }

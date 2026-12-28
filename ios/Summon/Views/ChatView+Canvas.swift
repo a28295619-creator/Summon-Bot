@@ -11,7 +11,7 @@ extension ChatView {
     }
 
     var showsRoomCanvas: Bool {
-        supportsRoomCanvas && canvasController.isCanvasActive
+        supportsRoomCanvas && canvasController.isCanvasActive && canvasController.current(store)
     }
 
     private var canvasSideSplitAvailable: Bool {
@@ -34,43 +34,51 @@ extension ChatView {
         return min(340, max(260, canvasStageSize.width * 0.42))
     }
 
-    // The navigation bar supplies the glass for its leading and trailing items.
-    private var canvasEntryLabel: some View {
-        HStack(spacing: 4) {
-            Image(systemName: "rectangle.3.group")
-            Text("画布")
-        }
-        .summonFont(.subheadline, weight: .medium)
-    }
-
     @ViewBuilder
     var canvasTrailingToolbarControl: some View {
         if showsRoomCanvas {
             canvasOptionsMenu
-        } else if canvasController.hasCanvasFiles {
+        } else if canvasController.current(store) && canvasController.hasCanvasFiles {
             Button {
                 canvasController.openCanvas(store: store, isDark: canvasIsDark)
             } label: {
-                canvasEntryLabel
+                roomActionLabel("rectangle.3.group", text: "画布")
             }
             .accessibilityLabel("打开画布")
-        } else {
-            Menu {
+        }
+    }
+
+    @ViewBuilder
+    var canvasSettings: some View {
+        if supportsRoomCanvas {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("画布").summonFont(.subheadline, weight: .semibold)
+                if !canvasController.catalogChecked || canvasController.catalogError != nil {
+                    Button(canvasController.catalogLoading ? "正在检查画布…" : "重新检查画布") {
+                        canvasController.probe(store: store, force: true)
+                    }
+                    .disabled(canvasController.catalogLoading || !store.protocolReady)
+                }
                 Button {
+                    showDetails = false
                     beginCanvasDesignFromHost()
                 } label: {
-                    Label("让 AI 定制画布", systemImage: "pencil")
+                    Label(canvasController.hasCanvasFiles ? "改页面" : "让 AI 定制画布", systemImage: "pencil")
                 }
-                Button {
-                    canvasController.applyWorkbenchTemplate(store: store, isDark: canvasIsDark)
-                } label: {
-                    Label("套用工作台模板", systemImage: "square.stack.3d.up")
+                .disabled(!canvasController.canDesign(store))
+                if canvasController.confirmedEmpty {
+                    Button {
+                        showDetails = false
+                        canvasController.applyWorkbenchTemplate(store: store)
+                    } label: {
+                        Label("套用工作台模板", systemImage: "square.stack.3d.up")
+                    }
+                    .disabled(!canvasController.canDesign(store) || canvasController.catalogLoading || room?.room_workspace?.write == false)
                 }
-                .disabled(canvasController.busyAction)
-            } label: {
-                canvasEntryLabel.foregroundStyle(.secondary)
             }
-            .accessibilityLabel("创建画布")
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
+            .background(SummonTheme.surfaceElevated, in: RoundedRectangle(cornerRadius: 16))
         }
     }
 
@@ -94,7 +102,7 @@ extension ChatView {
                 Label(isHome ? "取消设为首页" : "设置成首页", systemImage: isHome ? "pin.slash" : "pin")
             }
         } label: {
-            Image(systemName: "ellipsis")
+            roomActionLabel("ellipsis")
         }
         .accessibilityLabel("画布选项")
     }
@@ -166,7 +174,7 @@ extension ChatView {
 
                 if !fileHist.isEmpty {
                     Button("回滚上一版") {
-                        canvasController.rollbackLatest(store: store, isDark: canvasIsDark)
+                        canvasController.rollbackLatest(store: store)
                     }
                     .summonFont(.caption, weight: .medium)
                     .buttonStyle(.bordered)
@@ -260,7 +268,7 @@ extension ChatView {
             HStack(spacing: 8) {
                 Button("确认发送") {
                     canvasSendExpanded = false
-                    canvasController.confirmPendingSend(store: store)
+                    canvasController.confirmPendingSend(store: store, pending: pending)
                 }
                 .summonFont(.caption, weight: .semibold)
                 .buttonStyle(.borderedProminent)
@@ -268,7 +276,7 @@ extension ChatView {
 
                 Button("填到输入框") {
                     canvasSendExpanded = false
-                    canvasController.prefillPendingSend(store: store) {
+                    canvasController.prefillPendingSend(store: store, pending: pending) {
                         revealChatFromCanvas()
                     }
                 }
@@ -277,7 +285,7 @@ extension ChatView {
 
                 Button("取消") {
                     canvasSendExpanded = false
-                    canvasController.clearPendingSend(reason: "用户已取消发送")
+                    if canvasController.pendingSend === pending { canvasController.clearPendingSend(reason: "用户已取消发送") }
                 }
                 .summonFont(.caption, weight: .medium)
                 .buttonStyle(.bordered)
@@ -313,7 +321,7 @@ extension ChatView {
     var canvasWorkspaceStage: some View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
-                if hasAnyCanvasBanner {
+                if showsRoomCanvas && hasAnyCanvasBanner {
                     canvasNoticeBanners
                 }
                 canvasSurfaceView
@@ -410,6 +418,7 @@ extension ChatView {
     }
 
     func beginCanvasDesignFromHost() {
+        guard canvasController.canDesign(store) else { return }
         let targetFile = canvasController.resolvedDefaultFile(preferred: canvasController.activeFile)
         guard store.startCanvasDesignMode(roomID: roomID, file: targetFile) else {
             localError = store.errorMessage

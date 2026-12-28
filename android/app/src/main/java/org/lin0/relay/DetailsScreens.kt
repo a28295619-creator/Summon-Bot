@@ -122,6 +122,11 @@ internal class RoomDetailsContext(
 
 @Composable
 fun RoomDetailsScreen(store: SummonStore, roomID: String, onBack: () -> Unit) {
+    RoomDetailsScreen(store, roomID, onBack, null)
+}
+
+@Composable
+internal fun RoomDetailsScreen(store: SummonStore, roomID: String, onBack: () -> Unit, canvasActions: (@Composable () -> Unit)?) {
     val palette = LocalSummonPalette.current
     val scope = rememberCoroutineScope()
     val room = store.room(roomID)
@@ -166,6 +171,7 @@ fun RoomDetailsScreen(store: SummonStore, roomID: String, onBack: () -> Unit) {
                     if (room.isGroup && !room.isHub && !room.isFocus && !room.isArchived) ShelfPolicyCard(room, canEdit)
                     if (room.isHub) HubSettings()
                     RoomShortcuts(room, directBot)
+                    canvasActions?.invoke()
                     if (room.isGroup || directBot == null) Members(room, canEdit)
                     if (room.roomWorkspace != null || room.isGroup) RoomWorkspaces(room, canEdit)
                     if (room.isProjectPlaybookRoom) ProjectPlaybook(room)

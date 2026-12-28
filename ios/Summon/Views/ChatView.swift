@@ -7,6 +7,7 @@ struct ChatView: View {
     @Environment(SummonStore.self) var store
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Environment(\.colorScheme) var colorScheme
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     let roomID: String
     var onJumpRoom: ((String) -> Void)? = nil
@@ -136,7 +137,11 @@ struct ChatView: View {
         .onChange(of: store.lastFocusDetached) { _, detached in
             handleFocusDetach(detached)
         }
-        .summonSheet(isPresented: $showDetails) { NavigationStack { RoomDetailsView(roomID: roomID) } }
+        .summonSheet(isPresented: $showDetails) {
+            NavigationStack {
+                RoomDetailsView(roomID: roomID, canvasActions: { AnyView(canvasSettings) })
+            }
+        }
         .summonSheet(isPresented: $showModels) { ModelSettingsView() }
         .summonSheet(isPresented: $showExecutionHistory) {
             NavigationStack { SummonObjectList(section: .executions, space: SummonReference(kind: "room", id: roomID)) }
@@ -241,24 +246,23 @@ struct ChatView: View {
         })
     }
 
-    // Keep the animated layout out of the room-opening navigation and lifecycle stack.
+    // A retained document stays at the same identity across chat/canvas switches.
     private var roomContent: AnyView {
         AnyView(ZStack(alignment: .trailing) {
             chatPane
                 .frame(width: showsSplitChat ? canvasSplitWidth : nil)
-                .offset(x: chatCoveredByCanvas && !reduceMotion ? -canvasStageSize.width * 0.25 : 0)
                 .allowsHitTesting(!chatCoveredByCanvas)
                 .accessibilityHidden(chatCoveredByCanvas)
 
-            if showsRoomCanvas {
+            if showsRoomCanvas || canvasController.mountedHTML != nil {
                 AnyView(canvasWorkspaceStage)
                     .padding(.trailing, showsSplitChat ? canvasSplitWidth : 0)
-                    .transition(reduceMotion ? AnyTransition.opacity : .move(edge: .trailing))
-                    .zIndex(1)
+                    .opacity(showsRoomCanvas ? 1 : 0)
+                    .allowsHitTesting(showsRoomCanvas)
+                    .accessibilityHidden(!showsRoomCanvas)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
-        .animation(reduceMotion ? .easeOut(duration: 0.15) : .easeInOut(duration: 0.32), value: showsRoomCanvas)
         .onGeometryChange(for: CGSize.self) { $0.size } action: { canvasStageSize = $0 }
         .onChange(of: chatCoveredByCanvas) { _, covered in
             if covered { composing = false }
@@ -271,10 +275,9 @@ struct ChatView: View {
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(showsRoomCanvas)
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbar {
-            roomToolbar
-        }
+        .toolbar(.hidden, for: .navigationBar)
+        .safeAreaInset(edge: .top, spacing: 0) { roomToolbar }
+        .background(RoomPopGesture(enabled: !showsRoomCanvas))
     }
 
     private var conversationWithRoomLifecycle: some View {
@@ -282,6 +285,7 @@ struct ChatView: View {
         .task(id: roomID) {
             nearBottom = true; userScrolling = false
             await store.selectRoom(roomID)
+            guard !Task.isCancelled, store.activeRoomID == roomID else { return }
             canvasController.bootstrap(store: store, isDark: colorScheme == .dark)
         }
         .onAppear {
@@ -290,14 +294,18 @@ struct ChatView: View {
         }
         .onDisappear {
             store.deactivateRoom(roomID)
-            canvasController.cancelBackgroundWork()
+            canvasController.leaveRoom(store: store)
         }
     }
 
     private var conversationWithCanvasEvents: some View {
         conversationWithRoomLifecycle
-        .onChange(of: store.protocolReady) { _, ready in
-            if ready { canvasController.bootstrap(store: store, isDark: colorScheme == .dark) }
+        .onChange(of: canvasController.lifecycleKey(store: store)) { _, _ in
+            canvasController.bootstrap(store: store, isDark: canvasIsDark)
+            canvasController.setDetailsVisible(store, showDetails)
+        }
+        .onChange(of: showDetails) { _, visible in
+            canvasController.setDetailsVisible(store, visible)
         }
         .onChange(of: colorScheme) { _, scheme in
             canvasController.updateTheme(isDark: scheme == .dark)
@@ -327,82 +335,103 @@ struct ChatView: View {
         }
     }
 
-    @ToolbarContentBuilder
-    private var roomToolbar: some ToolbarContent {
-        if showsRoomCanvas {
-            ToolbarItem(placement: .topBarLeading) {
-                Button {
-                    canvasController.switchToChat(store: store)
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "chevron.backward")
-                        Text("群聊")
+    private var roomToolbar: some View {
+        RoomHeaderLayout {
+            Button {
+                if showsRoomCanvas { canvasController.switchToChat(store: store) }
+                else { dismiss() }
+            } label: {
+                roomActionLabel("chevron.backward", text: showsRoomCanvas ? "群聊" : nil)
+            }
+            .accessibilityLabel(showsRoomCanvas ? "返回群聊" : "返回")
+
+            ZStack {
+                if isHub {
+                    Menu {
+                        Button { hubFilter = "all" } label: { Label("全部", systemImage: hubFilter == "all" ? "checkmark" : "tray") }
+                        Button { hubFilter = "question" } label: { Label("待处理", systemImage: hubFilter == "question" ? "checkmark" : "questionmark.bubble") }
+                        Button { hubFilter = "idea" } label: { Label("建议", systemImage: hubFilter == "idea" ? "checkmark" : "lightbulb") }
+                        Button { hubFilter = "relay" } label: { Label("通知", systemImage: hubFilter == "relay" ? "checkmark" : "bell") }
+                        Button { hubFilter = "reminder" } label: { Label("提醒", systemImage: hubFilter == "reminder" ? "checkmark" : "clock") }
+                    } label: {
+                        roomActionLabel("chevron.down", text: hubFilterTitle)
                     }
-                    .summonFont(.subheadline, weight: .semibold)
+                    .accessibilityLabel("筛选，\(hubFilterTitle)")
+                } else if supportsRoomCanvas && canvasController.hasCanvasFiles {
+                    canvasTrailingToolbarControl
                 }
-                .accessibilityLabel("返回群聊")
+            }
+
+            ZStack {
+                if showsRoomCanvas {
+                    roomTitleText
+                        .padding(.horizontal, 12)
+                        .roomPill()
+                        .accessibilityAddTraits(.isHeader)
+                } else {
+                    Button { showDetails = true } label: {
+                        ViewThatFits(in: .horizontal) {
+                            decoratedRoomTitle(size: 24)
+                            decoratedRoomTitle(size: 16)
+                            roomTitleText
+                        }
+                        .padding(.horizontal, 12)
+                        .roomPill()
+                    }
+                    .accessibilityLabel("\(title)，会话设置")
+                }
             }
         }
-        ToolbarItem(placement: .principal) {
-            if showsRoomCanvas {
-                Text(title)
-                    .summonFont(.subheadline, weight: .semibold)
+        .buttonStyle(SummonPressStyle(compact: true))
+        .foregroundStyle(.primary)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 6)
+    }
+
+    private var roomTitleText: some View {
+        VStack(spacing: 0) {
+            Text(title)
+                .summonFont(.subheadline, weight: .semibold)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            if !showsRoomCanvas && room?.isFocus == true && room?.isArchived != true {
+                Text("轻量关注")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.tertiary)
                     .lineLimit(1)
-                    .truncationMode(.tail)
-                    .accessibilityAddTraits(.isHeader)
-            } else {
-                Button { showDetails = true } label: {
-                    HStack(spacing: 7) {
-                        if let bot = directBot {
-                            MemberAvatar(bot: bot, size: 24, motion: workMotion(for: bot.id), animated: true)
-                        } else if let room {
-                            RoomAvatar(room: room, size: 24, showOutline: false, workingBotIDs: workingBotIDs, animated: !room.isArchived)
-                        }
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(title)
-                                .summonFont(.subheadline, weight: .semibold)
-                                .foregroundStyle(.primary)
-                                .lineLimit(1)
-                                .truncationMode(.tail)
-                            if room?.isFocus == true && room?.isArchived != true {
-                                Text("轻量关注")
-                                    .font(.system(size: 10))
-                                    .foregroundStyle(.tertiary)
-                                    .lineLimit(1)
-                            }
-                        }
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: 216)
-                    .glassEffect(.regular, in: Capsule())
-                }
-                .buttonStyle(SummonPressStyle(compact: true))
-                .accessibilityLabel("\(title)，会话设置")
             }
         }
-        if isHub {
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Button { hubFilter = "all" } label: { Label("全部", systemImage: hubFilter == "all" ? "checkmark" : "tray") }
-                    Button { hubFilter = "question" } label: { Label("待处理", systemImage: hubFilter == "question" ? "checkmark" : "questionmark.bubble") }
-                    Button { hubFilter = "idea" } label: { Label("建议", systemImage: hubFilter == "idea" ? "checkmark" : "lightbulb") }
-                    Button { hubFilter = "relay" } label: { Label("通知", systemImage: hubFilter == "relay" ? "checkmark" : "bell") }
-                    Button { hubFilter = "reminder" } label: { Label("提醒", systemImage: hubFilter == "reminder" ? "checkmark" : "clock") }
-                } label: {
-                    HStack(spacing: 4) {
-                        Text(hubFilterTitle).summonFont(.subheadline, weight: .medium)
-                        Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold))
-                    }
-                    .foregroundStyle(.primary)
+        .frame(maxHeight: 40)
+    }
+
+    private func decoratedRoomTitle(size: CGFloat) -> some View {
+        roomTitleText
+            .fixedSize(horizontal: true, vertical: false)
+            .padding(.horizontal, size + 4)
+            .overlay(alignment: .leading) {
+                if let bot = directBot {
+                    MemberAvatar(bot: bot, size: size, motion: workMotion(for: bot.id), animated: true)
+                } else if let room {
+                    RoomAvatar(room: room, size: size, showOutline: false, workingBotIDs: workingBotIDs, animated: !room.isArchived)
                 }
             }
-        } else if supportsRoomCanvas {
-            ToolbarItem(placement: .topBarTrailing) {
-                canvasTrailingToolbarControl
+    }
+
+    func roomActionLabel(_ icon: String, text: String? = nil) -> some View {
+        ViewThatFits(in: .horizontal) {
+            if let text {
+                HStack(spacing: 4) {
+                    Image(systemName: icon).frame(width: 20)
+                    Text(text).summonFont(.subheadline, weight: .medium).lineLimit(1)
+                }
+                .fixedSize(horizontal: true, vertical: false)
+                .padding(.horizontal, 12)
             }
+            Image(systemName: icon).frame(width: 44)
         }
+        .font(.system(size: 17, weight: .semibold))
+        .roomPill()
     }
 
     private static func isIdleWaitingTask(_ task: SummonRoomTask) -> Bool {
@@ -556,6 +585,78 @@ struct ChatView: View {
             .padding(.horizontal, 14)
             .padding(.bottom, 6)
             .transition(.opacity.combined(with: .offset(y: reduceMotion ? 0 : 6)))
+        }
+    }
+}
+
+private extension View {
+    func roomPill() -> some View {
+        frame(minWidth: 44, minHeight: 44, maxHeight: 44)
+            .glassEffect(.regular, in: Capsule())
+            .contentShape(Capsule())
+    }
+}
+
+private struct RoomHeaderLayout: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        CGSize(width: proposal.width ?? 0, height: 44)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard subviews.count == 3 else { return }
+        let side = ProposedViewSize(width: max(44, bounds.width * 0.3), height: 44)
+        let left = subviews[0].sizeThatFits(side).width
+        let right = subviews[1].sizeThatFits(side).width
+        let width = max(0, bounds.width - 2 * (max(left, right) + 6))
+        subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: side)
+        subviews[1].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: side)
+        subviews[2].place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center,
+                          proposal: ProposedViewSize(width: width, height: 44))
+    }
+}
+
+// A hidden navigation bar can disable UIKit's interactive pop. Keep the system
+// gesture and its transition, and restore the previous configuration on exit.
+private struct RoomPopGesture: UIViewControllerRepresentable {
+    let enabled: Bool
+
+    func makeUIViewController(context: Context) -> Host { Host() }
+    func updateUIViewController(_ host: Host, context: Context) { host.allowPop = enabled }
+    static func dismantleUIViewController(_ host: Host, coordinator: ()) { host.restore() }
+
+    final class Host: UIViewController, UIGestureRecognizerDelegate {
+        var allowPop = true
+        private weak var gesture: UIGestureRecognizer?
+        private weak var previous: (any UIGestureRecognizerDelegate)?
+        private var wasEnabled = false
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            guard let pop = navigationController?.interactivePopGestureRecognizer,
+                  pop.delegate !== self else { return }
+            gesture = pop
+            previous = pop.delegate
+            wasEnabled = pop.isEnabled
+            pop.delegate = self
+            pop.isEnabled = true
+        }
+
+        override func viewDidDisappear(_ animated: Bool) {
+            super.viewDidDisappear(animated)
+            restore()
+        }
+
+        func restore() {
+            guard let gesture, gesture.delegate === self else { return }
+            gesture.delegate = previous
+            gesture.isEnabled = wasEnabled
+            self.gesture = nil
+        }
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard allowPop, let nav = navigationController, nav.viewControllers.count > 1,
+                  nav.transitionCoordinator == nil, let top = nav.topViewController else { return false }
+            return view.isDescendant(of: top.view)
         }
     }
 }

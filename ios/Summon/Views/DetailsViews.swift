@@ -4,6 +4,7 @@ struct RoomDetailsView: View {
     @Environment(SummonStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     let roomID: String
+    var canvasActions: (@MainActor () -> AnyView)? = nil
     @State private var editing = false
     @State private var confirmsLeave = false
     @State private var deletingGroup = false
@@ -53,6 +54,7 @@ struct RoomDetailsView: View {
                         surfacePreferences(prefs)
                     }
                     roomShortcuts(room, roomRef: roomRef)
+                    canvasActions?()
                     if room.isGroup || directBot == nil {
                         memberGrid(room)
                     }
