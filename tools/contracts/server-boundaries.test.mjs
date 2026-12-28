@@ -58,6 +58,7 @@ const fixture = 'data:text/javascript,' + encodeURIComponent(`
   export const readUsage = null, usageRange = null, finishUsageTotals = null, emptyUsageTotals = null, USAGE_PRICING = null;
   export const setVaultEnvResolver = () => {}, setActiveRedactionKernel = () => {};
   export const createRedactionKernel = () => ({ error: value => value });
+  export const retireMaintenanceRoom = () => log.push('retire-room');
   export const archiveColdPlatformRecords = () => ({ archived: 0 });
   export const pruneOldTransientEvents = () => ({ pruned: 0 });
   export class RecordStore { close() { log.push('store.close'); } }
@@ -202,7 +203,7 @@ test('gateway initializes services in order and keeps the engine token isolated 
   mock.log.length = 0;
   const gateway = await startGateway({ ...roots, onListening: () => mock.log.push('ready') });
   t.after(() => gateway.close());
-  assert.deepEqual(mock.log, ['hydrate', 'models', 'defaults', 'recover', 'runtime', 'push', 'http', 'listen', 'ready', 'run', 'warm', 'probe']);
+  assert.deepEqual(mock.log, ['retire-room', 'hydrate', 'models', 'defaults', 'recover', 'runtime', 'push', 'http', 'listen', 'ready', 'run', 'warm', 'probe']);
   const headers = { authorization: 'Bearer fixture' };
   assert.equal((await request('/api/bootstrap')).status, 401);
   assert.equal((await request('/api/bootstrap', { headers })).body.updating, false);
