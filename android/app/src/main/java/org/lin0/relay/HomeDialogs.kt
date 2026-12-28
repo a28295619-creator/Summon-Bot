@@ -124,7 +124,7 @@ private fun HomeContext.ArchiveDialog() {
 @Composable
 private fun HomeContext.ConversationActions() {
     ui.actionEntry?.let { entry ->
-        val effectivePinned = if (entry.isSystem) org.isPinned(entry.key) else entry.room.isPinnedByPolicy
+        val effectivePinned = entry.room.isPinnedByPolicy
         ConversationPreviewActionDialog(
             entry = entry,
             bots = store.bots,
@@ -132,7 +132,7 @@ private fun HomeContext.ConversationActions() {
             isPinnedOverride = effectivePinned,
             onDismiss = { ui.actionEntry = null },
             onTogglePin = {
-                if (entry.isSystem || entry.isFocus || entry.isArchived) {
+                if (entry.isFocus || entry.isArchived) {
                     updateOrg(org.togglePin(entry.key))
                 } else {
                     val nextPolicy = if (effectivePinned) "auto" else "pinned"
@@ -162,7 +162,7 @@ private fun HomeContext.ConversationActions() {
                     scope.launch { runCatching { store.promoteRoom(target) } }
                 }
             } else null,
-            onShelve = if (!entry.isHub && !entry.isSystem && !entry.isArchived && !entry.isShelved && !effectivePinned) {
+            onShelve = if (!entry.isHub && !entry.isArchived && !entry.isShelved && !effectivePinned) {
                 {
                     val target = entry.room
                     ui.actionEntry = null

@@ -11,7 +11,6 @@ struct HomeEntry: Identifiable {
     let timestamp: String
     let sortDate: String
     let isHub: Bool
-    let isSystem: Bool
     let isFocus: Bool
     let isShelved: Bool
     let isArchived: Bool

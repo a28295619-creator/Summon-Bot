@@ -84,23 +84,22 @@ function collectSidebarEntries() {
     ? []
     : sortFocusEntries(visibleEntries.filter(entry => entry.isFocus && (!hubEntry?.nodeId || !entry.nodeId || entry.nodeId === hubEntry.nodeId)));
   const nonHubProjectVisible = visibleEntries.filter(entry => !entry.isHub && !entry.isFocus);
-  const serverPinnedKeys = new Set(nonHubProjectVisible.filter(entry => !entry.isSystem && entry.shelfPolicy === 'pinned').map(entry => entry.key));
+  const serverPinnedKeys = new Set(nonHubProjectVisible.filter(entry => entry.shelfPolicy === 'pinned').map(entry => entry.key));
   const pinnedByLocalOrder = query
     ? []
     : homeOrg.pinnedKeys
         .map(key => byKey.get(key))
-        .filter(entry => entry && !entry.isHub && !entry.isFocus && (entry.isSystem || serverPinnedKeys.has(entry.key)));
+        .filter(entry => entry && serverPinnedKeys.has(entry.key));
   const pinnedSet = new Set(pinnedByLocalOrder.map(entry => entry.key));
-  const serverPinnedExtra = query ? [] : nonHubProjectVisible.filter(entry => !entry.isSystem && entry.shelfPolicy === 'pinned' && !pinnedSet.has(entry.key));
+  const serverPinnedExtra = query ? [] : nonHubProjectVisible.filter(entry => entry.shelfPolicy === 'pinned' && !pinnedSet.has(entry.key));
   const pinnedEntries = [...pinnedByLocalOrder, ...serverPinnedExtra];
   for (const extra of serverPinnedExtra) pinnedSet.add(extra.key);
   const unpinnedEntries = query ? filteredEntries : nonHubProjectVisible.filter(entry => !pinnedSet.has(entry.key));
   const assignedKeys = new Set(homeOrg.folders.flatMap(f => f.keys || []));
-  const defaultEntries = unpinnedEntries.filter(entry => !assignedKeys.has(entry.key) && !entry.isSystem);
-  const systemEntries = unpinnedEntries.filter(entry => !assignedKeys.has(entry.key) && entry.isSystem);
+  const defaultEntries = unpinnedEntries.filter(entry => !assignedKeys.has(entry.key));
   return {
     query, hub, focusEntries, shelvedEntries, archivedEntries, assistantEntries,
-    filteredEntries, hubEntry, pinnedEntries, unpinnedEntries, defaultEntries, systemEntries,
+    filteredEntries, hubEntry, pinnedEntries, unpinnedEntries, defaultEntries,
   };
 }
 
@@ -282,7 +281,7 @@ function buildSidebarSections(entries, creatingActive, claimListActions) {
 }
 
 function buildFolderSections(entries, claimListActions) {
-  const { defaultEntries, assistantEntries, unpinnedEntries, systemEntries } = entries;
+  const { defaultEntries, assistantEntries, unpinnedEntries } = entries;
   const sections = [];
   if (defaultEntries.length || assistantEntries.length || !homeOrg.folders.length) {
     const collapsed = isFolderCollapsed(DEFAULT_FOLDER_ID);
@@ -299,12 +298,6 @@ function buildFolderSections(entries, claimListActions) {
     const speedCount = collapsed ? renderCollapsedSpeedCount(folderEntries) : '';
     const headerHtml = `<div class="folder-header-row"><button type="button" class="folder-header ${collapsed ? 'collapsed' : ''}" data-action="toggle-folder" data-id="${esc(folder.id)}" data-folder-id="${esc(folder.id)}"><span class="folder-header-label"><span>${esc(folder.name)}</span>${icon('chevronDown', 13)}</span><span class="folder-count">${folderEntries.length}</span>${speedCount}</button>${claimListActions()}</div>`;
     sections.push(folderSection(`sec:folder:${folder.id}`, `sidebar-section folder-section ${collapsed ? 'is-collapsed' : ''}`, headerHtml, makeRowItems(folderEntries), '<p class="sidebar-empty">右键任意群聊可移入此分组</p>'));
-  }
-  if (systemEntries.length) {
-    const collapsed = isFolderCollapsed('__system__');
-    const speedCount = collapsed ? renderCollapsedSpeedCount(systemEntries) : '';
-    const headerHtml = `<div class="folder-header-row"><button type="button" class="folder-header ${collapsed ? 'collapsed' : ''}" data-action="toggle-folder" data-id="__system__"><span class="folder-header-label"><span>系统</span>${icon('chevronDown', 13)}</span><span class="folder-count">${systemEntries.length}</span>${speedCount}</button>${claimListActions()}</div>`;
-    sections.push(folderSection('sec:system', `sidebar-section folder-section system-folder-section ${collapsed ? 'is-collapsed' : ''}`, headerHtml, makeRowItems(systemEntries), ''));
   }
   return sections;
 }

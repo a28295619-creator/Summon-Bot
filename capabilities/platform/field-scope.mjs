@@ -1,5 +1,5 @@
 import { reject } from './contract.mjs';
-import { botMaintenanceLeadId, groupLeadRole } from '../bot-management/roles.mjs';
+import { summonLeadId, groupLeadRole } from '../bot-management/roles.mjs';
 import { workingRoomId } from './resource-visibility.mjs';
 
 export { workingRoomId };
@@ -63,7 +63,7 @@ export function assertTensionMutationAuthority(platform, tension, context, { req
 export function canLeadRoom(platform, roomId, actor) {
   if (actor.kind === 'user') return true;
   if (actor.kind !== 'bot') return false;
-  if (actor.id === botMaintenanceLeadId) return true;
+  if (actor.id === summonLeadId) return true;
   const room = platform.store?.get?.('rooms', roomId);
   if (room?.lead_bot_id && room.lead_bot_id === actor.id) return true;
   const bot = platform.store?.get?.('platform-bots', actor.id);

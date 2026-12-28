@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const SUMMON_ROOM_ID = 'room-default-bot-maintenance';
+  const SUMMON_ROOM_ID = 'room-default-summon';
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
   const PROVIDERS = [
@@ -205,7 +205,7 @@
         formBody = `<div class="ob-oauth-box is-detected">
           <div class="ob-oauth-detected-head">
             <strong>检测到本机已有 ${subLabel} 订阅</strong>
-            <small>直接复用本机登录态，接通后即可直接进入维护群（本机工具将后台自动感知）</small>
+            <small>直接复用本机登录态，接通后直接进入 Summon 主群（本机工具将后台自动感知）</small>
           </div>
           <div class="ob-oauth-actions">
             <button type="button" class="ob-primary-btn" data-ob-action="import-local" data-kind="${esc(def.kind)}" ${ob.busy ? 'disabled' : ''}>
@@ -282,7 +282,7 @@
         <header class="ob-hero">
           <div class="ob-hero-face ${faceClass}">${avatarSvg('bot-lead-room-default-bot-maintenance', 60, faceState)}</div>
           <h1>点亮你的第一个 AI</h1>
-          <p>选择本机订阅或任意模型 API，接通后即可直接进入维护群；本机已安装的工具会平等自动感知，无需预设主引擎。</p>
+          <p>选择本机订阅或任意模型 API，接通后直接进入 Summon 主群；本机已安装的工具会平等自动感知，无需预设主引擎。</p>
         </header>
         ${previewActiveBanner}
         ${providerGrid}
@@ -303,7 +303,7 @@
     window.SummonAvatars?.hydrate?.(stage);
   }
 
-  async function transitionToMaintenanceRoom({ preview = false, skipFinish = false } = {}) {
+  async function transitionToHub({ preview = false, skipFinish = false } = {}) {
     if (ob.morphing) return;
     ob.morphing = true;
     const api = ob.callbacks?.api;
@@ -316,7 +316,7 @@
       }
     }
     stopOAuthPoll();
-    const enterHandler = ob.callbacks?.onEnterMaintenanceRoom || ob.callbacks?.onEnterNewGroup;
+    const enterHandler = ob.callbacks?.onEnterHub;
     await enterHandler?.({ preview, roomId: SUMMON_ROOM_ID });
     document.documentElement.classList.remove('desktop-onboarding-window');
     document.body.classList.add('ob-revealing-main');
@@ -353,14 +353,14 @@
       render();
       if (ob.preview) {
         await new Promise(r => setTimeout(r, 320));
-        await transitionToMaintenanceRoom({ preview: true });
+        await transitionToHub({ preview: true });
         return;
       }
       await api('/api/onboarding/start', 'POST', {
         connectionId: connId,
         skipEngine: true,
       });
-      await transitionToMaintenanceRoom({ preview: false, skipFinish: true });
+      await transitionToHub({ preview: false, skipFinish: true });
     } catch (error) {
       ob.busy = false;
       ob.phase = 'error';
@@ -512,7 +512,7 @@
 
   async function closePreview() {
     if (!ob.preview) return;
-    await transitionToMaintenanceRoom({ preview: true });
+    await transitionToHub({ preview: true });
   }
 
   function syncState(onboarding) {
@@ -535,12 +535,11 @@
       return;
     }
     if (ob.open && onboarding.status === 'completed') {
-      void transitionToMaintenanceRoom({ preview: false, skipFinish: true });
+      void transitionToHub({ preview: false, skipFinish: true });
     }
   }
 
   function notifyUpdate() {
-    // Stage 3 blocking modal removed; maintenance room handles live progress natively.
   }
 
   document.addEventListener('click', async event => {

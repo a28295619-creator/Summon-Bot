@@ -1,6 +1,6 @@
-import { api, loadCurrent, openModal, render, toast } from './commands.js';
+import { api, openModal, refresh, toast } from './commands.js';
 import { $, $$, esc, icon } from './dom.js';
-import { closeModal, field, selectField } from './modals.js';
+import { field, selectField } from './modals.js';
 import { activeNodeId, botById, filePath, refKey, roomRef, state, ui } from './state.js';
 
 export function archiveBotConfirm(bot) {
@@ -173,16 +173,9 @@ export function editWorkspace(item) {
 export async function checkWorkEngine(engineId) {
   if (!engineId) return;
   const result = await api(`/api/engines/${encodeURIComponent(engineId)}/check`, 'POST', { wake: true });
-  ui.returnToSettingsTab = null;
-  const modal = $('#modal');
-  if (modal?.open) await closeModal(modal);
-  toast(`已通知 Summon 主控自检「${result?.engine?.name || engineId}」`);
-  if (result?.room_id) {
-    ui.view = 'chat';
-    ui.roomId = result.room_id;
-    await loadCurrent();
-    render();
-  }
+  const name = result?.engine?.name || engineId;
+  toast(result?.background ? `已开始后台自检「${name}」，需要你处理时会在 Summon 主群提示` : `已完成「${name}」本机探测，未启动后台自检`);
+  await refresh();
 }
 
 export async function openEngineFileModal(engineId, relPath) {

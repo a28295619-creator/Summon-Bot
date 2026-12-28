@@ -8,7 +8,7 @@ import { selectRoom } from './navigation.js';
 import { applyRoomWorkState } from './room-data.js';
 import { homeOrg, saveHomeOrg, setPinEntryLocal } from './session.js';
 import {
-  BOT_MAINTENANCE_ROOM_ID, SUMMON_HUB_ROOM_ID, botById, isArchivedRoom, isBuiltinGroupBot,
+  SUMMON_HUB_ROOM_ID, botById, isArchivedRoom, isBuiltinGroupBot,
   isFocusRoom, isShelvedRoom, isSummonHubRoom, roomById, roomInitiativePolicy, roomPath,
   roomPresentation, roomShelfPolicy, state, ui,
 } from './state.js';
@@ -57,7 +57,7 @@ export async function openRoomEdit() {
     { value: 'work', label: '工作模式（保留任务栏，只引入当前问题需要的材料）' },
     { value: 'companion', label: '随身陪伴（可带入获准近况，折叠任务栏，保留确认与撤销入口）' },
   ], currentPres, '仅控制界面展示与近况带入，切换展示方式不会打开已关闭的探索。');
-  const canEditShelfPolicy = room.mode === 'group' && !isSummonHubRoom(room) && room.id !== BOT_MAINTENANCE_ROOM_ID && !isFocusRoom(room);
+  const canEditShelfPolicy = room.mode === 'group' && !isSummonHubRoom(room) && !isFocusRoom(room);
   const currentShelfPolicy = roomShelfPolicy(room);
   const shelfPolicyField = canEditShelfPolicy ? selectField('侧栏收纳策略', 'shelf_policy', [
     { value: 'auto', label: '自动收纳（长期无新动态自动热收纳进群助手）' },

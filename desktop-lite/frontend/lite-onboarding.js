@@ -9,6 +9,6 @@
     notifyUpdate() {},
     startPreview() {},
     isActive: () => false,
-    SUMMON_ROOM_ID: 'room-default-bot-maintenance',
+    SUMMON_ROOM_ID: 'room-default-summon',
   });
 })();

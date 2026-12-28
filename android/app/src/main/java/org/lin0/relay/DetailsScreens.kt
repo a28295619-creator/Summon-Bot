@@ -163,7 +163,7 @@ fun RoomDetailsScreen(store: SummonStore, roomID: String, onBack: () -> Unit) {
                 if (room != null) {
                     RoomSummary(room, directBot)
                     if (room.isFocus && !room.isArchived) FocusLifecycleCard(room, canEdit)
-                    if (room.isGroup && !room.isHub && !room.isMaintenance && !room.isFocus && !room.isArchived) ShelfPolicyCard(room, canEdit)
+                    if (room.isGroup && !room.isHub && !room.isFocus && !room.isArchived) ShelfPolicyCard(room, canEdit)
                     if (room.isHub) HubSettings()
                     RoomShortcuts(room, directBot)
                     if (room.isGroup || directBot == null) Members(room, canEdit)

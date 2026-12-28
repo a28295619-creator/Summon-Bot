@@ -1181,7 +1181,7 @@
       "why": "同版本更换构建时，同时观察 bootstrap 响应、重载次数和原群草稿。"
     },
     {
-      "change": "修改维护群实际读取的 bundled-engines/<id>/guide.md",
+      "change": "修改后台引擎自检读取的 bundled-engines/<id>/guide.md",
       "selection": [{"verification": "scripted", "targets": ["01.06"]}],
       "conditionalNeighbors": [{"when": "也改变了引擎可用性及受理结果", "targets": ["07.04"]}],
       "why": "按引擎维护引导选目标。翻译文件的文字同步沿用文档轻检。"

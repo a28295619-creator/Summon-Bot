@@ -2,12 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, watch } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { botMaintenanceLeadId, botMaintenanceRoomId } from '../bot-management/roles.mjs';
+import { summonLeadId } from '../bot-management/roles.mjs';
 import { expandHomePath } from '../engines/service.mjs';
 import { backoffMinutesFor } from './attention-field.mjs';
 import { keyOf } from './contract.mjs';
 import { readProactiveSettings, writeProactiveSettings, isQuietHours, canSendProactiveRoomMessage, noteProactiveRoomMessageSent } from './activation-settings.mjs';
-import { onHostInitialized, onEngineChanged, onConnectionChanged, onQuotaUsageUpdated, onAcceleratedRoomUserMessage, onCapabilityFailure, onWebhookSignal } from './activation-signals.mjs';
+import { onHostInitialized, onEngineCheckRequested, onEngineChanged, onConnectionChanged, onQuotaUsageUpdated, onAcceleratedRoomUserMessage, onCapabilityFailure, onWebhookSignal } from './activation-signals.mjs';
 import { isUserActivelyViewingRoom, isUserComposing, activeDeviceSummary, recordPresenceTransition } from './activation-presence.mjs';
 import { postDreamTension, noteRoomMemorySoftWatermark, notePromotionCandidates, noteTaskDelivered } from './activation-dreams.mjs';
 
@@ -195,14 +195,13 @@ export class ActivationNerves {
         subject,
         summary: `检测到本机能力声明目录变动（${watchKey}${rel ? ` / ${rel}` : ''}），已自动刷新硬探测能力档案，必要时核查是否新增可用技能或引擎变动。`,
         visibility: 'shared_signal',
-        room_id: botMaintenanceRoomId,
-        owner_hint: botMaintenanceLeadId,
+        owner_hint: summonLeadId,
         evidence_refs: [{ kind: 'external_event', id: `fs:${watchKey}:${Date.now()}` }],
         energy: 0.65,
         expires_in_hours: 12,
       }, { kind: 'platform', id: 'platform' });
 
-      this.triggerFieldActivate(botMaintenanceLeadId, tension, {
+      this.triggerFieldActivate(summonLeadId, tension, {
         sourceKey: `fs:${watchKey}`,
         fingerprint: nextFp,
         triggerType: 'env_declaration_change',
@@ -222,6 +221,10 @@ export class ActivationNerves {
 
   onHostInitialized(options) {
     return onHostInitialized(this, options);
+  }
+
+  onEngineCheckRequested(engine, options) {
+    return onEngineCheckRequested(this, engine, options);
   }
 
   onEngineChanged(engineId, options) {
@@ -351,7 +354,7 @@ export class ActivationNerves {
       if (hinted) return hinted;
     }
     if (tension.domain === 'host.onboarding' || tension.domain === 'capability') {
-      const lead = usable(botMaintenanceLeadId);
+      const lead = usable(summonLeadId);
       if (lead) return lead;
     }
     if (tension.room_id) {
@@ -366,10 +369,10 @@ export class ActivationNerves {
       }
     }
     if (tension.domain === 'team.reflect') {
-      const lead = usable(botMaintenanceLeadId);
+      const lead = usable(summonLeadId);
       if (lead) return lead;
     }
-    return usable(botMaintenanceLeadId);
+    return usable(summonLeadId);
   }
 
   triggerFieldActivate(botId, tension, { sourceKey, fingerprint = '', triggerType = 'field', bypassGuard = false, extraEventFields = null } = {}) {

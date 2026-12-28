@@ -43,7 +43,7 @@ struct RoomDetailsView: View {
                     if room.isFocus && !room.isArchived {
                         focusLifecycleCard(room)
                     }
-                    if room.isGroup && !room.isHub && !room.isMaintenance && !room.isFocus && !room.isArchived {
+                    if room.isGroup && !room.isHub && !room.isFocus && !room.isArchived {
                         shelfPolicyCard(room)
                     }
                     if room.isHub {

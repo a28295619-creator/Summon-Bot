@@ -15,7 +15,7 @@ import { notifyRoomCanvasEvent } from './room-canvas/sandbox-host.js';
 import { homeOrg, persistClientSession, saveHomeOrg } from './session.js';
 import { renderModelsView } from './settings.js';
 import {
-  BOT_MAINTENANCE_ROOM_ID, SUMMON_HUB_ROOM_ID, activeNodeId, attachmentDrafts, composerKey, directRoom, isFocusRoom,
+  SUMMON_HUB_ROOM_ID, activeNodeId, attachmentDrafts, composerKey, directRoom, isFocusRoom,
   isSummonHubRoom, mergedRoomMessages, protocolVersion, roomById, roomPath, roomShelfPolicy, state, ui,
 } from './state.js';
 import { displayMedia } from './viewport.js';
@@ -48,7 +48,7 @@ function syncLocalPinsWithServer(rooms = [], shelvedRooms = []) {
     const pinnedSet = new Set(Array.isArray(homeOrg.pinnedKeys) ? homeOrg.pinnedKeys : []);
     const toMigrate = [];
     for (const room of allRooms) {
-      if (!room?.id || room.is_hub || room.is_maintenance || room.id === BOT_MAINTENANCE_ROOM_ID || isFocusRoom(room)) continue;
+      if (!room?.id || room.is_hub || isFocusRoom(room)) continue;
       const matchesLocalPin = pinnedSet.has(`room:${room.id}`) || (nodeId !== 'local' && pinnedSet.has(`room:${nodeId}:${room.id}`));
       if (matchesLocalPin && roomShelfPolicy(room) === 'auto') {
         toMigrate.push(room);

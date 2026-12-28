@@ -5,7 +5,7 @@ import { botActivity, botAvatar, face, nameOf } from './identity.js';
 import { renderBotMemorySection, renderReference } from './message-parts.js';
 import { field, selectField } from './modals.js';
 import {
-  BOT_MAINTENANCE_ROOM_ID, ROOM_INITIATIVE_LABELS, ROOM_PRESENTATION_LABELS,
+  ROOM_INITIATIVE_LABELS, ROOM_PRESENTATION_LABELS,
   ROOM_SHELF_POLICY_LABELS, botById, directRoom, isArchivedRoom, isFocusRoom,
   isProjectPlaybookRoom, isShelvedRoom, isSummonHubRoom, labels, roomById,
   roomInitiativePolicy, roomPath, roomPresentation, roomRef, roomShelfPolicy, sameRef,
@@ -118,7 +118,7 @@ function renderFocusLifecycleCard(room) {
 }
 
 function renderShelfPolicyCard(room) {
-  if (!room || isArchivedRoom(room) || isSummonHubRoom(room) || room.id === BOT_MAINTENANCE_ROOM_ID || isFocusRoom(room) || directRoom(room)) return '';
+  if (!room || isArchivedRoom(room) || isSummonHubRoom(room) || isFocusRoom(room) || directRoom(room)) return '';
   const policy = roomShelfPolicy(room);
   const hints = {
     auto: '长期无新消息、待确认或进行中任务时，自动热收纳进底部「群助手」（发消息或外部事件即自动重浮）。',

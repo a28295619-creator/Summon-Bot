@@ -1,4 +1,4 @@
-import { botMaintenanceLeadId, eggbotRole, groupLeadRole, isBuiltinSystemRoom } from '../bot-management/roles.mjs';
+import { summonLeadId, eggbotRole, groupLeadRole, isBuiltinSystemRoom } from '../bot-management/roles.mjs';
 import { mutateMemory, mutateRoomMemory } from '../memory/store.mjs';
 import { botRecords } from '../bot-management/service.mjs';
 import { claimRecords } from './cognition-evidence.mjs';
@@ -6,7 +6,7 @@ import { idOf, reject } from './contract.mjs';
 import { workingRoomId } from './resource-visibility.mjs';
 
 export function canConfigureEngine(actor) {
-  return actor?.kind === 'user' || (actor?.kind === 'bot' && actor.id === botMaintenanceLeadId);
+  return actor?.kind === 'user' || (actor?.kind === 'bot' && actor.id === summonLeadId);
 }
 
 export function canConfigureCapability({ store, capabilities }, actor, capabilityId) {
@@ -24,7 +24,7 @@ export function canWriteGlobalMemory(store, actor, roomId = null) {
   if (!actor) return false;
   if (actor.kind === 'user' || actor.kind === 'platform' || actor.kind === 'system') return true;
   if (actor.kind !== 'bot') return false;
-  if (actor.id === botMaintenanceLeadId) return true;
+  if (actor.id === summonLeadId) return true;
   const caller = store.get(botRecords, actor.id);
   if (caller?.built_in_role?.id === eggbotRole || caller?.built_in_role?.id === groupLeadRole) return true;
   if (roomId) {

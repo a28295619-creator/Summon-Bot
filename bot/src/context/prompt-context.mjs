@@ -96,7 +96,7 @@ export function collectPromptContext(platform, job, { boundaryFacts, authorizedV
     || (isPiSession && conversation.session_id
       ? platform.executions?.record?.({ kind: 'session', id: conversation.session_id })?.origin_room?.id
       : null);
-  const duty = builtInInstructions(binding.built_in_role, conversation.bot_id, roomId);
+  const duty = builtInInstructions(binding.built_in_role, roomId);
   const currentFolderBundle = collectBotContextBundle(platform.dataRoot, conversation.bot_id);
   const effectiveRoomRec = effectiveRoomId ? platform.store.get('rooms', effectiveRoomId) : null;
   const effectiveRoomWs = effectiveRoomRec ? platform.roomWorkspaces?.(effectiveRoomRec.id) : null;

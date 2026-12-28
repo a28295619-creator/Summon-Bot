@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createApi } from '../../capabilities/gateway/api.mjs';
-import { botMaintenanceRoomId, summonHubRoomId } from '../../capabilities/bot-management/roles.mjs';
+import { summonHubRoomId } from '../../capabilities/bot-management/roles.mjs';
 
 const ideaPath = '/api/field/ideas/i%2F1/action';
 const cardPath = '/api/messages/m%2F1/card-action';
 const origin = { id: 'work', name: 'Work', members: ['b1'] };
 const hub = { id: summonHubRoomId, name: 'Hub' };
-const maintenance = { id: botMaintenanceRoomId, name: 'Maintenance' };
 const idea = {
   id: 'i/1', room_id: origin.id, title: 'Daily', summary: 'summary', suggested_action: 'action',
   source_bot_id: 'b1', decision_id: 'd1', status: 'open',
@@ -69,8 +68,8 @@ test('adoption sends once, then saves the idea and links the adoption fact to th
 });
 
 for (const [target, choices] of [
-  [hub, [{ ...origin, archived_at: 'yesterday' }, maintenance, hub]],
-  [maintenance, [{ id: 'fallback' }, maintenance, { ...hub, archived_at: 'yesterday' }]],
+  [hub, [{ ...origin, archived_at: 'yesterday' }, { id: 'fallback' }, hub]],
+  [{ id: 'active' }, [{ id: 'active' }, { ...hub, archived_at: 'yesterday' }]],
   [{ id: 'fallback' }, [{ id: 'fallback' }]],
 ]) {
   test('adoption fallback selects ' + target.id + ' and omits non-member mentions', async () => {

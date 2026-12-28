@@ -1,4 +1,4 @@
-import { botMaintenanceLeadId, eggbotRole, defaultPublicDuty, groupLeadRole } from './roles.mjs';
+import { summonLeadId, eggbotRole, defaultPublicDuty, groupLeadRole } from './roles.mjs';
 import { botRootDir, ensureBotFolder, installBundledBotFiles, listBotFolderFiles, listBundledBots, readBotFolderMeta, readBotInstructions, syncBotMetaFiles } from './folders.mjs';
 import { defaultPaperAvatar, normalizePaperAvatar } from '../shared/avatar-style.mjs';
 import { avatarOf } from '../shared/validation.mjs';
@@ -8,7 +8,7 @@ export const botRecords = 'platform-bots';
 export const deletedBotRecords = 'deleted-bots';
 export const memberFocusRecords = 'room-member-focus';
 export const memberWatchRecords = 'room-member-watches';
-const isProtectedSystemBot = id => id === botMaintenanceLeadId;
+const isProtectedSystemBot = id => id === summonLeadId;
 
 export function registerMemberWatch(store, {
   roomId,
@@ -218,7 +218,7 @@ export class BotManager {
     if (actor?.kind !== 'bot') return false;
     const caller = this.store.get(botRecords, actor.id);
     if (!caller || caller.archivedAt) return false;
-    return caller.id === botMaintenanceLeadId || caller.built_in_role?.id === groupLeadRole;
+    return caller.id === summonLeadId || caller.built_in_role?.id === groupLeadRole;
   }
 
   canConfigure(actor, bot) {
@@ -257,13 +257,13 @@ export class BotManager {
   }
 
   summonLead(bots = this.list()) {
-    const direct = this.store.get(botRecords, botMaintenanceLeadId);
+    const direct = this.store.get(botRecords, summonLeadId);
     if (direct && !direct.archivedAt) return direct;
-    return bots.find(bot => !bot.archivedAt && bot.id === botMaintenanceLeadId) || null;
+    return bots.find(bot => !bot.archivedAt && bot.id === summonLeadId) || null;
   }
 
   ensureSummonLead() {
-    const existing = this.store.get(botRecords, botMaintenanceLeadId);
+    const existing = this.store.get(botRecords, summonLeadId);
     if (existing && !existing.archivedAt) {
       if (existing.home_room_id || existing.auto_name_pending) {
         const cleaned = {
@@ -281,7 +281,7 @@ export class BotManager {
       return existing;
     }
     return this.saveNew({
-      id: botMaintenanceLeadId,
+      id: summonLeadId,
       name: 'Summon',
       instructions: '说话利落自然、有主见、重本质，讨厌走过场套话和低效冗余设计；善于站在用户视角算清真实体验与维护账，负责方案讨论、团队配人、技能与经验维护以及交付把关。',
       public_duty: '全平台常驻主控搭档（SuperBot），统筹讨论、团队成员配置、任务推进与交付把关',

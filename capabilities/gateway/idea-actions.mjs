@@ -1,10 +1,9 @@
-import { botMaintenanceRoomId, summonHubRoomId } from '../bot-management/roles.mjs';
+import { summonHubRoomId } from '../bot-management/roles.mjs';
 import { reject, user } from '../platform/contract.mjs';
 
 function dispatchTarget(allRooms, current) {
   const preferred = current.room_id ? allRooms.find(r => r.id === current.room_id && !r.archived_at) : null;
   const fallback = allRooms.find(r => r.id === summonHubRoomId && !r.archived_at)
-    || allRooms.find(r => r.id === botMaintenanceRoomId && !r.archived_at)
     || allRooms.find(r => !r.archived_at);
   const target = preferred || fallback;
   if (!target) reject('room_unavailable', '未找到可用的活跃群聊来下发此建议', 409);

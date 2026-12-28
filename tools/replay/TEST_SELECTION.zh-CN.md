@@ -123,7 +123,7 @@ npm run summon:replay -- --plan --targets 21.01,21.02,21.05
 | `capabilities/gateway/api.mjs`、`capabilities/chatroom/service.mjs`、`capabilities/platform/tasks.mjs` | 从关闭入口跟到房间消息 03.09、等待任务 06.05。显示优先级或活动提示也变了，再选 18.04 或 18.09。 |
 | `capabilities/gateway/index.mjs`、`capabilities/platform/host-settings.mjs`、`bot/src/runtime/session-input.mjs` | 网关启动清单选 16.04，宿主开始或恢复引导选 01.03/01.04，在途追加输入选 07.06。涉及安装交接或重启恢复时，分别补 19.08、08.06。 |
 | `capabilities/platform/webhooks.mjs`、`capabilities/platform/delivery.mjs`、`bot/src/storage/inbox.mjs` | Webhook 入口和去重选 11.01–11.04，唤醒订阅与到期补发选 11.05–11.08，Bot 快读收件选 04.01–04.03。 |
-| `bundled-engines/<id>/guide.md` | 维护群实际读取此文件，选 01.06。引擎启动参数也改了再选 07.01，可用性或受理行为也改了再选 07.04。只改译文按文档轻检。 |
+| `bundled-engines/<id>/guide.md` | 后台引擎自检读取此文件，选 01.06。引擎启动参数也改了再选 07.01，可用性或受理行为也改了再选 07.04。只改译文按文档轻检。 |
 | `procedures/relay-http.mjs`、`procedures/room-inputs.mjs` | 通过直接导入者及其 YAML 找到行为目标。前者涉及 17.01–17.06，后者随实际例程涉及成员、流式文件、Pi、Web 或 Relay。 |
 | `cases/observer-routing.yaml`、`cases/dreamer-routing.yaml`、`procedures/background-routing.mjs` | 两个 YAML 分别提示 21.07 与 15.05、21.08 与 15.06，共用例程提示全部四项。`routingCheck.case` 下的脚本观察用途路由。模型实际如何告警或整理仍需独立选取真实评估。 |
 

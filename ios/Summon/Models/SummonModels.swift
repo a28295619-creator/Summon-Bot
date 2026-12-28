@@ -257,10 +257,8 @@ struct SummonRoom: Codable, Identifiable, Equatable, Sendable {
     var updatedAt: String?
 
     static let summonHubRoomID = "room-default-summon"
-    static let botMaintenanceRoomID = "room-default-bot-maintenance"
 
     var isHub: Bool { id == Self.summonHubRoomID }
-    var isMaintenance: Bool { id == Self.botMaintenanceRoomID }
     var resolvedRoomLifecycle: String {
         switch room_lifecycle {
         case "hub", "focus", "project": return room_lifecycle ?? "project"
@@ -273,14 +271,14 @@ struct SummonRoom: Codable, Identifiable, Equatable, Sendable {
     var unreadCount: Int { max(0, attention?.unread_count ?? 0) }
     var hasUnreadMessages: Bool { !isArchived && (attention?.has_unread == true || unreadCount > 0) }
     var resolvedShelfPolicy: String {
-        if isHub || isMaintenance { return "pinned" }
+        if isHub { return "pinned" }
         switch shelf_policy {
         case "auto", "pinned", "quiet_background": return shelf_policy ?? "auto"
         default: return "auto"
         }
     }
-    var isPinnedByPolicy: Bool { resolvedShelfPolicy == "pinned" && !isHub && !isMaintenance }
-    var isProjectPlaybookRoom: Bool { isGroup && !isHub && !isMaintenance && !isFocus }
+    var isPinnedByPolicy: Bool { resolvedShelfPolicy == "pinned" && !isHub }
+    var isProjectPlaybookRoom: Bool { isGroup && !isHub && !isFocus }
     var resolvedInitiativePolicy: String {
         switch initiative_policy {
         case "important_only", "ambient", "off": return initiative_policy ?? "important_only"

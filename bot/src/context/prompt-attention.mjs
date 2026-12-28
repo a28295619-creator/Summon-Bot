@@ -2,7 +2,7 @@ import { runtimeRecords as R } from '../storage/runtime-records.mjs';
 import { textMessage } from './projection.mjs';
 import { hadNonEmptyFactInRun, parseFactPayload } from './prompt-facts.mjs';
 import { buildRoomStateSummary } from '../../../capabilities/platform/room-state-summary.mjs';
-import { isBuiltinSystemRoom, groupLeadRole, eggbotRole, defaultPublicDuty } from '../../../capabilities/bot-management/roles.mjs';
+import { summonHubRoomId, isBuiltinSystemRoom, groupLeadRole, eggbotRole, defaultPublicDuty } from '../../../capabilities/bot-management/roles.mjs';
 import { listMemberTemporaryFocus } from '../../../capabilities/bot-management/service.mjs';
 import { isSurfaceLifecycleTension } from '../../../capabilities/platform/attention-surface.mjs';
 import { isDreamTension } from '../../../capabilities/platform/attention-signals.mjs';
@@ -51,6 +51,9 @@ function appendGlanceBriefs({ platform, job, authorizedView, conversation, facts
             id: tension.id,
             revision: tension.revision,
             domain: tension.domain,
+            ...(tension.domain === 'capability' && !tension.room_id ? {
+              guidance: `本机能力维护在私有后台处理。引擎体检先读 guide.md，检查安装、登录、桥接或 ACP 连通性，按需用只读 open_session 核实技能、MCP 与输入模态，用 manage_settings(action:"record_capability_memory") 写回客观能力档案。正常时静默结案。只有确实需要用户操作时，才用 summon_send 明确指定 to:"${summonHubRoomId}"，凭据用 secret 卡，授权用确认卡，不发送探测日志。需多轮排障时在主群接到回复后按需转轻量对话。`,
+            } : {}),
             subject: shortenUuid(tension.subject),
             summary: tension.summary,
             ...(tensionRoomName ? { room_name: tensionRoomName } : {}),

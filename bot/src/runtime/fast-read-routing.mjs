@@ -1,4 +1,4 @@
-import { botMaintenanceRoomId, groupLeadRole, eggbotRole } from '../../../capabilities/bot-management/roles.mjs';
+import { groupLeadRole, eggbotRole } from '../../../capabilities/bot-management/roles.mjs';
 
 export function batchHasImages(batch, msgById, room) {
   if (Array.isArray(room?.pins) && room.pins.some(p => p?.kind === 'file' || p?.kind === 'workspace_file')) return true;
@@ -77,7 +77,7 @@ export function collectBatchSnapshot(reader, bot, roomId, batch) {
   const latestEnd = Math.max(reader.platform.room.observationEnd(roomId, bot.id), ...batchSequences);
   const snapshot = reader.platform.room.publicHistory(roomId, bot.id, latestEnd);
 
-  const isGroupLead = room.mode === 'group' && room.id !== botMaintenanceRoomId && (
+  const isGroupLead = room.mode === 'group' && (
     room.lead_bot_id === bot.id || liveBot.built_in_role?.id === groupLeadRole
   );
   const needsRoomTitle = isGroupLead && room.auto_title_pending === true;

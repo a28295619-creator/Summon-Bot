@@ -1,4 +1,4 @@
-import { botMaintenanceRoomId } from '../bot-management/roles.mjs';
+import { summonHubRoomId } from '../bot-management/roles.mjs';
 import { readHostExperience, readHostProfile } from '../memory/store.mjs';
 import { compactEnginesSnapshot, compactModelsSettingsSnapshot, modelEngineSettingActions } from './model-engine-settings.mjs';
 import { localWebBridge, manageHub } from './hub-settings.mjs';
@@ -47,17 +47,17 @@ export class HostSettings {
       return {
         id: 'onboarding',
         status: 'awaiting_model',
-        roomId: botMaintenanceRoomId,
+        roomId: summonHubRoomId,
         hasActiveModel: false,
       };
     }
     if (saved) {
-      return { ...saved, status: 'completed', roomId: saved.roomId || botMaintenanceRoomId, hasActiveModel: true };
+      return { ...saved, status: 'completed', roomId: summonHubRoomId, hasActiveModel: true };
     }
     return {
       id: 'onboarding',
       status: 'completed',
-      roomId: botMaintenanceRoomId,
+      roomId: summonHubRoomId,
       hasActiveModel: true,
     };
   }
@@ -83,7 +83,7 @@ export class HostSettings {
         selectedEngine = targetEngine;
         Promise.resolve().then(() => {
           try {
-            this.startup.checkWorkEngine(checkEngine, { roomId: botMaintenanceRoomId, wake: false, background: true });
+            this.startup.checkWorkEngine(checkEngine, { wake: false, background: true });
           } catch {}
         });
       } catch {}
@@ -107,7 +107,7 @@ export class HostSettings {
       ...(previous || {}),
       id: 'onboarding',
       status: 'completed',
-      roomId: botMaintenanceRoomId,
+      roomId: summonHubRoomId,
       ...(selectedEngine ? { engineId: selectedEngine.id, engineName: selectedEngine.name } : {}),
       ...(livingTriggeredAt ? { living_onboarding_triggered_at: livingTriggeredAt } : {}),
       startedAt: previous?.startedAt || nowIso,
@@ -125,7 +125,7 @@ export class HostSettings {
       ...current,
       id: 'onboarding',
       status: 'completed',
-      roomId: current.roomId || botMaintenanceRoomId,
+      roomId: summonHubRoomId,
       completedAt: nowIso,
     };
     this.store.save('platform-settings', next);

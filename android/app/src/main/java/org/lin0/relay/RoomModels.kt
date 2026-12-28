@@ -255,7 +255,6 @@ data class SummonRoom(
     val activities: List<SummonRoomActivity>? = null,
 ) {
     val isHub: Boolean get() = id == SUMMON_HUB_ROOM_ID
-    val isMaintenance: Boolean get() = id == BOT_MAINTENANCE_ROOM_ID
     val resolvedRoomLifecycle: String get() = when (roomLifecycle) {
         "hub", "focus", "project" -> roomLifecycle
         else -> if (isHub) "hub" else "project"
@@ -266,12 +265,12 @@ data class SummonRoom(
     val unreadCount: Int get() = (attention?.unreadCount ?: 0).coerceAtLeast(0)
     val hasUnreadMessages: Boolean get() = !isArchived && (attention?.hasUnread == true || unreadCount > 0)
     val resolvedShelfPolicy: String get() = when {
-        isHub || isMaintenance -> "pinned"
+        isHub -> "pinned"
         shelfPolicy in setOf("auto", "pinned", "quiet_background") -> shelfPolicy!!
         else -> "auto"
     }
-    val isPinnedByPolicy: Boolean get() = resolvedShelfPolicy == "pinned" && !isHub && !isMaintenance
-    val isProjectPlaybookRoom: Boolean get() = isGroup && !isHub && !isMaintenance && !isFocus
+    val isPinnedByPolicy: Boolean get() = resolvedShelfPolicy == "pinned" && !isHub
+    val isProjectPlaybookRoom: Boolean get() = isGroup && !isHub && !isFocus
     val resolvedInitiativePolicy: String get() = when (initiativePolicy) {
         "important_only", "ambient", "off" -> initiativePolicy
         else -> if (isHub) "ambient" else "important_only"
@@ -309,7 +308,6 @@ data class SummonRoom(
 
     companion object {
         const val SUMMON_HUB_ROOM_ID = "room-default-summon"
-        const val BOT_MAINTENANCE_ROOM_ID = "room-default-bot-maintenance"
 
         fun parse(json: SummonJson, stored: Boolean = false): SummonRoom = SummonRoom(
             deletable = json["deletable"].bool == true,

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { registerHooks } from 'node:module';
-import { botMaintenanceLeadId, botMaintenanceRoomId } from '../../capabilities/bot-management/roles.mjs';
+import { summonLeadId, summonHubRoomId } from '../../capabilities/bot-management/roles.mjs';
 import { Calls, callRecords, waitRecords } from '../../capabilities/platform/calls.mjs';
 import { memory } from './platform-fixture.mjs';
 
@@ -77,7 +77,7 @@ function fixture() {
   };
   const attached = {
     room: {
-      ensureMaintenanceRoom: note('maintenance'), ensureSummonHubRoom: note('hub'),
+      ensureSummonHubRoom: note('hub'),
       send: (...args) => { note('send')(...args); return { message: { id: 'sent' } }; },
     },
     runtime: { wake: note('wake'), resumeRecoveredRuns: note('resume') },
@@ -105,7 +105,7 @@ function fixture() {
       list: () => [{ rule: { kind: 'room_base' } }, { rule: { kind: 'time' } }],
     },
     nerves: {
-      setupDeclarationWatchers: note('watch'), onEngineChanged: note('changed'),
+      setupDeclarationWatchers: note('watch'), onEngineChanged: note('changed'), onEngineCheckRequested: note('check'),
       onHostInitialized: note('onboarding'), onConnectionChanged: note('connection'),
     },
     selfUpdate: { execute: async () => { throw new Error('no updates'); } },
@@ -116,14 +116,13 @@ function fixture() {
 
 test('startup preserves default transactions, model search visibility and late room and vault attachment', () => {
   const { startup, attached, log, names } = fixture();
-  attached.room = { ...attached.room, ensureMaintenanceRoom: options => log.push(['late-room', options]) };
+  attached.room = { ...attached.room, ensureSummonHubRoom: () => log.push(['late-room']) };
   attached.secrets = { listVaultCatalog: () => ({ items: ['catalog'] }) };
   startup.initializeDefaults();
-  assert.deepEqual(names(), ['engines', 'capabilities', 'root', 'begin', 'commit', 'begin', 'save', 'commit', 'late-room', 'hub',
+  assert.deepEqual(names(), ['engines', 'capabilities', 'root', 'begin', 'commit', 'begin', 'save', 'commit', 'late-room',
     'begin', 'memberships', 'commit', 'probe', 'watch', 'index', 'emit']);
-  assert.deepEqual(log[8][1], { defaultWorkspaceId: 'project' });
-  assert.deepEqual(log[15][1].vaultItems, ['catalog']);
-  assert.deepEqual(log[15][1].searchConnections, [{ id: 'm', name: 'Model', web_search: true, x_search: false }]);
+  assert.deepEqual(log[14][1].vaultItems, ['catalog']);
+  assert.deepEqual(log[14][1].searchConnections, [{ id: 'm', name: 'Model', web_search: true, x_search: false }]);
 });
 
 test('catalog and watcher failures degrade locally without aborting remaining startup work', () => {
@@ -137,20 +136,16 @@ test('catalog and watcher failures degrade locally without aborting remaining st
   assert.equal(startup.rebuildKnowledgeIndex(), null);
 });
 
-test('engine checks distinguish background notification from a real room wake and respect archived rooms', () => {
-  const { startup, deps, attached, names } = fixture();
-  deps.store.save('rooms', { id: 'room', lead_bot_id: 'lead' });
-  deps.store.save('platform-bots', { id: 'lead', name: 'Demo' });
-  const background = startup.checkWorkEngine('demo', { roomId: 'room', background: true });
+test('engine checks distinguish background discovery from explicit private checks and skip a wake without a model', () => {
+  const { startup, catalog, names } = fixture();
+  const background = startup.checkWorkEngine('demo', { background: true });
   assert.equal(background.background, true);
-  assert.equal(background.wake_message_id, null);
   assert.deepEqual(names().slice(-3), ['clear', 'vision', 'changed']);
-  const wakes = [];
-  attached.runtime = { wake: () => wakes.push('late') };
-  assert.equal(startup.checkWorkEngine('demo', { roomId: 'room' }).wake_message_id, 'sent');
-  deps.store.save('rooms', { id: 'room', archivedAt: 'now' });
-  assert.equal(startup.checkWorkEngine('demo', { roomId: 'room' }).wake_message_id, null);
-  assert.deepEqual(wakes, ['late']);
+  assert.equal(startup.checkWorkEngine('demo', { userRequested: true }).background, true);
+  assert.equal(names().at(-1), 'check');
+  catalog.activeId = null;
+  assert.equal(startup.checkWorkEngine('demo').background, false);
+  assert.equal(names().includes('send'), false);
 });
 
 test('onboarding publishes once, then checks the selected engine in a later microtask', async () => {
@@ -160,14 +155,14 @@ test('onboarding publishes once, then checks the selected engine in a later micr
   catalog.activeId = 'm';
   const result = host.startOnboarding({ checkEngine: 'demo' });
   assert.deepEqual(result.preview, ['demo']);
-  assert.equal(result.roomId, botMaintenanceRoomId);
+  assert.equal(result.roomId, summonHubRoomId);
   assert.deepEqual(names().slice(-5), ['enabled', 'emit', 'onboarding', 'save', 'emit']);
   await Promise.resolve();
   assert.equal(names().at(-1), 'changed');
   assert.equal(host.startOnboarding({ skipEngine: true }).startedAt, result.startedAt);
   assert.equal(names().filter(name => name === 'onboarding').length, 1);
   assert.equal(host.finishOnboarding().status, 'completed');
-  assert.equal(deps.store.get('platform-settings', 'onboarding').roomId, botMaintenanceRoomId);
+  assert.equal(deps.store.get('platform-settings', 'onboarding').roomId, summonHubRoomId);
 });
 
 test('display preferences validate, clamp and reset both supported input spellings', async () => {
@@ -266,7 +261,7 @@ test('call recovery commits interrupted records before settling bots, recovering
   let executor;
   const manager = {
     view: bot => bot,
-    list: () => [{ id: botMaintenanceLeadId, control }],
+    list: () => [{ id: summonLeadId, control }],
     settleStop() {
       assert.equal(store.inTransaction, false);
       emit('settle');
@@ -368,7 +363,7 @@ test('engine changes preserve event ordering and only enable default routes for 
     conversation: { space: { kind: 'room', id: 'current' } },
   });
   assert.equal(result.engine.id, 'demo');
-  assert.equal(result.wake_message_id, null);
+  assert.equal(result.background, false);
 });
 
 test('capability probes publish tool and engine observations before rebuilding the knowledge index', async () => {

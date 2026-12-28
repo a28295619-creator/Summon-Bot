@@ -1,5 +1,5 @@
 import { posix } from 'node:path';
-import { botMaintenanceRoomId, eggbotRole, groupLeadRole } from '../../../capabilities/bot-management/roles.mjs';
+import { eggbotRole, groupLeadRole } from '../../../capabilities/bot-management/roles.mjs';
 import { getVisualShelfSummary } from '../../../capabilities/platform/visual-shelf.mjs';
 import { mediaKindOf } from '../../../capabilities/shared/media-image.mjs';
 import { resolveSearchSurface } from '../../../capabilities/services/web-search.mjs';
@@ -429,7 +429,7 @@ function collectWarmSessions(platform, conversation, actor, taskRoomId) {
 }
 
 function appendNamingRequest({ platform, conversation, actor, room, facts }) {
-  if (!conversation.session_id && room && room.mode === 'group' && room.id !== botMaintenanceRoomId) {
+  if (!conversation.session_id && room && room.mode === 'group') {
     const leadBot = platform.store.get('platform-bots', actor.id);
     const isRoomLead = room.lead_bot_id === actor.id || leadBot?.built_in_role?.id === groupLeadRole;
     const needsRoomTitle = isRoomLead && room.auto_title_pending === true;

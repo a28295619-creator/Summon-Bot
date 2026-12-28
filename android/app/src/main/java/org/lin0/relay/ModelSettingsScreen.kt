@@ -372,8 +372,10 @@ private fun ModelEditor.EngineRow(eng: SummonJson) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(enabled = !busy, onClick = {
                         perform {
-                            store.request("/api/engines/${SummonApiClient.component(engId)}/check", "POST", SummonJson.obj("wake" to SummonJson.Bool(true)))
-                            notice = "已通知 Summon 主控自检 $engName"
+                            val result = store.request("/api/engines/${SummonApiClient.component(engId)}/check", "POST", SummonJson.obj("wake" to SummonJson.Bool(true)))
+                            notice = if (result["background"].bool == true) {
+                                "已开始后台自检 $engName，需要你处理时会在 Summon 主群提示"
+                            } else "已完成 $engName 本机探测，未启动后台自检"
                         }
                     }) { Text("自检", fontSize = 12.sp) }
                 }

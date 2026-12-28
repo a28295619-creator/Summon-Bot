@@ -150,7 +150,7 @@ test('folder persistence scopes records by endpoint and keeps hidden and pinned 
   sequence(block('func move(', org), 'folders[idx].keys.removeAll', 'if let folderID', 'folders[idx].keys.append(itemKey)');
 });
 
-test('conversation identities and search account for node, hidden rows, hub and system folders', () => {
+test('conversation identities and search account for node, hidden rows, hub and project folders', () => {
   const directory = block('struct ConversationDirectory');
   sequence(block('func liveStatus(', directory), 'guard !room.isArchived, store.isConnected else { return (false, nil) }',
     'sameNode ? store.activitiesForRoom(room.id) : (room.activities ?? [])',
@@ -162,10 +162,9 @@ test('conversation identities and search account for node, hidden rows, hub and 
   sequence(block('var filteredEntries:'), 'return visibleEntries', '$0.title.localizedCaseInsensitiveContains', '$0.preview.localizedCaseInsensitiveContains');
   sequence(block('var nonHubProjectVisible:'), 'visibleEntries.filter', '!$0.isHub && !$0.isFocus');
   sequence(block('var pinnedEntries:'), 'guard trimmedQuery.isEmpty', 'nonHubProjectVisible.map',
-    '!$0.isSystem && $0.room.isPinnedByPolicy', 'org.pinnedKeys.compactMap', '$0.isSystem || serverPinnedKeys.contains($0.key)',
+    '$0.room.isPinnedByPolicy', 'org.pinnedKeys.compactMap', 'serverPinnedKeys.contains($0.key)',
     'return byLocalOrder + serverExtra');
-  assert.ok(block('var defaultFolderEntries:').includes('!assigned.contains($0.key) && !$0.isSystem'));
-  assert.ok(block('var systemFolderEntries:').includes('!assigned.contains($0.key) && $0.isSystem'));
+  assert.ok(block('var defaultFolderEntries:').includes('!assigned.contains($0.key)'));
 });
 
 test('notification routing rechecks the destination after switching nodes and clears only accepted routes', () => {

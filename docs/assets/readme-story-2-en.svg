@@ -224,10 +224,10 @@
         <text x="42" y="69" class="font" font-size="20.5" fill="#413D35">and two columns. Fast-Read wakes Summon, and Main</text>
         <text x="42" y="100" class="font" font-size="20.5" fill="#413D35">Chat syncs <tspan class="mono" font-weight="700" fill="#235E34">send_input</tspan> + <tspan class="mono">goal_revision</tspan> to #2.</text>
         <text x="22" y="145" class="font" font-size="20.5" fill="#413D35">• <tspan x="42" font-weight="700" fill="#5E4B73">Out-of-band engine self-repair</tspan>: When a local CLI</text>
-        <text x="42" y="176" class="font" font-size="20.5" fill="#413D35">update breaks parsing, <tspan font-weight="700" fill="#1F1E1B">Summon</tspan> in the Maintenance</text>
-        <text x="42" y="207" class="font" font-size="20.5" fill="#413D35">Room patches the bridge out-of-band without spam.</text>
+        <text x="42" y="176" class="font" font-size="20.5" fill="#413D35">update breaks parsing, <tspan font-weight="700" fill="#1F1E1B">Summon</tspan> can repair the</text>
+        <text x="42" y="207" class="font" font-size="20.5" fill="#413D35">bridge in the background without extra messages.</text>
       <rect x="22" y="232" width="534" height="68" rx="11" fill="#E8F4EC"/>
-      <text x="36" y="258" class="mono" font-size="14.8" font-weight="600" fill="#235E34">The built-in Maintenance Room checks engine bridges,</text><text x="36" y="283" class="mono" font-size="14.8" font-weight="600" fill="#235E34">fixes CLI drift, and saves shared runbooks</text>
+      <text x="36" y="258" class="mono" font-size="14.8" font-weight="600" fill="#235E34">Summon checks engine bridges in the background,</text><text x="36" y="283" class="mono" font-size="14.8" font-weight="600" fill="#235E34">fixes CLI drift, and saves shared runbooks</text>
     
       </g>
     </g>

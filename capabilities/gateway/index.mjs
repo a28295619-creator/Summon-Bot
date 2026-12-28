@@ -14,6 +14,7 @@ import { ChatroomService } from '../chatroom/service.mjs';
 import { ModelConnections } from '../models/service.mjs';
 import { protocolVersion, reject, user } from '../platform/contract.mjs';
 import { SummonPlatform } from '../platform/platform.mjs';
+import { retireMaintenanceRoom } from '../platform/retire-maintenance-room.mjs';
 import { ExecRunner } from '../services/exec-runner.mjs';
 import { runWebSearch } from '../services/web-search.mjs';
 import { SecretBroker } from '../services/secret-broker.mjs';
@@ -159,6 +160,7 @@ export async function startGateway(options = {}) {
   let url;
   try {
     const records = store('chatroom');
+    retireMaintenanceRoom(records, dataRoot);
     const sync = new IncrementalSync();
     const attachments = new AttachmentStore(join(dataRoot, 'capabilities', 'chatroom'));
     const secrets = new SecretService({ dataRoot, emit });

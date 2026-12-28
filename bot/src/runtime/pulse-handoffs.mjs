@@ -50,7 +50,7 @@ function acceptOnboarding(inbox, route, tension) {
       ...live,
       pulse_glance_decision: 'wake_main',
       pulse_glance_mode: 'room',
-      pulse_glance_brief: `首次进入默认维护群，请自然简洁地向用户破冰问好，并结合本机快扫结果发起个性化识人引导（使用内联 prompt 选择卡让用户挑选要扫描的工具或近期项目）。张力 ID: ${tension.id}（revision: ${tension.revision}）。`,
+      pulse_glance_brief: `首次进入 Summon 主群，请自然简洁地向用户破冰问好，并结合本机快扫结果发起个性化识人引导（使用内联 prompt 选择卡让用户挑选要扫描的工具或近期项目）。张力 ID: ${tension.id}（revision: ${tension.revision}）。`,
       pulse_glance_at: now(),
     });
   }

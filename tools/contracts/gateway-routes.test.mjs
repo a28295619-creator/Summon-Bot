@@ -109,7 +109,7 @@ for (const [method, path, delegate, expected] of [
   ['GET', 'push/status', 'push.status', []], ['POST', 'push/devices', 'push.register', [payload]], ['DELETE', 'push/devices', 'push.remove', [payload]],
   ['GET', 'knowledge/file', 'platform.knowledge.read', ['file']],
   ['GET', 'engines/' + encoded + '/models', 'platform.engines.discoverModels', [key, { fresh: true }]],
-  ['POST', 'engines/e/check', 'platform.checkWorkEngine', ['e', { roomId: null, wake: true }]],
+  ['POST', 'engines/e/check', 'platform.checkWorkEngine', ['e', { userRequested: true, wake: true }]],
   ['POST', 'bots/' + encoded + '/archive', 'platform.archiveBot', [key, 4, user]],
   ['POST', 'bots/b/restore', 'platform.restoreBot', ['b', 4, user]],
   ['DELETE', 'bots/b', 'platform.deleteBot', ['b', 4, user]],

@@ -3,7 +3,7 @@ import { fail } from '../shared/validation.mjs';
 import { redactText } from '../shared/redaction.mjs';
 import { idOf, identity } from '../platform/contract.mjs';
 import { userDisplayName } from '../platform/user-profile.mjs';
-import { botMaintenanceRoomId, isBuiltinSystemRoom, summonHubRoomId } from '../bot-management/roles.mjs';
+import { isBuiltinSystemRoom, summonHubRoomId } from '../bot-management/roles.mjs';
 import {
   identifier, migrateLegacyRoomPolicy, normalizeCard, rowMessage, messageEvent,
   defaultRoomLifecycle, defaultShelfPolicy,
@@ -170,7 +170,6 @@ export class ChatroomService {
     const attention = !archivedAt ? this.#describeRoomAttention(room, attentionCtx) : null;
     return { id, ref: { kind: 'room', id }, name, members, mode, pins,
       is_hub: id === summonHubRoomId,
-      is_maintenance: id === botMaintenanceRoomId,
       deletable: mode === 'group' && !isBuiltinSystemRoom(id),
       archivable: mode === 'group' && !isBuiltinSystemRoom(id),
       archived_at: archivedAt || null,
@@ -310,17 +309,9 @@ export class ChatroomService {
     this.#lifecycle.ensureRoomsMigrated();
   }
 
-  ensureMaintenanceRoom(input = {}) {
-    const { defaultWorkspaceId = null } = input;
-    return this.#ensureBuiltin(botMaintenanceRoomId, defaultWorkspaceId);
-  }
-
   ensureSummonHubRoom() {
-    return this.#ensureBuiltin(summonHubRoomId);
-  }
-
-  #ensureBuiltin(id, workspaceId) {
-    const { create, room, changed } = this.#lifecycle.prepareBuiltin(id, workspaceId);
+    const id = summonHubRoomId;
+    const { create, room, changed } = this.#lifecycle.prepareHub();
     if (create) return this.createRoom(create, 'user', { id });
     if (changed) this.emit('room', this.projectRoom(room));
     return this.projectRoom(room);

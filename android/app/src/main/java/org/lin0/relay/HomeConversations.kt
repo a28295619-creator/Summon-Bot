@@ -702,7 +702,7 @@ private fun HomeContext.PinnedTile(entry: HomeEntry, modifier: Modifier = Modifi
 
 @Composable
 private fun HomeContext.Conversation(entry: HomeEntry) {
-    val effectivePinned = if (entry.isSystem) org.isPinned(entry.key) else entry.room.isPinnedByPolicy
+    val effectivePinned = entry.room.isPinnedByPolicy
     HomeConversationRow(
         entry = entry,
         bots = store.bots,
@@ -714,7 +714,7 @@ private fun HomeContext.Conversation(entry: HomeEntry) {
         onLongClick = { ui.swipedRowKey = null; ui.actionEntry = entry },
         onTogglePin = {
             ui.swipedRowKey = null
-            if (entry.isSystem || entry.isFocus || entry.isArchived) {
+            if (entry.isFocus || entry.isArchived) {
                 updateOrg(org.togglePin(entry.key))
             } else {
                 val nextPolicy = if (effectivePinned) "auto" else "pinned"
@@ -730,7 +730,6 @@ private fun LazyListScope.folders(home: HomeContext, sections: HomeSections) {
     with(home) {
         val defaultEntries = sections.defaultEntries
         val unpinnedEntries = sections.unpinnedEntries
-        val systemEntries = sections.systemEntries
         if (defaultEntries.isNotEmpty() || sections.assistantRooms.isNotEmpty()) {
             val defaultCollapsed = DEFAULT_FOLDER_ID in org.collapsedIds
             item(key = "folder-header-default") {
@@ -775,21 +774,6 @@ private fun LazyListScope.folders(home: HomeContext, sections: HomeSections) {
                     items(folderEntries, key = { "${folder.id}:${it.key}" }) { entry ->
                         Conversation(entry)
                     }
-                }
-            }
-        }
-        if (systemEntries.isNotEmpty()) {
-            val systemCollapsed = "__system__" in org.collapsedIds
-            item(key = "folder-header-system") {
-                FolderSectionHeader(
-                    title = "系统",
-                    collapsed = systemCollapsed,
-                    onToggle = { updateOrg(org.toggleCollapsed("__system__")) },
-                )
-            }
-            if (!systemCollapsed) {
-                items(systemEntries, key = { "sys:${it.key}" }) { entry ->
-                    Conversation(entry)
                 }
             }
         }

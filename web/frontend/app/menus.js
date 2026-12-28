@@ -3,7 +3,7 @@ import { act, render, renderTopbar, toast } from './commands.js';
 import { buildHomeEntries, focusNotePreview, roomUnreadInfo } from './conversation-list.js';
 import { $, esc, icon } from './dom.js';
 import { navigate } from './navigation.js';
-import { folderIdForEntry, homeOrg, isPinnedEntry } from './session.js';
+import { folderIdForEntry, homeOrg } from './session.js';
 import { isArchivedRoom, mergedRoomMessages, roomById, state, ui } from './state.js';
 
 export function closeFloatingMenus() {
@@ -170,11 +170,11 @@ export function openHomeEntryContextMenu(key, x, y) {
     `);
     return;
   }
-  const pinned = entry.isSystem ? isPinnedEntry(key) : entry.shelfPolicy === 'pinned';
+  const pinned = entry.shelfPolicy === 'pinned';
   const currentFolder = folderIdForEntry(key);
   const folderOptions = `
     <button type="button" class="floating-menu-sub-item" data-action="home-move" data-key="${esc(key)}" data-folder="">
-      ${icon('folder', 15)}<span>${entry.isSystem ? '系统' : '群聊'}</span>${currentFolder === null ? icon('check', 15) : ''}
+      ${icon('folder', 15)}<span>群聊</span>${currentFolder === null ? icon('check', 15) : ''}
     </button>
     ${homeOrg.folders.map(f => `<button type="button" class="floating-menu-sub-item" data-action="home-move" data-key="${esc(key)}" data-folder="${esc(f.id)}">
       ${icon('folder', 15)}<span>${esc(f.name)}</span>${currentFolder === f.id ? icon('check', 15) : ''}

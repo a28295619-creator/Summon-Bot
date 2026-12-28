@@ -162,7 +162,7 @@ function wakeMain({ glance, inbox, bot, route, finishRoute, isHandoff, isOnboard
     }
   }
 
-  let effectiveMode = mode;
+  const effectiveMode = latestTension.room_id ? mode : 'private';
   if (effectiveMode === 'room') {
     const roomCheck = glance.platform.nerves?.canSendProactiveRoomMessage?.(latestTension.room_id, latestTension);
     if (roomCheck && !roomCheck.allowed) {

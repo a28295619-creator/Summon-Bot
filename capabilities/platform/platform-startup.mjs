@@ -1,4 +1,4 @@
-import { botMaintenanceLeadId, botMaintenanceRoomId, roleIds } from '../bot-management/roles.mjs';
+import { roleIds } from '../bot-management/roles.mjs';
 import { botRecords } from '../bot-management/service.mjs';
 import { isVerifiedNativeToolRecord, supportsSearchSource } from '../services/web-search.mjs';
 import { discoverLocalTools } from './local-history-scanner.mjs';
@@ -10,7 +10,7 @@ export class PlatformStartup {
   constructor({
     store, releaseRoot, models, emit, manager, projects, engines, capabilities, knowledge,
     deliveries, nerves, capabilityProfile, cognitionStore = null, attentionScheduler = null,
-    getRoom, getRuntime, getSecrets,
+    getRoom, getSecrets,
   }) {
     this.store = store;
     this.releaseRoot = releaseRoot;
@@ -27,7 +27,6 @@ export class PlatformStartup {
     this.cognitionStore = cognitionStore;
     this.attentionScheduler = attentionScheduler;
     this.getRoom = getRoom;
-    this.getRuntime = getRuntime;
     this.getSecrets = getSecrets;
   }
 
@@ -66,14 +65,13 @@ export class PlatformStartup {
   }
 
   initializeDefaults() {
-    const defaultWs = this.projects.ensureDefault();
+    this.projects.ensureDefault();
     this.engines.ensureDefaults();
     this.capabilities.ensureDefaults();
     this.knowledge.ensureRoot();
     const { changed } = this.store.transaction(() => this.manager.ensureDefaults());
     this.getRoom().ensureRoomsMigrated?.();
     migrateSharedKnowledgeBase({ store: this.store, cognitionStore: this.cognitionStore });
-    this.getRoom().ensureMaintenanceRoom({ defaultWorkspaceId: defaultWs?.id || null });
     this.getRoom().ensureSummonHubRoom();
     this.store.transaction(() => {
       this.deliveries.syncObserverMemberships();
@@ -116,7 +114,7 @@ export class PlatformStartup {
     if (changed) this.emit('bot');
   }
 
-  checkWorkEngine(engineId, { roomId = null, wake = true, background = false } = {}) {
+  checkWorkEngine(engineId, { wake = true, background = false, userRequested = false } = {}) {
     this.initializeDefaults();
     this.engines.clearRuntimeFault(engineId);
     this.nerves?.suppressSelfWrite?.(`engine:${engineId}`, 60_000);
@@ -125,34 +123,17 @@ export class PlatformStartup {
     if (engine.available) {
       void this.capabilityProfile.probeEngineVisionCanary(engineId).catch(() => {});
     }
-    const targetRoomId = roomId || botMaintenanceRoomId;
-    const targetRoom = this.store.get('rooms', targetRoomId);
-    const leadId = targetRoom?.lead_bot_id || botMaintenanceLeadId;
-    const leadBot = this.store.get(botRecords, leadId);
-    let wakeMessageId = null;
     const catalog = this.models.catalog();
     const hasActiveModel = Boolean(catalog.activeId && this.models.isConfigured(
       catalog.connections.find(item => item.id === catalog.activeId),
     ));
-    if (background && hasActiveModel) {
-      this.nerves?.onEngineChanged?.(engine.id, { reason: 'onboarding_check', enabled: true });
-      return { engine, capability_profile: probed, room_id: targetRoom?.id || null, bot_id: leadBot?.id || null, bot_name: leadBot?.name || 'Summon', wake_message_id: null, background: true };
+    let queued = false;
+    if (hasActiveModel && background) {
+      queued = Boolean(this.nerves?.onEngineChanged?.(engine.id, { reason: 'onboarding_check', enabled: true }));
+    } else if (hasActiveModel && wake) {
+      queued = Boolean(this.nerves?.onEngineCheckRequested?.(engine, { userRequested }));
     }
-    if (wake && targetRoom && !targetRoom.archivedAt && leadBot && hasActiveModel) {
-      const bridgeHint = engine.protocol === 'acp'
-        ? `配置 engines/${engine.id}/engine.json 与标准 ACP 协议连通性`
-        : `桥接脚本（协议有变自行调整 engines/${engine.id}/bridge.mjs 并更新 guide.md）`;
-      const probeNote = probed
-        ? `（硬探测已记录 skills: ${(probed.skills || []).map(s => s.name).slice(0, 6).join(', ') || '无'}；modalities: ${(probed.input_modalities || []).join(', ')}）`
-        : '';
-      const sent = this.getRoom().send(targetRoom.id, {
-        text: `@${leadBot.name} 请在后台对工作工具 ${engine.name}（id: ${engine.id}）执行按需体检${probeNote}：先读其 guide.md，检查本机 CLI 安装、登录态与${bridgeHint}（缺凭据用隐私输入窗向我获取），再开一次只读体检会话实测其实际挂载工具/MCP/输入模态，最后调用 summon_manage_settings({ action: "record_capability_memory", engine_id: "${engine.id}", ... }) 写回能力档案。全部验证正常时只用一两句简洁自然的话告知已就绪，不要提及退出码或内部脚本细节；若存在无法自愈的问题再明确报错并说明原因。`,
-        mentions: [{ kind: 'bot', id: leadBot.id }],
-      }, 'user');
-      wakeMessageId = sent?.message?.id || sent?.id || null;
-      this.getRuntime()?.wake?.();
-    }
-    return { engine, capability_profile: probed, room_id: targetRoom?.id || null, bot_id: leadBot?.id || null, bot_name: leadBot?.name || 'Summon', wake_message_id: wakeMessageId };
+    return { engine, capability_profile: probed, background: queued };
   }
 }
 

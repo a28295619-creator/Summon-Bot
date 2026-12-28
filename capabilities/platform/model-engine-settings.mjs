@@ -296,10 +296,9 @@ export const modelEngineSettingActions = new Map(Object.entries({
     return engines.discoverModels(args.engine_id, { fresh: args.fresh !== false });
   },
 
-  check_work_engine({ checkWorkEngine }, args, context) {
+  check_work_engine({ checkWorkEngine }, args) {
     if (!args.engine_id) reject('invalid_arguments', '请提供工作引擎 engine_id');
-    const roomId = context.conversation?.space?.kind === 'room' ? context.conversation.space.id : null;
-    return { ...checkWorkEngine(args.engine_id, { roomId, wake: args.wake === true }) };
+    return checkWorkEngine(args.engine_id, { wake: args.wake === true });
   },
 
   async probe_capabilities({ capabilityProfile, engines, nerves, rebuildKnowledgeIndex }, args) {

@@ -14,8 +14,7 @@ export const tabs = [
 ];
 export const protocolVersion = 3;
 export const DRAFT_ROOM_ID = '__new_group__';
-export const BOT_MAINTENANCE_ROOM_ID = 'room-default-bot-maintenance';
-export const BOT_MAINTENANCE_LEAD_ID = 'bot-lead-room-default-bot-maintenance';
+export const SUMMON_LEAD_ID = 'bot-lead-room-default-bot-maintenance';
 export const SUMMON_HUB_ROOM_ID = 'room-default-summon';
 export const isSummonHubRoom = room => (typeof room === 'string' ? room : room?.id) === SUMMON_HUB_ROOM_ID;
 export const NEW_GROUP_SUGGESTIONS = [
@@ -100,7 +99,7 @@ export const ROOM_SHELF_POLICY_LABELS = {
 export function roomShelfPolicy(room) {
   const p = room?.shelf_policy;
   if (['auto', 'pinned', 'quiet_background'].includes(p)) return p;
-  return (isSummonHubRoom(room) || room?.id === BOT_MAINTENANCE_ROOM_ID) ? 'pinned' : 'auto';
+  return isSummonHubRoom(room) ? 'pinned' : 'auto';
 }
 export function roomInitiativePolicy(room) {
   const p = room?.initiative_policy;
@@ -148,7 +147,7 @@ export function isBuiltinGroupBot(bot) {
   return bot?.role_id === 'eggbot';
 }
 
-export const isProjectPlaybookRoom = room => Boolean(room && !directRoom(room) && !isSummonHubRoom(room) && !isFocusRoom(room) && room.id !== BOT_MAINTENANCE_ROOM_ID);
+export const isProjectPlaybookRoom = room => Boolean(room && !directRoom(room) && !isSummonHubRoom(room) && !isFocusRoom(room));
 
 export const refType = { room:'会话', event:'消息', file:'文件', workspace_file:'工作区活文件', bot:'Bot', session:'执行会话', conversation:'内部对话', call:'调用', wakeup:'订阅' };
 
@@ -183,10 +182,10 @@ export function groupRooms() {
 }
 
 export function eggBotMember() {
-  return state.bots.find(bot => bot.id === BOT_MAINTENANCE_LEAD_ID && bot.enabled)
+  return state.bots.find(bot => bot.id === SUMMON_LEAD_ID && bot.enabled)
     || state.bots.find(bot => bot.role_id === 'group-lead' && bot.enabled)
     || state.bots.find(bot => bot.role_id === 'eggbot' && bot.enabled)
-    || state.bots.find(bot => bot.id === BOT_MAINTENANCE_LEAD_ID || bot.role_id === 'group-lead' || bot.role_id === 'eggbot')
+    || state.bots.find(bot => bot.id === SUMMON_LEAD_ID || bot.role_id === 'group-lead' || bot.role_id === 'eggbot')
     || null;
 }
 

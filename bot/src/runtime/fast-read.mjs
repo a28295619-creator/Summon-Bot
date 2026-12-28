@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 import { recordKey, botRef, runtimeRecords as R, now, runtimeFailure } from '../storage/runtime-records.mjs';
-import { eggbotRole, botMaintenanceRoomId, groupLeadRole } from '../../../capabilities/bot-management/roles.mjs';
+import { eggbotRole, groupLeadRole } from '../../../capabilities/bot-management/roles.mjs';
 import { runPeerWatch } from './fast-read-peer.mjs';
 import { createFastReadGuard, permissionFallback } from './fast-read-access.mjs';
 import { collectBatchSnapshot, planBatchRouting, buildTaskOwnershipMaps } from './fast-read-routing.mjs';
@@ -138,7 +138,7 @@ export class FastReadRuntime {
     if (hasOtherActiveBot) return null;
 
     // Keep fast_read when an unnamed group still needs its initial auto-title.
-    const isGroupLead = room.mode === 'group' && room.id !== botMaintenanceRoomId && (
+    const isGroupLead = room.mode === 'group' && (
       room.lead_bot_id === bot.id || bot.built_in_role?.id === groupLeadRole
     );
     if (isGroupLead && room.auto_title_pending === true) return null;
@@ -252,7 +252,7 @@ export class FastReadRuntime {
     const roomRecord = this.platform.store.get('rooms', roomId);
     const liveBotRecord = this.platform.store.get('platform-bots', bot.id) || bot;
     const isAutoNaming = Boolean(
-      roomRecord && roomRecord.mode === 'group' && roomRecord.id !== botMaintenanceRoomId &&
+      roomRecord && roomRecord.mode === 'group' &&
       (roomRecord.lead_bot_id === bot.id || liveBotRecord.built_in_role?.id === groupLeadRole) &&
       roomRecord.auto_title_pending,
     );

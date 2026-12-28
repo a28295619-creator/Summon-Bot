@@ -21,7 +21,7 @@ import { loadCurrent, restoreCachedState } from './app/room-data.js';
 import { installSessionPersistence, persistClientSession } from './app/session.js';
 import { openSettingsModal, refreshOpenSettingsBody } from './app/settings.js';
 import { renderTopbar } from './app/sidebar.js';
-import { BOT_MAINTENANCE_ROOM_ID, roomById, tabs, ui } from './app/state.js';
+import { SUMMON_HUB_ROOM_ID, roomById, tabs, ui } from './app/state.js';
 import { refresh, scheduleRefresh, scheduleRoomRead, setProtocol, syncActiveView } from './app/sync.js';
 import { installViewport } from './app/viewport.js';
 import { installWorkBand } from './app/work-band.js';
@@ -95,10 +95,10 @@ const hubCallbacks = {
   },
 };
 
-async function enterOnboardingRoom({ preview = false, roomId = BOT_MAINTENANCE_ROOM_ID } = {}) {
+async function enterOnboardingRoom({ preview = false, roomId = SUMMON_HUB_ROOM_ID } = {}) {
   if (preview) return;
   await refresh(true);
-  const targetId = roomById(roomId) ? roomId : (roomById(BOT_MAINTENANCE_ROOM_ID)?.id || defaultGroupRoom()?.id);
+  const targetId = roomById(roomId) ? roomId : (roomById(SUMMON_HUB_ROOM_ID)?.id || defaultGroupRoom()?.id);
   if (targetId) await selectRoom(targetId);
   else await openNewGroupDraft();
 }
@@ -122,8 +122,7 @@ async function startApp() {
     toast,
     refresh,
     onRender: render,
-    onEnterMaintenanceRoom: enterOnboardingRoom,
-    onEnterNewGroup: enterOnboardingRoom,
+    onEnterHub: enterOnboardingRoom,
   });
   window.SummonDesktop?.onPreviewOnboarding?.(() => {
     window.SummonOnboarding?.startPreview?.();

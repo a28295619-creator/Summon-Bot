@@ -231,7 +231,7 @@ private fun ColumnScope.FolderDestination(
     }
     AnimatedVisibility(visible = moveExpanded) {
         Column(Modifier.fillMaxWidth().background(palette.surface.copy(alpha = 0.55f))) {
-            FolderOptionRow(if (entry.isSystem) "系统" else "群聊", selected = currentFolderId == null) { onMoveToFolder(null) }
+            FolderOptionRow("群聊", selected = currentFolderId == null) { onMoveToFolder(null) }
             org.folders.forEach { folder ->
                 FolderOptionRow(folder.name, selected = currentFolderId == folder.id) { onMoveToFolder(folder.id) }
             }

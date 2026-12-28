@@ -76,7 +76,7 @@ export function routeEngines({ method, path, params, args }, services) {
   }
   if ((match = path.match(/^\/api\/engines\/([^/]+)\/check$/)) && method === 'POST') {
     const id = decodeURIComponent(match[1]);
-    return platform.checkWorkEngine(id, { roomId: args.room_id || args.roomId || null, wake: args.wake !== false });
+    return platform.checkWorkEngine(id, { userRequested: true, wake: args.wake !== false });
   }
   if ((match = path.match(/^\/api\/engines\/([^/]+)$/))) {
     const id = decodeURIComponent(match[1]);

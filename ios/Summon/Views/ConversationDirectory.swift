@@ -1,6 +1,5 @@
 import SwiftUI
 
-private let botMaintenanceRoomID = SummonRoom.botMaintenanceRoomID
 private let summonHubRoomID = SummonRoom.summonHubRoomID
 
 @MainActor
@@ -227,7 +226,6 @@ struct ConversationDirectory {
                 timestamp: SummonFormat.time(last?.createdAt),
                 sortDate: date,
                 isHub: room.id == summonHubRoomID,
-                isSystem: room.id == botMaintenanceRoomID,
                 isFocus: room.isFocus,
                 isShelved: room.isShelved,
                 isArchived: room.isArchived,
@@ -284,7 +282,6 @@ struct ConversationDirectory {
                 timestamp: SummonFormat.time(last?.createdAt),
                 sortDate: date,
                 isHub: false,
-                isSystem: room.isMaintenance,
                 isFocus: room.isFocus,
                 isShelved: room.isShelved,
                 isArchived: room.isArchived,
@@ -324,10 +321,10 @@ struct ConversationDirectory {
     var pinnedEntries: [HomeEntry] {
         guard trimmedQuery.isEmpty else { return [] }
         let byKey = Dictionary(uniqueKeysWithValues: nonHubProjectVisible.map { ($0.key, $0) })
-        let serverPinnedKeys = Set(nonHubProjectVisible.filter { !$0.isSystem && $0.room.isPinnedByPolicy }.map(\.key))
-        let byLocalOrder = org.pinnedKeys.compactMap { byKey[$0] }.filter { $0.isSystem || serverPinnedKeys.contains($0.key) }
+        let serverPinnedKeys = Set(nonHubProjectVisible.filter { $0.room.isPinnedByPolicy }.map(\.key))
+        let byLocalOrder = org.pinnedKeys.compactMap { byKey[$0] }.filter { serverPinnedKeys.contains($0.key) }
         let localSet = Set(byLocalOrder.map(\.key))
-        let serverExtra = nonHubProjectVisible.filter { !$0.isSystem && $0.room.isPinnedByPolicy && !localSet.contains($0.key) }
+        let serverExtra = nonHubProjectVisible.filter { $0.room.isPinnedByPolicy && !localSet.contains($0.key) }
         return byLocalOrder + serverExtra
     }
 
@@ -339,11 +336,6 @@ struct ConversationDirectory {
 
     var defaultFolderEntries: [HomeEntry] {
         let assigned = Set(org.folders.flatMap(\.keys))
-        return unpinnedEntries.filter { !assigned.contains($0.key) && !$0.isSystem }
-    }
-
-    var systemFolderEntries: [HomeEntry] {
-        let assigned = Set(org.folders.flatMap(\.keys))
-        return unpinnedEntries.filter { !assigned.contains($0.key) && $0.isSystem }
+        return unpinnedEntries.filter { !assigned.contains($0.key) }
     }
 }

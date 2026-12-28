@@ -93,7 +93,6 @@ internal data class HomeOrg(
     }
 }
 
-private const val BOT_MAINTENANCE_ROOM_ID = SummonRoom.BOT_MAINTENANCE_ROOM_ID
 private const val SUMMON_HUB_ROOM_ID = SummonRoom.SUMMON_HUB_ROOM_ID
 
 internal data class HomeEntry(
@@ -107,7 +106,6 @@ internal data class HomeEntry(
     val timestamp: String,
     val sortDate: String,
     val isHub: Boolean,
-    val isSystem: Boolean,
     val isFocus: Boolean,
     val isShelved: Boolean,
     val isArchived: Boolean,
@@ -358,7 +356,6 @@ internal fun HomeContext.rememberEntries(): List<HomeEntry> {
                     timestamp = formatSummonTime(last?.createdAt),
                     sortDate = last?.createdAt ?: room.updatedAt ?: room.createdAt.orEmpty(),
                     isHub = room.id == SUMMON_HUB_ROOM_ID,
-                    isSystem = room.id == BOT_MAINTENANCE_ROOM_ID,
                     isFocus = room.isFocus,
                     isShelved = room.isShelved,
                     isArchived = room.isArchived,
@@ -381,7 +378,6 @@ internal class HomeSections(
     val pinnedEntries: List<HomeEntry>,
     val unpinnedEntries: List<HomeEntry>,
     val defaultEntries: List<HomeEntry>,
-    val systemEntries: List<HomeEntry>,
 )
 
 @Composable
@@ -411,7 +407,6 @@ internal fun HomeContext.rememberSections(allEntries: List<HomeEntry>): HomeSect
                     timestamp = formatSummonTime(last?.createdAt),
                     sortDate = last?.createdAt ?: room.updatedAt ?: room.shelvedAt ?: room.archivedAt ?: room.createdAt.orEmpty(),
                     isHub = false,
-                    isSystem = room.isMaintenance,
                     isFocus = room.isFocus,
                     isShelved = room.isShelved,
                     isArchived = room.isArchived,
@@ -437,23 +432,22 @@ internal fun HomeContext.rememberSections(allEntries: List<HomeEntry>): HomeSect
             )
     } else emptyList()
     val nonHubProjectVisible = visibleEntries.filterNot { it.isHub || it.isFocus }
-    val serverPinnedKeys = nonHubProjectVisible.filter { !it.isSystem && it.room.isPinnedByPolicy }.map { it.key }.toSet()
+    val serverPinnedKeys = nonHubProjectVisible.filter { it.room.isPinnedByPolicy }.map { it.key }.toSet()
     val pinnedByLocalOrder = if (trimmedQuery.isEmpty()) {
-        org.pinnedKeys.mapNotNull { entryByKey[it] }.filter { !it.isHub && !it.isFocus && (it.isSystem || it.key in serverPinnedKeys) }
+        org.pinnedKeys.mapNotNull { entryByKey[it] }.filter { it.key in serverPinnedKeys }
     } else emptyList()
     val pinnedByLocalSet = pinnedByLocalOrder.map { it.key }.toSet()
     val serverPinnedExtra = if (trimmedQuery.isEmpty()) {
-        nonHubProjectVisible.filter { !it.isSystem && it.room.isPinnedByPolicy && it.key !in pinnedByLocalSet }
+        nonHubProjectVisible.filter { it.room.isPinnedByPolicy && it.key !in pinnedByLocalSet }
     } else emptyList()
     val pinnedEntries = pinnedByLocalOrder + serverPinnedExtra
     val pinnedSet = pinnedEntries.map { it.key }.toSet()
     val unpinnedEntries = if (trimmedQuery.isEmpty()) nonHubProjectVisible.filterNot { it.key in pinnedSet } else filteredEntries
     val assignedKeys = org.folders.flatMap { it.keys }.toSet()
-    val defaultEntries = unpinnedEntries.filter { it.key !in assignedKeys && !it.isSystem }
-    val systemEntries = unpinnedEntries.filter { it.key !in assignedKeys && it.isSystem }
+    val defaultEntries = unpinnedEntries.filter { it.key !in assignedKeys }
     return HomeSections(
         allEntries, hiddenEntries, filteredEntries, trimmedQuery, hubEntry, focusEntries, assistantRooms, pinnedEntries,
-        unpinnedEntries, defaultEntries, systemEntries,
+        unpinnedEntries, defaultEntries,
     )
 }
 

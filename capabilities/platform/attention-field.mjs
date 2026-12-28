@@ -1,6 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { botMaintenanceLeadId, eggbotRole } from '../bot-management/roles.mjs';
 import { redactText } from '../shared/redaction.mjs';
 import { keyOf, reject } from './contract.mjs';
 import { tensionRecords, ideaRecords, effectiveEnergy, ACTIVE_STATUSES, cleanStr, clampEnergy, recentPulsePath, PULSE_TTL_MS, MAX_PULSE_ITEMS, scrubSignalText, atomicWriteJson } from './attention-values.mjs';

@@ -214,7 +214,7 @@ export function createHostSettings(host) {
   const startup = new PlatformStartup({
     store, releaseRoot, models, emit, manager, projects, engines, capabilities, knowledge,
     deliveries, nerves, capabilityProfile, cognitionStore, attentionScheduler,
-    getRoom: () => host.room, getRuntime, getSecrets,
+    getRoom: () => host.room, getSecrets,
   });
   const hostSettings = new HostSettings({
     store, dataRoot, models, emit, engines, deliveries, capabilityProfile, nerves, selfUpdate, startup, knowledge,

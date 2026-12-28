@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { botMaintenanceRoomId, defaultPublicDuty, eggbotRole, groupLeadRole, isBuiltinSystemRoom, summonHubRoomId } from '../../../capabilities/bot-management/roles.mjs';
+import { defaultPublicDuty, eggbotRole, groupLeadRole, isBuiltinSystemRoom, summonHubRoomId } from '../../../capabilities/bot-management/roles.mjs';
 import { mediaKindOf } from '../../../capabilities/shared/media-image.mjs';
 import { getVisualShelfSummary } from '../../../capabilities/platform/visual-shelf.mjs';
 import { repairTranscript } from './recovery.mjs';
@@ -368,7 +368,6 @@ export function projectRoomInputs({ events, roomId, userName, store, boundary, v
   const { resolvedMentions, fallbackRequests, incomingDetails, visualShelfHints } = collectRoomInputDetails(
     events, roomMembers, store, roomId, { platform, actor, conversation },
   );
-  const isMaintenanceRoom = roomId === botMaintenanceRoomId;
   const hasSpecialistMember = roomMembers.some(member => member.id !== 'user' && member.role !== groupLeadRole && member.role !== eggbotRole);
   const publicMessageCount = (boundary.history?.length || 0) + (boundary.publicRoom?.tailMessages?.length || 0);
   const isHubOrigin = roomRecord?.origin_room?.id === summonHubRoomId;
@@ -384,7 +383,6 @@ export function projectRoomInputs({ events, roomId, userName, store, boundary, v
       type: 'current_room_inputs',
       room: roomId,
       ...(roomRecord?.name ? { room_name: roomRecord.name } : {}),
-      ...(isMaintenanceRoom ? { is_maintenance_room: true } : {}),
       ...(isNewEmptyGroup ? { is_new_group: true } : {}),
       ...(hasRoomKickoff ? {
         room_kickoff: true,

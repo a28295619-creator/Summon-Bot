@@ -21,7 +21,7 @@ import {
   renameHomeFolder, setPinEntryLocal, toggleFolderCollapsed,
 } from '../session.js';
 import {
-  BOT_MAINTENANCE_ROOM_ID, isArchivedRoom, isFocusRoom, isSummonHubRoom, roomById, roomPath,
+  isArchivedRoom, isFocusRoom, isSummonHubRoom, roomById, roomPath,
   roomShelfPolicy, state, ui,
 } from '../state.js';
 
@@ -158,7 +158,7 @@ export const homeActions = {
     const roomId = id || (key?.startsWith('room:') ? key.split(':').at(-1) : null);
     const nodeId = element.dataset.nodeId || null;
     const room = roomId ? roomById(roomId) : null;
-    const canSyncPolicy = Boolean(room && !isArchivedRoom(room) && !isSummonHubRoom(room) && room.id !== BOT_MAINTENANCE_ROOM_ID && !isFocusRoom(room));
+    const canSyncPolicy = Boolean(room && !isArchivedRoom(room) && !isSummonHubRoom(room) && !isFocusRoom(room));
     const wasPinned = canSyncPolicy ? roomShelfPolicy(room) === 'pinned' : isPinnedEntry(key);
     const nextPinned = !wasPinned;
     setPinEntryLocal(key, nextPinned);

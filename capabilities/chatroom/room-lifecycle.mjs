@@ -79,22 +79,21 @@ export class RoomLifecycle {
     }
   }
 
-  prepareBuiltin(id, defaultWorkspaceId = null) {
+  prepareHub() {
+    const id = summonHubRoomId;
     const existing = this.store.get('rooms', id);
     const summon = this.ensureLead();
-    const hub = id === summonHubRoomId;
     if (!existing) {
-      // P2: Summon SuperBot handles team management directly; no separate EggBot injection into builtin rooms.
       const members = [summon.id];
       const create = {
-        title: hub ? 'Summon' : '系统维护',
+        title: 'Summon',
         members,
         mode: 'group',
-        ...(!hub && defaultWorkspaceId ? { attached_workspaces: [defaultWorkspaceId] } : {}),
         lead_bot: summon.id,
-        room_lifecycle: hub ? 'hub' : 'project',
+        room_lifecycle: 'hub',
         shelf_policy: 'pinned',
-        ...(hub ? { initiative_policy: 'ambient', room_presentation: 'companion' } : {}),
+        initiative_policy: 'ambient',
+        room_presentation: 'companion',
         skip_welcome: true,
       };
       return { create };
@@ -102,10 +101,6 @@ export class RoomLifecycle {
     this.ensureRoomWorkspace?.(existing);
     let changed = false;
     const next = { ...existing };
-    if (!hub && normalizeRoomNameKey(next.name) === normalizeRoomNameKey('Summon')) {
-      next.name = '系统维护';
-      changed = true;
-    }
     const members = [...(next.members || [])];
     if (!members.includes('user')) { members.unshift('user'); changed = true; }
     const insertAt = members.includes('user') ? members.indexOf('user') + 1 : 0;
@@ -117,17 +112,10 @@ export class RoomLifecycle {
       next.lead_bot_id = summon.id;
       changed = true;
     }
-    if (hub && next.archivedAt) { next.archivedAt = null; changed = true; }
-    const expectedLifecycle = hub ? 'hub' : 'project';
-    if (next.room_lifecycle !== expectedLifecycle) { next.room_lifecycle = expectedLifecycle; changed = true; }
+    if (next.archivedAt) { next.archivedAt = null; changed = true; }
+    if (next.room_lifecycle !== 'hub') { next.room_lifecycle = 'hub'; changed = true; }
     if (next.shelf_policy !== 'pinned') { next.shelf_policy = 'pinned'; changed = true; }
     if (next.shelved_at) { next.shelved_at = null; changed = true; }
-    if (!hub && (!Array.isArray(next.attached_workspaces) || !next.attached_workspaces.length) && defaultWorkspaceId) {
-      try {
-        next.attached_workspaces = this.bindAttachedWorkspaces([defaultWorkspaceId], 'user', 'group');
-        changed = true;
-      } catch {}
-    }
     if (changed) {
       next.members = members;
       next.revision = (next.revision ?? 0) + 1;

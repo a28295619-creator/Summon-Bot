@@ -7,7 +7,7 @@ import { renderSidebarSpeedBolt } from './inference-speed.js';
 import { stripMarkdown } from './markdown.js';
 import { isWindowOccluded, scheduleVisibilitySnapshot } from './presence.js';
 import {
-  BOT_MAINTENANCE_ROOM_ID, SUMMON_HUB_ROOM_ID, directRoom, groupRooms, isArchivedRoom,
+  SUMMON_HUB_ROOM_ID, directRoom, groupRooms, isArchivedRoom,
   isFocusRoom, isShelvedRoom, isSummonHubRoom, roomShelfPolicy, state, ui,
 } from './state.js';
 import { displayMedia } from './viewport.js';
@@ -146,7 +146,6 @@ export function buildHomeEntries(sourceRooms = state.rooms) {
       isFocus,
       shelfPolicy,
       isHub: room.id === SUMMON_HUB_ROOM_ID,
-      isSystem: room.id === BOT_MAINTENANCE_ROOM_ID,
       title: room.name,
       preview,
       fullPreview,
@@ -395,7 +394,6 @@ function roomPreview(room) {
 export function defaultGroupRoom() {
   const groups = groupRooms().sort(recentConversations);
   return groups.find(room => room.id === SUMMON_HUB_ROOM_ID)
-    || groups.find(room => room.id !== BOT_MAINTENANCE_ROOM_ID)
     || groups[0]
     || null;
 }

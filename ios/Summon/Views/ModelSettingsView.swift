@@ -700,8 +700,10 @@ private func formatModelTestNotice(_ res: SummonJSONValue) -> (text: String, isW
                             }
                             Button("自检") {
                                 run {
-                                    _ = try await store.request(path: "/api/engines/\(SummonAPIClient.component(engID))/check", method: "POST", body: .object(["wake": .bool(true)]))
-                                    notice = "已通知 Summon 主控自检 \(engName)"
+                                    let result = try await store.request(path: "/api/engines/\(SummonAPIClient.component(engID))/check", method: "POST", body: .object(["wake": .bool(true)]))
+                                    notice = result["background"].bool == true
+                                        ? "已开始后台自检 \(engName)，需要你处理时会在 Summon 主群提示"
+                                        : "已完成 \(engName) 本机探测，未启动后台自检"
                                 }
                             }
                         }

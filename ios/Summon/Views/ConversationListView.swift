@@ -466,15 +466,6 @@ struct ConversationListView: View {
                     }
                 }
             }
-
-            if !directory.systemFolderEntries.isEmpty {
-                folderHeaderRow(id: "__system__", title: "系统", customFolder: nil)
-                if !org.isCollapsed("__system__") {
-                    ForEach(directory.systemFolderEntries) { entry in
-                        conversationRowCell(entry)
-                    }
-                }
-            }
         }
     }
 
@@ -810,7 +801,7 @@ struct ConversationListView: View {
     }
 
     private func toggleEntryPin(_ entry: HomeEntry) {
-        if entry.isSystem || entry.isFocus || entry.isArchived {
+        if entry.isFocus || entry.isArchived {
             withAnimation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.82)) {
                 org.togglePin(entry.key)
             }
@@ -828,7 +819,7 @@ struct ConversationListView: View {
     }
 
     private func conversationRowCell(_ entry: HomeEntry) -> some View {
-        let pinned = entry.isSystem ? org.isPinned(entry.key) : entry.room.isPinnedByPolicy
+        let pinned = entry.room.isPinnedByPolicy
         return Button { openEntry(entry) } label: {
             rows.entryRowLabel(entry)
         }
@@ -935,7 +926,7 @@ struct ConversationListView: View {
                 }
             }
         } else {
-            let pinned = entry.isSystem ? org.isPinned(entry.key) : entry.room.isPinnedByPolicy
+            let pinned = entry.room.isPinnedByPolicy
             Button(pinned ? "取消置顶" : "置顶", systemImage: pinned ? "pin.slash" : "pin") {
                 toggleEntryPin(entry)
             }
@@ -944,7 +935,7 @@ struct ConversationListView: View {
                 Button {
                     org.move(entry.key, toFolder: nil)
                 } label: {
-                    Label(entry.isSystem ? "系统" : "群聊", systemImage: currentFolderID == nil ? "checkmark" : "folder")
+                    Label("群聊", systemImage: currentFolderID == nil ? "checkmark" : "folder")
                 }
                 ForEach(org.folders) { folder in
                     Button {

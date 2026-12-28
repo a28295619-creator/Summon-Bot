@@ -199,10 +199,6 @@ html.dark .draft-group-avatar {
   padding-top: 8px;
 }
 
-.system-folder-section {
-  margin-top: 6px;
-}
-
 @media (max-width: 640px) {
   .draft-group-stage {
     padding: 68px 16px 20px;

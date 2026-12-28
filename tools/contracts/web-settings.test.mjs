@@ -69,7 +69,7 @@ test('sidebar preserves unchanged contacts and orders the hub, pins, other rooms
   const { sidebar, scroll, controls, strip } = sidebarFixture(context);
   context.SummonHub.renderNodeFilterBar = () => '<node>';
   state.rooms.push({ ...room, id: 'room-default-summon', name: 'Hub', pending_prompt: { kind: 'confirm' } },
-    { ...room, id: 'room-default-bot-maintenance', name: 'System' });
+    { ...room, id: 'project', name: 'Project' });
   state.archivedRooms = [{ ...room, id: 'old', name: '<Archive>', archived_at: '2026-01-01' }];
   context.renderTopbar();
   const first = scroll.firstElementChild;
@@ -87,7 +87,7 @@ test('sidebar preserves unchanged contacts and orders the hub, pins, other rooms
   assert.deepEqual(events, [['/api/rooms/r%2F1/shelf-policy', 'PATCH', { shelf_policy: 'pinned', revision: 1 }, undefined]]);
   assert.match(scroll.children[1].markup, /pinned-tile/);
   assert.match(scroll.children[2].markup, /&lt;Archive&gt;/);
-  assert.match(scroll.children[3].markup, /System/);
+  assert.match(scroll.children[2].markup, /Project/);
   ui.archiveDrawerOpen = true;
   context.renderTopbar();
   assert.equal(scroll.children.length, 3);
