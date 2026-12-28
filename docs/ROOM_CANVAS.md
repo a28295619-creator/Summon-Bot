@@ -6,21 +6,27 @@ By the tenth image in a twelve-image review, it is hard to remember which versio
 
 ## Open a canvas from chat
 
-In a regular collaboration room, ask a Bot to “Make a side-by-side review page for these images, keep my shortlist and ask before assigning revisions.” A Bot can also suggest a panel for repeated filtering, comparisons or parameter tuning and ask before building it. Web, desktop (Tauri), iOS and Android all open the same custom HTML canvas from the room header, switch pages, apply the built-in workbench template, roll back revisions or set it as the device home view. The host keeps a route back to chat even if the page fails to load.
+In a regular collaboration room, ask a Bot to “Make a side-by-side review page for these images, keep my shortlist and ask before assigning revisions.” A Bot can also suggest a panel for repeated filtering, comparisons or parameter tuning and ask before building it. Web, desktop (Tauri), iOS and Android all open the same custom HTML canvas from the room header. Each client has its own home view preference and returns to chat if the page fails to load.
 
-## Why chat stays beside the canvas
+## Switch between chat and canvas on mobile
 
-Reviewers often need the original brief alongside the work. The split layout places the canvas on the left and chat on the right. Widen the chat pane to read a long comment or collapse it to inspect the full image. The client owns the conversation so a replacement page can reuse messages, replies and pending actions.
+Tap **Canvas** at the top right of chat. The canvas slides in from the right with the room name centered in the header. Tap **‹ Chat** on the left or use Android’s system back action to slide the canvas out and return to your place in chat. The **…** menu on the right has three actions.
+
+- **Reload** checks the host for a new version. It downloads the latest page if it has changed, or refreshes the current local page if it is up to date.
+- **Room settings** opens settings for the current room.
+- **Set as home** opens the canvas first the next time you enter this room on this device. Choose **Unset as home** to restore chat as the default.
+
+On portrait phones, the canvas fills the space below the header. In landscape or on wide tablets, chat can sit alongside the canvas. Reopen a collapsed chat pane using the arrow on the right edge. On wide tablets, drag the divider to resize the pane or double-tap it to reset its width. Both native clients leave the bottom right clear and set `--summon-canvas-fab-bottom` to `0px`.
+
+Only the custom canvas runs inside a sandboxed WebView (`WKWebView` on iOS and `WebView` on Android). Chat, the composer, notifications and file pickers remain native.
+
+## Review side by side on web and desktop
+
+Reviewers often need the original brief alongside the work. The split layout places the canvas on the left and chat on the right. Widen the chat pane to read a long comment or collapse it to inspect the full image. The canvas menu lets you switch pages, apply the built-in workbench template and roll back revisions.
 
 On narrower windows, opening chat automatically collapses the room list. Opening room details temporarily hides chat. When chat is collapsed, the buttons at the bottom right show unread or pending items and let you reopen chat or edit the page. The client remembers the [collapsed state](../web/frontend/app/room-canvas/split-pane.js) separately for each node and room.
 
-On native mobile clients, chat, composer, notifications and file pickers remain native while only the custom canvas region runs in a sandboxed WebView (`WKWebView` on iOS and `WebView` on Android), adapting to the viewport:
-
-- **Portrait phones**: the canvas occupies the screen with a bottom-right floating bar (showing unread or pending counts) that pulls up the native room chat sheet or enters page-edit mode.
-- **Landscape phones**: side-by-side canvas and native chat with a toggle to collapse chat.
-- **iPad and Android tablets**: resizable side-by-side split matching desktop, with double-tap divider reset.
-
-When chat is collapsed (or the bottom-right floating bar is visible on phones), the host passes `--summon-canvas-fab-bottom` in theme CSS variables so pages can reserve bottom clearance. Entering page-edit mode also attaches the current viewport size, layout form factor and theme so the AI can adjust the active screen while keeping all four clients usable.
+The host sets `--summon-canvas-fab-bottom` to reserve space for the floating controls. Entering page-edit mode also attaches the viewport size, layout and theme so the AI can adjust the current screen.
 
 ## Why pages and data live separately
 

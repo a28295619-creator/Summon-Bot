@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -49,8 +50,7 @@ data class RoomCanvasRuntimeBundle(
         private const val DEFAULT_FALLBACK_HTML =
             "<!doctype html><html><head><meta charset=\"utf-8\"></head><body><p>Canvas runtime bundle unavailable.</p></body></html>"
 
-        fun themeSnapshot(isDark: Boolean, fabInsetPx: Int = 76): SummonJson {
-            val insetVal = "${fabInsetPx.coerceAtLeast(0)}px"
+        fun themeSnapshot(isDark: Boolean): SummonJson {
             val vars = if (isDark) {
                 mapOf(
                     "--bg" to SummonJson.Str("#0B0C10"),
@@ -62,7 +62,7 @@ data class RoomCanvasRuntimeBundle(
                     "--line" to SummonJson.Str("rgba(255,255,255,0.12)"),
                     "--accent" to SummonJson.Str("#7FC2A0"),
                     "--hover" to SummonJson.Str("rgba(255,255,255,0.06)"),
-                    "--summon-canvas-fab-bottom" to SummonJson.Str(insetVal),
+                    "--summon-canvas-fab-bottom" to SummonJson.Str("0px"),
                 )
             } else {
                 mapOf(
@@ -75,7 +75,7 @@ data class RoomCanvasRuntimeBundle(
                     "--line" to SummonJson.Str("rgba(31,29,26,0.10)"),
                     "--accent" to SummonJson.Str("#5F7B6A"),
                     "--hover" to SummonJson.Str("rgba(31,29,26,0.04)"),
-                    "--summon-canvas-fab-bottom" to SummonJson.Str(insetVal),
+                    "--summon-canvas-fab-bottom" to SummonJson.Str("0px"),
                 )
             }
             return SummonJson.obj("dark" to SummonJson.Bool(isDark), "vars" to SummonJson.Obj(vars))
@@ -96,11 +96,11 @@ data class RoomCanvasRuntimeBundle(
         private val HEAD_OPEN_RE = Regex("<head[^>]*>", RegexOption.IGNORE_CASE)
         private val VIEWPORT_META_RE = Regex("<meta[^>]+name\\s*=\\s*[\"']?viewport[\"']?", RegexOption.IGNORE_CASE)
 
-        fun injectHTML(context: Context, rawHtml: String, mountId: String, isDark: Boolean, fabInsetPx: Int = 76): String {
+        fun injectHTML(context: Context, rawHtml: String, mountId: String, isDark: Boolean): String {
             val bundle = load(context)
             val cspMeta = """<meta http-equiv="Content-Security-Policy" content="${bundle.csp}">"""
             val mountLiteral = jsonLiteral(SummonJson.Str(mountId))
-            val themeLiteral = jsonLiteral(themeSnapshot(isDark, fabInsetPx))
+            val themeLiteral = jsonLiteral(themeSnapshot(isDark))
             val sdkBody = bundle.sdkTemplate
                 .replace("__SUMMON_MOUNT_ID__", mountLiteral)
                 .replace("__SUMMON_INITIAL_THEME__", themeLiteral)
@@ -165,10 +165,16 @@ data class RoomCanvasRpcResponse(
     val error: String? = null,
 )
 
+// The navigation entry survives rotation. A new visit should use the saved home preference.
+class RoomCanvasSession : ViewModel() {
+    var view: Pair<String, String>? = null
+}
+
 class RoomCanvasController(
     val roomID: String,
     private val context: Context,
     private val scope: CoroutineScope,
+    private val session: RoomCanvasSession,
 ) {
     var mode by mutableStateOf("chat")
         private set
@@ -192,6 +198,8 @@ class RoomCanvasController(
     var mountedFile by mutableStateOf("")
         private set
     var mountLoading by mutableStateOf(false)
+        private set
+    var reloadPending by mutableStateOf(false)
         private set
     var mountReady by mutableStateOf(false)
         private set
@@ -228,9 +236,8 @@ class RoomCanvasController(
     private var scopeKey = ""
     private var checkedAtMs = 0L
     private var failedAtMs = 0L
-    private var mountedVersion: Pair<Long, Long>? = null
+    private var mountedPage: CachedCanvasPage? = null
     private var mountedFromCache = false
-    private var pendingCacheSource: CachedCanvasPage? = null
     private val dataRevisions = mutableMapOf<String, CanvasDataRevision>()
     private var cachedRoomFiles: Pair<Long, List<SummonJson>>? = null
     private var probeJob: Job? = null
@@ -240,7 +247,6 @@ class RoomCanvasController(
     private var readyTimerJob: Job? = null
     private var toastJob: Job? = null
     private var isDarkSnapshot = false
-    private var fabInsetPx = 76
     internal var pushEventToWebView: ((String, SummonJson) -> Unit)? = null
 
     init {
@@ -333,7 +339,7 @@ class RoomCanvasController(
             val pref = readHomePref(skey)
             homeIsCanvas = pref?.first == "canvas"
             homeFile = pref?.second ?: "index.html"
-            val sessionSaved = store.canvasSessionViews[skey]
+            val sessionSaved = session.view
             val initial = sessionSaved ?: pref
             if (initial != null && initial.first == "canvas") {
                 val target = initial.second.ifBlank { "index.html" }
@@ -341,18 +347,16 @@ class RoomCanvasController(
                     writeBootSentinel(skey, null)
                     mode = "chat"
                     activeFile = target
-                    store.canvasSessionViews[skey] = "chat" to target
                     crashNotice = "上次加载画布「$target」时异常中断，已自动安全打开群聊。"
                 } else {
                     mode = "canvas"
                     activeFile = target
-                    store.canvasSessionViews[skey] = "canvas" to target
                 }
             } else {
                 mode = "chat"
                 activeFile = initial?.second?.ifBlank { "index.html" } ?: "index.html"
-                store.canvasSessionViews[skey] = "chat" to activeFile
             }
+            session.view = mode to activeFile
         }
         if (store.protocolReady) {
             probe(store, force = false)
@@ -366,16 +370,7 @@ class RoomCanvasController(
         if (isDarkSnapshot == isDark) return
         isDarkSnapshot = isDark
         if (mountReady) {
-            pushEventToWebView?.invoke("theme.changed", RoomCanvasRuntimeBundle.themeSnapshot(isDark, fabInsetPx))
-        }
-    }
-
-    fun updateFabInset(fabVisible: Boolean) {
-        val nextInset = if (fabVisible) 76 else 0
-        if (fabInsetPx == nextInset) return
-        fabInsetPx = nextInset
-        if (mountReady) {
-            pushEventToWebView?.invoke("theme.changed", RoomCanvasRuntimeBundle.themeSnapshot(isDarkSnapshot, nextInset))
+            pushEventToWebView?.invoke("theme.changed", RoomCanvasRuntimeBundle.themeSnapshot(isDark))
         }
     }
 
@@ -410,7 +405,6 @@ class RoomCanvasController(
         retryJob?.cancel(); retryJob = null
         probeJob?.cancel()
         val expectedScope = computeScope(store, room)
-        val prevSigs = files.associate { it.name to "${it.mtime}:${it.size}" }
         catalogLoading = true
         val roomWsId = store.roomWorkspaceId(room)
         probeJob = scope.launch {
@@ -449,15 +443,10 @@ class RoomCanvasController(
                         if (mountedFromCache) clearDiskCache()
                         handleCanvasFailure(store, mountedFile, "文件已移除或访问权限已变更")
                     } else {
-                        val prevSig = prevSigs[mountedFile]
-                        val nextSig = "${updated.mtime}:${updated.size}"
-                        val mv = mountedVersion
-                        val changedVsMounted = if (mv != null) {
-                            mv.first != updated.mtime || mv.second != updated.size
-                        } else {
-                            prevSig != null && prevSig != nextSig
-                        }
-                        if (changedVsMounted) {
+                        val changed = mountedPage?.mtime != updated.mtime || mountedPage?.size != updated.size
+                        if (reloadPending) {
+                            refreshPage(store, download = changed)
+                        } else if (changed) {
                             updateAvailable = RoomCanvasUpdateNotice(updated.name, updated.mtime, updated.size)
                         }
                     }
@@ -494,9 +483,16 @@ class RoomCanvasController(
                     checkedAtMs = System.currentTimeMillis()
                     catalogChecked = true
                     clearDiskCache()
+                    if (reloadPending) {
+                        handleCanvasFailure(store, activeFile, "文件已移除或访问权限已变更")
+                    }
                 } else {
                     catalogError = error.localizedMessage ?: "探测画布失败"
                     failedAtMs = System.currentTimeMillis()
+                    if (reloadPending) {
+                        refreshPage(store, download = false)
+                        showToast("无法检查新版，已刷新本地画布")
+                    }
                     retryJob = scope.launch {
                         delay(2500L)
                         probe(store, force = true)
@@ -518,7 +514,7 @@ class RoomCanvasController(
         val sameMounted = !fresh && mode == "canvas" && mountedFile == targetFile && mountedHTML != null && !mountLoading
         mode = "canvas"
         activeFile = targetFile
-        store.canvasSessionViews[storageKey(store)] = "canvas" to targetFile
+        session.view = mode to activeFile
         crashNotice = null
         if (updateAvailable?.file != targetFile) updateAvailable = null
         if (!sameMounted) {
@@ -527,21 +523,27 @@ class RoomCanvasController(
     }
 
     fun switchToChat(store: SummonStore) {
+        reloadPending = false
         clearPendingSend("已切回群聊")
         if (!mountReady) dispose(store)
         mode = "chat"
-        store.canvasSessionViews[storageKey(store)] = "chat" to activeFile
+        session.view = mode to activeFile
     }
 
-    fun switchFile(store: SummonStore, file: String, isDark: Boolean) {
-        dispose(store)
-        openCanvas(store, file = file, fresh = false, isDark = isDark)
+    fun reloadCanvas(store: SummonStore) {
+        if (!isCanvasActive || reloadPending || mountLoading) return
+        if (!mountReady || !store.protocolReady) {
+            refreshPage(store, download = !mountReady)
+            return
+        }
+        // An event may supersede a probe. Let the next completed catalog lookup serve this tap.
+        reloadPending = true
+        probe(store, force = true)
     }
 
-    fun reloadFresh(store: SummonStore, isDark: Boolean) {
-        updateAvailable = null
-        dispose(store)
-        openCanvas(store, file = activeFile, fresh = true, isDark = isDark)
+    private fun refreshPage(store: SummonStore, download: Boolean) {
+        loadCanvas(store, activeFile, fresh = download, isDark = isDarkSnapshot,
+            localPage = if (download) null else mountedPage)
     }
 
     fun dismissCrashNotice() {
@@ -663,7 +665,13 @@ class RoomCanvasController(
         }
     }
 
-    private fun loadCanvas(store: SummonStore, file: String, fresh: Boolean, isDark: Boolean) {
+    private fun loadCanvas(
+        store: SummonStore,
+        file: String,
+        fresh: Boolean,
+        isDark: Boolean,
+        localPage: CachedCanvasPage? = null,
+    ) {
         val room = store.room(roomID) ?: return
         if (room.isArchived || room.isHub) return
         loadJob?.cancel()
@@ -679,21 +687,22 @@ class RoomCanvasController(
         mountLoading = true
         mountReady = false
         mountProgressText = "正在读取画布…"
+        reloadPending = false
+        updateAvailable = null
         mountedFromCache = false
-        mountedVersion = null
-        pendingCacheSource = null
+        mountedPage = null
         writeBootSentinel(skey, "mounting", file)
 
         val wsId = store.roomWorkspaceId(room)
         loadJob = scope.launch {
             try {
                 val item = files.firstOrNull { it.name == file }
-                val cached = if (!fresh) readDiskCache(file) else null
+                val cached = if (fresh) null else localPage ?: readDiskCache(file)
                 val rawHtml: String = if (cached != null && cached.scope == expectedScope && cached.file == file &&
-                    (!catalogChecked || (item != null && item.mtime == cached.mtime && item.size == cached.size))
+                    (localPage != null || !catalogChecked || (item != null && item.mtime == cached.mtime && item.size == cached.size))
                 ) {
                     mountedFromCache = true
-                    mountedVersion = cached.mtime to cached.size
+                    mountedPage = cached
                     if (!catalogLoading) probe(store, force = false)
                     cached.html
                 } else {
@@ -702,8 +711,7 @@ class RoomCanvasController(
                     val decoded = res.bytes.toString(Charsets.UTF_8)
                     val mtime = res.revision?.let { (it + 500L) / 1000L } ?: item?.mtime ?: 0L
                     val size = res.bytes.size.toLong()
-                    mountedVersion = mtime to size
-                    pendingCacheSource = CachedCanvasPage(expectedScope, file, mtime, size, decoded)
+                    mountedPage = CachedCanvasPage(expectedScope, file, mtime, size, decoded)
                     decoded
                 }
                 if (mountID != nextMountId || scopeKey != expectedScope || mode != "canvas") return@launch
@@ -712,7 +720,7 @@ class RoomCanvasController(
                     return@launch
                 }
                 mountProgressText = "正在启动画布…"
-                mountedHTML = RoomCanvasRuntimeBundle.injectHTML(context, rawHtml, nextMountId, isDark, fabInsetPx)
+                mountedHTML = RoomCanvasRuntimeBundle.injectHTML(context, rawHtml, nextMountId, isDark)
                 startReadyDeadline(store, nextMountId, file)
             } catch (error: CancellationException) {
                 throw error
@@ -761,15 +769,12 @@ class RoomCanvasController(
         mountLoading = false
         readyTimerJob?.cancel(); readyTimerJob = null
         writeBootSentinel(storageKey(store), "ready", mountedFile)
-        pendingCacheSource?.let { page ->
-            writeDiskCache(page)
-            pendingCacheSource = null
-        }
+        if (!mountedFromCache) mountedPage?.let { writeDiskCache(it) }
         if (catalogChecked && !catalogLoading) {
             val liveItem = files.firstOrNull { it.name == mountedFile }
             if (liveItem != null) {
-                val mv = mountedVersion
-                if (mv != null && (mv.first != liveItem.mtime || mv.second != liveItem.size)) {
+                val page = mountedPage
+                if (page != null && (page.mtime != liveItem.mtime || page.size != liveItem.size)) {
                     updateAvailable = RoomCanvasUpdateNotice(liveItem.name, liveItem.mtime, liveItem.size)
                 }
             } else if (mountedFile.isNotEmpty()) {
@@ -787,7 +792,7 @@ class RoomCanvasController(
         dispose(store)
         mode = "chat"
         activeFile = file.ifBlank { "index.html" }
-        store.canvasSessionViews[storageKey(store)] = "chat" to activeFile
+        session.view = mode to activeFile
         crashNotice = "画布未能打开（$reason），已退回群聊。底层任务仍在继续。"
     }
 
@@ -800,13 +805,15 @@ class RoomCanvasController(
         mountedFile = ""
         mountLoading = false
         mountReady = false
-        pendingCacheSource = null
+        reloadPending = false
+        mountedPage = null
         if (clearSentinel) {
             writeBootSentinel(storageKey(store), null)
         }
     }
 
     fun cancelBackgroundWork() {
+        reloadPending = false
         probeJob?.cancel(); probeJob = null
         retryJob?.cancel(); retryJob = null
         debounceProbeJob?.cancel(); debounceProbeJob = null
@@ -884,7 +891,7 @@ class RoomCanvasController(
                     val snap = store.buildCanvasRoomSnapshot(
                         room = room,
                         loadedRoomFiles = roomFiles,
-                        theme = RoomCanvasRuntimeBundle.themeSnapshot(isDarkSnapshot, fabInsetPx),
+                        theme = RoomCanvasRuntimeBundle.themeSnapshot(isDarkSnapshot),
                     )
                     RoomCanvasRpcResponse(ok = true, result = snap)
                 }

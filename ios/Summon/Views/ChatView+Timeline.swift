@@ -64,6 +64,7 @@ extension ChatView {
 
     private var timelineRows: some View {
         let displayed = chatData.visibleMessages
+        let reportVisibility = !chatCoveredByCanvas
         let handoffMap = chatData.handoffsByTask
         let lastBotByTask = chatData.lastBotMsgIdByTask
         var lastAvatarBySender: [String: String] = [:]
@@ -89,13 +90,20 @@ extension ChatView {
             return timelineRow(item.element, previous: previous, isFirst: item.offset == 0,
                                handoffMap: handoffMap, lastBotByTask: lastBotByTask,
                                isLatestAvatarForSender: isLatest)
-                .onScrollVisibilityChange(threshold: 0.3) { isVisible in
-                    if isVisible {
-                        store.noteVisibleMessage(
-                            roomID: roomID,
-                            sequence: item.element.sequence,
-                            metas: item.element.effectiveDeliveryMetas
-                        )
+                .background {
+                    // Reattach the visibility observer when the canvas uncovers the timeline.
+                    if reportVisibility {
+                        Color.clear
+                            .allowsHitTesting(false)
+                            .onScrollVisibilityChange(threshold: 0.3) { isVisible in
+                                if isVisible {
+                                    store.noteVisibleMessage(
+                                        roomID: roomID,
+                                        sequence: item.element.sequence,
+                                        metas: item.element.effectiveDeliveryMetas
+                                    )
+                                }
+                            }
                     }
                 }
         }

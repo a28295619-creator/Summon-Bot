@@ -2,8 +2,12 @@ package org.lin0.relay
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -11,10 +15,12 @@ import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,6 +29,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -55,8 +62,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -64,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -172,7 +183,8 @@ fun ChatScreen(
     val ui = remember(roomID) { ChatRoomUi() }
     val viewport = remember { ChatViewport() }
     val context = LocalContext.current
-    val canvas = remember(roomID) { RoomCanvasController(roomID, context, scope) }
+    val canvasSession: RoomCanvasSession = viewModel(key = "${store.settings.storageKey}::${store.activeNodeID}::$roomID")
+    val canvas = remember(canvasSession) { RoomCanvasController(roomID, context, scope, canvasSession) }
     val chat = ChatRoomContext(store, roomID, room, scope, palette, ui, viewport)
     val timeline = chat.rememberTimeline(ui.hubFilter)
     val activity = chat.rememberActivity()
@@ -189,7 +201,7 @@ fun ChatScreen(
     val pickers = chat.rememberPickers()
     chat.ObserveTimeline(listState, dragging, timeline.visibleMessages)
 
-    LaunchedEffect(roomID, store.protocolReady, store.activeNodeID, store.historyEpoch, room?.isArchived, room?.isHub) {
+    LaunchedEffect(canvas, store.protocolReady, store.activeNodeID, store.historyEpoch, room?.isArchived, room?.isHub) {
         canvas.bootstrap(store, palette.isDark)
     }
     LaunchedEffect(palette.isDark) {
@@ -206,7 +218,7 @@ fun ChatScreen(
         if (canvasDataTick > 0) canvas.notifyRoomDataChanged()
     }
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, roomID) {
+    DisposableEffect(lifecycleOwner, canvas) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 canvas.probe(store, force = false)
@@ -224,59 +236,93 @@ fun ChatScreen(
     val topBarClearance = statusBarTop + 62.dp
     val bottomClearance = with(density) { viewport.composerHeightPx.toDp() }.coerceAtLeast(86.dp) + 12.dp
 
-    if (chat.supportsRoomCanvas() && canvas.isCanvasActive) {
-        chat.CanvasModeScreen(
-            canvas = canvas,
-            timeline = timeline,
-            listState = listState,
-            activity = activity,
-            ticker = ticker,
-            prompts = prompts,
-            draft = draft,
-            editor = editor,
-            pickers = pickers,
-            onBack = onBack,
-            onOpenModels = onOpenModels,
-            onJumpRoom = onJumpRoom,
+    val showingCanvas = chat.supportsRoomCanvas() && canvas.isCanvasActive
+    val focusManager = LocalFocusManager.current
+    BackHandler(enabled = showingCanvas && !ui.showDetails) { canvas.switchToChat(store) }
+
+    fun startCanvasDesign() {
+        val targetFile = canvas.resolvedDefaultFile(canvas.activeFile)
+        if (!store.startCanvasDesignMode(roomID, targetFile)) {
+            ui.localError = store.errorMessage
+        }
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize().background(palette.background).imePadding()) {
+        val totalWidth = maxWidth
+        val tablet = maxWidth >= 900.dp
+        val canSplit = tablet || (maxWidth >= 600.dp && maxWidth > maxHeight - topBarClearance)
+        val splitWidth = when {
+            !canSplit || canvas.splitChatCollapsed -> 0.dp
+            tablet -> canvas.splitChatWidth.dp.coerceIn(280.dp, maxWidth - 360.dp)
+            else -> (maxWidth * 0.42f).coerceIn(260.dp, 340.dp)
+        }
+        val showSplit = showingCanvas && splitWidth > 0.dp
+        val covered = showingCanvas && !showSplit
+        val chatOffset by animateFloatAsState(
+            targetValue = if (covered) -0.25f else 0f,
+            animationSpec = tween(320),
+            label = "Chat behind canvas",
         )
-    } else {
-        Box(Modifier.fillMaxSize().background(palette.background).imePadding()) {
-            chat.Stream(timeline, listState, topBarClearance, bottomClearance, onJumpRoom)
-            ChatHeader(
-                chat = chat,
+        LaunchedEffect(covered) {
+            if (covered) focusManager.clearFocus()
+        }
+        if (!covered) chat.ReportVisibleMessages(listState, timeline.visibleMessages)
+
+        // One chat list and composer serve both full-width and split layouts.
+        Column(
+            Modifier.align(Alignment.TopEnd)
+                .fillMaxHeight()
+                .width(if (showSplit) splitWidth else totalWidth)
+                .graphicsLayer { translationX = size.width * chatOffset }
+                .then(if (covered) Modifier.clearAndSetSemantics { } else Modifier),
+        ) {
+            if (showSplit) {
+                Box(Modifier.height(statusBarTop + 56.dp))
+                chat.CanvasSplitChatHeader(canvas)
+            }
+            Box(Modifier.fillMaxSize()) {
+                chat.Stream(timeline, listState, if (showSplit) 8.dp else topBarClearance, bottomClearance, onJumpRoom)
+                if (!showSplit) {
+                    ChatHeader(
+                        chat = chat,
+                        canvas = canvas,
+                        topBarClearance = topBarClearance,
+                        workingBotIDs = activity.workingBotIDs,
+                        onBack = onBack,
+                        onStartCanvasDesign = ::startCanvasDesign,
+                    )
+                }
+                if (!showingCanvas && chat.supportsRoomCanvas() && chat.hasAnyCanvasBanner(canvas)) {
+                    chat.CanvasNoticeBanners(
+                        canvas = canvas,
+                        onStartDesign = ::startCanvasDesign,
+                        onRevealChat = {},
+                        modifier = Modifier.align(Alignment.TopCenter).padding(top = topBarClearance),
+                    )
+                }
+                Column(
+                    Modifier.fillMaxWidth().align(Alignment.BottomCenter),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    chat.ScrollToBottom(listState)
+                    chat.ChatDock(
+                        timeline.visibleMessages, listState, activity, ticker, prompts, draft, editor, pickers, onOpenModels,
+                    )
+                }
+            }
+        }
+        AnimatedVisibility(
+            visible = showingCanvas,
+            enter = slideInHorizontally(tween(320)) { it },
+            exit = slideOutHorizontally(tween(320)) { it },
+        ) {
+            chat.CanvasModeScreen(
                 canvas = canvas,
-                topBarClearance = topBarClearance,
-                workingBotIDs = activity.workingBotIDs,
-                onBack = onBack,
-                onStartCanvasDesign = {
-                    val targetFile = canvas.resolvedDefaultFile(canvas.activeFile)
-                    if (!store.startCanvasDesignMode(roomID, targetFile)) {
-                        ui.localError = store.errorMessage
-                    }
-                },
+                totalWidth = totalWidth,
+                splitWidth = splitWidth,
+                canSplit = canSplit,
+                onStartDesign = ::startCanvasDesign,
             )
-            if (chat.supportsRoomCanvas() && chat.hasAnyCanvasBanner(canvas)) {
-                chat.CanvasNoticeBanners(
-                    canvas = canvas,
-                    onStartDesign = {
-                        val targetFile = canvas.resolvedDefaultFile(canvas.activeFile)
-                        if (!store.startCanvasDesignMode(roomID, targetFile)) {
-                            ui.localError = store.errorMessage
-                        }
-                    },
-                    onRevealChat = {},
-                    modifier = Modifier.align(Alignment.TopCenter).padding(top = topBarClearance),
-                )
-            }
-            Column(
-                Modifier.fillMaxWidth().align(Alignment.BottomCenter),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                chat.ScrollToBottom(listState)
-                chat.ChatDock(
-                    timeline.visibleMessages, listState, activity, ticker, prompts, draft, editor, pickers, onOpenModels,
-                )
-            }
         }
     }
     chat.ChatDialogs(draft.references)
@@ -363,6 +409,7 @@ private fun BoxScope.ChatHeader(
                 shadowElevation = 2.dp,
                 modifier = Modifier
                     .align(Alignment.Center)
+                    .padding(horizontal = if (supportsRoomCanvas()) 76.dp else 0.dp)
                     .clip(CircleShape)
                     .clickable { ui.showDetails = true },
             ) {

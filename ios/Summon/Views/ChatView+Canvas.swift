@@ -1,6 +1,4 @@
 import SwiftUI
-import PhotosUI
-import UniformTypeIdentifiers
 
 extension ChatView {
     var supportsRoomCanvas: Bool {
@@ -12,172 +10,91 @@ extension ChatView {
         colorScheme == .dark
     }
 
-    private var canvasFabUnreadCount: Int {
-        room?.unreadCount ?? 0
+    var showsRoomCanvas: Bool {
+        supportsRoomCanvas && canvasController.isCanvasActive
     }
 
-    private var canvasFabHasPending: Bool {
-        !chatData.unansweredStructuredPrompts.isEmpty
-            || chatData.unansweredOpenReply != nil
-            || chatData.waitingUserTask != nil
-            || !chatData.pendingInputExecutions.isEmpty
+    private var canvasSideSplitAvailable: Bool {
+        canvasStageSize.width >= 900
+            || (canvasStageSize.width >= 600 && canvasStageSize.width > canvasStageSize.height)
     }
 
-    @ViewBuilder
-    var canvasModePrincipalControl: some View {
-        HStack(spacing: 2) {
-            Button {
-                showCanvasChatSheet = false
-                canvasController.switchToChat(store: store)
-            } label: {
-                Text("群聊")
-                    .summonFont(.caption, weight: canvasController.isCanvasActive ? .medium : .semibold)
-                    .foregroundStyle(canvasController.isCanvasActive ? .secondary : .primary)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 5)
-                    .background(
-                        canvasController.isCanvasActive ? Color.clear : SummonTheme.surfaceElevated,
-                        in: Capsule()
-                    )
-            }
-            .buttonStyle(.plain)
+    var showsSplitChat: Bool {
+        showsRoomCanvas && canvasSideSplitAvailable && !canvasController.splitChatCollapsed
+    }
 
-            Button {
-                canvasController.openCanvas(store: store, isDark: canvasIsDark)
-            } label: {
-                Text("画布")
-                    .summonFont(.caption, weight: canvasController.isCanvasActive ? .semibold : .medium)
-                    .foregroundStyle(canvasController.isCanvasActive ? .primary : .secondary)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 5)
-                    .background(
-                        canvasController.isCanvasActive ? SummonTheme.surfaceElevated : Color.clear,
-                        in: Capsule()
-                    )
-            }
-            .buttonStyle(.plain)
+    var chatCoveredByCanvas: Bool {
+        showsRoomCanvas && !showsSplitChat
+    }
+
+    var canvasSplitWidth: CGFloat {
+        if canvasStageSize.width >= 900 {
+            return min(max(280, CGFloat(canvasController.splitChatWidth)), canvasStageSize.width - 360)
         }
-        .padding(3)
-        .glassEffect(.regular, in: Capsule())
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("切换群聊与画布")
+        return min(340, max(260, canvasStageSize.width * 0.42))
+    }
+
+    // The navigation bar supplies the glass for its leading and trailing items.
+    private var canvasEntryLabel: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "rectangle.3.group")
+            Text("画布")
+        }
+        .summonFont(.subheadline, weight: .medium)
     }
 
     @ViewBuilder
     var canvasTrailingToolbarControl: some View {
-        if canvasController.isCanvasActive {
-            canvasOptionsMenu(isCompactSplitCapable: canvasSideSplitAvailable) {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.primary)
-                    .frame(width: 32, height: 32)
-                    .glassEffect(.regular, in: Circle())
-            }
+        if showsRoomCanvas {
+            canvasOptionsMenu
         } else if canvasController.hasCanvasFiles {
             Button {
                 canvasController.openCanvas(store: store, isDark: canvasIsDark)
             } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "rectangle.3.group")
-                        .font(.system(size: 12, weight: .semibold))
-                    Text("画布")
-                        .summonFont(.caption, weight: .semibold)
-                }
-                .foregroundStyle(.primary)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .glassEffect(.regular, in: Capsule())
+                canvasEntryLabel
             }
-            .buttonStyle(SummonPressStyle(compact: true))
             .accessibilityLabel("打开画布")
         } else {
-            canvasOptionsMenu(isCompactSplitCapable: false) {
-                HStack(spacing: 4) {
-                    Image(systemName: "rectangle.3.group")
-                        .font(.system(size: 12, weight: .medium))
-                    Text("画布")
-                        .summonFont(.caption, weight: .medium)
+            Menu {
+                Button {
+                    beginCanvasDesignFromHost()
+                } label: {
+                    Label("让 AI 定制画布", systemImage: "pencil")
                 }
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .glassEffect(.regular, in: Capsule())
+                Button {
+                    canvasController.applyWorkbenchTemplate(store: store, isDark: canvasIsDark)
+                } label: {
+                    Label("套用工作台模板", systemImage: "square.stack.3d.up")
+                }
+                .disabled(canvasController.busyAction)
+            } label: {
+                canvasEntryLabel.foregroundStyle(.secondary)
             }
+            .accessibilityLabel("创建画布")
         }
     }
 
-    @ViewBuilder
-    private func canvasOptionsMenu<LabelView: View>(isCompactSplitCapable: Bool, @ViewBuilder label: () -> LabelView) -> some View {
-        let targetFile = canvasController.resolvedDefaultFile(preferred: canvasController.activeFile)
-        let fileHistory = canvasController.historyForActiveFile(targetFile)
-        let isCanvasHome = canvasController.homeIsCanvas && canvasController.homeFile == targetFile
-        Menu {
-            if canvasController.files.count > 1 {
-                Section("画布页面") {
-                    ForEach(canvasController.files) { item in
-                        let displayName = item.name.replacingOccurrences(of: "\\.html?$", with: "", options: [.regularExpression, .caseInsensitive])
-                        Button {
-                            canvasController.switchFile(store: store, file: item.name, isDark: canvasIsDark)
-                        } label: {
-                            Label(
-                                displayName,
-                                systemImage: canvasController.isCanvasActive && canvasController.activeFile == item.name ? "checkmark" : "doc.richtext"
-                            )
-                        }
-                    }
-                }
-            }
-            if isCompactSplitCapable && canvasController.isCanvasActive {
-                Button {
-                    canvasController.setSplitCollapsed(!canvasController.splitChatCollapsed, store: store)
-                } label: {
-                    Label(
-                        canvasController.splitChatCollapsed ? "展开右侧对话栏" : "收起右侧对话栏",
-                        systemImage: canvasController.splitChatCollapsed ? "sidebar.right" : "rectangle.expand.vertical"
-                    )
-                }
-            }
+    private var canvasOptionsMenu: some View {
+        let isHome = canvasController.homeIsCanvas && canvasController.homeFile == canvasController.activeFile
+        return Menu {
             Button {
-                beginCanvasDesignFromHost()
+                canvasController.reloadCanvas(store: store)
             } label: {
-                Label(canvasController.hasCanvasFiles ? "让 AI 改页面" : "让 AI 定制画布", systemImage: "pencil")
+                Label("重新加载", systemImage: "arrow.clockwise")
             }
-            Button {
-                canvasController.applyWorkbenchTemplate(store: store, isDark: canvasIsDark)
-            } label: {
-                Label("套用工作台模板", systemImage: "square.stack.3d.up")
-            }
-            .disabled(canvasController.busyAction)
-            if canvasController.hasCanvasFiles {
-                Button {
-                    canvasController.toggleHomePreference(store: store)
-                } label: {
-                    Label(isCanvasHome ? "恢复群聊为默认首页" : "设此画布为本端首页", systemImage: isCanvasHome ? "bubble.left" : "pin")
-                }
-            }
-            if canvasController.isCanvasActive {
-                Button {
-                    canvasController.reloadFresh(store: store, isDark: canvasIsDark)
-                } label: {
-                    Label("重新加载画布", systemImage: "arrow.clockwise")
-                }
-            }
-            if !fileHistory.isEmpty {
-                Button {
-                    canvasController.rollbackLatest(store: store, isDark: canvasIsDark)
-                } label: {
-                    Label("回滚上一版（\(fileHistory.count)）", systemImage: "clock.arrow.circlepath")
-                }
-                .disabled(canvasController.busyAction)
-            }
-            Divider()
+            .disabled(canvasController.reloadPending || canvasController.mountLoading)
             Button {
                 showDetails = true
             } label: {
                 Label("群聊设置", systemImage: "slider.horizontal.3")
             }
+            Button {
+                canvasController.toggleHomePreference(store: store)
+            } label: {
+                Label(isHome ? "取消设为首页" : "设置成首页", systemImage: isHome ? "pin.slash" : "pin")
+            }
         } label: {
-            label()
+            Image(systemName: "ellipsis")
         }
         .accessibilityLabel("画布选项")
     }
@@ -277,9 +194,10 @@ extension ChatView {
                 .summonFont(.caption, weight: .medium)
                 .foregroundStyle(.primary)
             Spacer(minLength: 4)
-            Button("立即刷新") {
-                canvasController.reloadFresh(store: store, isDark: canvasIsDark)
+            Button("重新加载") {
+                canvasController.reloadCanvas(store: store)
             }
+            .disabled(canvasController.reloadPending || canvasController.mountLoading)
             .summonFont(.caption, weight: .semibold)
             .buttonStyle(.borderedProminent)
             .tint(SummonTheme.ok)
@@ -371,145 +289,55 @@ extension ChatView {
         .overlay { RoundedRectangle(cornerRadius: 14).stroke(SummonTheme.ok.opacity(0.4), lineWidth: 0.9) }
     }
 
-    @ViewBuilder
-    var canvasWorkspaceStage: some View {
-        GeometryReader { geo in
-            let isTabletWide = geo.size.width >= 900
-            let isLandscapeSplit = geo.size.width >= 600 && geo.size.width > geo.size.height
-            let useSideSplit = isTabletWide || isLandscapeSplit
-            let showSplitChat = useSideSplit && !canvasController.splitChatCollapsed
-            let splitWidth: CGFloat = isTabletWide
-                ? min(max(280, CGFloat(canvasController.splitChatWidth)), max(280, geo.size.width - 360))
-                : min(340, max(260, geo.size.width * 0.42))
+    var canvasSplitChatHeader: some View {
+        HStack(spacing: 8) {
+            Text("群聊")
+                .summonFont(.caption, weight: .semibold)
+                .foregroundStyle(.secondary)
+            Spacer()
+            Button {
+                canvasController.setSplitCollapsed(true, store: store)
+            } label: {
+                Label("收起", systemImage: "arrow.right.to.line")
+                    .summonFont(.caption, weight: .medium)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(SummonTheme.hairline).frame(height: 0.6)
+        }
+    }
 
+    var canvasWorkspaceStage: some View {
+        HStack(spacing: 0) {
             VStack(spacing: 0) {
                 if hasAnyCanvasBanner {
                     canvasNoticeBanners
                 }
-                HStack(spacing: 0) {
-                    ZStack(alignment: .bottomTrailing) {
-                        canvasSurfaceView
-                        if !showSplitChat {
-                            canvasFloatingChatFab(useSplitExpand: useSideSplit)
-                                .padding(.trailing, 14)
-                                .padding(.bottom, 16)
-                        }
-                    }
+                canvasSurfaceView
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-                    if showSplitChat {
-                        if isTabletWide {
-                            canvasSplitDivider(totalWidth: geo.size.width)
-                        } else {
-                            Rectangle()
-                                .fill(SummonTheme.hairline)
-                                .frame(width: 0.8)
-                        }
-                        VStack(spacing: 0) {
-                            HStack(spacing: 8) {
-                                Text("群聊")
-                                    .summonFont(.caption, weight: .semibold)
-                                    .foregroundStyle(.secondary)
-                                Spacer()
-                                Button {
-                                    canvasController.setSplitCollapsed(true, store: store)
-                                } label: {
-                                    HStack(spacing: 3) {
-                                        Image(systemName: "arrow.right.to.line")
-                                            .font(.system(size: 11, weight: .semibold))
-                                        Text("收起")
-                                            .summonFont(.caption2, weight: .medium)
-                                    }
-                                    .foregroundStyle(.secondary)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 4)
-                                    .background(SummonTheme.surface, in: Capsule())
-                                }
-                                .buttonStyle(.plain)
-                            }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
-                            .overlay(alignment: .bottom) {
-                                Rectangle().fill(SummonTheme.hairline).frame(height: 0.6)
-                            }
-                            chatScrollTimeline.id(roomID)
-                            composer
-                        }
-                        .frame(width: splitWidth)
-                        .background(SummonTheme.background)
-                    }
+            }
+            if showsSplitChat {
+                if canvasStageSize.width >= 900 {
+                    canvasSplitDivider(totalWidth: canvasStageSize.width)
+                } else {
+                    Rectangle().fill(SummonTheme.hairline).frame(width: 0.8)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-            .onAppear {
-                canvasSideSplitAvailable = useSideSplit
-                canvasStageSize = geo.size
-                canvasController.updateFabInset(fabVisible: !showSplitChat)
-            }
-            .onChange(of: geo.size) { _, newSize in
-                canvasStageSize = newSize
-            }
-            .onChange(of: showSplitChat) { _, splitShown in
-                canvasController.updateFabInset(fabVisible: !splitShown)
-            }
-            .onChange(of: useSideSplit) { _, side in
-                canvasSideSplitAvailable = side
-                if side && showCanvasChatSheet {
-                    showCanvasChatSheet = false
+            } else if canvasSideSplitAvailable {
+                Button {
+                    canvasController.setSplitCollapsed(false, store: store)
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .frame(width: 28, height: 56)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("展开群聊栏")
             }
         }
-        .sheet(isPresented: $showCanvasChatSheet, onDismiss: {
-            if canvasPendingShowDetails {
-                canvasPendingShowDetails = false
-                showDetails = true
-            }
-        }) {
-            SummonDisplayContainer {
-                NavigationStack {
-                    VStack(spacing: 0) {
-                        chatScrollTimeline.id("sheet-\(roomID)")
-                        composer
-                    }
-                    .background(SummonTheme.background)
-                    .navigationTitle(title)
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .topBarLeading) {
-                            Button("群设置") {
-                                canvasPendingShowDetails = true
-                                showCanvasChatSheet = false
-                            }
-                            .summonFont(.subheadline)
-                        }
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("返回画布") {
-                                showCanvasChatSheet = false
-                            }
-                            .summonFont(.subheadline, weight: .semibold)
-                        }
-                    }
-                    .fileImporter(
-                        isPresented: Binding(get: { showFiles && showCanvasChatSheet }, set: { showFiles = $0 }),
-                        allowedContentTypes: [.item],
-                        allowsMultipleSelection: true
-                    ) { result in
-                        switch result {
-                        case .success(let urls): Task { await stageFiles(urls) }
-                        case .failure(let error): localError = error.localizedDescription
-                        }
-                    }
-                    .photosPicker(
-                        isPresented: Binding(get: { showPhotos && showCanvasChatSheet }, set: { showPhotos = $0 }),
-                        selection: $selectedPhotos,
-                        maxSelectionCount: max(1, 8 - files.count),
-                        matching: .images
-                    )
-                }
-            }
-            .presentationDetents([.fraction(0.74), .large])
-            .presentationDragIndicator(.visible)
-        }
+        .background(SummonTheme.background)
     }
 
     var hasAnyCanvasBanner: Bool {
@@ -553,67 +381,6 @@ extension ChatView {
     }
 
     @ViewBuilder
-    private func canvasFloatingChatFab(useSplitExpand: Bool) -> some View {
-        HStack(spacing: 0) {
-            Button {
-                if useSplitExpand {
-                    canvasController.setSplitCollapsed(false, store: store)
-                } else {
-                    showCanvasChatSheet = true
-                }
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "bubble.left.and.bubble.right.fill")
-                        .font(.system(size: 13, weight: .semibold))
-                    Text(useSplitExpand ? "展开对话" : "对话")
-                        .summonFont(.caption, weight: .semibold)
-                    if canvasFabUnreadCount > 0 {
-                        Text(canvasFabUnreadCount > 99 ? "99+" : "\(canvasFabUnreadCount)")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1)
-                            .background(Color(summonHex: "#DC2626"), in: Capsule())
-                    } else if canvasFabHasPending {
-                        Circle()
-                            .fill(Color(summonHex: "#EA580C"))
-                            .frame(width: 8, height: 8)
-                    }
-                }
-                .foregroundStyle(.primary)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 9)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-
-            Rectangle()
-                .fill(SummonTheme.hairline)
-                .frame(width: 0.8, height: 18)
-
-            Button {
-                beginCanvasDesignFromHost()
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "pencil")
-                        .font(.system(size: 12, weight: .semibold))
-                    Text("改页面")
-                        .summonFont(.caption, weight: .medium)
-                }
-                .foregroundStyle(.primary)
-                .padding(.horizontal, 11)
-                .padding(.vertical, 9)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-        }
-        .glassEffect(.regular, in: Capsule())
-        .shadow(color: Color.black.opacity(0.14), radius: 12, x: 0, y: 4)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("画布对话快捷栏")
-    }
-
-    @ViewBuilder
     private func canvasSplitDivider(totalWidth: CGFloat) -> some View {
         Rectangle()
             .fill(SummonTheme.hairline)
@@ -643,25 +410,8 @@ extension ChatView {
     }
 
     func beginCanvasDesignFromHost() {
-        let targetFile = (canvasController.isCanvasActive && !canvasController.mountedFile.isEmpty)
-            ? canvasController.mountedFile
-            : canvasController.resolvedDefaultFile(preferred: canvasController.activeFile)
-        var viewportHint: String? = nil
-        if canvasController.isCanvasActive && canvasStageSize.width > 0 && canvasStageSize.height > 0 {
-            let isTablet = canvasStageSize.width >= 900
-            let isLandscape = canvasStageSize.width > canvasStageSize.height
-            let formFactor = isTablet ? "iPad" : (isLandscape ? "iOS 横屏" : "iOS 竖屏")
-            let showSplit = canvasSideSplitAvailable && !canvasController.splitChatCollapsed
-            let splitWidth = isTablet
-                ? min(max(280, CGFloat(canvasController.splitChatWidth)), max(280, canvasStageSize.width - 360))
-                : min(340, max(260, canvasStageSize.width * 0.42))
-            let availW = Int((showSplit ? max(240, canvasStageSize.width - splitWidth) : canvasStageSize.width).rounded())
-            let availH = Int(canvasStageSize.height.rounded())
-            let layoutTag = showSplit ? "左右分屏" : "全屏画布/右下悬浮对话栏"
-            let themeTag = canvasIsDark ? "深色" : "浅色"
-            viewportHint = "\(formFactor) \(availW)×\(availH) · \(layoutTag) · \(themeTag)"
-        }
-        guard store.startCanvasDesignMode(roomID: roomID, file: targetFile, viewportHint: viewportHint) else {
+        let targetFile = canvasController.resolvedDefaultFile(preferred: canvasController.activeFile)
+        guard store.startCanvasDesignMode(roomID: roomID, file: targetFile) else {
             localError = store.errorMessage
             return
         }
@@ -669,10 +419,11 @@ extension ChatView {
     }
 
     func revealChatFromCanvas() {
-        if canvasController.isCanvasActive {
-            canvasController.setSplitCollapsed(false, store: store)
-            if !canvasSideSplitAvailable {
-                showCanvasChatSheet = true
+        if showsRoomCanvas {
+            if canvasSideSplitAvailable {
+                canvasController.setSplitCollapsed(false, store: store)
+            } else {
+                canvasController.switchToChat(store: store)
             }
         }
         composing = true

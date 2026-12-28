@@ -21,7 +21,7 @@ struct RoomCanvasRuntimeBundle: Decodable, Sendable {
         )
     }()
 
-    static func themeSnapshot(isDark: Bool, fabInsetPx: Int = 76) -> SummonJSONValue {
+    static func themeSnapshot(isDark: Bool) -> SummonJSONValue {
         let vars: [String: SummonJSONValue] = isDark
             ? [
                 "--bg": .string("#0B0C10"),
@@ -33,7 +33,7 @@ struct RoomCanvasRuntimeBundle: Decodable, Sendable {
                 "--line": .string("rgba(255,255,255,0.11)"),
                 "--accent": .string("#7FC2A0"),
                 "--hover": .string("rgba(255,255,255,0.06)"),
-                "--summon-canvas-fab-bottom": .string("\(max(0, fabInsetPx))px"),
+                "--summon-canvas-fab-bottom": .string("0px"),
             ]
             : [
                 "--bg": .string("#F8F6F1"),
@@ -45,7 +45,7 @@ struct RoomCanvasRuntimeBundle: Decodable, Sendable {
                 "--line": .string("rgba(31,29,26,0.10)"),
                 "--accent": .string("#5F7B6A"),
                 "--hover": .string("rgba(31,29,26,0.04)"),
-                "--summon-canvas-fab-bottom": .string("\(max(0, fabInsetPx))px"),
+                "--summon-canvas-fab-bottom": .string("0px"),
             ]
         return .object([
             "dark": .bool(isDark),
@@ -61,11 +61,11 @@ struct RoomCanvasRuntimeBundle: Decodable, Sendable {
         return raw.replacingOccurrences(of: "</", with: "<\\/")
     }
 
-    static func injectHTML(rawHtml: String, mountID: String, isDark: Bool, fabInsetPx: Int = 76) -> String {
+    static func injectHTML(rawHtml: String, mountID: String, isDark: Bool) -> String {
         let bundle = shared
         let cspMeta = "<meta http-equiv=\"Content-Security-Policy\" content=\"\(bundle.csp)\">"
         let mountLiteral = jsonLiteral(.string(mountID))
-        let themeLiteral = jsonLiteral(themeSnapshot(isDark: isDark, fabInsetPx: fabInsetPx))
+        let themeLiteral = jsonLiteral(themeSnapshot(isDark: isDark))
         let transportLiteral = "\"ios\""
         let sdkBody = bundle.sdkTemplate
             .replacingOccurrences(of: "__SUMMON_MOUNT_ID__", with: mountLiteral)
@@ -186,6 +186,7 @@ final class RoomCanvasController {
     private(set) var mountedHTML: String? = nil
     private(set) var mountedFile: String = ""
     private(set) var mountLoading = false
+    private(set) var reloadPending = false
     private(set) var mountReady = false
     private(set) var mountProgressText: String = "正在读取画布…"
     private(set) var crashNotice: String? = nil
@@ -206,9 +207,8 @@ final class RoomCanvasController {
     @ObservationIgnored private var scopeKey: String = ""
     @ObservationIgnored private var checkedAt: Date? = nil
     @ObservationIgnored private var failedAt: Date? = nil
-    @ObservationIgnored private var mountedVersion: (mtime: Int64, size: Int64)? = nil
+    @ObservationIgnored private var mountedPage: RoomCanvasCachedPage?
     @ObservationIgnored private var mountedFromCache = false
-    @ObservationIgnored private var pendingCacheSource: (scope: String, file: String, html: String, mtime: Int64, size: Int64)? = nil
     @ObservationIgnored private var dataRevisions: [String: CanvasDataRevision] = [:]
     @ObservationIgnored private var cachedRoomFiles: (fetchedAt: Date, items: [SummonJSONValue])? = nil
     @ObservationIgnored private var probeTask: Task<Void, Never>? = nil
@@ -218,7 +218,6 @@ final class RoomCanvasController {
     @ObservationIgnored private var readyTimerTask: Task<Void, Never>? = nil
     @ObservationIgnored private var toastTask: Task<Void, Never>? = nil
     @ObservationIgnored private var isDarkSnapshot = false
-    @ObservationIgnored private var fabInsetPx = 76
     @ObservationIgnored var pushEventToWebView: ((String, SummonJSONValue) -> Void)? = nil
 
     private let defaults = UserDefaults.standard
@@ -351,16 +350,7 @@ final class RoomCanvasController {
         guard isDarkSnapshot != isDark else { return }
         isDarkSnapshot = isDark
         if mountReady {
-            pushEventToWebView?("theme.changed", RoomCanvasRuntimeBundle.themeSnapshot(isDark: isDark, fabInsetPx: fabInsetPx))
-        }
-    }
-
-    func updateFabInset(fabVisible: Bool) {
-        let nextInset = fabVisible ? 76 : 0
-        guard fabInsetPx != nextInset else { return }
-        fabInsetPx = nextInset
-        if mountReady {
-            pushEventToWebView?("theme.changed", RoomCanvasRuntimeBundle.themeSnapshot(isDark: isDarkSnapshot, fabInsetPx: nextInset))
+            pushEventToWebView?("theme.changed", RoomCanvasRuntimeBundle.themeSnapshot(isDark: isDark))
         }
     }
 
@@ -393,7 +383,6 @@ final class RoomCanvasController {
         retryTask?.cancel(); retryTask = nil
         probeTask?.cancel()
         let expectedScope = computeScope(store: store, room: room)
-        let prevSigs = Dictionary(uniqueKeysWithValues: files.map { ($0.name, "\($0.mtime):\($0.size)") })
         catalogLoading = true
         let roomWsID = store.roomWorkspaceID(for: room)
         probeTask = Task { [weak self] in
@@ -426,20 +415,16 @@ final class RoomCanvasController {
                     self.activeFile = self.resolvedDefaultFile(preferred: self.activeFile)
                 }
                 if self.isCanvasActive && !self.mountLoading && !self.mountedFile.isEmpty {
-                    let updated = htmlFiles.first(where: { $0.name == self.mountedFile })
-                    if updated == nil {
-                        if self.mountedFromCache { self.clearDiskCache() }
-                        self.handleCanvasFailure(store: store, file: self.mountedFile, reason: "文件已移除或访问权限已变更")
-                    } else if let updated {
-                        let prevSig = prevSigs[self.mountedFile]
-                        let nextSig = "\(updated.mtime):\(updated.size)"
-                        let changedVsMounted: Bool = {
-                            if let mv = self.mountedVersion { return mv.mtime != updated.mtime || mv.size != updated.size }
-                            return prevSig != nil && prevSig != nextSig
-                        }()
-                        if changedVsMounted {
+                    if let updated = htmlFiles.first(where: { $0.name == self.mountedFile }) {
+                        let changed = self.mountedPage?.mtime != updated.mtime || self.mountedPage?.size != updated.size
+                        if self.reloadPending {
+                            self.refreshPage(store: store, download: changed)
+                        } else if changed {
                             self.updateAvailable = RoomCanvasUpdateNotice(file: updated.name, mtime: updated.mtime, size: updated.size)
                         }
+                    } else {
+                        if self.mountedFromCache { self.clearDiskCache() }
+                        self.handleCanvasFailure(store: store, file: self.mountedFile, reason: "文件已移除或访问权限已变更")
                     }
                 }
                 var historyItems: [RoomCanvasHistoryItem] = []
@@ -471,9 +456,16 @@ final class RoomCanvasController {
                     self.checkedAt = Date()
                     self.catalogChecked = true
                     self.clearDiskCache()
+                    if self.reloadPending {
+                        self.handleCanvasFailure(store: store, file: self.activeFile, reason: "文件已移除或访问权限已变更")
+                    }
                 } else {
                     self.catalogError = error.localizedDescription
                     self.failedAt = Date()
+                    if self.reloadPending {
+                        self.refreshPage(store: store, download: false)
+                        self.showToast("无法检查新版，已刷新本地画布")
+                    }
                     self.retryTask = Task { [weak self] in
                         try? await Task.sleep(for: .milliseconds(2500))
                         guard !Task.isCancelled, let self else { return }
@@ -499,6 +491,7 @@ final class RoomCanvasController {
     }
 
     func switchToChat(store: SummonStore) {
+        reloadPending = false
         clearPendingSend(reason: "已切回群聊")
         if !mountReady {
             dispose(store: store)
@@ -506,15 +499,20 @@ final class RoomCanvasController {
         mode = "chat"
     }
 
-    func switchFile(store: SummonStore, file: String, isDark: Bool) {
-        dispose(store: store)
-        openCanvas(store: store, file: file, fresh: false, isDark: isDark)
+    func reloadCanvas(store: SummonStore) {
+        guard isCanvasActive, !reloadPending, !mountLoading else { return }
+        guard mountReady, store.protocolReady else {
+            refreshPage(store: store, download: !mountReady)
+            return
+        }
+        // An event may supersede a probe. Let the next completed catalog lookup serve this tap.
+        reloadPending = true
+        probe(store: store, force: true)
     }
 
-    func reloadFresh(store: SummonStore, isDark: Bool) {
-        updateAvailable = nil
-        dispose(store: store)
-        openCanvas(store: store, file: activeFile, fresh: true, isDark: isDark)
+    private func refreshPage(store: SummonStore, download: Bool) {
+        loadCanvas(store: store, file: activeFile, fresh: download, isDark: isDarkSnapshot,
+                   localPage: download ? nil : mountedPage)
     }
 
     func dismissCrashNotice() {
@@ -627,7 +625,8 @@ final class RoomCanvasController {
         }
     }
 
-    func loadCanvas(store: SummonStore, file: String, fresh: Bool, isDark: Bool) {
+    private func loadCanvas(store: SummonStore, file: String, fresh: Bool, isDark: Bool,
+                            localPage: RoomCanvasCachedPage? = nil) {
         guard let room = store.room(id: roomID), !room.isArchived, !room.isHub else { return }
         loadTask?.cancel()
         readyTimerTask?.cancel()
@@ -642,9 +641,10 @@ final class RoomCanvasController {
         mountLoading = true
         mountReady = false
         mountProgressText = "正在读取画布…"
+        reloadPending = false
+        updateAvailable = nil
         mountedFromCache = false
-        mountedVersion = nil
-        pendingCacheSource = nil
+        mountedPage = nil
         saveBootSentinel(RoomCanvasBootSentinel(file: file, state: "mounting", at: Date().timeIntervalSince1970), key: skey)
 
         let wsID = store.roomWorkspaceID(for: room)
@@ -653,11 +653,12 @@ final class RoomCanvasController {
             do {
                 let rawHtml: String
                 let item = self.files.first(where: { $0.name == file })
-                if !fresh, let cached = self.readDiskCache(file: file), cached.scope == expectedScope, cached.file == file,
-                   (!self.catalogChecked || (item != nil && item?.mtime == cached.mtime && item?.size == cached.size)) {
+                if !fresh, let cached = localPage ?? self.readDiskCache(file: file),
+                   cached.scope == expectedScope, cached.file == file,
+                   (localPage != nil || !self.catalogChecked || (item?.mtime == cached.mtime && item?.size == cached.size)) {
                     rawHtml = cached.html
                     self.mountedFromCache = true
-                    self.mountedVersion = (cached.mtime, cached.size)
+                    self.mountedPage = cached
                     if !self.catalogLoading { self.probe(store: store, force: false) }
                 } else {
                     let res = try await self.downloadWithRetry(store: store, workspaceID: wsID, relPath: "canvas/\(file)")
@@ -668,8 +669,7 @@ final class RoomCanvasController {
                     rawHtml = decoded
                     let mtime = res.revision.map { ($0 + 500) / 1000 } ?? item?.mtime ?? 0
                     let size = Int64(res.data.count)
-                    self.mountedVersion = (mtime, size)
-                    self.pendingCacheSource = (expectedScope, file, rawHtml, mtime, size)
+                    self.mountedPage = RoomCanvasCachedPage(scope: expectedScope, file: file, mtime: mtime, size: size, html: rawHtml)
                 }
                 guard !Task.isCancelled, self.mountID == nextMountID, self.scopeKey == expectedScope, self.mode == "canvas" else { return }
                 guard !rawHtml.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -677,7 +677,7 @@ final class RoomCanvasController {
                     return
                 }
                 self.mountProgressText = "正在启动画布…"
-                self.mountedHTML = RoomCanvasRuntimeBundle.injectHTML(rawHtml: rawHtml, mountID: nextMountID, isDark: isDark, fabInsetPx: self.fabInsetPx)
+                self.mountedHTML = RoomCanvasRuntimeBundle.injectHTML(rawHtml: rawHtml, mountID: nextMountID, isDark: isDark)
                 self.startReadyDeadline(store: store, mountID: nextMountID, file: file)
             } catch {
                 guard !Task.isCancelled, self.mountID == nextMountID else { return }
@@ -723,13 +723,12 @@ final class RoomCanvasController {
         mountLoading = false
         readyTimerTask?.cancel(); readyTimerTask = nil
         saveBootSentinel(RoomCanvasBootSentinel(file: mountedFile, state: "ready", at: Date().timeIntervalSince1970), key: storageKey(store: store))
-        if let pending = pendingCacheSource {
-            writeDiskCache(RoomCanvasCachedPage(scope: pending.scope, file: pending.file, mtime: pending.mtime, size: pending.size, html: pending.html))
-            pendingCacheSource = nil
+        if !mountedFromCache, let page = mountedPage {
+            writeDiskCache(page)
         }
         if catalogChecked && !catalogLoading {
             if let liveItem = files.first(where: { $0.name == mountedFile }) {
-                if let mv = mountedVersion, (mv.mtime != liveItem.mtime || mv.size != liveItem.size) {
+                if let page = mountedPage, (page.mtime != liveItem.mtime || page.size != liveItem.size) {
                     updateAvailable = RoomCanvasUpdateNotice(file: liveItem.name, mtime: liveItem.mtime, size: liveItem.size)
                 }
             } else if !mountedFile.isEmpty {
@@ -759,13 +758,15 @@ final class RoomCanvasController {
         mountedFile = ""
         mountLoading = false
         mountReady = false
-        pendingCacheSource = nil
+        reloadPending = false
+        mountedPage = nil
         if clearSentinel {
             saveBootSentinel(nil, key: storageKey(store: store))
         }
     }
 
     func cancelBackgroundWork() {
+        reloadPending = false
         probeTask?.cancel(); probeTask = nil
         retryTask?.cancel(); retryTask = nil
         debounceProbeTask?.cancel(); debounceProbeTask = nil
@@ -833,7 +834,7 @@ final class RoomCanvasController {
                 let snap = store.buildCanvasRoomSnapshot(
                     room: room,
                     loadedRoomFiles: roomFiles,
-                    theme: RoomCanvasRuntimeBundle.themeSnapshot(isDark: isDarkSnapshot, fabInsetPx: fabInsetPx)
+                    theme: RoomCanvasRuntimeBundle.themeSnapshot(isDark: isDarkSnapshot)
                 )
                 return (true, snap, nil, nil)
             case "listFiles":

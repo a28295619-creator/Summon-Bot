@@ -69,7 +69,6 @@ class SummonStore(internal val app: Context) {
         internal set
     var roomCanvasDataTicks by mutableStateOf<Map<String, Int>>(emptyMap())
         internal set
-    internal val canvasSessionViews = mutableMapOf<String, Pair<String, String>>()
     var isLoading by mutableStateOf(false)
         internal set
     var isRefreshing by mutableStateOf(false)
@@ -462,7 +461,6 @@ class SummonStore(internal val app: Context) {
         pendingMessages = emptyList(); drafts = emptyMap(); draftAttachments = emptyMap(); draftMentions = emptyMap()
         draftReplies = emptyMap(); draftReferences = emptyMap(); draftTaskIds = emptyMap(); draftTaskTitles = emptyMap()
         canvasDesignModes = emptyMap(); canvasPrefills = emptyMap(); roomCanvasEvents = emptyMap(); roomCanvasLastEventType = emptyMap(); roomCanvasDataTicks = emptyMap()
-        canvasSessionViews.clear()
         activeRoomID = null; historyEpoch = null; lastSyncAt = null
         modelSummary = SummonJson.Null
         fieldActiveTensions = 0; fieldOpenIdeas = 0; openIdeas = emptyList(); proactiveSettings = SummonJson.Null; fieldOverview = SummonJson.Null; summonDetail = SummonJson.Null

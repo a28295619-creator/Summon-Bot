@@ -11,11 +11,8 @@ struct ChatView: View {
     let roomID: String
     var onJumpRoom: ((String) -> Void)? = nil
     @State var canvasController: RoomCanvasController
-    @State var showCanvasChatSheet = false
-    @State var canvasSideSplitAvailable = false
     @State var canvasStageSize: CGSize = .zero
     @State var canvasDragStartWidth: CGFloat? = nil
-    @State var canvasPendingShowDetails = false
     @State var canvasSendExpanded = false
     @State var hubFilter = "all"
     @State private var attachments: [SummonAttachment] = []
@@ -115,7 +112,7 @@ struct ChatView: View {
     var body: some View {
         conversation
         .fileImporter(
-            isPresented: Binding(get: { showFiles && !showCanvasChatSheet }, set: { showFiles = $0 }),
+            isPresented: $showFiles,
             allowedContentTypes: [.item],
             allowsMultipleSelection: true
         ) { result in
@@ -125,7 +122,7 @@ struct ChatView: View {
             }
         }
         .photosPicker(
-            isPresented: Binding(get: { showPhotos && !showCanvasChatSheet }, set: { showPhotos = $0 }),
+            isPresented: $showPhotos,
             selection: $selectedPhotos,
             maxSelectionCount: max(1, 8 - files.count),
             matching: .images
@@ -231,18 +228,40 @@ struct ChatView: View {
         }
     }
 
-    // Each mode embeds a composer. Keep both large view types out of the
-    // navigation and lifecycle modifiers that run on the room-opening stack.
-    private var roomContent: AnyView {
-        if supportsRoomCanvas && canvasController.isCanvasActive {
-            return AnyView(canvasWorkspaceStage)
-        }
-        return AnyView(VStack(spacing: 0) {
-            if supportsRoomCanvas && hasAnyCanvasBanner {
+    // Keep one timeline and composer mounted through the slide and in split view.
+    private var chatPane: AnyView {
+        AnyView(VStack(spacing: 0) {
+            if showsSplitChat {
+                canvasSplitChatHeader
+            } else if !showsRoomCanvas && supportsRoomCanvas && hasAnyCanvasBanner {
                 canvasNoticeBanners
             }
             chatScrollTimeline.id(roomID)
             composer
+        })
+    }
+
+    // Keep the animated layout out of the room-opening navigation and lifecycle stack.
+    private var roomContent: AnyView {
+        AnyView(ZStack(alignment: .trailing) {
+            chatPane
+                .frame(width: showsSplitChat ? canvasSplitWidth : nil)
+                .offset(x: chatCoveredByCanvas && !reduceMotion ? -canvasStageSize.width * 0.25 : 0)
+                .allowsHitTesting(!chatCoveredByCanvas)
+                .accessibilityHidden(chatCoveredByCanvas)
+
+            if showsRoomCanvas {
+                AnyView(canvasWorkspaceStage)
+                    .padding(.trailing, showsSplitChat ? canvasSplitWidth : 0)
+                    .transition(reduceMotion ? AnyTransition.opacity : .move(edge: .trailing))
+                    .zIndex(1)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+        .animation(reduceMotion ? .easeOut(duration: 0.15) : .easeInOut(duration: 0.32), value: showsRoomCanvas)
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { canvasStageSize = $0 }
+        .onChange(of: chatCoveredByCanvas) { _, covered in
+            if covered { composing = false }
         })
     }
 
@@ -251,6 +270,7 @@ struct ChatView: View {
         .background(SummonTheme.background)
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(showsRoomCanvas)
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar {
             roomToolbar
@@ -309,9 +329,27 @@ struct ChatView: View {
 
     @ToolbarContentBuilder
     private var roomToolbar: some ToolbarContent {
+        if showsRoomCanvas {
+            ToolbarItem(placement: .topBarLeading) {
+                Button {
+                    canvasController.switchToChat(store: store)
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "chevron.backward")
+                        Text("群聊")
+                    }
+                    .summonFont(.subheadline, weight: .semibold)
+                }
+                .accessibilityLabel("返回群聊")
+            }
+        }
         ToolbarItem(placement: .principal) {
-            if supportsRoomCanvas && canvasController.isCanvasActive {
-                canvasModePrincipalControl
+            if showsRoomCanvas {
+                Text(title)
+                    .summonFont(.subheadline, weight: .semibold)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .accessibilityAddTraits(.isHeader)
             } else {
                 Button { showDetails = true } label: {
                     HStack(spacing: 7) {
@@ -522,7 +560,7 @@ struct ChatView: View {
     }
 }
 
-// The timeline, canvas split and canvas sheet share the same draft and focus bindings.
+// The full-width and split chat share the same draft and focus bindings.
 private struct ChatMessageEditor: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme

@@ -145,6 +145,10 @@ internal fun ChatRoomContext.ObserveTimeline(listState: LazyListState, dragging:
                 }
             }
     }
+}
+
+@Composable
+internal fun ChatRoomContext.ReportVisibleMessages(listState: LazyListState, visibleMessages: List<SummonMessage>) {
     LaunchedEffect(roomID, visibleMessages) {
         val byKey = visibleMessages.associateBy { it.stableListID }
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String } }
