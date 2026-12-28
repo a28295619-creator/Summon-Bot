@@ -145,17 +145,22 @@ test('routine scheduling keeps retry backoff, explicit model recovery requires t
   assert.equal(conversation.binding.model.connection_id, 'model');
 });
 
-test('call recovery separates unsubmitted work from persisted calls and keeps only waits for this run', async () => {
+test('call recovery restores this run’s open waits and settles existing waits without recreating inline results', async () => {
   const { runtime, inbox, log } = fixture();
   delete runtime.recovery.recoverCalls;
   inbox.calls = () => [{ id: 'a', state: 'prepared' }, { id: 'b', state: 'submitting' }];
-  inbox.wait = () => null;
+  inbox.wait = id => id === 'right' ? { id, run_id: 'r', status: 'waiting' } : null;
   runtime.recovery.readFor = (_, ref) => ref.id === 'a' ? null : {
-    status: 'prepared', wait_refs: [{ run_id: 'other', id: 'wrong' }, { run_id: 'r', id: 'right', status: 'inline' }],
+    status: 'prepared', wait_refs: [
+      { run_id: 'other', id: 'wrong', status: 'waiting' },
+      { run_id: 'r', id: 'right', status: 'inline' },
+      { run_id: 'r', id: 'already-cleared', status: 'inline' },
+      { run_id: 'r', id: 'open', status: 'waiting' },
+    ],
   };
   inbox.store.putRecord = (_, item) => log.push([item.id, item.state ?? item.status]);
   await runtime.recovery.recoverCalls({ inbox, runId: 'r' });
-  assert.deepEqual(log, [['a', 'not_submitted'], ['b', 'unknown'], ['right', 'inline']]);
+  assert.deepEqual(log, [['a', 'not_submitted'], ['b', 'unknown'], ['right', 'inline'], ['open', 'waiting']]);
 });
 
 test('explicit retry targets the latest suspended run and clears both retry counters', () => {

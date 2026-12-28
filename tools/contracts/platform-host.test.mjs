@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { registerHooks } from 'node:module';
 import { botMaintenanceLeadId, botMaintenanceRoomId } from '../../capabilities/bot-management/roles.mjs';
+import { Calls, callRecords, waitRecords } from '../../capabilities/platform/calls.mjs';
+import { memory } from './platform-fixture.mjs';
 
 const base = new URL('../../capabilities/platform/', import.meta.url).href;
 const tag = process.env.NODE_TEST_CONTEXT === 'child-v8' ? '' : '?isolated-host';
@@ -46,7 +48,7 @@ const [settings, boot] = await loadServices();
 function services(deps, attached) {
   const {
     store, releaseRoot, models, emit, manager, projects, engines, capabilities, knowledge, deliveries,
-    nerves, capabilityProfile, dataRoot, selfUpdate, workspaceRecords, revokeSessions, calls,
+    nerves, capabilityProfile, dataRoot, selfUpdate, workspaceRecords, revokeSessions,
   } = deps;
   const getSecrets = () => attached.secrets;
   const getRuntime = () => attached.runtime;
@@ -58,8 +60,7 @@ function services(deps, attached) {
     store, dataRoot, models, emit, engines, deliveries, capabilityProfile, nerves, selfUpdate,
     startup, getRuntime, getSecrets, workspaceRecords, revokeSessions,
   });
-  const recover = () => boot.recoverCalls({ store, calls, manager, deliveries, getExec: () => attached.exec });
-  return { host, startup, recover };
+  return { host, startup };
 }
 
 function fixture() {
@@ -108,7 +109,6 @@ function fixture() {
       onHostInitialized: note('onboarding'), onConnectionChanged: note('connection'),
     },
     selfUpdate: { execute: async () => { throw new Error('no updates'); } },
-    calls: { bind: note('bind'), finish: note('finish') },
     workspaceRecords: () => [{ id: 'w', private: true }], revokeSessions: note('revoke'),
   };
   return { ...services(deps, attached), deps, attached, catalog, engine, log, names: () => log.map(row => row[0]) };
@@ -240,32 +240,53 @@ test('history scans, profile updates and unknown actions are constrained to thei
   await assert.rejects(manage({ action: 'other' }), { code: 'invalid_settings_action' });
 });
 
-test('call recovery commits interrupted records before settling bots, recovering the current executor and purging', () => {
-  const { deps, attached, recover, log, names } = fixture();
-  const { store, manager } = deps;
-  const rows = items => items.map(item => ({ data: JSON.stringify(item) }));
+test('call recovery commits interrupted records before settling bots, recovering the current executor and purging', t => {
+  const { store, events, emit, record } = memory(t);
+  const calls = new Calls({ store });
   const control = { state: 'paused', stop_status: 'pending', affected_targets: ['x'] };
-  const batches = [
-    rows([{ id: 'a', tool: 'create_bot', status: 'prepared' }, { id: 'b', tool: 'upload_attachment', status: 'prepared' },
-      { id: 'c', tool: 'stop_session', status: 'submitted', result: { targets: [] } }, { id: 'd', tool: 'open_session', status: 'prepared' }]),
-    rows([{ id: 'session', status: 'opening', latest_call_id: 'd', control }]), rows([{ id: 'conversation', control }]),
-  ];
-  store.db.prepare = () => ({ all: () => batches.shift() });
+  for (const call of [
+    { id: 'a', tool: 'create_bot', status: 'prepared' },
+    { id: 'b', tool: 'upload_attachment', status: 'prepared' },
+    { id: 'c', tool: 'stop_session', status: 'submitted', result: { targets: [] } },
+    { id: 'd', tool: 'open_session', status: 'prepared' },
+  ]) store.save(callRecords, { ...call, return_refs: [] });
+  store.save('platform-sessions', { id: 'session', status: 'opening', latest_call_id: 'd', control });
+  store.save('platform-conversations', { id: 'conversation', control });
   store.save('platform-bots', { id: 'bot-a' });
-  store.save('platform-calls', { id: 'd', status: 'not_submitted' });
-  store.list = () => [{ id: 'role', built_in_role: { id: 'stale' } }];
-  manager.view = bot => bot;
-  manager.list = () => [{ id: botMaintenanceLeadId, control }];
-  manager.settleStop = () => {
-    log.push(['settle']);
-    attached.exec = { recoverInterrupted: () => log.push(['recover']) };
+  store.save('platform-bots', { id: 'role', built_in_role: { id: 'stale' } });
+  store.save(waitRecords, { id: 'open', call_id: 'b', status: 'processed' });
+  store.save(waitRecords, { id: 'done', call_id: 'd', status: 'processed', result_position: 'p' });
+
+  const save = store.save.bind(store);
+  t.mock.method(store, 'save', (kind, item) => {
+    assert.ok(store.inTransaction);
+    if (kind === callRecords) emit('call', item.id, item.status ?? 'bound');
+    return save(kind, item);
+  });
+  let executor;
+  const manager = {
+    view: bot => bot,
+    list: () => [{ id: botMaintenanceLeadId, control }],
+    settleStop() {
+      assert.equal(store.inTransaction, false);
+      emit('settle');
+      executor = { recoverInterrupted: record('recover') };
+    },
   };
-  log.length = 0;
-  recover();
-  assert.deepEqual(names(), ['begin', 'bind', 'finish', 'finish', 'finish', 'save', 'save', 'save', 'save', 'commit', 'settle', 'recover', 'purge']);
-  assert.deepEqual(log.filter(([name]) => name === 'finish').map(([, id, status]) => [id, status]),
-    [['a', 'completed'], ['c', 'completed'], ['d', 'not_submitted']]);
+  boot.recoverCalls({ store, calls, manager, deliveries: { purgePausedDeliveries: record('purge') }, getExec: () => executor });
+  assert.deepEqual(events, [
+    ['call', 'a', 'bound'], ['call', 'a', 'completed'], ['call', 'c', 'completed'], ['call', 'd', 'not_submitted'],
+    ['settle'], ['recover'], ['purge'],
+  ]);
+  assert.deepEqual(calls.get('a').target, { kind: 'bot', id: 'bot-a' });
+  assert.equal(calls.get('b').status, 'prepared');
+  assert.equal(store.get(waitRecords, 'open').status, 'waiting');
+  assert.equal(store.get(waitRecords, 'done'), undefined);
+  const settled = calls.selectSettledWaitsStmt.all('d').map(row => JSON.parse(row.data));
+  assert.deepEqual(settled.map(wait => [wait.id, wait.status, wait.result_position]), [['done', 'processed', 'p']]);
+  assert.equal(store.get('platform-sessions', 'session').status, 'not_submitted');
   assert.deepEqual(store.get('platform-sessions', 'session').control, { state: 'active', stop_status: 'stopped' });
+  assert.deepEqual(store.get('platform-conversations', 'conversation').control, { state: 'active', stop_status: 'stopped' });
   assert.equal(store.get('platform-bots', 'role').built_in_role, null);
 });
 

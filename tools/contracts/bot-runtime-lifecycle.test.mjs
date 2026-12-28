@@ -28,6 +28,7 @@ const replacements = new Map([
     }
     receipt(id) { return { id, botId: this.botId }; }
     list() { return []; }
+    runsInStates() { return []; }
     pending() { return []; }
     schedulableConversations() { return []; }
     event() { return null; }
@@ -172,7 +173,6 @@ function setupRoutes(inbox, log, routes) {
   inbox.event = id => events.find(item => item.id === id);
   inbox.list = kind => kind === R.conversation ? [conversation] : [];
   inbox.createRun = (conv, rows) => log.push([conv.id, ...rows.map(row => row.id)]);
-  inbox.runsInStates = () => [];
   inbox.settleWait = () => {};
   inbox.store.putRecord = (_, item) => log.push([item.id, item.state]);
   return { conversation, pending };

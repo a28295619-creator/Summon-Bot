@@ -151,7 +151,13 @@ test('folder persistence scopes records by endpoint and keeps hidden and pinned 
 });
 
 test('conversation identities and search account for node, hidden rows, hub and system folders', () => {
-  sequence(block('var allEntries:'), 'store.onlineNodes.count > 1', 'store.mixedGroupRooms', 'store.isConnected && sameNode',
+  const directory = block('struct ConversationDirectory');
+  sequence(block('func liveStatus(', directory), 'guard !room.isArchived, store.isConnected else { return (false, nil) }',
+    'sameNode ? store.activitiesForRoom(room.id) : (room.activities ?? [])',
+    'sameNode ? (store.workStateForRoom(room.id)?.live_executions ?? store.activeExecutionsForRoom(room.id)) : (room.work_state?.live_executions ?? [])',
+    'SummonStore.workingExecutionStatuses.contains', 'items.isEmpty, sameNode, let opt = store.optimisticWorkForRoom(room.id)');
+  sequence(block('var allEntries:', directory), 'store.onlineNodes.count > 1', 'store.mixedGroupRooms',
+    'let sameNode = nodeID.isEmpty || nodeID == store.activeNodeID', 'liveStatus(for: room, sameNode: sameNode)',
     'multiOnline && !nodeID.isEmpty', '"room:\\(nodeID):\\(room.id)"', '$0.sortDate > $1.sortDate', 'localizedStandardCompare');
   sequence(block('var filteredEntries:'), 'return visibleEntries', '$0.title.localizedCaseInsensitiveContains', '$0.preview.localizedCaseInsensitiveContains');
   sequence(block('var nonHubProjectVisible:'), 'visibleEntries.filter', '!$0.isHub && !$0.isFocus');
