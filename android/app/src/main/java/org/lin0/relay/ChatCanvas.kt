@@ -357,6 +357,7 @@ internal fun ChatRoomContext.CanvasModeScreen(
                     (maxWidth * 0.42f).coerceIn(260.dp, 340.dp)
                 }
                 val density = LocalDensity.current
+                val totalWidthDp = maxWidth
 
                 Row(Modifier.fillMaxSize()) {
                     Box(Modifier.weight(1f).fillMaxHeight()) {
@@ -381,7 +382,6 @@ internal fun ChatRoomContext.CanvasModeScreen(
 
                     if (showSplitChat) {
                         if (isTabletWide) {
-                            val totalWidthDp = maxWidth
                             Box(
                                 Modifier
                                     .fillMaxHeight()

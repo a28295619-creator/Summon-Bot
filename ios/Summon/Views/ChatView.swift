@@ -233,7 +233,7 @@ struct ChatView: View {
         }
     }
 
-    private var conversation: some View {
+    private var conversationLayout: some View {
         Group {
             if supportsRoomCanvas && canvasController.isCanvasActive {
                 canvasWorkspaceStage
@@ -254,6 +254,10 @@ struct ChatView: View {
         .toolbar {
             roomToolbar
         }
+    }
+
+    private var conversationWithRoomLifecycle: some View {
+        conversationLayout
         .task(id: roomID) {
             nearBottom = true; userScrolling = false
             await store.selectRoom(roomID)
@@ -267,6 +271,10 @@ struct ChatView: View {
             store.deactivateRoom(roomID)
             canvasController.cancelBackgroundWork()
         }
+    }
+
+    private var conversationWithCanvasEvents: some View {
+        conversationWithRoomLifecycle
         .onChange(of: store.protocolReady) { _, ready in
             if ready { canvasController.bootstrap(store: store, isDark: colorScheme == .dark) }
         }
@@ -282,6 +290,10 @@ struct ChatView: View {
         .onChange(of: store.roomCanvasDataTicks[roomID] ?? 0) { _, _ in
             canvasController.notifyRoomDataChanged()
         }
+    }
+
+    private var conversation: some View {
+        conversationWithCanvasEvents
         .onChange(of: nextWorkingTickerItem, initial: true) { _, item in
             if completingTickerItem == nil { lastWorkingTickerItem = item }
         }
