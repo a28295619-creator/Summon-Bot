@@ -295,7 +295,8 @@ struct ConversationListView: View {
             let anyRunning = items.contains(where: \.isWorking)
             let anyConfirm = items.contains { $0.room.pending_prompt?.isStrongConfirm == true }
             let anyReply = !anyConfirm && items.contains { $0.room.pending_prompt != nil }
-            let anyUnread = items.contains { $0.room.attention?.has_unread == true }
+            let anyUnread = items.contains { $0.room.hasUnreadMessages }
+            let totalFocusUnread = items.reduce(0) { $0 + $1.room.unreadCount }
             let canExpandAll = focusDropdownOpen && items.count > 2
             let isWindowed = canExpandAll && !focusExpandedAll
             VStack(alignment: .leading, spacing: 6) {
@@ -348,9 +349,10 @@ struct ConversationListView: View {
                                     .foregroundStyle(anyConfirm ? Color.white : Color.orange)
                             }
                             if anyUnread {
-                                Circle()
-                                    .fill(anyConfirm ? Color(red: 0.918, green: 0.345, blue: 0.047) : Color.primary)
-                                    .frame(width: 7, height: 7)
+                                UnreadCrimsonBadge(
+                                    count: totalFocusUnread,
+                                    accentColor: anyConfirm ? Color(red: 0.918, green: 0.345, blue: 0.047) : nil
+                                )
                             }
                         }
                     } else if canExpandAll {
@@ -749,22 +751,13 @@ struct ConversationListView: View {
     }
 
     private var pinnedGrid: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: 3), spacing: 20) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .top), count: 3), spacing: 14) {
             ForEach(directory.pinnedEntries) { entry in
                 Button { openEntry(entry) } label: {
-                    VStack(spacing: 9) {
-                        rows.entryAvatar(entry, size: 74)
-                        Text(entry.title)
-                            .summonFont(.footnote, weight: .medium)
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 4)
+                    rows.pinnedTile(entry)
                 }
-                .buttonStyle(SummonPressStyle(compact: true))
-                .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 16))
+                .buttonStyle(.plain)
+                .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 17, style: .continuous))
                 .contextMenu {
                     entryContextMenu(entry)
                 } preview: {

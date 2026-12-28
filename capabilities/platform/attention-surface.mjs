@@ -30,6 +30,7 @@ export class AttentionSurface {
   #distinctUserDaysStmt = null;
   #latestEvidenceMsgStmt = null;
   #latestVisibleMsgStmt = null;
+  #unreadCountAfterSeqStmt = null;
   #lifecycleTensionStmt = null;
   #lastSweepMs = 0;
 
@@ -67,6 +68,20 @@ export class AttentionSurface {
         AND json_extract(data,'$.foldedIntoRoomId') IS NULL
         AND ${visibleToUserMessage}
       ORDER BY created_at DESC, rowid DESC LIMIT 1
+    `);
+    this.#unreadCountAfterSeqStmt = this.store.db.prepare(`
+      SELECT COUNT(*) AS count FROM (
+        SELECT rowid FROM records
+        WHERE kind='messages'
+          AND json_extract(data,'$.roomId')=?
+          AND rowid > ?
+          AND json_extract(data,'$.senderId') != 'user'
+          AND json_extract(data,'$.promptResponse') IS NULL
+          AND json_extract(data,'$.foldedIntoRoomId') IS NULL
+          AND COALESCE(json_extract(data,'$.card.kind'), '') != 'focus_handoff'
+          AND ${visibleToUserMessage}
+        LIMIT 100
+      )
     `);
     try {
       this.store.db.exec(`CREATE INDEX IF NOT EXISTS attention_field_subject_room ON records(json_extract(data,'$.subject'),json_extract(data,'$.room_id'),updated_at) WHERE kind='attention-field';`);
@@ -403,14 +418,15 @@ export class AttentionSurface {
     const nerves = this.getNerves?.();
     const viewing = Boolean(nerves?.isUserActivelyViewingRoom?.(id, nowMs));
     let unreadLock = false;
+    let unreadCount = 0;
     if (!viewing && !room.archivedAt) {
       const undisplayed = this.cognitionStore?.listUndisplayedResults?.({ user_id: 'user', room_id: id }) || [];
+      const readPos = this.store.get('client-read-positions', keyOf('room-read', 'user', id));
       if (undisplayed.length > 0) {
         unreadLock = true;
       } else {
         const latestVisible = this.#latestVisibleMsgStmt?.get(id) || null;
         if (latestVisible && latestVisible.senderId !== 'user' && latestVisible.cardKind !== 'focus_handoff') {
-          const readPos = this.store.get('client-read-positions', keyOf('room-read', 'user', id));
           if (readPos) {
             if (latestVisible.sequence > (readPos.last_read_seq || 0)) unreadLock = true;
           } else if (lifecycle === 'focus') {
@@ -420,6 +436,13 @@ export class AttentionSurface {
             if (msgMs > 0 && (nowMs - msgMs) < LEGACY_UNREAD_GRACE_MS) unreadLock = true;
           }
         }
+      }
+      if (unreadLock) {
+        const afterSeq = readPos
+          ? (readPos.last_read_seq || 0)
+          : Number(this.#latestEvidenceMsgStmt?.get(id)?.sequence || 0);
+        unreadCount = Number(this.#unreadCountAfterSeqStmt?.get(id, afterSeq)?.count || 0);
+        if (unreadCount === 0 && undisplayed.length > 0) unreadCount = undisplayed.length;
       }
     }
 
@@ -443,6 +466,7 @@ export class AttentionSurface {
       promote_suggested: promoteSuggested,
       ...(horizon ? { resurface_at: horizon.resurface_at, ...(horizon.resurface_reason ? { resurface_reason: horizon.resurface_reason } : {}) } : {}),
       _viewing: viewing,
+      _unread_count: unreadCount,
       _locks: { pinned: pinnedLock, action: actionLock, interaction: interactionLock, unread: unreadLock },
     };
   }
@@ -454,6 +478,7 @@ export class AttentionSurface {
       last_evidence_at: res.last_evidence_at,
       keep_alive_locked: res.keep_alive_locked,
       has_unread: Boolean(res._locks?.unread),
+      unread_count: Number(res._unread_count || 0),
       promote_suggested: res.promote_suggested,
       ...(res.resurface_at ? { resurface_at: res.resurface_at } : {}),
       ...(res.resurface_reason ? { resurface_reason: res.resurface_reason } : {}),

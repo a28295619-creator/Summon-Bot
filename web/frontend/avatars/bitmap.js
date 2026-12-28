@@ -22,7 +22,7 @@ function refreshThemeTokens() {
 function detectRingKind(el) {
   if (!el.closest('.group-face')) return '';
   if (el.closest('.chat-title-pill')) return 'pill';
-  if (el.closest('.group-tile.selected')) return 'active';
+  if (el.closest('.group-tile.selected, .pinned-tile.selected')) return 'active';
   return 'base';
 }
 

@@ -248,6 +248,41 @@ export function roomLiveActivities(room) {
       updatedAt: parseTimestampMs(act.updated_at || act.started_at),
     });
   }
+  for (const exec of room.work_state?.live_executions || []) {
+    if (!LIVE_EXEC_STATUSES.has(exec.status)) continue;
+    const rawBotId = exec.execution_actor?.id || exec.bot_id || '';
+    const key = rawBotId || exec.id || exec.execution_ref?.id;
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    const knownBot = Boolean(rawBotId && botById(rawBotId));
+    const needsInput = ['needs_input', 'awaiting_input'].includes(exec.status);
+    const text = needsInput
+      ? (exec.pending_requests?.[0]?.question ? `等待输入：${exec.pending_requests[0].question}` : '等待你的输入')
+      : formatLiveStatusText(exec.live_progress || exec.work_summary || '正在执行任务');
+    items.push({
+      botId: knownBot ? rawBotId : null,
+      name: knownBot ? nameOf(rawBotId) : (exec.execution_actor?.name || exec.engine || '工作引擎'),
+      text,
+      workSummary: exec.work_summary || null,
+      phase: needsInput ? 'waiting_input' : 'session',
+      ref: exec.execution_ref || null,
+      startedAt: parseTimestampMs(exec.created_at),
+      updatedAt: parseTimestampMs(exec.updated_at || exec.created_at),
+    });
+  }
+  if (!items.length && room.work_state?.summary?.live) {
+    const summary = room.work_state.summary;
+    items.push({
+      botId: null,
+      name: summary.title || '工作中',
+      text: formatLiveStatusText(summary.detail || summary.progress || summary.title || '正在执行任务'),
+      workSummary: summary.detail || summary.title || null,
+      phase: 'session',
+      ref: null,
+      startedAt: parseTimestampMs(summary.started_at),
+      updatedAt: parseTimestampMs(summary.started_at),
+    });
+  }
   if (!items.length && sameNode) {
     const opt = ui.optimisticRoomWork?.[room.id];
     if (opt && Date.now() - opt.startedAt <= 12000 && botById(opt.botId)) {
@@ -269,5 +304,5 @@ export function roomLiveActivities(room) {
 export function roomWorkingBotIds(room) {
   const live = ui.streamConnected && !ui.connectionNotice;
   if (!live || !room?.id || isArchivedRoom(room)) return new Set();
-  return new Set(roomLiveActivities(room).map(item => item.botId));
+  return new Set(roomLiveActivities(room).map(item => item.botId).filter(Boolean));
 }

@@ -222,6 +222,7 @@ struct SummonRoomAttention: Codable, Equatable, Sendable {
     var last_evidence_at: String?
     var keep_alive_locked: Bool?
     var has_unread: Bool? = nil
+    var unread_count: Int? = nil
     var promote_suggested: Bool?
 }
 
@@ -268,6 +269,8 @@ struct SummonRoom: Codable, Identifiable, Equatable, Sendable {
     var isFocus: Bool { resolvedRoomLifecycle == "focus" }
     var isArchived: Bool { !(archived_at ?? "").isEmpty }
     var isShelved: Bool { !(shelved_at ?? "").isEmpty && !isArchived }
+    var unreadCount: Int { max(0, attention?.unread_count ?? 0) }
+    var hasUnreadMessages: Bool { !isArchived && (attention?.has_unread == true || unreadCount > 0) }
     var resolvedShelfPolicy: String {
         if isHub || isMaintenance { return "pinned" }
         switch shelf_policy {

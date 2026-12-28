@@ -48,21 +48,31 @@ export function roomUnreadInfo(room) {
     };
   }
   const markers = roomReadMarkers(), last = room.lastMessage;
+  const serverCount = Number(room.attention?.unread_count);
+  const resolvedServerCount = Number.isFinite(serverCount) && serverCount > 0 ? serverCount : 0;
   if (!markers[room.id] && room.attention?.has_unread === false) {
     return { count: 0, hasUnread: false, html: '' };
   }
   if (last?.createdAt && last.senderId !== 'user' && compareMessagePosition(last, markers[room.id]) > 0) {
     const known = ui.messageCache.get(room.id)?.messages?.filter(message => message.senderId !== 'user' && compareMessagePosition(message, markers[room.id]) > 0).length || 0;
-    if (known > 0) {
+    const badgeCount = known > 0 ? known : (room.attention?.has_unread ? resolvedServerCount : 0);
+    if (badgeCount > 0) {
       return {
-        count: known,
+        count: badgeCount,
         hasUnread: true,
-        html: `<span class="unread-count" aria-label="${known} 条未读">${known > 99 ? '99+' : known}</span>`,
+        html: `<span class="unread-count" aria-label="${badgeCount} 条未读">${badgeCount > 99 ? '99+' : badgeCount}</span>`,
       };
     }
     return { count: 0, hasUnread: true, html: '<i class="unread-dot" aria-label="有新消息"></i>' };
   }
   if (room.attention?.has_unread && last?.senderId !== 'user' && (!last?.createdAt || !markers[room.id] || compareMessagePosition(last, markers[room.id]) > 0)) {
+    if (resolvedServerCount > 0) {
+      return {
+        count: resolvedServerCount,
+        hasUnread: true,
+        html: `<span class="unread-count" aria-label="${resolvedServerCount} 条未读">${resolvedServerCount > 99 ? '99+' : resolvedServerCount}</span>`,
+      };
+    }
     return { count: 0, hasUnread: true, html: '<i class="unread-dot" aria-label="有新消息"></i>' };
   }
   return { count: 0, hasUnread: false, html: '' };
@@ -151,13 +161,74 @@ export function buildHomeEntries(sourceRooms = state.rooms) {
   }
   return entries.sort((a, b) => String(b.sortDate).localeCompare(String(a.sortDate)) || a.title.localeCompare(b.title, 'zh-Hans-CN'));
 }
+function pinnedTilePreview(entry) {
+  const room = entry?.room;
+  if (!room) return entry?.preview || '';
+  if (entry.running || entry.hasWaitingInput) {
+    const live = roomLivePreview(room);
+    if (live) {
+      if (live.hasWaitingInput) return cleanHubSpeech(live.primary?.text || '') || live.preview;
+      const detail = cleanHubSpeech(
+        live.primary?.workSummary
+        || live.primary?.text
+        || room.work_state?.summary?.detail
+        || room.work_state?.summary?.title
+        || '',
+      );
+      return detail || live.preview;
+    }
+    return entry.preview || '工作中…';
+  }
+  const pp = !entry.archived ? room.pending_prompt : null;
+  if (pp) {
+    const promptBody = cleanHubSpeech(pp.preview || pp.title || '');
+    if (promptBody) return promptBody;
+  }
+  const last = room.lastMessage;
+  if (!last) return entry.preview || '';
+  if (last.card) {
+    const label = last.card.source_room_name || last.card.title || (last.card.kind === 'reminder' ? '提醒' : last.card.kind === 'idea' ? '建议' : '动态');
+    const cardBody = cleanHubSpeech(messagePreview(last));
+    return cardBody ? `${label}：${cardBody}` : label;
+  }
+  const body = cleanHubSpeech(messagePreview(last));
+  if (!body) return entry.preview || '';
+  return last.senderId === 'user' ? `我：${body}` : body;
+}
+
 export function renderHomePinnedTile(entry) {
-  const avatarHtml = groupAvatar(entry.room, 60, `pinned:group:${entry.nodeId || ''}:${entry.id}`);
-  const badge = entry.room ? unreadRoomBadge(entry.room) : '';
+  const avatarHtml = groupAvatar(entry.room, 58, `pinned:group:${entry.nodeId || ''}:${entry.id}`);
+  const pp = !entry.archived ? entry.room?.pending_prompt : null;
+  const isConfirm = Boolean(pp && ['confirm', 'permission', 'secret'].includes(pp.kind));
+  const isReply = Boolean(!isConfirm && (pp || entry.hasWaitingInput));
+  const unread = entry.room ? roomUnreadInfo(entry.room) : { count: 0, hasUnread: false, html: '' };
+  const hasAlert = Boolean(unread.hasUnread || isConfirm || isReply || entry.running);
+  const stickerHtml = isConfirm
+    ? '<span class="pinned-tile-sticker is-confirm">待确认</span>'
+    : isReply
+      ? '<span class="pinned-tile-sticker is-reply">等你回复</span>'
+      : entry.running
+        ? '<span class="pinned-tile-sticker is-working"><i class="pinned-tile-sticker-dot" aria-hidden="true"></i>工作中</span>'
+        : '';
   const speedBolt = renderSidebarSpeedBolt(entry.room);
-  return `<button type="button" class="pinned-tile ${entry.selected ? 'selected' : ''}" data-action="select-room" data-id="${esc(entry.id)}" data-node-id="${esc(entry.nodeId || '')}" data-home-key="${esc(entry.key)}" title="${esc(entry.title)}${entry.nodeName ? ' · ' + esc(entry.nodeName) : ''}">
-    <span class="pinned-tile-avatar">${avatarHtml}${badge}</span>
+  const previewText = hasAlert ? pinnedTilePreview(entry) : '';
+  const tooltipParts = [entry.title];
+  if (entry.nodeName) tooltipParts.push(entry.nodeName);
+  if (entry.preview) tooltipParts.push(entry.preview);
+  const cls = [
+    'pinned-tile',
+    entry.selected ? 'selected' : '',
+    hasAlert ? 'has-alert is-lifted' : '',
+    unread.hasUnread ? 'has-unread' : '',
+    isConfirm ? 'is-confirm' : '',
+    isReply ? 'is-reply' : '',
+    entry.running ? 'is-working' : '',
+    stickerHtml ? 'has-sticker' : '',
+  ].filter(Boolean).join(' ');
+  return `<button type="button" class="${cls}" data-action="select-room" data-id="${esc(entry.id)}" data-node-id="${esc(entry.nodeId || '')}" data-home-key="${esc(entry.key)}" ${entry.selected ? 'aria-current="page"' : ''} title="${esc(tooltipParts.join(' · '))}">
+    <span class="pinned-tile-avatar">${avatarHtml}${unread.html}${stickerHtml}</span>
     <span class="pinned-tile-title-row"><span class="pinned-tile-title">${esc(entry.title)}</span>${speedBolt}</span>
+    ${previewText ? `<span class="pinned-tile-preview">${esc(previewText)}</span>` : ''}
   </button>`;
 }
 export function renderHomeEntryRow(entry, { showArchivedBadge = false, showShelfBadge = false } = {}) {

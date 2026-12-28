@@ -114,6 +114,36 @@ internal data class HomeEntry(
     val isWorking: Boolean,
 ) {
     val roomId: String get() = room.id
+    val pinnedPreview: String
+        get() {
+            if (isWorking) {
+                val liveExec = room.workState?.liveExecutions.orEmpty().firstOrNull {
+                    it["status"].stringValue in setOf("opening", "running", "submitted", "waiting", "queued", "needs_input", "awaiting_input")
+                }
+                val execText = SummonMarkdown.stripMarkdown(
+                    liveExec?.get("live_progress")?.string ?: liveExec?.get("work_summary")?.string.orEmpty(),
+                    singleLine = true,
+                )
+                if (execText.isNotEmpty()) return execText
+                val summaryText = SummonMarkdown.stripMarkdown(
+                    room.workState?.summary?.detail ?: room.workState?.summary?.title.orEmpty(),
+                    singleLine = true,
+                )
+                if (summaryText.isNotEmpty()) return summaryText
+                return preview
+            }
+            val pending = room.pendingPrompt?.takeIf { !room.isArchived }
+            if (pending != null) {
+                val text = SummonMarkdown.stripMarkdown(pending.preview ?: pending.title.orEmpty(), singleLine = true)
+                if (text.isNotEmpty()) return text
+            }
+            val last = room.lastMessage
+            if (last != null) {
+                val body = messageSummary(last)
+                if (body.isNotEmpty()) return if (last.senderId == "user") "我：$body" else body
+            }
+            return preview
+        }
 }
 
 @Composable
@@ -133,8 +163,19 @@ internal fun HomeContext.rememberEntries(): List<HomeEntry> {
                 val sameNode = nodeId.isEmpty() || nodeId == store.activeNodeID
                 val workingIDs = if (store.isConnected && sameNode) store.workingBotIDsForRoom(room.id) else emptySet()
                 val activeBot = store.bots.firstOrNull { it.id in workingIDs }
+                val hasLiveExec = !room.isArchived && store.isConnected && (
+                    room.workState?.summary?.live == true
+                        || room.workState?.liveExecutions.orEmpty().any {
+                            it["status"].stringValue in setOf("opening", "running", "submitted", "waiting", "queued", "needs_input", "awaiting_input")
+                        }
+                )
+                val isWorkingRoom = activeBot != null || hasLiveExec
                 val summary = when {
                     activeBot != null -> if (room.isFocus && (activeBot.id == room.leadBotId || activeBot.name == "Summon")) "正在思考与处理…" else "${activeBot.name} · 正在处理…"
+                    hasLiveExec -> SummonMarkdown.stripMarkdown(
+                        room.workState?.summary?.detail ?: room.workState?.summary?.title.orEmpty(),
+                        singleLine = true,
+                    ).ifEmpty { "正在执行任务…" }
                     last != null && last.card != null -> {
                         val c = last.card
                         val src = c["source_room_name"].string ?: c["title"].string ?: when (c["kind"].string) {
@@ -176,7 +217,7 @@ internal fun HomeContext.rememberEntries(): List<HomeEntry> {
                     isFocus = room.isFocus,
                     isShelved = room.isShelved,
                     isArchived = room.isArchived,
-                    isWorking = activeBot != null,
+                    isWorking = isWorkingRoom,
                 )
             }
             .sortedWith(compareByDescending<HomeEntry> { it.sortDate }.thenBy { it.title })

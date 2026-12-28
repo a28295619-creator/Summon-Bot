@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -57,6 +58,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
 private fun Modifier.listEdgeFade(topClearance: Dp, bottomClearance: Dp): Modifier =
@@ -279,6 +281,9 @@ private fun HomeContext.HubAnchor(hubEntry: HomeEntry) {
                     if (hubEntry.timestamp.isNotEmpty()) {
                         Text(hubEntry.timestamp, style = MaterialTheme.typography.labelSmall, color = palette.textTertiary)
                     }
+                    if (hubEntry.room.hasUnreadMessages) {
+                        UnreadCrimsonBadge(count = hubEntry.room.unreadCount)
+                    }
                 }
                 Text(
                     hubEntry.preview,
@@ -301,7 +306,8 @@ private fun HomeContext.FocusNotesSection(focusEntries: List<HomeEntry>) {
     val anyRunning = focusEntries.any { it.isWorking }
     val anyConfirm = focusEntries.any { it.room.pendingPrompt?.isStrongConfirm == true }
     val anyReply = !anyConfirm && focusEntries.any { it.room.pendingPrompt != null }
-    val anyUnread = focusEntries.any { it.room.attention?.hasUnread == true }
+    val anyUnread = focusEntries.any { it.room.hasUnreadMessages }
+    val totalFocusUnread = focusEntries.sumOf { it.room.unreadCount }
 
     Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 6.dp)) {
         Row(
@@ -362,11 +368,9 @@ private fun HomeContext.FocusNotesSection(focusEntries: List<HomeEntry>) {
                         }
                     }
                     if (anyUnread) {
-                        Box(
-                            Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(if (anyConfirm) Color(0xFFEA580C) else MaterialTheme.colorScheme.onSurface),
+                        UnreadCrimsonBadge(
+                            count = totalFocusUnread,
+                            accentColor = if (anyConfirm) Color(0xFFEA580C) else null,
                         )
                     }
                 }
@@ -450,15 +454,16 @@ private fun HomeContext.FocusNoteCard(focus: HomeEntry) {
     val pending = focus.room.pendingPrompt?.takeIf { !focus.room.isArchived }
     val isConfirm = pending?.isStrongConfirm == true
     val hasPending = pending != null
-    val hasUnread = focus.room.attention?.hasUnread == true
+    val hasUnread = focus.room.hasUnreadMessages
     val isLifted = focus.isWorking || hasPending || hasUnread
     val shape = RoundedCornerShape(13.dp)
     val confirmColor = Color(0xFFEA580C)
+    val alertRed = if (palette.isDark) Color(0xFFFF453A) else Color(0xFFE53535)
     val dotColor = when {
         isConfirm -> confirmColor
         hasPending -> Color(0xFFD97706)
         focus.isWorking -> palette.ok
-        hasUnread -> MaterialTheme.colorScheme.onSurface
+        hasUnread -> alertRed
         else -> palette.textTertiary.copy(alpha = 0.45f)
     }
     val cardColor = when {
@@ -536,11 +541,9 @@ private fun HomeContext.FocusNoteCard(focus: HomeEntry) {
                         }
                     }
                     if (hasUnread) {
-                        Box(
-                            Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(if (isConfirm) confirmColor else MaterialTheme.colorScheme.onSurface),
+                        UnreadCrimsonBadge(
+                            count = focus.room.unreadCount,
+                            accentColor = if (isConfirm) confirmColor else null,
                         )
                     }
                 }
@@ -575,32 +578,124 @@ private fun HomeContext.FocusNoteCard(focus: HomeEntry) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun HomeContext.PinnedShelf(pinnedEntries: List<HomeEntry>) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         pinnedEntries.chunked(3).forEach { rowItems ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
                 rowItems.forEach { entry ->
-                    Column(
-                        Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
-                            .combinedClickable(
-                                onClick = { openEntry(entry) },
-                                onLongClick = { ui.swipedRowKey = null; ui.actionEntry = entry },
-                            )
-                            .padding(vertical = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(9.dp),
-                    ) {
-                        HomeEntryAvatar(entry, store.bots, 74.dp)
-                        Text(
-                            entry.title,
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
+                    PinnedTile(entry, Modifier.weight(1f))
                 }
                 repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun HomeContext.PinnedTile(entry: HomeEntry, modifier: Modifier = Modifier) {
+    val pending = entry.room.pendingPrompt?.takeIf { !entry.room.isArchived }
+    val isConfirm = pending?.isStrongConfirm == true
+    val isReply = !isConfirm && pending != null
+    val hasUnread = entry.room.hasUnreadMessages
+    val unreadCount = entry.room.unreadCount
+    val isActive = hasUnread || isConfirm || isReply || entry.isWorking
+    val hasSticker = isConfirm || isReply || entry.isWorking
+
+    val confirmColor = Color(0xFFEA580C)
+    val shape = RoundedCornerShape(17.dp)
+    val cutoutColor = palette.background
+
+    Column(
+        modifier
+            .clip(shape)
+            .combinedClickable(
+                onClick = { openEntry(entry) },
+                onLongClick = { ui.swipedRowKey = null; ui.actionEntry = entry },
+            )
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Box(
+            Modifier.padding(bottom = if (hasSticker) 4.dp else 0.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            HomeEntryAvatar(entry, store.bots, 68.dp, background = cutoutColor)
+            if (hasUnread) {
+                UnreadCrimsonBadge(
+                    count = unreadCount,
+                    cutoutColor = cutoutColor,
+                    large = true,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(
+                            x = if (unreadCount > 0) 6.dp else 2.dp,
+                            y = if (unreadCount > 0) (-4).dp else (-1).dp,
+                        ),
+                )
+            }
+            if (hasSticker) {
+                val stickerFill = when {
+                    isConfirm -> confirmColor
+                    isReply -> Color(0xFFD97706)
+                    else -> palette.ok
+                }
+                val stickerLabel = when {
+                    isConfirm -> "待确认"
+                    isReply -> "等你回复"
+                    else -> "工作中"
+                }
+                Row(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .offset(y = 5.dp)
+                        .clip(CircleShape)
+                        .background(stickerFill)
+                        .border(2.dp, cutoutColor, CircleShape)
+                        .padding(horizontal = 6.dp, vertical = 1.5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    if (!isConfirm && !isReply && entry.isWorking) {
+                        Box(Modifier.size(5.dp).clip(CircleShape).background(Color.White))
+                    }
+                    Text(
+                        stickerLabel,
+                        color = Color.White,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+        Text(
+            entry.title,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
+            ),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
+        if (isActive) {
+            Text(
+                entry.pinnedPreview,
+                fontSize = 11.sp,
+                lineHeight = 14.5.sp,
+                color = if (entry.isWorking && !isConfirm && !isReply) palette.ok else palette.textSecondary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }

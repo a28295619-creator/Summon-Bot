@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -46,10 +47,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 
 @Composable
-internal fun HomeEntryAvatar(entry: HomeEntry, bots: List<SummonBot>, size: Dp) {
+internal fun HomeEntryAvatar(
+    entry: HomeEntry,
+    bots: List<SummonBot>,
+    size: Dp,
+    background: Color = LocalSummonPalette.current.background,
+) {
     val store = LocalSummonStore.current
     val sameNode = entry.nodeId.isEmpty() || entry.nodeId == store?.activeNodeID
     val workingIDs = if (sameNode && store?.isConnected == true && !entry.room.isArchived) {
@@ -59,9 +66,55 @@ internal fun HomeEntryAvatar(entry: HomeEntry, bots: List<SummonBot>, size: Dp) 
         entry.room,
         bots,
         size,
+        background = background,
         workingBotIDs = workingIDs,
         animated = sameNode && !entry.room.isArchived,
     )
+}
+
+@Composable
+internal fun UnreadCrimsonBadge(
+    count: Int,
+    modifier: Modifier = Modifier,
+    accentColor: Color? = null,
+    cutoutColor: Color? = null,
+    large: Boolean = false,
+) {
+    val palette = LocalSummonPalette.current
+    val fillColor = accentColor ?: if (palette.isDark) Color(0xFFFF453A) else Color(0xFFE53535)
+    if (count > 0) {
+        val cutout = if (cutoutColor != null) (if (large) 2.5.dp else 2.dp) else 0.dp
+        val height = (if (large) 21.dp else 18.dp) + cutout * 2
+        val borderMod = if (cutoutColor != null) Modifier.border(cutout, cutoutColor, CircleShape) else Modifier
+        Box(
+            modifier
+                .defaultMinSize(minWidth = height, minHeight = height)
+                .clip(CircleShape)
+                .background(fillColor)
+                .then(borderMod)
+                .padding(horizontal = (if (large) 6.dp else 5.dp) + cutout),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                if (count > 99) "99+" else "$count",
+                color = Color.White,
+                fontSize = if (large) 11.sp else 10.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+        }
+    } else {
+        val cutout = if (cutoutColor != null) (if (large) 2.5.dp else 1.5.dp) else 0.dp
+        val size = (if (large) 11.5.dp else 8.5.dp) + cutout * 2
+        val borderMod = if (cutoutColor != null) Modifier.border(cutout, cutoutColor, CircleShape) else Modifier
+        Box(
+            modifier
+                .size(size)
+                .clip(CircleShape)
+                .background(fillColor)
+                .then(borderMod),
+        )
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -234,12 +287,18 @@ private fun RowScope.ConversationSummary(entry: HomeEntry, bots: List<SummonBot>
                 Text(entry.timestamp, color = palette.textTertiary, style = MaterialTheme.typography.labelSmall)
             }
         }
-        Text(
-            entry.preview,
-            color = if (entry.isWorking) palette.warn else palette.textSecondary,
-            style = MaterialTheme.typography.bodySmall,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                entry.preview,
+                color = if (entry.isWorking) palette.warn else palette.textSecondary,
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (entry.room.hasUnreadMessages) {
+                UnreadCrimsonBadge(count = entry.room.unreadCount)
+            }
+        }
     }
 }

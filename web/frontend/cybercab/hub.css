@@ -183,8 +183,8 @@ html.dark .summon-hub-row.selected {
   height: 18px;
   padding: 0 5px;
   border-radius: 999px;
-  background: var(--ink);
-  color: var(--bg);
+  background: var(--alert-red, #e53535);
+  color: #fff;
   font-size: calc(10.5px * var(--ui-font-scale, 1));
   font-weight: 700;
   display: inline-flex;
@@ -381,8 +381,8 @@ html.dark .focus-note-card.selected {
   height: 18px;
   padding: 0 5px;
   border-radius: 999px;
-  background: var(--ink);
-  color: var(--bg);
+  background: var(--alert-red, #e53535);
+  color: #fff;
   font-size: calc(10.5px * var(--ui-font-scale, 1));
   font-weight: 700;
   display: inline-flex;
@@ -415,7 +415,7 @@ html.dark .focus-note-card.selected {
   animation: hubFocusPulse 1.8s ease-in-out infinite;
 }
 .focus-note-dot.is-unread {
-  background: var(--ink);
+  background: var(--alert-red, #e53535);
 }
 .focus-note-title {
   flex: 1;

@@ -19,6 +19,35 @@ struct HomeEntry: Identifiable {
 
     var id: String { key }
     var roomID: String { room.id }
+
+    var pinnedPreview: String {
+        if isWorking {
+            if let liveExec = (room.work_state?.live_executions ?? []).first(where: {
+                SummonStore.workingExecutionStatuses.contains($0["status"].stringValue)
+            }) {
+                let raw = liveExec["live_progress"].string ?? liveExec["work_summary"].string ?? ""
+                let clean = SummonMarkdown.stripMarkdown(raw, singleLine: true)
+                if !clean.isEmpty { return clean }
+            }
+            let summary = SummonMarkdown.stripMarkdown(
+                room.work_state?.summary?.detail ?? room.work_state?.summary?.title ?? "",
+                singleLine: true
+            )
+            if !summary.isEmpty { return summary }
+            return preview
+        }
+        if let pending = room.pending_prompt, !room.isArchived {
+            let text = SummonMarkdown.stripMarkdown(pending.preview ?? pending.title ?? "", singleLine: true)
+            if !text.isEmpty { return text }
+        }
+        if let last = room.lastMessage {
+            let body = last.previewText
+            if !body.isEmpty {
+                return last.senderId == "user" ? "我：\(body)" : body
+            }
+        }
+        return preview
+    }
 }
 
 @MainActor
@@ -59,6 +88,9 @@ struct ConversationRows {
                             .summonFont(.caption2)
                             .foregroundStyle(.tertiary)
                     }
+                    if hubEntry.room.hasUnreadMessages {
+                        UnreadCrimsonBadge(count: hubEntry.room.unreadCount)
+                    }
                 }
                 Text(hubEntry.preview)
                     .summonFont(.footnote)
@@ -78,6 +110,12 @@ struct ConversationRows {
 
     func focusNoteCard(_ entry: HomeEntry) -> some View {
         FocusNoteCardView(entry: entry)
+    }
+
+    func pinnedTile(_ entry: HomeEntry) -> some View {
+        PinnedTileView(entry: entry) { ringBg in
+            entryAvatar(entry, size: 68, background: ringBg)
+        }
     }
 
     func entryRowLabel(_ entry: HomeEntry) -> some View {
@@ -123,11 +161,17 @@ struct ConversationRows {
                             .foregroundStyle(.tertiary)
                     }
                 }
-                Text(entry.preview)
-                    .summonFont(.subheadline)
-                    .foregroundStyle(entry.isWorking ? Color.orange : Color.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                HStack(alignment: .center, spacing: 8) {
+                    Text(entry.preview)
+                        .summonFont(.subheadline)
+                        .foregroundStyle(entry.isWorking ? Color.orange : Color.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Spacer(minLength: 4)
+                    if entry.room.hasUnreadMessages {
+                        UnreadCrimsonBadge(count: entry.room.unreadCount)
+                    }
+                }
             }
         }
         .contentShape(Rectangle())
@@ -179,14 +223,19 @@ struct FocusNoteCardView: View {
     }
     private var isConfirm: Bool { pending?.isStrongConfirm == true }
     private var hasPending: Bool { pending != nil }
-    private var hasUnread: Bool { entry.room.attention?.has_unread == true }
+    private var hasUnread: Bool { entry.room.hasUnreadMessages }
     private var isLifted: Bool { entry.isWorking || hasPending || hasUnread }
+    private var alertRed: Color {
+        colorScheme == .dark
+            ? Color(red: 1.0, green: 0.271, blue: 0.227)
+            : Color(red: 0.898, green: 0.208, blue: 0.208)
+    }
 
     private var dotColor: Color {
         if isConfirm { return Color(red: 0.918, green: 0.345, blue: 0.047) }
         if hasPending { return Color.orange }
         if entry.isWorking { return SummonTheme.ok }
-        if hasUnread { return Color.primary }
+        if hasUnread { return alertRed }
         return Color.secondary.opacity(0.32)
     }
 
@@ -245,9 +294,7 @@ struct FocusNoteCardView: View {
                             .lineLimit(1)
                     }
                     if hasUnread {
-                        Circle()
-                            .fill(isConfirm ? Color(red: 0.918, green: 0.345, blue: 0.047) : Color.primary)
-                            .frame(width: 7, height: 7)
+                        UnreadCrimsonBadge(count: entry.room.unreadCount, accentColor: isConfirm ? Color(red: 0.918, green: 0.345, blue: 0.047) : nil)
                     }
                 }
                 HStack(alignment: .center, spacing: 8) {
@@ -288,6 +335,136 @@ struct FocusNoteCardView: View {
             )
         }
         .contentShape(Rectangle())
+    }
+}
+
+struct UnreadCrimsonBadge: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let count: Int
+    var accentColor: Color? = nil
+    var cutoutColor: Color? = nil
+    var large: Bool = false
+
+    private var fillColor: Color {
+        if let accentColor { return accentColor }
+        return colorScheme == .dark
+            ? Color(red: 1.0, green: 0.271, blue: 0.227)
+            : Color(red: 0.898, green: 0.208, blue: 0.208)
+    }
+
+    var body: some View {
+        if count > 0 {
+            let height: CGFloat = large ? 22 : 18
+            Text(count > 99 ? "99+" : "\(count)")
+                .font(.system(size: large ? 11.5 : 10.5, weight: .bold))
+                .monospacedDigit()
+                .foregroundStyle(.white)
+                .padding(.horizontal, large ? 7 : 5)
+                .frame(minWidth: height, minHeight: height)
+                .background(fillColor, in: Capsule())
+                .overlay {
+                    if let cutoutColor {
+                        Capsule().stroke(cutoutColor, lineWidth: large ? 2.5 : 2)
+                    }
+                }
+                .shadow(color: large ? fillColor.opacity(0.34) : .clear, radius: large ? 5 : 0, x: 0, y: large ? 2 : 0)
+        } else {
+            let diameter: CGFloat = large ? 12.5 : 8.5
+            Circle()
+                .fill(fillColor)
+                .frame(width: diameter, height: diameter)
+                .overlay {
+                    if let cutoutColor {
+                        Circle().stroke(cutoutColor, lineWidth: large ? 2.5 : 1.5)
+                    }
+                }
+                .shadow(color: large ? fillColor.opacity(0.45) : .clear, radius: large ? 4 : 0, x: 0, y: 0)
+        }
+    }
+}
+
+struct PinnedTileView<Avatar: View>: View {
+    let entry: HomeEntry
+    let avatar: (Color) -> Avatar
+
+    private var pending: SummonPendingPrompt? {
+        entry.room.isArchived ? nil : entry.room.pending_prompt
+    }
+    private var isConfirm: Bool { pending?.isStrongConfirm == true }
+    private var isReply: Bool { !isConfirm && pending != nil }
+    private var hasUnread: Bool { entry.room.hasUnreadMessages }
+    private var unreadCount: Int { entry.room.unreadCount }
+    private var isActive: Bool { hasUnread || isConfirm || isReply || entry.isWorking }
+    private var hasSticker: Bool { isConfirm || isReply || entry.isWorking }
+
+    private var confirmOrange: Color { Color(red: 0.918, green: 0.345, blue: 0.047) }
+
+    var body: some View {
+        let cutout = SummonTheme.background
+        VStack(spacing: 5) {
+            ZStack {
+                avatar(cutout)
+                    .overlay(alignment: .topTrailing) {
+                        if hasUnread {
+                            UnreadCrimsonBadge(count: unreadCount, cutoutColor: cutout, large: true)
+                                .offset(x: unreadCount > 0 ? 6 : 3, y: unreadCount > 0 ? -4 : -1)
+                        }
+                    }
+                    .overlay(alignment: .bottom) {
+                        if isConfirm {
+                            stickerPill("待确认", fill: confirmOrange, cutout: cutout, showDot: false)
+                                .offset(y: 5)
+                        } else if isReply {
+                            stickerPill("等你回复", fill: Color.orange, cutout: cutout, showDot: false)
+                                .offset(y: 5)
+                        } else if entry.isWorking {
+                            stickerPill("工作中", fill: SummonTheme.ok, cutout: cutout, showDot: true)
+                                .offset(y: 5)
+                        }
+                    }
+            }
+            .padding(.bottom, hasSticker ? 4 : 0)
+
+            Text(entry.title)
+                .summonFont(.footnote, weight: isActive ? .semibold : .medium)
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .multilineTextAlignment(.center)
+
+            if isActive {
+                Text(entry.pinnedPreview)
+                    .font(.system(size: 11))
+                    .foregroundStyle((entry.isWorking && !isConfirm && !isReply) ? SummonTheme.ok : Color.secondary)
+                    .lineLimit(2)
+                    .truncationMode(.tail)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 4)
+        .padding(.vertical, 6)
+        .contentShape(Rectangle())
+    }
+
+    private func stickerPill(_ text: String, fill: Color, cutout: Color, showDot: Bool) -> some View {
+        HStack(spacing: 3) {
+            if showDot {
+                Circle()
+                    .fill(Color.white)
+                    .frame(width: 5, height: 5)
+            }
+            Text(text)
+                .font(.system(size: 9.5, weight: .bold))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 1.5)
+        .background(fill, in: Capsule())
+        .overlay { Capsule().strokeBorder(cutout, lineWidth: 2) }
+        .shadow(color: Color.black.opacity(0.14), radius: 3, x: 0, y: 1.5)
     }
 }
 

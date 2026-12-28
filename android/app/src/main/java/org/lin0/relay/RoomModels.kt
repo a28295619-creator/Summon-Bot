@@ -198,6 +198,7 @@ data class SummonRoomAttention(
     val lastEvidenceAt: String? = null,
     val keepAliveLocked: Boolean = false,
     val hasUnread: Boolean = false,
+    val unreadCount: Int = 0,
     val promoteSuggested: Boolean = false,
 ) {
     fun toJson(): SummonJson = SummonJson.obj(
@@ -205,6 +206,7 @@ data class SummonRoomAttention(
         "last_evidence_at" to lastEvidenceAt.strOrNull(),
         "keep_alive_locked" to SummonJson.Bool(keepAliveLocked),
         "has_unread" to SummonJson.Bool(hasUnread),
+        "unread_count" to SummonJson.Num(unreadCount.toDouble()),
         "promote_suggested" to SummonJson.Bool(promoteSuggested),
     )
 
@@ -216,6 +218,7 @@ data class SummonRoomAttention(
                 lastEvidenceAt = json["last_evidence_at"].string,
                 keepAliveLocked = json["keep_alive_locked"].bool == true,
                 hasUnread = json["has_unread"].bool == true,
+                unreadCount = (json["unread_count"].int ?: 0).coerceAtLeast(0),
                 promoteSuggested = json["promote_suggested"].bool == true,
             )
         }
@@ -260,6 +263,8 @@ data class SummonRoom(
     val isFocus: Boolean get() = resolvedRoomLifecycle == "focus"
     val isArchived: Boolean get() = !archivedAt.isNullOrBlank()
     val isShelved: Boolean get() = !shelvedAt.isNullOrBlank() && !isArchived
+    val unreadCount: Int get() = (attention?.unreadCount ?: 0).coerceAtLeast(0)
+    val hasUnreadMessages: Boolean get() = !isArchived && (attention?.hasUnread == true || unreadCount > 0)
     val resolvedShelfPolicy: String get() = when {
         isHub || isMaintenance -> "pinned"
         shelfPolicy in setOf("auto", "pinned", "quiet_background") -> shelfPolicy!!

@@ -19,6 +19,13 @@ struct ConversationDirectory {
             let sameNode = nodeID.isEmpty || nodeID == store.activeNodeID
             let workingIDs = store.isConnected && sameNode ? store.workingBotIDsForRoom(room.id) : []
             let activeBot = store.bots.first { workingIDs.contains($0.id) }
+            let hasLiveExec = !room.isArchived && store.isConnected && (
+                room.work_state?.summary?.live == true
+                || (room.work_state?.live_executions ?? []).contains {
+                    SummonStore.workingExecutionStatuses.contains($0["status"].stringValue)
+                }
+            )
+            let isWorkingRoom = activeBot != nil || hasLiveExec
             let singleLine: String
             let fullText: String
             if let activeBot {
@@ -27,6 +34,14 @@ struct ConversationDirectory {
                 } else {
                     singleLine = "\(activeBot.name) · 正在处理…"
                 }
+                let raw = SummonMarkdown.stripMarkdown(last?.content ?? "", singleLine: false)
+                fullText = raw.isEmpty ? singleLine : raw
+            } else if hasLiveExec {
+                let summaryText = SummonMarkdown.stripMarkdown(
+                    room.work_state?.summary?.detail ?? room.work_state?.summary?.title ?? "",
+                    singleLine: true
+                )
+                singleLine = summaryText.isEmpty ? "正在执行任务…" : summaryText
                 let raw = SummonMarkdown.stripMarkdown(last?.content ?? "", singleLine: false)
                 fullText = raw.isEmpty ? singleLine : raw
             } else if let last {
@@ -69,7 +84,7 @@ struct ConversationDirectory {
                 isFocus: room.isFocus,
                 isShelved: room.isShelved,
                 isArchived: room.isArchived,
-                isWorking: activeBot != nil
+                isWorking: isWorkingRoom
             )
         }
         .sorted {

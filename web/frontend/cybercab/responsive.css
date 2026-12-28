@@ -34,13 +34,31 @@
   grid-template-columns: 1fr !important; gap: 6px !important; justify-items: center;
 }
 .app-shell.sidebar-collapsed .pinned-tile {
+  --pinned-cutout: var(--sidebar);
+  --ring-c: var(--group-ring);
   width: 52px; height: 52px; padding: 4px; border-radius: 15px; justify-content: center;
+  background: transparent !important; border-color: transparent !important; box-shadow: none !important;
 }
-.app-shell.sidebar-collapsed .pinned-tile-title { display: none !important; }
+.app-shell.sidebar-collapsed .pinned-tile.selected {
+  --pinned-cutout: var(--group-ring-active);
+  --ring-c: var(--group-ring-active);
+  background: var(--active) !important;
+}
+.app-shell.sidebar-collapsed .pinned-tile-title-row,
+.app-shell.sidebar-collapsed .pinned-tile-title,
+.app-shell.sidebar-collapsed .pinned-tile-preview,
+.app-shell.sidebar-collapsed .pinned-tile-sticker { display: none !important; }
+.app-shell.sidebar-collapsed .pinned-tile.has-sticker .pinned-tile-avatar { margin-bottom: 0 !important; }
 .app-shell.sidebar-collapsed .pinned-tile-avatar > .bot-avatar,
 .app-shell.sidebar-collapsed .pinned-tile-avatar > .group-avatar,
 .app-shell.sidebar-collapsed .pinned-tile-avatar .summon-bot-face {
   width: 42px !important; height: 42px !important;
+}
+.app-shell.sidebar-collapsed .pinned-tile-avatar .unread-count {
+  min-width: 18px; height: 18px; padding: 0 4.5px; font-size: 10px; top: -3px; right: -5px;
+}
+.app-shell.sidebar-collapsed .pinned-tile-avatar .unread-dot {
+  width: 10px; height: 10px; top: -1px; right: -2px;
 }
 .app-shell.sidebar-collapsed .folder-header-row,
 .app-shell.sidebar-collapsed .folder-header,
@@ -153,13 +171,31 @@
     grid-template-columns: 1fr !important; gap: 6px !important; justify-items: center;
   }
   .pinned-tile {
+    --pinned-cutout: var(--sidebar);
+    --ring-c: var(--group-ring);
     width: 52px; height: 52px; padding: 4px; border-radius: 15px; justify-content: center;
+    background: transparent !important; border-color: transparent !important; box-shadow: none !important;
   }
-  .pinned-tile-title { display: none !important; }
+  .pinned-tile.selected {
+    --pinned-cutout: var(--group-ring-active);
+    --ring-c: var(--group-ring-active);
+    background: var(--active) !important;
+  }
+  .pinned-tile-title-row,
+  .pinned-tile-title,
+  .pinned-tile-preview,
+  .pinned-tile-sticker { display: none !important; }
+  .pinned-tile.has-sticker .pinned-tile-avatar { margin-bottom: 0 !important; }
   .pinned-tile-avatar > .bot-avatar,
   .pinned-tile-avatar > .group-avatar,
   .pinned-tile-avatar .summon-bot-face {
     width: 42px !important; height: 42px !important;
+  }
+  .pinned-tile-avatar .unread-count {
+    min-width: 18px; height: 18px; padding: 0 4.5px; font-size: 10px; top: -3px; right: -5px;
+  }
+  .pinned-tile-avatar .unread-dot {
+    width: 10px; height: 10px; top: -1px; right: -2px;
   }
   .folder-header-row,
   .folder-header,

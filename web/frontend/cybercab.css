@@ -46,6 +46,9 @@
   --warn: #b67d2e;
   --red: #c44954;
   --red-soft: rgba(196, 73, 84, 0.10);
+  --alert-red: #e53535;
+  --alert-red-border: rgba(229, 53, 53, 0.30);
+  --alert-red-glow: rgba(229, 53, 53, 0.30);
   --green: #23211e;
   --green-soft: rgba(34, 32, 28, 0.06);
   --green-mid: #477a54;
@@ -104,6 +107,9 @@ html.dark {
   --warn: #e6ab55;
   --red: #f07d85;
   --red-soft: rgba(240, 125, 133, 0.14);
+  --alert-red: #ff453a;
+  --alert-red-border: rgba(255, 69, 58, 0.42);
+  --alert-red-glow: rgba(255, 69, 58, 0.36);
   --green: #f3f4f8;
   --green-soft: rgba(255, 255, 255, 0.08);
   --green-mid: #5cd49b;
@@ -277,7 +283,7 @@ html.dark .group-tile.selected, html.dark .contact-row.selected {
 html.dark .presence-dot { border-color: #13151c; }
 .presence-dot.active, .presence-dot.online, .presence-dot.idle { background: var(--ok); }
 .presence-dot.running, .presence-dot.busy, .presence-dot.queued, .presence-dot.working, .presence-dot.waiting { background: var(--warn); }
-.group-tile .unread-count, .contact-row > .unread-count, .unread-dot { background: var(--ink); color: var(--bg); }
+.group-tile .unread-count, .contact-row > .unread-count, .unread-dot { background: var(--alert-red); color: #ffffff; }
 
 /* Sidebar Bottom Controls & Footer */
 .sidebar-controls {
