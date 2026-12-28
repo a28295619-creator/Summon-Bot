@@ -97,6 +97,7 @@ struct SummonBot: Codable, Identifiable, Equatable, Sendable {
     var id: String
     var name: String
     var role_id: String?
+    var public_duty: String? = nil
     var home_room_id: String?
     var instructions: String?
     var model: SummonJSONValue?
@@ -319,6 +320,7 @@ struct SummonRoomActivity: Codable, Equatable, Sendable, Identifiable {
     var bot_id: String
     var phase: String?
     var text: String
+    var detail: String?
     var engine: String?
     var work_summary: String?
     var execution_ref: SummonReference?
@@ -550,6 +552,11 @@ enum SummonJSONValue: Codable, Equatable, Sendable {
         guard case .number(let value) = self, value.isFinite,
               value >= Double(Int.min), value < Double(Int.max) else { return nil }
         return Int(value)
+    }
+    var int64: Int64? {
+        guard case .number(let value) = self, value.isFinite,
+              value >= Double(Int64.min), value < Double(Int64.max) else { return nil }
+        return Int64(value)
     }
 
     var prettyPrinted: String {

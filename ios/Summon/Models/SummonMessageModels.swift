@@ -78,6 +78,12 @@ struct SummonMessage: Codable, Identifiable, Equatable, Sendable {
     var delivery_metas: [SummonDeliveryMeta]? = nil
     var foldedIntoRoomId: String? = nil
     var detachedFromMessageId: String? = nil
+    var presentation: String? = nil
+    var supersedes: String? = nil
+    var correctionNote: String? = nil
+    var compact: Bool? = nil
+    var directed: Bool? = nil
+    var canvasDesign: Bool? = nil
 
     var effectiveDeliveryMeta: SummonDeliveryMeta? {
         if let cardRid = card?["delivery_meta"]["result_id"].string, !cardRid.isEmpty {
@@ -159,7 +165,8 @@ struct SummonMessage: Codable, Identifiable, Equatable, Sendable {
          attachments: [SummonAttachment] = [],
          references: [SummonReference] = [], mentions: [String] = [], replyTo: String? = nil, taskId: String? = nil,
          clientId: String? = nil, createdAt: String? = nil, prompt: SummonJSONValue? = nil,
-         promptResponse: SummonJSONValue? = nil, promptAnswer: SummonJSONValue? = nil, card: SummonJSONValue? = nil) {
+         promptResponse: SummonJSONValue? = nil, promptAnswer: SummonJSONValue? = nil, card: SummonJSONValue? = nil,
+         compact: Bool? = nil, directed: Bool? = nil, canvasDesign: Bool? = nil) {
         self.id = id
         self.roomId = roomId
         self.senderId = senderId
@@ -177,10 +184,13 @@ struct SummonMessage: Codable, Identifiable, Equatable, Sendable {
         self.promptResponse = promptResponse
         self.promptAnswer = promptAnswer
         self.card = card
+        self.compact = compact
+        self.directed = directed
+        self.canvasDesign = canvasDesign
     }
 
     // The previous on-device snapshot stored a single target. Import it as a mention.
-    private enum StoredFields: String, CodingKey { case toBotId, internal_only, awaiting_reply }
+    private enum StoredFields: String, CodingKey { case toBotId, internal_only, awaiting_reply, canvas_design }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -215,5 +225,12 @@ struct SummonMessage: Codable, Identifiable, Equatable, Sendable {
         delivery_metas = try c.decodeIfPresent([SummonDeliveryMeta].self, forKey: .delivery_metas)
         foldedIntoRoomId = try c.decodeIfPresent(String.self, forKey: .foldedIntoRoomId)
         detachedFromMessageId = try c.decodeIfPresent(String.self, forKey: .detachedFromMessageId)
+        presentation = try c.decodeIfPresent(String.self, forKey: .presentation)
+        supersedes = try c.decodeIfPresent(String.self, forKey: .supersedes)
+        correctionNote = try c.decodeIfPresent(String.self, forKey: .correctionNote)
+        compact = try c.decodeIfPresent(Bool.self, forKey: .compact)
+        directed = try c.decodeIfPresent(Bool.self, forKey: .directed)
+        canvasDesign = try c.decodeIfPresent(Bool.self, forKey: .canvasDesign)
+            ?? stored.decodeIfPresent(Bool.self, forKey: .canvas_design)
     }
 }

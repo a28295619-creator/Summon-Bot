@@ -192,9 +192,10 @@ export class RoomPresence {
       if (!botId) continue;
       const needsInput = ['needs_input', 'awaiting_input'].includes(session.status);
       const piLive = session.engine === 'pi' ? this.conversationLiveProgress(session.conversation_id || session.id) : null;
-      const text = needsInput
-        ? (session.pending_input?.[0]?.question ? `等待输入：${compactActivityText(session.pending_input[0].question, 30)}` : '等待你的输入')
-        : (piLive || ensureDoingText(session.live_progress || session.work_summary, 44) || '正在执行任务');
+      const detail = needsInput
+        ? (session.pending_input?.[0]?.question ? `等待输入：${compactActivityText(session.pending_input[0].question, 30)}` : null)
+        : (piLive || ensureDoingText(session.live_progress || session.work_summary, 44) || null);
+      const text = detail || (needsInput ? '等待你的输入' : '正在执行任务');
       const existing = byBot.get(botId);
       const updatedAt = session.updated_at || session.created_at || now();
       if (!existing || (needsInput && existing.phase !== 'waiting_input') || updatedAt > existing.updated_at) {
@@ -202,6 +203,7 @@ export class RoomPresence {
           bot_id: botId,
           phase: needsInput ? 'waiting_input' : 'session',
           text,
+          detail,
           engine: session.engine || null,
           work_summary: session.work_summary || null,
           execution_ref: sessionRef(session.id),
@@ -226,10 +228,13 @@ export class RoomPresence {
       if (existing?.phase === 'waiting_input') continue;
       const sameSession = executionRef.kind === 'session' && existing?.execution_ref?.id === executionRef.id;
       const speed = sameSession ? existing : jobSpeedFields(job, roomId);
+      const detail = live?.text || convLive?.text || (sameSession ? (existing.detail || existing.work_summary || null) : null);
       byBot.set(botId, {
         bot_id: botId,
         phase: live?.phase || convLive?.phase || 'thinking',
-        text: live?.text || convLive?.text || '正在处理中',
+        text: detail || '正在处理中',
+        detail,
+        ...(sameSession && existing?.engine ? { engine: existing.engine } : {}),
         work_summary: sameSession ? existing.work_summary : null,
         execution_ref: executionRef,
         ...(speed.speed_state ? { speed_state: speed.speed_state, speed_scope: speed.speed_scope } : {}),
@@ -250,10 +255,12 @@ export class RoomPresence {
       for (const conversation of conversations) {
         const queuedRun = inbox.runsInStates(['retry', 'pending', 'running'], conversation.id)[0];
         if (!queuedRun) continue;
+        const queuedText = queuedRun.state === 'retry' ? '模型繁忙，正在自动重试' : '正在处理回执';
         byBot.set(member, {
           bot_id: member,
           phase: 'thinking',
-          text: queuedRun.state === 'retry' ? '模型繁忙，正在自动重试' : '正在处理回执',
+          text: queuedText,
+          detail: queuedText,
           work_summary: null,
           execution_ref: conversationRef(conversation.id),
           started_at: queuedRun.created_at || queuedRun.updated_at || now(),
@@ -279,6 +286,7 @@ export class RoomPresence {
         bot_id: entry.bot_id,
         phase: entry.phase,
         text: entry.text,
+        detail: entry.text || null,
         work_summary: null,
         execution_ref: entry.execution_ref || null,
         ...(entry.internal_deep_discuss ? { internal_deep_discuss: true } : {}),

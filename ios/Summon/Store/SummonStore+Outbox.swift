@@ -29,16 +29,64 @@ extension SummonStore {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty || !refs.isEmpty else { return }
         guard attachments.count <= 8 else { errorMessage = SummonAPIError.tooManyAttachments.localizedDescription; return }
         let id = Self.newID()
-        let roomTargets: [SummonMentionParser.Target] = (room(id: roomID)?.members.compactMap { bot(id: $0) } ?? [])
-            .map { SummonMentionParser.Target(id: $0.id, name: $0.name, colorHex: $0.resolvedAvatar.color) }
-        var resolvedMentions = SummonMentionParser.extractMentionIDs(from: text, targets: roomTargets)
-        for legacyID in draftMentions[roomID] ?? [] where !resolvedMentions.contains(legacyID) {
-            resolvedMentions.append(legacyID)
+        let designMode = canvasDesignModes[roomID]
+        let prefillMode = designMode == nil ? canvasPrefills[roomID] : nil
+        var finalText = text
+        var resolvedMentions: [String]
+        var directed = false
+        var compact = false
+        var isCanvasDesign = false
+        let isIsolatedCanvasMode = designMode != nil || prefillMode != nil
+        if let designMode {
+            let liveRoom = room(id: roomID)
+            let leadID: String?
+            if let lid = designMode.leadID, liveRoom?.members.contains(lid) == true {
+                leadID = lid
+            } else {
+                leadID = liveRoom.flatMap { resolveCanvasDesignLeadID(for: $0) }
+            }
+            guard let leadID else {
+                errorMessage = "当前群未找到 Summon 群主，已取消发送以避免误广播。"
+                return
+            }
+            resolvedMentions = [leadID]
+            let targetFile = designMode.file.isEmpty ? "index.html" : designMode.file
+            let ctxTag = designMode.viewportHint.flatMap { $0.isEmpty ? nil : "｜当前端：\($0)" } ?? ""
+            finalText = "[调整本群画布 canvas/\(targetFile)\(ctxTag)] \(text.trimmingCharacters(in: .whitespacesAndNewlines))"
+            directed = true
+            compact = true
+            isCanvasDesign = true
+        } else if let prefillMode {
+            guard room(id: roomID)?.members.contains(prefillMode.targetBotID) == true else {
+                errorMessage = "原定向目标已不在当前群聊中，已取消发送。"
+                return
+            }
+            resolvedMentions = [prefillMode.targetBotID]
+            directed = prefillMode.directed
+            compact = prefillMode.compact
+        } else {
+            let roomTargets: [SummonMentionParser.Target] = (room(id: roomID)?.members.compactMap { bot(id: $0) } ?? [])
+                .map { SummonMentionParser.Target(id: $0.id, name: $0.name, colorHex: $0.resolvedAvatar.color) }
+            resolvedMentions = SummonMentionParser.extractMentionIDs(from: text, targets: roomTargets)
+            for legacyID in draftMentions[roomID] ?? [] where !resolvedMentions.contains(legacyID) {
+                resolvedMentions.append(legacyID)
+            }
         }
-        let message = SummonMessage(id: "local-\(id)", roomId: roomID, senderId: "user", content: text,
+        let message = SummonMessage(id: "local-\(id)", roomId: roomID, senderId: "user", content: finalText,
             attachments: attachments, references: refs, mentions: resolvedMentions,
-            replyTo: draftReplies[roomID], taskId: draftTaskIDs[roomID], clientId: id, createdAt: ISO8601DateFormatter().string(from: Date()))
-        enqueueMessage(message, clientID: id, clearingDraftIn: roomID)
+            replyTo: isIsolatedCanvasMode ? nil : draftReplies[roomID],
+            taskId: isIsolatedCanvasMode ? nil : draftTaskIDs[roomID],
+            clientId: id, createdAt: ISO8601DateFormatter().string(from: Date()),
+            compact: compact ? true : nil, directed: directed ? true : nil, canvasDesign: isCanvasDesign ? true : nil)
+        if isCanvasDesign {
+            enqueueMessage(message, clientID: id, clearingDraftIn: nil)
+            restoreCanvasDesignDraft(roomID: roomID)
+        } else if prefillMode != nil {
+            enqueueMessage(message, clientID: id, clearingDraftIn: nil)
+            restoreCanvasPrefillDraft(roomID: roomID)
+        } else {
+            enqueueMessage(message, clientID: id, clearingDraftIn: roomID)
+        }
         await deliver(id, queryFirst: false)
     }
 
@@ -110,6 +158,9 @@ extension SummonStore {
                 if let reply = message.replyTo { body["reply_to"] = SummonReference(kind: "event", id: reply).json }
                 if let taskID = message.taskId, !taskID.isEmpty { body["task_id"] = .string(taskID) }
                 if let promptResponse = message.promptResponse { body["prompt_response"] = promptResponse }
+                if message.directed == true { body["directed"] = .bool(true) }
+                if message.compact == true { body["compact"] = .bool(true) }
+                if message.canvasDesign == true { body["canvas_design"] = .bool(true) }
                 submittingMessage = true
                 receipt = try await client.request(SummonReceipt.self, path: path, method: "POST", body: .object(body), clientID: id)
             }

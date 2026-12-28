@@ -1,7 +1,7 @@
 import Foundation
 
 extension SummonStore {
-    static let workingExecutionStatuses: Set<String> = [
+    nonisolated static let workingExecutionStatuses: Set<String> = [
         "opening", "running", "submitted", "waiting", "queued", "needs_input", "awaiting_input"
     ]
 

@@ -106,7 +106,8 @@ export async function submitRoomMessage(form) {
     }
     mentions = [leadId];
     const targetFile = canvasDesign.file || 'index.html';
-    finalText = `[调整本群画布 canvas/${targetFile}] ${text.trim()}`;
+    const ctxTag = canvasDesign.viewportHint ? `｜当前端：${canvasDesign.viewportHint}` : '';
+    finalText = `[调整本群画布 canvas/${targetFile}${ctxTag}] ${text.trim()}`;
     directed = true;
     compact = true;
     isCanvasDesign = true;

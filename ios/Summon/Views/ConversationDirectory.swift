@@ -14,6 +14,14 @@ struct ConversationDirectory {
         let name: String
         let phase: String
         let engine: String?
+        let detail: String?
+    }
+
+    private func cleanDetail(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        let stripped = SummonMarkdown.stripMarkdown(raw, singleLine: true)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "。！？!?,，；;…. "))
+        return stripped.isEmpty ? nil : stripped
     }
 
     private func engineShortName(_ raw: String?) -> String {
@@ -59,6 +67,11 @@ struct ConversationDirectory {
         }
     }
 
+    private func primaryLiveText(_ item: LivePhaseItem, ellipsis: Bool) -> String {
+        if let detail = cleanDetail(item.detail) { return detail }
+        return phaseLabel(phase: item.phase, engine: item.engine, ellipsis: ellipsis)
+    }
+
     private func liveStatus(for room: SummonRoom, sameNode: Bool) -> (isWorking: Bool, preview: String?) {
         guard !room.isArchived, store.isConnected else { return (false, nil) }
         let activities = sameNode ? store.activitiesForRoom(room.id) : (room.activities ?? [])
@@ -87,7 +100,8 @@ struct ConversationDirectory {
             let botName = store.bot(id: act.bot_id)?.name ?? act.bot_id
             let refID = act.execution_ref?.id
             let engine = act.engine ?? (refID.flatMap { engineByRefID[$0] })
-            items.append(LivePhaseItem(botID: act.bot_id, name: botName, phase: phase, engine: engine))
+            let detail = cleanDetail(act.detail) ?? cleanDetail(act.work_summary)
+            items.append(LivePhaseItem(botID: act.bot_id, name: botName, phase: phase, engine: engine, detail: detail))
         }
         for exec in rawExecs {
             let rawBotID = exec["execution_actor"]["id"].string ?? exec["bot_id"].string ?? ""
@@ -99,27 +113,34 @@ struct ConversationDirectory {
             let isConv = exec["execution_ref"]["kind"].string == "conversation" || exec["kind"].string == "conversation"
             let phase: String
             let engine: String?
+            let detail: String?
             if status == "needs_input" || status == "awaiting_input" {
                 phase = "waiting_input"
                 engine = exec["engine"].string
+                let q = cleanDetail(exec["pending_requests"].array?.first?["question"].string)
+                detail = q.map { "等待输入：\($0)" }
             } else if isConv {
                 phase = status == "waiting" ? "waiting_return" : "thinking"
                 engine = nil
+                detail = cleanDetail(exec["live_progress"].string)
             } else {
                 phase = "session"
                 engine = exec["engine"].string
+                detail = cleanDetail(exec["live_progress"].string) ?? cleanDetail(exec["work_summary"].string)
             }
             let bot = rawBotID.isEmpty ? nil : store.bot(id: rawBotID)
             let actorName = bot?.name ?? exec["execution_actor"]["name"].string ?? (engineShortName(engine).isEmpty ? "工作引擎" : engineShortName(engine))
-            items.append(LivePhaseItem(botID: bot?.id, name: actorName, phase: phase, engine: engine))
+            items.append(LivePhaseItem(botID: bot?.id, name: actorName, phase: phase, engine: engine, detail: detail))
         }
         if items.isEmpty, room.work_state?.summary?.live == true {
-            items.append(LivePhaseItem(botID: nil, name: room.work_state?.summary?.title ?? "工作中", phase: "session", engine: nil))
+            let summary = room.work_state?.summary
+            let detail = cleanDetail(summary?.detail) ?? cleanDetail(summary?.progress) ?? cleanDetail(summary?.title)
+            items.append(LivePhaseItem(botID: nil, name: summary?.title ?? "工作中", phase: "session", engine: nil, detail: detail))
         }
         if items.isEmpty, sameNode, let opt = store.optimisticWorkForRoom(room.id),
            store.bot(id: opt.botID)?.isPaused != true {
             let botName = store.bot(id: opt.botID)?.name ?? "Summon"
-            items.append(LivePhaseItem(botID: opt.botID, name: botName, phase: "thinking", engine: nil))
+            items.append(LivePhaseItem(botID: opt.botID, name: botName, phase: "thinking", engine: nil, detail: nil))
         }
         guard !items.isEmpty else { return (false, nil) }
         let ranked = items.sorted { phaseRank($0.phase) > phaseRank($1.phase) }
@@ -132,23 +153,23 @@ struct ConversationDirectory {
         let text: String
         if room.isFocus || room.isHub {
             if hasWaitingInput {
-                text = isLead ? "等你回复…" : "\(primary.name) · 等待输入"
+                text = isLead ? primaryLiveText(primary, ellipsis: true) : "\(primary.name) · \(primaryLiveText(primary, ellipsis: false))"
             } else if display.count > 1 {
                 text = "\(display.count) 位伙伴工作中…"
             } else if isLead {
-                text = phaseLabel(phase: primary.phase, engine: primary.engine, ellipsis: true)
+                text = primaryLiveText(primary, ellipsis: true)
             } else {
-                text = "\(primary.name) · \(phaseLabel(phase: primary.phase, engine: primary.engine, ellipsis: false))"
+                text = "\(primary.name) · \(primaryLiveText(primary, ellipsis: false))"
             }
         } else {
             if hasWaitingInput {
-                text = primary.botID != nil ? "\(primary.name) · 等待输入" : "等你回复…"
+                text = primary.botID != nil ? "\(primary.name) · \(primaryLiveText(primary, ellipsis: false))" : primaryLiveText(primary, ellipsis: true)
             } else if display.count > 1 {
                 text = "\(display.count) 位伙伴工作中"
             } else if primary.botID != nil {
-                text = "\(primary.name) · \(phaseLabel(phase: primary.phase, engine: primary.engine, ellipsis: false))"
+                text = "\(primary.name) · \(primaryLiveText(primary, ellipsis: false))"
             } else {
-                text = phaseLabel(phase: primary.phase, engine: primary.engine, ellipsis: true)
+                text = primaryLiveText(primary, ellipsis: true)
             }
         }
         return (hasRunning || hasWaitingInput, text)

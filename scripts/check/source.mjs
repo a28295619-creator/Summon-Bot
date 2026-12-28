@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { posix } from 'node:path';
 import { promisify } from 'node:util';
+import { buildRoomCanvasRuntimePayload, ROOM_CANVAS_RUNTIME_TARGETS } from '../build/room-canvas-runtime.mjs';
 import { forEachLimit, lineAt, root } from './repository.mjs';
 
 const run = promisify(execFile);
@@ -96,5 +97,16 @@ export async function checkSource(repo) {
   for (const file of configs) repo.json(file);
   let entries = 0;
   for (const file of manifests) entries += checkScripts(repo, file, repo.json(file)?.scripts ?? {});
+  const expectedCanvasRuntime = buildRoomCanvasRuntimePayload();
+  for (const target of ROOM_CANVAS_RUNTIME_TARGETS) {
+    const problem = repo.pathProblem(target, true);
+    if (problem) {
+      repo.error('scripts/build/room-canvas-runtime.mjs', 1, target, problem);
+      continue;
+    }
+    if (repo.read(target) !== expectedCanvasRuntime) {
+      repo.error(target, 1, target, 'out of sync with web/frontend/app/room-canvas/{sdk.js,workbench-template.js}; run `node scripts/build/room-canvas-runtime.mjs`');
+    }
+  }
   console.log(`Source: ${scripts.length} JS/MJS/CJS, ${configs.length} JSON, ${entries} local script entries across ${manifests.length} packages.`);
 }

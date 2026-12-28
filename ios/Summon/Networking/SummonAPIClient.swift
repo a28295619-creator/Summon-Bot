@@ -35,6 +35,12 @@ enum SummonAPIError: LocalizedError, Sendable {
     }
 }
 
+struct SummonRawResponse: Sendable {
+    let data: Data
+    let contentType: String?
+    let revision: Int64?
+}
+
 /// Native API calls use the same JSON routes as the existing web client.
 /// A Web URL uses its existing gateway proxy; a direct gateway URL requires its controller token.
 final class SummonConnectionProbe: NSObject, URLSessionTaskDelegate {
@@ -218,6 +224,18 @@ struct SummonAPIClient: Sendable {
         let (data, response) = try await session.data(for: request)
         try validate(response: response, data: data)
         return data
+    }
+
+    func rawData(path: String) async throws -> SummonRawResponse {
+        var request = try makeRequest(path: path)
+        request.setValue("*/*", forHTTPHeaderField: "Accept")
+        let (data, response) = try await session.data(for: request)
+        try validate(response: response, data: data)
+        let http = response as? HTTPURLResponse
+        let contentType = http?.value(forHTTPHeaderField: "Content-Type")
+        let revision = http?.value(forHTTPHeaderField: "X-Summon-Revision")
+            .flatMap { Int64($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        return SummonRawResponse(data: data, contentType: contentType, revision: revision)
     }
 
     private func validate(response: URLResponse, data: Data) throws {

@@ -16,7 +16,8 @@ import { api, render } from '../commands.js';
 import { isRoomCanvasActive } from './catalog.js';
 
 const SAFE_DATA_NAME_RE = /^[A-Za-z0-9._-]{1,120}$/;
-const dataRevisions = new Map(); // `${cacheKey}::${name}` -> number|null
+const DATA_MISSING = Symbol('missing');
+const dataRevisions = new Map(); // `${cacheKey}::${name}` -> number | DATA_MISSING
 
 export function resolveCanvasDesignLeadId(room) {
   if (!room) return null;
@@ -148,11 +149,12 @@ async function readCanvasData(roomWsId, key, params, nodeId) {
     const { bytes, revision } = await fetchWorkspaceRaw(roomWsId, `canvas/data/${name}`, nodeId);
     const text = new TextDecoder().decode(bytes);
     const parsed = /\.json$/i.test(name) ? JSON.parse(text) : text;
-    dataRevisions.set(dataKey, revision);
+    if (revision != null) dataRevisions.set(dataKey, revision);
+    else dataRevisions.delete(dataKey);
     return { result: parsed };
   } catch (err) {
     if (err?.status === 404) {
-      dataRevisions.delete(dataKey);
+      dataRevisions.set(dataKey, DATA_MISSING);
       return { result: null };
     }
     throw err;
@@ -164,12 +166,21 @@ async function writeCanvasData(roomWsId, key, params, nodeId) {
   if (!SAFE_DATA_NAME_RE.test(name)) throw new Error('无效的数据文件名（禁止路径分隔符）');
   const dataKey = `${key}::${name}`;
   const content = typeof params.data === 'string' ? params.data : JSON.stringify(params.data ?? {}, null, 2);
-  const expectedRev = params.revision !== undefined ? params.revision : dataRevisions.get(dataKey);
+  let hasRevision = false;
+  let expectedRev = undefined;
+  if (params.revision !== undefined) {
+    hasRevision = true;
+    expectedRev = params.revision;
+  } else if (dataRevisions.has(dataKey)) {
+    hasRevision = true;
+    const tracked = dataRevisions.get(dataKey);
+    expectedRev = tracked === DATA_MISSING ? null : tracked;
+  }
   const saved = await api('/api/files', 'POST', {
     space: { kind: 'workspace', id: roomWsId },
     path: `canvas/data/${name}`,
     content_or_source: content,
-    ...(expectedRev != null ? { revision: expectedRev } : {}),
+    ...(hasRevision ? { revision: expectedRev } : {}),
   }, { nodeId, clientId: newClientId() });
   if (saved?.revision != null) dataRevisions.set(dataKey, saved.revision);
   return { result: { ok: true, path: `canvas/data/${name}`, revision: saved?.revision ?? null, saved } };

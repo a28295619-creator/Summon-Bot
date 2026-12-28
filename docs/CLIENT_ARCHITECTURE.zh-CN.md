@@ -64,6 +64,7 @@ Compose 可以随时重组列表行。聊天页持有列表状态和附件选择
 | [ChatMessage](../android/app/src/main/java/org/lin0/relay/ChatMessage.kt) · [ChatMedia](../android/app/src/main/java/org/lin0/relay/ChatMedia.kt) | 消息行和附件 |
 | [ChatPrompt](../android/app/src/main/java/org/lin0/relay/ChatPrompt.kt) | 消息提示卡和执行请求卡 |
 | [ChatComposer](../android/app/src/main/java/org/lin0/relay/ChatComposer.kt) | 等待边框绘制 |
+| [ChatCanvas](../android/app/src/main/java/org/lin0/relay/ChatCanvas.kt) · [RoomCanvasRuntime](../android/app/src/main/java/org/lin0/relay/RoomCanvasRuntime.kt) · [RoomCanvasWebView](../android/app/src/main/java/org/lin0/relay/RoomCanvasWebView.kt) · [StoreCanvas](../android/app/src/main/java/org/lin0/relay/StoreCanvas.kt) | 自定义群画布发现、沙箱 WebView 桥接、跨端数据版本同步、发送确认与竖屏/横屏/平板自适应布局 |
 
 ## iOS 怎样保留视图身份和附件归属
 
@@ -84,5 +85,6 @@ SwiftUI 的时间线、工作抽屉和待答栏共享 `ChatView` 的状态。把
 | [ChatPromptCard](../ios/Summon/Views/ChatPromptCard.swift) | 消息提示卡 |
 | [ChatView+PromptDock](../ios/Summon/Views/ChatView+PromptDock.swift) | 执行请求卡 |
 | [ChatView](../ios/Summon/Views/ChatView.swift) | 等待辉光及减少动态效果 |
+| [ChatView+Canvas](../ios/Summon/Views/ChatView+Canvas.swift) · [RoomCanvasRuntime](../ios/Summon/Views/RoomCanvasRuntime.swift) · [RoomCanvasWebView](../ios/Summon/Views/RoomCanvasWebView.swift) · [SummonStore+Canvas](../ios/Summon/Store/SummonStore+Canvas.swift) | 自定义群画布发现、沙箱 `WKWebView` 桥接、跨端数据版本同步、发送确认与竖屏/横屏/iPad 自适应布局 |
 
 [系统架构](ARCHITECTURE.zh-CN.md) · [Web](../web/README.md) · [Android](../android/README.md) · [iOS](../ios/README.md)

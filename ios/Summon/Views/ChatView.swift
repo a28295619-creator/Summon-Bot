@@ -6,17 +6,25 @@ import UniformTypeIdentifiers
 struct ChatView: View {
     @Environment(SummonStore.self) var store
     @Environment(\.accessibilityReduceMotion) var reduceMotion
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorScheme) var colorScheme
+    @Environment(\.scenePhase) private var scenePhase
     let roomID: String
     var onJumpRoom: ((String) -> Void)? = nil
+    @State var canvasController: RoomCanvasController
+    @State var showCanvasChatSheet = false
+    @State var canvasSideSplitAvailable = false
+    @State var canvasStageSize: CGSize = .zero
+    @State var canvasDragStartWidth: CGFloat? = nil
+    @State var canvasPendingShowDetails = false
+    @State var canvasSendExpanded = false
     @State var hubFilter = "all"
     @State private var attachments: [SummonAttachment] = []
-    @State private var showFiles = false
-    @State private var showPhotos = false
-    @State private var selectedPhotos: [PhotosPickerItem] = []
+    @State var showFiles = false
+    @State var showPhotos = false
+    @State var selectedPhotos: [PhotosPickerItem] = []
     @State private var staging = false
     @State private var showReferences = false
-    @State private var showDetails = false
+    @State var showDetails = false
     @State var showModels = false
     @State var executionsExpanded = false
     @State var expandedDoneStageTaskIDs: Set<String> = []
@@ -47,6 +55,7 @@ struct ChatView: View {
     init(roomID: String, onJumpRoom: ((String) -> Void)? = nil) {
         self.roomID = roomID
         self.onJumpRoom = onJumpRoom
+        _canvasController = State(initialValue: RoomCanvasController(roomID: roomID))
     }
 
     var chatData: ChatConversationData {
@@ -57,7 +66,7 @@ struct ChatView: View {
     private var draftText: Binding<String> {
         Binding(get: { store.draft(for: roomID) }, set: { store.setDraft($0, for: roomID) })
     }
-    private var files: [SummonAttachment] { store.draftAttachments[roomID] ?? [] }
+    var files: [SummonAttachment] { store.draftAttachments[roomID] ?? [] }
     private var mentions: [String] { store.draftMentions[roomID] ?? [] }
     private var references: [SummonReference] { store.draftReferences[roomID] ?? [] }
     private var replyID: String? { store.draftReplies[roomID] }
@@ -107,14 +116,18 @@ struct ChatView: View {
 
     var body: some View {
         conversation
-        .fileImporter(isPresented: $showFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+        .fileImporter(
+            isPresented: Binding(get: { showFiles && !showCanvasChatSheet }, set: { showFiles = $0 }),
+            allowedContentTypes: [.item],
+            allowsMultipleSelection: true
+        ) { result in
             switch result {
             case .success(let urls): Task { await stageFiles(urls) }
             case .failure(let error): localError = error.localizedDescription
             }
         }
         .photosPicker(
-            isPresented: $showPhotos,
+            isPresented: Binding(get: { showPhotos && !showCanvasChatSheet }, set: { showPhotos = $0 }),
             selection: $selectedPhotos,
             maxSelectionCount: max(1, 8 - files.count),
             matching: .images
@@ -221,9 +234,18 @@ struct ChatView: View {
     }
 
     private var conversation: some View {
-        VStack(spacing: 0) {
-            chatScrollTimeline.id(roomID)
-            composer
+        Group {
+            if supportsRoomCanvas && canvasController.isCanvasActive {
+                canvasWorkspaceStage
+            } else {
+                VStack(spacing: 0) {
+                    if supportsRoomCanvas && hasAnyCanvasBanner {
+                        canvasNoticeBanners
+                    }
+                    chatScrollTimeline.id(roomID)
+                    composer
+                }
+            }
         }
         .background(SummonTheme.background)
         .navigationTitle("")
@@ -235,9 +257,31 @@ struct ChatView: View {
         .task(id: roomID) {
             nearBottom = true; userScrolling = false
             await store.selectRoom(roomID)
+            canvasController.bootstrap(store: store, isDark: colorScheme == .dark)
         }
-        .onAppear { store.ensureRoomActive(roomID) }
-        .onDisappear { store.deactivateRoom(roomID) }
+        .onAppear {
+            store.ensureRoomActive(roomID)
+            canvasController.bootstrap(store: store, isDark: colorScheme == .dark)
+        }
+        .onDisappear {
+            store.deactivateRoom(roomID)
+            canvasController.cancelBackgroundWork()
+        }
+        .onChange(of: store.protocolReady) { _, ready in
+            if ready { canvasController.bootstrap(store: store, isDark: colorScheme == .dark) }
+        }
+        .onChange(of: colorScheme) { _, scheme in
+            canvasController.updateTheme(isDark: scheme == .dark)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { canvasController.probe(store: store, force: false) }
+        }
+        .onChange(of: store.roomCanvasEvents[roomID] ?? 0) { _, _ in
+            canvasController.handleStreamEvent(store: store, eventType: store.roomCanvasLastEventType[roomID] ?? "change")
+        }
+        .onChange(of: store.roomCanvasDataTicks[roomID] ?? 0) { _, _ in
+            canvasController.notifyRoomDataChanged()
+        }
         .onChange(of: nextWorkingTickerItem, initial: true) { _, item in
             if completingTickerItem == nil { lastWorkingTickerItem = item }
         }
@@ -253,35 +297,39 @@ struct ChatView: View {
     @ToolbarContentBuilder
     private var roomToolbar: some ToolbarContent {
         ToolbarItem(placement: .principal) {
-            Button { showDetails = true } label: {
-                HStack(spacing: 7) {
-                    if let bot = directBot {
-                        MemberAvatar(bot: bot, size: 24, motion: workMotion(for: bot.id), animated: true)
-                    } else if let room {
-                        RoomAvatar(room: room, size: 24, showOutline: false, workingBotIDs: workingBotIDs, animated: !room.isArchived)
-                    }
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(title)
-                            .summonFont(.subheadline, weight: .semibold)
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                        if room?.isFocus == true && room?.isArchived != true {
-                            Text("轻量关注")
-                                .font(.system(size: 10))
-                                .foregroundStyle(.tertiary)
+            if supportsRoomCanvas && canvasController.isCanvasActive {
+                canvasModePrincipalControl
+            } else {
+                Button { showDetails = true } label: {
+                    HStack(spacing: 7) {
+                        if let bot = directBot {
+                            MemberAvatar(bot: bot, size: 24, motion: workMotion(for: bot.id), animated: true)
+                        } else if let room {
+                            RoomAvatar(room: room, size: 24, showOutline: false, workingBotIDs: workingBotIDs, animated: !room.isArchived)
+                        }
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(title)
+                                .summonFont(.subheadline, weight: .semibold)
+                                .foregroundStyle(.primary)
                                 .lineLimit(1)
+                                .truncationMode(.tail)
+                            if room?.isFocus == true && room?.isArchived != true {
+                                Text("轻量关注")
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(.tertiary)
+                                    .lineLimit(1)
+                            }
                         }
                     }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: 216)
+                    .glassEffect(.regular, in: Capsule())
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: 216)
-                .glassEffect(.regular, in: Capsule())
+                .buttonStyle(SummonPressStyle(compact: true))
+                .accessibilityLabel("\(title)，会话设置")
             }
-            .buttonStyle(SummonPressStyle(compact: true))
-            .accessibilityLabel("\(title)，会话设置")
         }
         if isHub {
             ToolbarItem(placement: .topBarTrailing) {
@@ -299,6 +347,10 @@ struct ChatView: View {
                     .foregroundStyle(.primary)
                 }
             }
+        } else if supportsRoomCanvas {
+            ToolbarItem(placement: .topBarTrailing) {
+                canvasTrailingToolbarControl
+            }
         }
     }
 
@@ -307,7 +359,7 @@ struct ChatView: View {
     }
 
     @ViewBuilder
-    private var composer: some View {
+    var composer: some View {
         if let room, room.isArchived {
             archivedRoomNotice(room)
         } else {
@@ -453,12 +505,20 @@ struct ChatView: View {
     private var messageEditor: some View {
         let anchoredTitle = store.draftTaskTitles[roomID]
         let quotedReply = replyID.flatMap { id in chatData.messages.first { $0.id == id } }
-        let hasInlineContext = anchoredTitle != nil || replyID != nil
+        let canvasDesign = store.canvasDesignModes[roomID]
+        let canvasPrefill = canvasDesign == nil ? store.canvasPrefills[roomID] : nil
+        let hasInlineContext = canvasDesign != nil || canvasPrefill != nil || anchoredTitle != nil || replyID != nil
         let showDismissWait = chatData.isAwaitingReply && !hasWaitingTaskDismiss
         let composerExpanded = hasInlineContext || showDismissWait || composerTextOverflows
         let composerRadius: CGFloat = 24
         let canSend = !staging && store.protocolReady && !store.sendingRoomIDs.contains(roomID) && hasMessageContent
         let composerPlaceholder: String = {
+            if let canvasDesign {
+                return "说说想怎么调整画布 \(canvasDesign.file) 的布局、数据或交互…"
+            }
+            if let canvasPrefill {
+                return "编辑后定向发送给 \(canvasPrefill.targetName)…"
+            }
             if let quotedReply {
                 if let card = quotedReply.card {
                     let label = card["source_room_name"].string ?? card["title"].string ?? "该动态"
@@ -491,6 +551,7 @@ struct ChatView: View {
 
     @ViewBuilder
     private func draftContext(anchoredTitle: String?, quotedReply: SummonMessage?) -> some View {
+        canvasComposerContextChips
         if let anchoredTitle {
             HStack(spacing: 6) {
                 Text("任务")
@@ -668,7 +729,7 @@ struct ChatView: View {
         Task { await store.sendMessage(roomID: roomID) }
     }
 
-    private func stageFiles(_ urls: [URL]) async {
+    func stageFiles(_ urls: [URL]) async {
         guard !staging else { return }
         staging = true; localError = nil
         let settings = store.settings

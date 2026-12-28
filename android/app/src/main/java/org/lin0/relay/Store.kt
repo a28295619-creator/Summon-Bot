@@ -59,6 +59,17 @@ class SummonStore(internal val app: Context) {
         internal set
     var draftTaskTitles by mutableStateOf<Map<String, String>>(emptyMap())
         internal set
+    var canvasDesignModes by mutableStateOf<Map<String, SummonCanvasDesignMode>>(emptyMap())
+        internal set
+    var canvasPrefills by mutableStateOf<Map<String, SummonCanvasPrefill>>(emptyMap())
+        internal set
+    var roomCanvasEvents by mutableStateOf<Map<String, Int>>(emptyMap())
+        internal set
+    var roomCanvasLastEventType by mutableStateOf<Map<String, String>>(emptyMap())
+        internal set
+    var roomCanvasDataTicks by mutableStateOf<Map<String, Int>>(emptyMap())
+        internal set
+    internal val canvasSessionViews = mutableMapOf<String, Pair<String, String>>()
     var isLoading by mutableStateOf(false)
         internal set
     var isRefreshing by mutableStateOf(false)
@@ -449,7 +460,10 @@ class SummonStore(internal val app: Context) {
         bots = emptyList(); rooms = emptyList(); shelvedRooms = emptyList(); archivedRooms = emptyList(); lastFocusDetached = null; handledFocusDetachIds.clear(); messageHistory = emptyMap(); deliveries = emptyMap(); messageSummaries = emptyMap(); cursors = emptyMap(); roomExecutions = emptyMap()
         roomActivities = emptyMap(); roomTasks = emptyMap(); roomWorkStates = emptyMap(); optimisticRoomWork = emptyMap(); roomSuspendedRuns = emptyMap(); roomMessageStates = emptyMap()
         pendingMessages = emptyList(); drafts = emptyMap(); draftAttachments = emptyMap(); draftMentions = emptyMap()
-        draftReplies = emptyMap(); draftReferences = emptyMap(); draftTaskIds = emptyMap(); draftTaskTitles = emptyMap(); activeRoomID = null; historyEpoch = null; lastSyncAt = null
+        draftReplies = emptyMap(); draftReferences = emptyMap(); draftTaskIds = emptyMap(); draftTaskTitles = emptyMap()
+        canvasDesignModes = emptyMap(); canvasPrefills = emptyMap(); roomCanvasEvents = emptyMap(); roomCanvasLastEventType = emptyMap(); roomCanvasDataTicks = emptyMap()
+        canvasSessionViews.clear()
+        activeRoomID = null; historyEpoch = null; lastSyncAt = null
         modelSummary = SummonJson.Null
         fieldActiveTensions = 0; fieldOpenIdeas = 0; openIdeas = emptyList(); proactiveSettings = SummonJson.Null; fieldOverview = SummonJson.Null; summonDetail = SummonJson.Null
         roomMemoryRevisions = emptyMap(); hostExperienceRevision = 0

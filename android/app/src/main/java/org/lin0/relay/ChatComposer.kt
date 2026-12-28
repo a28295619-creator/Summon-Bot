@@ -76,9 +76,13 @@ internal fun ChatRoomContext.Composer(
     val (_, unansweredOpenReply, waitingUserTask, isAwaitingReply) = prompts
     val hasWaitingTaskDismiss = false
     val quotedReply = replyID?.let { id -> messages.firstOrNull { it.id == id } }
-    val hasInlineContext = draftTaskId != null || replyID != null
+    val canvasDesign = store.canvasDesignModes[roomID]
+    val canvasPrefill = if (canvasDesign == null) store.canvasPrefills[roomID] else null
+    val hasInlineContext = canvasDesign != null || canvasPrefill != null || draftTaskId != null || replyID != null
     val composerRadius = 24.dp
     val composerPlaceholder = when {
+        canvasDesign != null -> "说说想怎么调整画布 ${canvasDesign.file} 的布局、数据或交互…"
+        canvasPrefill != null -> "编辑后定向发送给 ${canvasPrefill.targetName}…"
         quotedReply != null -> {
             val label = quotedReply.card?.let { it["source_room_name"].string ?: it["title"].string ?: "该动态" }
                 ?: store.name(quotedReply)
@@ -119,6 +123,7 @@ internal fun ChatRoomContext.Composer(
                     Modifier.fillMaxWidth().padding(start = 3.dp, end = 3.dp, bottom = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
+                    CanvasComposerBanner()
                     if (draftTaskId != null) TaskAnchor(draftTaskId, draft.draftTaskTitle)
                     if (replyID != null) QuotedReply(replyID, quotedReply, visibleMessages, listState)
                 }

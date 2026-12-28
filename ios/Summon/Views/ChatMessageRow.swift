@@ -16,6 +16,7 @@ struct MessageRow: View {
     @State private var reference: SummonReference?
     @State private var failure: String?
     @State private var showDetails = false
+    @State private var showCompactBody = false
     @State private var showHandoffs = false
     @State private var expandMentions = false
 
@@ -233,28 +234,63 @@ struct MessageRow: View {
             topTrailingRadius: 20
         )
         VStack(alignment: .leading, spacing: 8) {
-            if !message.content.isEmpty {
-                MessageContentView(text: message.content, isOwn: message.isOwn, mentionTargets: allMentionTargets)
-                    .equatable()
-            }
-            if let detailText = message.trimmedDetails {
-                if !message.content.isEmpty {
-                    Divider().opacity(0.45)
-                }
-                Button { showDetails.toggle() } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: showDetails ? "chevron.down" : "chevron.right")
+            if message.compact == true && message.prompt == nil {
+                let compactTitle = message.isOwn ? "画布 / 页面调整指令" : "\(store.name(for: message)) · 页面操作记录"
+                Button {
+                    withAnimation(.easeInOut(duration: 0.18)) { showCompactBody.toggle() }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: showCompactBody ? "chevron.down" : "chevron.right")
                             .font(.system(size: 10, weight: .semibold))
-                        Text(showDetails ? "收起技术明细" : "展开技术明细")
-                            .summonFont(.caption2)
+                        Text(compactTitle)
+                            .summonFont(.caption, weight: .semibold)
+                        if !showCompactBody, !message.previewText.isEmpty {
+                            Text("· \(message.previewText)")
+                                .summonFont(.caption)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                                .opacity(0.8)
+                        }
                     }
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(message.isOwn ? SummonTheme.userBubbleText : .secondary)
                 }
                 .buttonStyle(.plain)
-                if showDetails {
-                    MessageContentView(text: detailText, isOwn: false)
+                if showCompactBody {
+                    if !message.content.isEmpty {
+                        MessageContentView(text: message.content, isOwn: message.isOwn, mentionTargets: allMentionTargets)
+                            .equatable()
+                    }
+                    if let detailText = message.trimmedDetails {
+                        Divider().opacity(0.45)
+                        MessageContentView(text: detailText, isOwn: false)
+                            .equatable()
+                            .opacity(0.88)
+                    }
+                }
+            } else {
+                if !message.content.isEmpty {
+                    MessageContentView(text: message.content, isOwn: message.isOwn, mentionTargets: allMentionTargets)
                         .equatable()
-                        .opacity(0.88)
+                }
+                if let detailText = message.trimmedDetails {
+                    if !message.content.isEmpty {
+                        Divider().opacity(0.45)
+                    }
+                    Button { showDetails.toggle() } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: showDetails ? "chevron.down" : "chevron.right")
+                                .font(.system(size: 10, weight: .semibold))
+                            Text(showDetails ? "收起技术明细" : "展开技术明细")
+                                .summonFont(.caption2)
+                        }
+                        .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    if showDetails {
+                        MessageContentView(text: detailText, isOwn: false)
+                            .equatable()
+                            .opacity(0.88)
+                    }
                 }
             }
             if let acks = message.acks, !acks.isEmpty {

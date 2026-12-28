@@ -1,4 +1,4 @@
-import { buildCanvasSdkScript } from './sdk.js';
+import { buildCanvasSdkScript, CANVAS_CSP_CONTENT } from './sdk.js';
 import {
   cacheKeyOf, activeMounts, collectThemeSnapshot, clearPendingCanvasSend, pendingCanvasSendByRoom,
   viewModeByRoom,
@@ -60,7 +60,7 @@ async function downloadCanvas(workspace, mount, progress, onProgress) {
 }
 
 function injectCanvasCspAndSdk(rawHtml, mountId, theme) {
-  const cspMeta = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob:; style-src 'unsafe-inline' blob:; img-src data: blob:; media-src blob:; font-src data: blob:; connect-src 'none'; form-action 'none';">`;
+  const cspMeta = `<meta http-equiv="Content-Security-Policy" content="${CANVAS_CSP_CONTENT}">`;
   const sdkTag = buildCanvasSdkScript(mountId, theme);
   const html = String(rawHtml || '');
   if (/<head[\s>]/i.test(html)) {

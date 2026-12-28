@@ -42,6 +42,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -54,11 +55,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -166,6 +171,8 @@ fun ChatScreen(
     }
     val ui = remember(roomID) { ChatRoomUi() }
     val viewport = remember { ChatViewport() }
+    val context = LocalContext.current
+    val canvas = remember(roomID) { RoomCanvasController(roomID, context, scope) }
     val chat = ChatRoomContext(store, roomID, room, scope, palette, ui, viewport)
     val timeline = chat.rememberTimeline(ui.hubFilter)
     val activity = chat.rememberActivity()
@@ -182,22 +189,94 @@ fun ChatScreen(
     val pickers = chat.rememberPickers()
     chat.ObserveTimeline(listState, dragging, timeline.visibleMessages)
 
+    LaunchedEffect(roomID, store.protocolReady, store.activeNodeID, store.historyEpoch, room?.isArchived, room?.isHub) {
+        canvas.bootstrap(store, palette.isDark)
+    }
+    LaunchedEffect(palette.isDark) {
+        canvas.updateTheme(palette.isDark)
+    }
+    val canvasEventSeq = store.roomCanvasEvents[roomID] ?: 0
+    LaunchedEffect(canvasEventSeq) {
+        if (canvasEventSeq > 0) {
+            canvas.handleStreamEvent(store, store.roomCanvasLastEventType[roomID] ?: "change")
+        }
+    }
+    val canvasDataTick = store.roomCanvasDataTicks[roomID] ?: 0
+    LaunchedEffect(canvasDataTick) {
+        if (canvasDataTick > 0) canvas.notifyRoomDataChanged()
+    }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, roomID) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                canvas.probe(store, force = false)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            canvas.cancelBackgroundWork()
+        }
+    }
+
     val density = LocalDensity.current
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val topBarClearance = statusBarTop + 62.dp
     val bottomClearance = with(density) { viewport.composerHeightPx.toDp() }.coerceAtLeast(86.dp) + 12.dp
 
-    Box(Modifier.fillMaxSize().background(palette.background).imePadding()) {
-        chat.Stream(timeline, listState, topBarClearance, bottomClearance, onJumpRoom)
-        ChatHeader(chat, topBarClearance, activity.workingBotIDs, onBack)
-        Column(
-            Modifier.fillMaxWidth().align(Alignment.BottomCenter),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            chat.ScrollToBottom(listState)
-            chat.ChatDock(
-                timeline.visibleMessages, listState, activity, ticker, prompts, draft, editor, pickers, onOpenModels,
+    if (chat.supportsRoomCanvas() && canvas.isCanvasActive) {
+        chat.CanvasModeScreen(
+            canvas = canvas,
+            timeline = timeline,
+            listState = listState,
+            activity = activity,
+            ticker = ticker,
+            prompts = prompts,
+            draft = draft,
+            editor = editor,
+            pickers = pickers,
+            onBack = onBack,
+            onOpenModels = onOpenModels,
+            onJumpRoom = onJumpRoom,
+        )
+    } else {
+        Box(Modifier.fillMaxSize().background(palette.background).imePadding()) {
+            chat.Stream(timeline, listState, topBarClearance, bottomClearance, onJumpRoom)
+            ChatHeader(
+                chat = chat,
+                canvas = canvas,
+                topBarClearance = topBarClearance,
+                workingBotIDs = activity.workingBotIDs,
+                onBack = onBack,
+                onStartCanvasDesign = {
+                    val targetFile = canvas.resolvedDefaultFile(canvas.activeFile)
+                    if (!store.startCanvasDesignMode(roomID, targetFile)) {
+                        ui.localError = store.errorMessage
+                    }
+                },
             )
+            if (chat.supportsRoomCanvas() && chat.hasAnyCanvasBanner(canvas)) {
+                chat.CanvasNoticeBanners(
+                    canvas = canvas,
+                    onStartDesign = {
+                        val targetFile = canvas.resolvedDefaultFile(canvas.activeFile)
+                        if (!store.startCanvasDesignMode(roomID, targetFile)) {
+                            ui.localError = store.errorMessage
+                        }
+                    },
+                    onRevealChat = {},
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = topBarClearance),
+                )
+            }
+            Column(
+                Modifier.fillMaxWidth().align(Alignment.BottomCenter),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                chat.ScrollToBottom(listState)
+                chat.ChatDock(
+                    timeline.visibleMessages, listState, activity, ticker, prompts, draft, editor, pickers, onOpenModels,
+                )
+            }
         }
     }
     chat.ChatDialogs(draft.references)
@@ -228,7 +307,14 @@ private fun ChatRoomContext.ScrollToBottom(listState: LazyListState) {
 }
 
 @Composable
-private fun BoxScope.ChatHeader(chat: ChatRoomContext, topBarClearance: Dp, workingBotIDs: Set<String>, onBack: () -> Unit) {
+private fun BoxScope.ChatHeader(
+    chat: ChatRoomContext,
+    canvas: RoomCanvasController,
+    topBarClearance: Dp,
+    workingBotIDs: Set<String>,
+    onBack: () -> Unit,
+    onStartCanvasDesign: () -> Unit,
+) {
     with(chat) {
         Box(
             Modifier
@@ -310,6 +396,7 @@ private fun BoxScope.ChatHeader(chat: ChatRoomContext, topBarClearance: Dp, work
                 }
             }
             if (isHub) HubFilter(ui, palette)
+            else ChatCanvasHeaderButton(chat, canvas, onStartCanvasDesign)
         }
     }
 }

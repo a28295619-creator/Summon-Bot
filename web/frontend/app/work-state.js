@@ -3,9 +3,13 @@ import { botById, composerKey, isArchivedRoom, ui } from './state.js';
 
 export const LIVE_EXEC_STATUSES = new Set(['opening', 'running', 'submitted', 'waiting', 'queued', 'needs_input', 'awaiting_input']);
 
-function formatLiveStatusText(raw) {
+function cleanLiveDetail(raw) {
   const cleaned = String(raw || '').replace(/\s+/g, ' ').trim().replace(/[。！？!?,，；;…\.]+$/u, '');
-  return cleaned || '正在处理中';
+  return cleaned || null;
+}
+
+function formatLiveStatusText(raw) {
+  return cleanLiveDetail(raw) || '正在处理中';
 }
 
 export const WORK_QUIET_THRESHOLD_MS = 75000;
@@ -41,28 +45,41 @@ export function formatLivePhaseLabel(item, { ellipsis = false } = {}) {
   return `正在思考${suffix}`;
 }
 
+export function formatLivePrimaryText(item, { ellipsis = false } = {}) {
+  const detail = cleanLiveDetail(item?.detail || item?.workSummary);
+  if (detail) return detail;
+  return formatLivePhaseLabel(item, { ellipsis });
+}
+
 function classifyExecutionItem(exec) {
   const needsInput = ['needs_input', 'awaiting_input'].includes(exec.status);
   if (needsInput) {
+    const q = cleanLiveDetail(exec.pending_requests?.[0]?.question);
+    const detail = q ? `等待输入：${q}` : null;
     return {
       phase: 'waiting_input',
       engine: exec.engine || null,
-      text: exec.pending_requests?.[0]?.question ? `等待输入：${exec.pending_requests[0].question}` : '等待你的输入',
+      detail,
+      text: detail || '等待你的输入',
     };
   }
   const isConversation = exec.execution_ref?.kind === 'conversation' || exec.kind === 'conversation';
   if (isConversation) {
     const isWaiting = exec.status === 'waiting';
+    const detail = cleanLiveDetail(exec.live_progress);
     return {
       phase: isWaiting ? 'waiting_return' : 'thinking',
       engine: null,
-      text: formatLiveStatusText(exec.live_progress || (isWaiting ? '等待任务返回' : '正在思考')),
+      detail,
+      text: detail || (isWaiting ? '等待任务返回' : '正在思考'),
     };
   }
+  const detail = cleanLiveDetail(exec.live_progress || exec.work_summary);
   return {
     phase: 'session',
     engine: exec.engine || null,
-    text: formatLiveStatusText(exec.live_progress || exec.work_summary || '正在执行任务'),
+    detail,
+    text: detail || '正在执行任务',
   };
 }
 
@@ -111,10 +128,12 @@ export function collectRoomActivityItems(room, members) {
     if (!botId || !botById(botId) || seen.has(botId)) continue;
     seen.add(botId);
     const refId = act.execution_ref?.id;
+    const detail = cleanLiveDetail(act.detail) || cleanLiveDetail(act.work_summary) || (!('detail' in act) ? cleanLiveDetail(act.text) : null);
     items.push({
       botId,
       name: nameOf(botId),
       text: act.text || '正在处理中',
+      detail,
       workSummary: act.work_summary || null,
       phase: act.phase || 'thinking',
       engine: act.engine || (refId ? engineByRefId.get(refId) || null : null),
@@ -133,6 +152,7 @@ export function collectRoomActivityItems(room, members) {
       botId,
       name: nameOf(botId),
       text: meta.text,
+      detail: meta.detail,
       workSummary: exec.work_summary || null,
       phase: meta.phase,
       engine: meta.engine,
@@ -148,6 +168,7 @@ export function collectRoomActivityItems(room, members) {
         botId: opt.botId,
         name: nameOf(opt.botId),
         text: room.auto_title_pending ? '正在理解需求并命名群聊' : '正在工作',
+        detail: room.auto_title_pending ? '正在理解需求并命名群聊' : null,
         workSummary: null,
         phase: 'thinking',
         engine: null,
@@ -314,10 +335,12 @@ export function roomLiveActivities(room) {
     if (!botId || !botById(botId) || seen.has(botId)) continue;
     seen.add(botId);
     const refId = act.execution_ref?.id;
+    const detail = cleanLiveDetail(act.detail) || cleanLiveDetail(act.work_summary) || (!('detail' in act) ? cleanLiveDetail(act.text) : null);
     items.push({
       botId,
       name: nameOf(botId),
       text: act.text || '正在处理中',
+      detail,
       workSummary: act.work_summary || null,
       phase: act.phase || 'thinking',
       engine: act.engine || (refId ? engineByRefId.get(refId) || null : null),
@@ -338,6 +361,7 @@ export function roomLiveActivities(room) {
       botId: knownBot ? rawBotId : null,
       name: knownBot ? nameOf(rawBotId) : (exec.execution_actor?.name || formatEngineShortName(exec.engine) || '工作引擎'),
       text: meta.text,
+      detail: meta.detail,
       workSummary: exec.work_summary || null,
       phase: meta.phase,
       engine: meta.engine,
@@ -348,10 +372,12 @@ export function roomLiveActivities(room) {
   }
   if (!items.length && room.work_state?.summary?.live) {
     const summary = room.work_state.summary;
+    const summaryDetail = cleanLiveDetail(summary.detail || summary.progress || summary.title);
     items.push({
       botId: null,
       name: summary.title || '工作中',
-      text: formatLiveStatusText(summary.detail || summary.progress || summary.title || '正在执行任务'),
+      text: summaryDetail || '正在执行任务',
+      detail: summaryDetail,
       workSummary: summary.detail || summary.title || null,
       phase: 'session',
       engine: null,
@@ -367,6 +393,7 @@ export function roomLiveActivities(room) {
         botId: opt.botId,
         name: nameOf(opt.botId),
         text: room.auto_title_pending ? '正在理解需求并命名群聊' : '正在工作',
+        detail: room.auto_title_pending ? '正在理解需求并命名群聊' : null,
         workSummary: null,
         phase: 'thinking',
         engine: null,

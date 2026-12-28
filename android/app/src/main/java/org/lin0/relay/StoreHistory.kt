@@ -154,5 +154,6 @@ private fun SummonStore.applyLatestRoomWork(
         liveStatusRoomID = id.takeIf { !isStaleWorkState && this.room(id) == updatedRoom }
     }
     roomVersions[id] = (roomVersions[id] ?: 0) + 1
+    roomCanvasDataTicks = roomCanvasDataTicks + (id to ((roomCanvasDataTicks[id] ?: 0) + 1))
     reconcileOptimisticWork(id, all, nextActivities, nextSuspended)
 }

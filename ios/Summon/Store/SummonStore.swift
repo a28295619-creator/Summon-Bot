@@ -29,6 +29,11 @@ final class SummonStore {
     private(set) var draftReferences: [String: [SummonReference]] = [:]
     private(set) var draftTaskIDs: [String: String] = [:]
     private(set) var draftTaskTitles: [String: String] = [:]
+    var canvasDesignModes: [String: SummonCanvasDesignMode] = [:]
+    var canvasPrefills: [String: SummonCanvasPrefill] = [:]
+    private(set) var roomCanvasEvents: [String: Int] = [:]
+    private(set) var roomCanvasLastEventType: [String: String] = [:]
+    private(set) var roomCanvasDataTicks: [String: Int] = [:]
     private(set) var selectedRoomID: String?
     private(set) var isLoading = false
     private(set) var isRefreshing = false
@@ -596,6 +601,7 @@ final class SummonStore {
             liveStatusRoomID = !isStaleWorkState && room(id: id) == updatedRoom ? id : nil
         }
         roomVersions[id, default: 0] += 1
+        roomCanvasDataTicks[id, default: 0] += 1
         reconcileOptimisticWork(roomID: id, messages: sortedMessages, activities: nextActivities, suspendedRuns: nextSuspended)
     }
 
@@ -728,6 +734,27 @@ final class SummonStore {
         }
     }
 
+    func setDraftTaskRaw(id taskID: String?, title: String?, for roomID: String) {
+        if let taskID, !taskID.isEmpty {
+            draftTaskIDs[roomID] = taskID
+            if let title, !title.isEmpty { draftTaskTitles[roomID] = title }
+            else { draftTaskTitles.removeValue(forKey: roomID) }
+        } else {
+            draftTaskIDs.removeValue(forKey: roomID)
+            draftTaskTitles.removeValue(forKey: roomID)
+        }
+    }
+
+    func clearTransientDraft(for roomID: String) {
+        drafts[roomID] = ""
+        draftAttachments[roomID] = []
+        draftMentions[roomID] = []
+        draftReplies.removeValue(forKey: roomID)
+        draftReferences[roomID] = []
+        draftTaskIDs.removeValue(forKey: roomID)
+        draftTaskTitles.removeValue(forKey: roomID)
+    }
+
     func enqueueMessage(_ message: SummonMessage, clientID id: String, clearingDraftIn roomID: String? = nil) {
         deliveryQueue.enqueue(SummonPendingMessage(clientID: id, message: message, status: "queued"))
         guard let roomID else { return }
@@ -766,10 +793,49 @@ final class SummonStore {
             throw SummonAPIError.http(0, "请先保存或清空输入框里的草稿，再恢复这条消息。")
         }
         let message = item.message
-        drafts[id] = message.content; draftAttachments[id] = message.attachments
-        draftMentions[id] = message.mentions; draftReferences[id] = message.references; draftReplies[id] = message.replyTo
+        if message.canvasDesign == true {
+            let saved = captureNormalDraftForCanvas(roomID: id)
+            let targetFile = Self.extractCanvasDesignFile(from: message.content) ?? "index.html"
+            let cleanBody = Self.stripCanvasDesignPrefix(from: message.content)
+            canvasPrefills.removeValue(forKey: id)
+            canvasDesignModes[id] = SummonCanvasDesignMode(
+                file: targetFile,
+                leadID: message.mentions.first,
+                savedDraft: saved
+            )
+            drafts[id] = cleanBody; draftAttachments[id] = message.attachments
+            draftMentions[id] = []; draftReferences[id] = message.references; draftReplies[id] = nil
+        } else if message.directed == true, let targetBotID = message.mentions.first {
+            let saved = captureNormalDraftForCanvas(roomID: id)
+            canvasDesignModes.removeValue(forKey: id)
+            canvasPrefills[id] = SummonCanvasPrefill(
+                targetBotID: targetBotID,
+                targetName: name(for: targetBotID),
+                directed: true,
+                compact: message.compact == true,
+                savedDraft: saved
+            )
+            drafts[id] = message.content; draftAttachments[id] = message.attachments
+            draftMentions[id] = []; draftReferences[id] = message.references; draftReplies[id] = nil
+        } else {
+            drafts[id] = message.content; draftAttachments[id] = message.attachments
+            draftMentions[id] = message.mentions; draftReferences[id] = message.references; draftReplies[id] = message.replyTo
+        }
         deliveryQueue.removeRejected(item.clientID)
         persistComposer()
+    }
+
+    private nonisolated static func extractCanvasDesignFile(from text: String) -> String? {
+        guard let start = text.range(of: "[调整本群画布 canvas/") else { return nil }
+        let rest = text[start.upperBound...]
+        guard let end = rest.firstIndex(where: { $0 == "]" || $0 == "｜" || $0 == "|" }) else { return nil }
+        let file = String(rest[..<end]).trimmingCharacters(in: .whitespacesAndNewlines)
+        return file.isEmpty ? nil : file
+    }
+
+    private nonisolated static func stripCanvasDesignPrefix(from text: String) -> String {
+        guard text.hasPrefix("[调整本群画布 canvas/"), let end = text.firstIndex(of: "]") else { return text }
+        return String(text[text.index(after: end)...]).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     func discardPendingMessage(_ item: SummonPendingMessage) {
@@ -897,6 +963,14 @@ final class SummonStore {
             return
         }
         if let room = activeRoomID, changedRoom == nil || changedRoom == room { scheduleActiveRoomRefresh(room) }
+        let canvasTargetRoom = changedRoom ?? activeRoomID
+        if let canvasTargetRoom, let evt = eventType, ["message", "execution", "file", "room", "change", "state"].contains(evt) {
+            roomCanvasLastEventType[canvasTargetRoom] = evt
+            roomCanvasEvents[canvasTargetRoom, default: 0] += 1
+        } else if let canvasTargetRoom, eventType == nil {
+            roomCanvasLastEventType[canvasTargetRoom] = "change"
+            roomCanvasEvents[canvasTargetRoom, default: 0] += 1
+        }
         scheduleRefresh(includeRemote: includeRemote, delayMs: changedRoom == nil ? 180 : 1500)
     }
 
@@ -915,6 +989,7 @@ final class SummonStore {
         bots = []; rooms = []; shelvedRooms = []; archivedRooms = []; lastFocusDetached = nil; handledFocusDetachIDs = []; timeline.reset(); roomExecutions = [:]
         roomActivities = [:]; roomTasks = [:]; roomWorkStates = [:]; draftTaskIDs = [:]; draftTaskTitles = [:]; optimisticRoomWork = [:]; roomSuspendedRuns = [:]
         deliveryQueue.resetPending(); drafts = [:]; draftAttachments = [:]; draftMentions = [:]; draftReplies = [:]; draftReferences = [:]
+        canvasDesignModes = [:]; canvasPrefills = [:]; roomCanvasEvents = [:]; roomCanvasLastEventType = [:]; roomCanvasDataTicks = [:]
         selectedRoomID = nil; activeRoomID = nil; historyEpoch = nil; roomVersions = [:]; roomStopEpochs = [:]; taskSnapshots = [:]; lastSyncAt = nil; modelSummary = .null
         fieldSummary = SummonFieldSummary(); openIdeas = []; proactiveSettings = .null; fieldOverview = .null; summonDetail = .null
         roomMemoryRevisions = [:]; hostExperienceRevision = 0
@@ -965,5 +1040,7 @@ final class SummonStore {
         draftMentions.merge(composer.draftMentions ?? [:]) { _, latest in latest }
         draftReplies.merge(composer.draftReplies) { _, latest in latest }
         draftReferences.merge(composer.draftReferences ?? [:]) { _, latest in latest }
+        canvasDesignModes.merge(composer.canvasDesignModes ?? [:]) { _, latest in latest }
+        canvasPrefills.merge(composer.canvasPrefills ?? [:]) { _, latest in latest }
     }
 }

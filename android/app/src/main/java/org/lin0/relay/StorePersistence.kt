@@ -53,6 +53,10 @@ internal fun SummonStore.loadComposer(saved: SummonJson) {
     draftMentions = draftMentions + mentions
     draftReferences = draftReferences + saved["draftReferences"].obj.orEmpty().mapValues { it.value.array.orEmpty().mapNotNull(SummonReference::parse) }
     draftReplies = draftReplies + saved["draftReplies"].obj.orEmpty().mapValues { it.value.stringValue }
+    val loadedDesign = saved["canvasDesignModes"].obj.orEmpty().mapNotNull { (k, v) -> SummonCanvasDesignMode.parse(v)?.let { k to it } }.toMap()
+    val loadedPrefill = saved["canvasPrefills"].obj.orEmpty().mapNotNull { (k, v) -> SummonCanvasPrefill.parse(v)?.let { k to it } }.toMap()
+    canvasDesignModes = canvasDesignModes + loadedDesign
+    canvasPrefills = canvasPrefills + loadedPrefill
 }
 
 internal fun SummonStore.currentComposer() = SummonJson.obj(
@@ -66,6 +70,8 @@ internal fun SummonStore.currentComposer() = SummonJson.obj(
     "draftMentions" to SummonJson.Obj(draftMentions.mapValues { it.value.toJsonStrings() }),
     "draftReplies" to SummonJson.Obj(draftReplies.mapValues { SummonJson.Str(it.value) }),
     "draftReferences" to SummonJson.Obj(draftReferences.mapValues { SummonJson.Arr(it.value.map(SummonReference::toJson)) }),
+    "canvasDesignModes" to SummonJson.Obj(canvasDesignModes.mapValues { it.value.toJson() }),
+    "canvasPrefills" to SummonJson.Obj(canvasPrefills.mapValues { it.value.toJson() }),
 )
 
 internal fun SummonStore.persistComposer(): Boolean {

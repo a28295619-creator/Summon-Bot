@@ -25,6 +25,8 @@ extension SummonStore {
         var draftMentions: [String: [String]]?
         var draftReplies: [String: String]
         var draftReferences: [String: [SummonReference]]?
+        var canvasDesignModes: [String: SummonCanvasDesignMode]? = nil
+        var canvasPrefills: [String: SummonCanvasPrefill]? = nil
     }
 
     private var snapshotURL: URL? {
@@ -58,7 +60,9 @@ extension SummonStore {
     func currentComposer() -> LocalComposer {
         LocalComposer(endpoint: settings.storageKey, nodeID: activeNodeID, taskIDs: draftTaskIDs, taskTitles: draftTaskTitles,
             pendingMessages: pendingMessages, drafts: drafts, draftAttachments: draftAttachments,
-            draftMentions: draftMentions, draftReplies: draftReplies, draftReferences: draftReferences)
+            draftMentions: draftMentions, draftReplies: draftReplies, draftReferences: draftReferences,
+            canvasDesignModes: canvasDesignModes.isEmpty ? nil : canvasDesignModes,
+            canvasPrefills: canvasPrefills.isEmpty ? nil : canvasPrefills)
     }
 
     @discardableResult

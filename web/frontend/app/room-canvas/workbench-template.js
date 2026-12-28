@@ -16,7 +16,7 @@ export const DEFAULT_WORKBENCH_HTML = `<!doctype html>
   }
   * { box-sizing: border-box; }
   body {
-    margin: 0; padding: 20px 24px 36px; background: var(--bg); color: var(--ink);
+    margin: 0; padding: 20px 24px calc(36px + var(--summon-canvas-fab-bottom, 0px)); background: var(--bg); color: var(--ink);
     font: 14px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
   }
   .wrap { max-width: 1080px; margin: 0 auto; display: grid; gap: 16px; }
@@ -24,7 +24,6 @@ export const DEFAULT_WORKBENCH_HTML = `<!doctype html>
   .head h1 { margin: 0; font-size: 20px; font-weight: 650; }
   .head small { color: var(--muted); }
   .grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(260px, 1fr); gap: 16px; align-items: start; }
-  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
   .card {
     background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
     padding: 15px 16px; display: grid; gap: 10px;
@@ -65,6 +64,12 @@ export const DEFAULT_WORKBENCH_HTML = `<!doctype html>
   button.btn.primary { background: var(--accent); border-color: transparent; color: #fff; }
   button.btn:disabled { opacity: .55; cursor: default; }
   .empty { color: var(--muted); font-size: 13px; }
+  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+  @media (max-width: 600px) {
+    body { padding: 14px 14px calc(28px + var(--summon-canvas-fab-bottom, 76px)); }
+    button.btn { min-height: 40px; padding: 8px 14px; }
+    .file-tile { min-height: 44px; padding: 10px; }
+  }
 </style>
 </head>
 <body>
@@ -142,6 +147,18 @@ export const DEFAULT_WORKBENCH_HTML = `<!doctype html>
     return (size / (1024 * 1024)).toFixed(2) + ' MB';
   }
 
+  function newNoteId() {
+    return 'n-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+  }
+
+  function normalizeNotes(list) {
+    return (Array.isArray(list) ? list : []).map((item, idx) => ({
+      id: item?.id || ('legacy-' + idx + '-' + String(item?.at || '') + '-' + String(item?.text || '').slice(0, 24)),
+      text: String(item?.text || ''),
+      at: String(item?.at || ''),
+    })).filter(item => item.text);
+  }
+
   function renderNotes() {
     const host = $('notes-list');
     if (notesError) {
@@ -149,16 +166,16 @@ export const DEFAULT_WORKBENCH_HTML = `<!doctype html>
       return;
     }
     if (!notes.length) { host.innerHTML = '<div class="empty">还没有保存批注。</div>'; return; }
-    host.innerHTML = notes.map((n, idx) =>
+    host.innerHTML = notes.map(n =>
       '<div class="item"><p>' + esc(n.text) + '</p><small style="color:var(--muted)">' + esc(n.at || '') +
-      ' · <a href="#" data-del="' + idx + '" style="color:inherit">删除</a></small></div>'
+      ' · <a href="#" data-del="' + esc(n.id) + '" style="color:inherit">删除</a></small></div>'
     ).join('');
   }
 
   async function loadNotes() {
     try {
       const data = await window.SummonCanvas.readData('notes.json');
-      notes = Array.isArray(data?.items) ? data.items : [];
+      notes = normalizeNotes(data?.items);
       notesLoaded = true;
       notesError = '';
     } catch (err) {
@@ -167,6 +184,29 @@ export const DEFAULT_WORKBENCH_HTML = `<!doctype html>
       $('note-status').textContent = '读取失败：' + notesError;
     }
     renderNotes();
+  }
+
+  async function saveNotesMutation(mutate) {
+    let lastErr = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const nextNotes = mutate(notes);
+      try {
+        await window.SummonCanvas.writeData('notes.json', { items: nextNotes });
+        notes = nextNotes;
+        renderNotes();
+        return nextNotes;
+      } catch (err) {
+        lastErr = err;
+        const msg = String(err?.message || '');
+        if (attempt === 0 && /409|conflict|changed/i.test(msg)) {
+          await loadNotes();
+          if (!notesLoaded) throw err;
+          continue;
+        }
+        throw err;
+      }
+    }
+    throw lastErr;
   }
 
   async function previewFile(target, name) {
@@ -260,14 +300,11 @@ export const DEFAULT_WORKBENCH_HTML = `<!doctype html>
     if (!a) return;
     e.preventDefault();
     if (!notesLoaded) { $('note-status').textContent = '请先刷新成功读取原批注后再删除'; return; }
-    const idx = Number(a.dataset.del);
-    const nextNotes = notes.filter((_, i) => i !== idx);
+    const delId = String(a.dataset.del || '');
     $('note-status').textContent = '正在更新…';
     try {
-      await window.SummonCanvas.writeData('notes.json', { items: nextNotes });
-      notes = nextNotes;
+      await saveNotesMutation(current => current.filter(item => item.id !== delId));
       $('note-status').textContent = '已更新 canvas/data/notes.json';
-      renderNotes();
     } catch (err) {
       $('note-status').textContent = '删除失败：' + (err?.message || '写入异常');
     }
@@ -278,13 +315,11 @@ export const DEFAULT_WORKBENCH_HTML = `<!doctype html>
     if (!txt) return;
     if (!notesLoaded) { $('note-status').textContent = '原批注未成功读取，已阻止覆盖；请先点刷新重试'; return; }
     $('note-status').textContent = '正在保存…';
-    const nextNotes = [...notes, { text: txt, at: new Date().toLocaleTimeString() }];
+    const entry = { id: newNoteId(), text: txt, at: new Date().toLocaleTimeString() };
     try {
-      await window.SummonCanvas.writeData('notes.json', { items: nextNotes });
-      notes = nextNotes;
+      await saveNotesMutation(current => [...current, entry]);
       $('note-input').value = '';
       $('note-status').textContent = '已保存到 canvas/data/notes.json（AI 可直接读取）';
-      renderNotes();
     } catch (err) {
       $('note-status').textContent = '保存失败：' + (err?.message || '写入异常');
     }
@@ -294,12 +329,10 @@ export const DEFAULT_WORKBENCH_HTML = `<!doctype html>
     const extra = $('note-input').value.trim();
     let savedToFile = notesLoaded && notes.length > 0;
     if (extra && notesLoaded) {
-      const nextNotes = [...notes, { text: extra, at: new Date().toLocaleTimeString() }];
+      const entry = { id: newNoteId(), text: extra, at: new Date().toLocaleTimeString() };
       try {
-        await window.SummonCanvas.writeData('notes.json', { items: nextNotes });
-        notes = nextNotes;
+        await saveNotesMutation(current => [...current, entry]);
         $('note-input').value = '';
-        renderNotes();
         savedToFile = true;
       } catch (err) {
         $('note-status').textContent = '保存新批注失败，未发送：' + (err?.message || '写入异常');
@@ -325,7 +358,12 @@ export const DEFAULT_WORKBENCH_HTML = `<!doctype html>
   });
 
   $('btn-refresh').addEventListener('click', () => { void renderAll(); void loadNotes(); });
-  window.SummonCanvas.onRoomChange(ev => { if (ev?.type !== 'theme.changed') void renderAll(); });
+  window.SummonCanvas.onRoomChange(ev => {
+    if (ev?.type !== 'theme.changed') {
+      void renderAll();
+      void loadNotes();
+    }
+  });
   void renderAll();
   void loadNotes();
 })();

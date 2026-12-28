@@ -191,6 +191,17 @@ export function notifyAllCanvasesThemeChanged() {
   }
 }
 
+function notifyCanvasFabInset(roomId, fabVisible, nodeId = activeNodeId()) {
+  const mount = activeMounts.get(cacheKeyOf(roomId, nodeId));
+  if (!mount?.ready || !mount.port) return;
+  const theme = collectThemeSnapshot();
+  const payload = {
+    dark: theme.dark,
+    vars: { ...theme.vars, '--summon-canvas-fab-bottom': fabVisible ? '76px' : '0px' },
+  };
+  try { mount.port.postMessage({ kind: 'event', type: 'theme.changed', payload }); } catch {}
+}
+
 export function renderRoomCanvasHeaderControls(room) {
   if (!room || isSummonHubRoom(room) || isArchivedRoom(room)) return '';
   const nodeId = activeNodeId();
@@ -396,6 +407,7 @@ export const canvasActions = {
     if (!room) return;
     setCanvasChatCollapsed(room.id, true);
     ui.menu = null;
+    notifyCanvasFabInset(room.id, true);
     render();
   },
   'canvas-chat-expand'() {
@@ -404,6 +416,7 @@ export const canvasActions = {
     setCanvasChatCollapsed(room.id, false);
     if (ui.detailOpen) ui.detailOpen = false;
     ui.menu = null;
+    notifyCanvasFabInset(room.id, false);
     render();
     requestAnimationFrame(() => {
       const msgEl = $('.messages');
@@ -418,6 +431,7 @@ export const canvasActions = {
     setCanvasChatCollapsed(room.id, next);
     if (!next && ui.detailOpen) ui.detailOpen = false;
     ui.menu = null;
+    notifyCanvasFabInset(room.id, next);
     render();
   },
   'canvas-prefill-send'() {
@@ -508,21 +522,30 @@ export const canvasActions = {
       return;
     }
     const ck = composerKey(room.id);
-    if (isRoomCanvasActive(room.id)) {
+    const activeCanvas = isRoomCanvasActive(room.id);
+    const wasCollapsed = activeCanvas && isCanvasChatCollapsed(room.id);
+    const mount = activeMounts.get(cacheKeyOf(room.id));
+    const stageRect = activeCanvas ? mount?.stageEl?.getBoundingClientRect?.() : null;
+    const viewportHint = activeCanvas && stageRect && stageRect.width > 0 && stageRect.height > 0
+      ? `桌面/Web ${Math.round(stageRect.width)}×${Math.round(stageRect.height)} · ${wasCollapsed ? '全屏画布/右下悬浮对话栏' : '左右分屏'} · ${document.documentElement.classList.contains('dark') ? '深色' : '浅色'}`
+      : null;
+    if (activeCanvas) {
       setCanvasChatCollapsed(room.id, false);
       if (ui.detailOpen) ui.detailOpen = false;
+      notifyCanvasFabInset(room.id, false);
     }
     const catalog = getRoomCanvasCatalog(room.id);
     const prev = getRoomCanvasViewState(room.id);
-    const targetFile = resolveDefaultCanvasFile(catalog, prev.file);
+    const targetFile = (activeCanvas && mount?.file) ? mount.file : resolveDefaultCanvasFile(catalog, prev.file);
     if (!ui.canvasDesignModeByRoom[ck]) {
       const savedDraft = captureNormalDraft(ck);
       delete ui.canvasPrefillByRoom[ck];
       clearTransientComposer(ck);
-      ui.canvasDesignModeByRoom[ck] = { file: targetFile, leadId, savedDraft };
+      ui.canvasDesignModeByRoom[ck] = { file: targetFile, leadId, viewportHint, savedDraft };
     } else {
       ui.canvasDesignModeByRoom[ck].file = targetFile;
       ui.canvasDesignModeByRoom[ck].leadId = leadId;
+      ui.canvasDesignModeByRoom[ck].viewportHint = viewportHint;
     }
     ui.menu = null;
     render();

@@ -154,9 +154,18 @@ private data class LivePhaseItem(
     val name: String,
     val phase: String,
     val engine: String?,
+    val detail: String?,
 )
 
 private val liveExecStatuses = setOf("opening", "running", "submitted", "waiting", "queued", "needs_input", "awaiting_input")
+
+private fun cleanLiveDetail(raw: String?): String? {
+    val value = raw ?: return null
+    val cleaned = SummonMarkdown.stripMarkdown(value, singleLine = true)
+        .trimEnd('。', '！', '？', '!', '?', ',', '，', '；', ';', '…', '.', ' ')
+        .trim()
+    return cleaned.ifEmpty { null }
+}
 
 private fun engineShortName(raw: String?): String {
     val trimmed = raw?.trim().orEmpty()
@@ -200,6 +209,9 @@ private fun livePhaseLabel(phase: String, engine: String?, ellipsis: Boolean): S
     }
 }
 
+private fun livePrimaryText(item: LivePhaseItem, ellipsis: Boolean): String =
+    cleanLiveDetail(item.detail) ?: livePhaseLabel(item.phase, item.engine, ellipsis)
+
 private fun resolveRoomLiveStatus(store: SummonStore, room: SummonRoom, sameNode: Boolean): Pair<Boolean, String?> {
     if (room.isArchived || !store.isConnected) return false to null
     val activities = if (sameNode) store.activitiesForRoom(room.id) else room.activities.orEmpty()
@@ -222,7 +234,8 @@ private fun resolveRoomLiveStatus(store: SummonStore, room: SummonRoom, sameNode
         if (!seen.add(act.botId)) continue
         val name = store.bot(act.botId)?.name ?: act.botId
         val engine = act.engine ?: act.executionRef?.id?.let { engineByRefId[it] }
-        items.add(LivePhaseItem(act.botId, name, phase, engine))
+        val detail = cleanLiveDetail(act.detail) ?: cleanLiveDetail(act.workSummary)
+        items.add(LivePhaseItem(act.botId, name, phase, engine, detail))
     }
     for (exec in rawExecs) {
         val rawBotId = exec["execution_actor"]["id"].string ?: exec["bot_id"].string.orEmpty()
@@ -233,27 +246,34 @@ private fun resolveRoomLiveStatus(store: SummonStore, room: SummonRoom, sameNode
         val isConv = exec["execution_ref"]["kind"].string == "conversation" || exec["kind"].string == "conversation"
         val phase: String
         val engine: String?
+        val detail: String?
         if (status == "needs_input" || status == "awaiting_input") {
             phase = "waiting_input"
             engine = exec["engine"].string
+            val q = cleanLiveDetail(exec["pending_requests"].array?.firstOrNull()?.get("question")?.string)
+            detail = q?.let { "等待输入：$it" }
         } else if (isConv) {
             phase = if (status == "waiting") "waiting_return" else "thinking"
             engine = null
+            detail = cleanLiveDetail(exec["live_progress"].string)
         } else {
             phase = "session"
             engine = exec["engine"].string
+            detail = cleanLiveDetail(exec["live_progress"].string) ?: cleanLiveDetail(exec["work_summary"].string)
         }
         val bot = rawBotId.takeIf { it.isNotEmpty() }?.let { store.bot(it) }
         val actorName = bot?.name ?: exec["execution_actor"]["name"].string ?: engineShortName(engine).ifEmpty { "工作引擎" }
-        items.add(LivePhaseItem(bot?.id, actorName, phase, engine))
+        items.add(LivePhaseItem(bot?.id, actorName, phase, engine, detail))
     }
     if (items.isEmpty() && room.workState?.summary?.live == true) {
-        items.add(LivePhaseItem(null, room.workState?.summary?.title.orEmpty().ifEmpty { "工作中" }, "session", null))
+        val summary = room.workState?.summary
+        val detail = cleanLiveDetail(summary?.detail) ?: cleanLiveDetail(summary?.progress) ?: cleanLiveDetail(summary?.title)
+        items.add(LivePhaseItem(null, summary?.title.orEmpty().ifEmpty { "工作中" }, "session", null, detail))
     }
     if (items.isEmpty() && sameNode) {
         val opt = store.optimisticWorkForRoom(room.id)
         if (opt != null && store.bot(opt.botId)?.isPaused != true) {
-            items.add(LivePhaseItem(opt.botId, store.bot(opt.botId)?.name ?: "Summon", "thinking", null))
+            items.add(LivePhaseItem(opt.botId, store.bot(opt.botId)?.name ?: "Summon", "thinking", null, null))
         }
     }
     if (items.isEmpty()) return false to null
@@ -267,17 +287,17 @@ private fun resolveRoomLiveStatus(store: SummonStore, room: SummonRoom, sameNode
     val isFocusOrHub = room.isFocus || room.id == SUMMON_HUB_ROOM_ID
     val text = if (isFocusOrHub) {
         when {
-            hasWaitingInput -> if (isLead) "等你回复…" else "${primary.name} · 等待输入"
+            hasWaitingInput -> if (isLead) livePrimaryText(primary, ellipsis = true) else "${primary.name} · ${livePrimaryText(primary, ellipsis = false)}"
             display.size > 1 -> "${display.size} 位伙伴工作中…"
-            isLead -> livePhaseLabel(primary.phase, primary.engine, ellipsis = true)
-            else -> "${primary.name} · ${livePhaseLabel(primary.phase, primary.engine, ellipsis = false)}"
+            isLead -> livePrimaryText(primary, ellipsis = true)
+            else -> "${primary.name} · ${livePrimaryText(primary, ellipsis = false)}"
         }
     } else {
         when {
-            hasWaitingInput -> if (primary.botId != null) "${primary.name} · 等待输入" else "等你回复…"
+            hasWaitingInput -> if (primary.botId != null) "${primary.name} · ${livePrimaryText(primary, ellipsis = false)}" else livePrimaryText(primary, ellipsis = true)
             display.size > 1 -> "${display.size} 位伙伴工作中"
-            primary.botId != null -> "${primary.name} · ${livePhaseLabel(primary.phase, primary.engine, ellipsis = false)}"
-            else -> livePhaseLabel(primary.phase, primary.engine, ellipsis = true)
+            primary.botId != null -> "${primary.name} · ${livePrimaryText(primary, ellipsis = false)}"
+            else -> livePrimaryText(primary, ellipsis = true)
         }
     }
     return (hasRunning || hasWaitingInput) to text

@@ -94,6 +94,7 @@ data class SummonBot(
     val activity: String? = null,
     val roleId: String? = null,
     val homeRoomId: String? = null,
+    val publicDuty: String? = null,
 ) {
     val isPaused: Boolean get() = enabled == false || control["state"].string == "paused" || activity == "paused"
     val resolvedAvatar: SummonAvatar get() = avatar ?: SummonAvatar.defaultFor(id)
@@ -108,6 +109,7 @@ data class SummonBot(
         "activity" to activity.strOrNull(),
         "role_id" to roleId.strOrNull(),
         "home_room_id" to homeRoomId.strOrNull(),
+        "public_duty" to publicDuty.strOrNull(),
     )
 
     companion object {
@@ -119,7 +121,8 @@ data class SummonBot(
                 json["memory_items"].array.orEmpty(),
                 json["activity"].string,
                 json["role_id"].string,
-                json["home_room_id"].string)
+                json["home_room_id"].string,
+                json["public_duty"].string)
         }
     }
 }

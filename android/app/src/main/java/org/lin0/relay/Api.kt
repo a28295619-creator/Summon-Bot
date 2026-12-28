@@ -37,6 +37,12 @@ class SummonApiException(message: String, val status: Int? = null, val code: Str
     }
 }
 
+data class SummonRawResponse(
+    val bytes: ByteArray,
+    val contentType: String?,
+    val revision: Long?,
+)
+
 class SummonApiClient(val baseURL: URI, private val token: String, val nodeID: String? = null) {
     private val http = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
@@ -132,6 +138,20 @@ class SummonApiClient(val baseURL: URI, private val token: String, val nodeID: S
                 throw SummonApiException.fromResponse(response.code, error)
             }
             return payload
+        }
+    }
+
+    fun rawBytes(path: String): SummonRawResponse {
+        val request = build(path, "GET", null, "*/*")
+        http.newCall(request).execute().use { response ->
+            val payload = response.body?.bytes() ?: ByteArray(0)
+            if (!response.isSuccessful) {
+                val error = runCatching { SummonJson.parse(payload.toString(Charsets.UTF_8)) }.getOrNull()
+                throw SummonApiException.fromResponse(response.code, error)
+            }
+            val contentType = response.header("Content-Type")
+            val revision = response.header("X-Summon-Revision")?.trim()?.toLongOrNull()
+            return SummonRawResponse(payload, contentType, revision)
         }
     }
 

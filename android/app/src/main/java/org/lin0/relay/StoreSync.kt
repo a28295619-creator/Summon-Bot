@@ -122,6 +122,11 @@ internal fun SummonStore.startStream() {
                                             }
                                             else -> {
                                                 activeRoomID?.takeIf { event.roomID == null || it == event.roomID }?.let { scheduleActiveRoomRefresh(it) }
+                                                val canvasRoom = event.roomID ?: activeRoomID
+                                                if (canvasRoom != null && (event.eventType == null || event.eventType in setOf("message", "execution", "file", "room", "change", "state"))) {
+                                                    roomCanvasLastEventType = roomCanvasLastEventType + (canvasRoom to (event.eventType ?: "change"))
+                                                    roomCanvasEvents = roomCanvasEvents + (canvasRoom to ((roomCanvasEvents[canvasRoom] ?: 0) + 1))
+                                                }
                                                 scheduleRefresh(includeRemote = false, delayMs = if (event.roomID == null) 180L else 1500L)
                                             }
                                         }
@@ -139,6 +144,11 @@ internal fun SummonStore.startStream() {
                                         }
                                         else -> {
                                             activeRoomID?.takeIf { event.roomID == null || it == event.roomID }?.let { scheduleActiveRoomRefresh(it) }
+                                            val canvasRoom = event.roomID ?: activeRoomID
+                                            if (canvasRoom != null && (event.eventType == null || event.eventType in setOf("message", "execution", "file", "room", "change", "state"))) {
+                                                roomCanvasLastEventType = roomCanvasLastEventType + (canvasRoom to (event.eventType ?: "change"))
+                                                roomCanvasEvents = roomCanvasEvents + (canvasRoom to ((roomCanvasEvents[canvasRoom] ?: 0) + 1))
+                                            }
                                             scheduleRefresh(delayMs = if (event.roomID == null) 180L else 1500L)
                                         }
                                     }

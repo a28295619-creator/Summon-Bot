@@ -43,30 +43,75 @@ suspend fun SummonStore.sendMessage(roomID: String) {
     if (text.isBlank() && files.isEmpty() && refs.isEmpty()) return
     if (files.size > 8) { errorMessage = SummonApiException.tooManyAttachments.message; return }
     val id = newID()
-    val roomTargets = room(roomID)?.members?.mapNotNull(::bot)
-        ?.map { SummonMentionParser.Target(it.id, it.name, it.resolvedAvatar.color) }
-        .orEmpty()
-    val resolvedMentions = buildList {
-        for (mid in SummonMentionParser.extractMentionIDs(text, roomTargets)) add(mid)
-        for (legacy in draftMentions[roomID].orEmpty()) if (legacy !in this) add(legacy)
+    val designMode = canvasDesignModes[roomID]
+    val prefillMode = if (designMode == null) canvasPrefills[roomID] else null
+    var finalText = text
+    var directed = false
+    var compact = false
+    var isCanvasDesign = false
+    val isIsolatedCanvasMode = designMode != null || prefillMode != null
+    val resolvedMentions: List<String> = when {
+        designMode != null -> {
+            val liveRoom = room(roomID)
+            val leadId = designMode.leadId?.takeIf { liveRoom?.members?.contains(it) == true }
+                ?: liveRoom?.let { resolveCanvasDesignLeadId(it) }
+            if (leadId == null) {
+                errorMessage = "当前群未找到 Summon 群主，已取消发送以避免误广播。"
+                return
+            }
+            val targetFile = designMode.file.ifBlank { "index.html" }
+            val ctxTag = designMode.viewportHint?.takeIf { it.isNotBlank() }?.let { "｜当前端：$it" }.orEmpty()
+            finalText = "[调整本群画布 canvas/$targetFile$ctxTag] ${text.trim()}"
+            directed = true
+            compact = true
+            isCanvasDesign = true
+            listOf(leadId)
+        }
+        prefillMode != null -> {
+            if (room(roomID)?.members?.contains(prefillMode.targetBotId) != true) {
+                errorMessage = "原定向目标已不在当前群聊中，已取消发送。"
+                return
+            }
+            directed = prefillMode.directed
+            compact = prefillMode.compact
+            listOf(prefillMode.targetBotId)
+        }
+        else -> {
+            val roomTargets = room(roomID)?.members?.mapNotNull(::bot)
+                ?.map { SummonMentionParser.Target(it.id, it.name, it.resolvedAvatar.color) }
+                .orEmpty()
+            buildList {
+                for (mid in SummonMentionParser.extractMentionIDs(text, roomTargets)) add(mid)
+                for (legacy in draftMentions[roomID].orEmpty()) if (legacy !in this) add(legacy)
+            }
+        }
     }
     val message = SummonMessage(
         id = "local-$id",
         roomId = roomID,
         senderId = "user",
-        content = text,
+        content = finalText,
         attachments = files,
         references = refs,
         mentions = resolvedMentions,
-        replyTo = draftReplies[roomID],
+        replyTo = if (isIsolatedCanvasMode) null else draftReplies[roomID],
         clientId = id,
         createdAt = Instant.now().toString(),
-        taskId = draftTaskIds[roomID],
+        taskId = if (isIsolatedCanvasMode) null else draftTaskIds[roomID],
+        compact = compact,
+        directed = directed,
+        canvasDesign = isCanvasDesign,
     )
     pendingMessages = pendingMessages + SummonPendingMessage(id, message, "queued", null)
-    drafts = drafts - roomID; draftAttachments = draftAttachments - roomID; draftMentions = draftMentions - roomID
-    draftReplies = draftReplies - roomID; draftReferences = draftReferences - roomID
-    draftTaskIds = draftTaskIds - roomID; draftTaskTitles = draftTaskTitles - roomID
+    when {
+        isCanvasDesign -> restoreCanvasDesignDraft(roomID)
+        prefillMode != null -> restoreCanvasPrefillDraft(roomID)
+        else -> {
+            drafts = drafts - roomID; draftAttachments = draftAttachments - roomID; draftMentions = draftMentions - roomID
+            draftReplies = draftReplies - roomID; draftReferences = draftReferences - roomID
+            draftTaskIds = draftTaskIds - roomID; draftTaskTitles = draftTaskTitles - roomID
+        }
+    }
     deliver(id, queryFirst = false)
 }
 
@@ -141,11 +186,50 @@ fun SummonStore.restoreRejectedMessage(item: SummonPendingMessage) {
         throw SummonApiException("请先保存或清空输入框里的草稿，再恢复这条消息。")
     }
     val message = item.message
-    drafts = drafts + (id to message.content); draftAttachments = draftAttachments + (id to message.attachments)
-    draftMentions = draftMentions + (id to message.mentions); draftReferences = draftReferences + (id to message.references)
-    message.replyTo?.let { draftReplies = draftReplies + (id to it) }
+    when {
+        message.canvasDesign -> {
+            val saved = captureNormalDraftForCanvas(id)
+            val targetFile = extractCanvasDesignFile(message.content) ?: "index.html"
+            val cleanBody = stripCanvasDesignPrefix(message.content)
+            canvasPrefills = canvasPrefills - id
+            canvasDesignModes = canvasDesignModes + (id to SummonCanvasDesignMode(targetFile, message.mentions.firstOrNull(), null, saved))
+            drafts = drafts + (id to cleanBody); draftAttachments = draftAttachments + (id to message.attachments)
+            draftMentions = draftMentions - id; draftReferences = draftReferences + (id to message.references)
+            draftReplies = draftReplies - id
+        }
+        message.directed && message.mentions.isNotEmpty() -> {
+            val targetBotId = message.mentions.first()
+            val saved = captureNormalDraftForCanvas(id)
+            canvasDesignModes = canvasDesignModes - id
+            canvasPrefills = canvasPrefills + (id to SummonCanvasPrefill(targetBotId, name(targetBotId), true, message.compact, saved))
+            drafts = drafts + (id to message.content); draftAttachments = draftAttachments + (id to message.attachments)
+            draftMentions = draftMentions - id; draftReferences = draftReferences + (id to message.references)
+            draftReplies = draftReplies - id
+        }
+        else -> {
+            drafts = drafts + (id to message.content); draftAttachments = draftAttachments + (id to message.attachments)
+            draftMentions = draftMentions + (id to message.mentions); draftReferences = draftReferences + (id to message.references)
+            message.replyTo?.let { draftReplies = draftReplies + (id to it) }
+        }
+    }
     pendingMessages = pendingMessages.filterNot { it.clientID == item.clientID }
     persistComposer()
+}
+
+private fun extractCanvasDesignFile(text: String): String? {
+    val prefix = "[调整本群画布 canvas/"
+    if (!text.startsWith(prefix)) return null
+    val rest = text.substring(prefix.length)
+    val end = rest.indexOfFirst { it == ']' || it == '｜' || it == '|' }
+    if (end <= 0) return null
+    return rest.substring(0, end).trim().ifEmpty { null }
+}
+
+private fun stripCanvasDesignPrefix(text: String): String {
+    if (!text.startsWith("[调整本群画布 canvas/")) return text
+    val end = text.indexOf(']')
+    if (end < 0) return text
+    return text.substring(end + 1).trim()
 }
 
 fun SummonStore.discardPendingMessage(item: SummonPendingMessage) {
@@ -188,6 +272,9 @@ internal suspend fun SummonStore.deliver(id: String, queryFirst: Boolean) {
                 message.replyTo?.let { put("reply_to", SummonReference("event", it).toJson()) }
                 message.promptResponse?.let { put("prompt_response", it) }
                 message.taskId?.takeIf { it.isNotBlank() }?.let { put("task_id", SummonJson.Str(it)) }
+                if (message.directed) put("directed", SummonJson.Bool(true))
+                if (message.compact) put("compact", SummonJson.Bool(true))
+                if (message.canvasDesign) put("canvas_design", SummonJson.Bool(true))
             })
             submittingMessage = true
             receipt = SummonReceipt.parse(withContext(Dispatchers.IO) { api.requestJson(path, "POST", body, id) })

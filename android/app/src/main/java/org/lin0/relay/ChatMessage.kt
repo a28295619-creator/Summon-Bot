@@ -62,6 +62,7 @@ private class MessageActions {
 
 private class MessageExpansion {
     var showDetails by mutableStateOf(false)
+    var showCompactBody by mutableStateOf(false)
     var showHandoffs by mutableStateOf(false)
     var showMentions by mutableStateOf(false)
 }
@@ -325,17 +326,58 @@ private fun MessageBubble(
         ),
     ) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (message.content.isNotEmpty()) {
-                MarkdownMessageContent(
-                    text = message.content,
-                    color = if (message.isOwn) palette.userBubbleText else MaterialTheme.colorScheme.onSurface,
-                    linkColor = if (message.isOwn) palette.userBubbleText else MaterialTheme.colorScheme.primary,
-                    isOwn = message.isOwn,
-                    mentionTargets = allMentionTargets,
-                    onOpenLink = openLink,
-                )
+            if (message.compact && message.prompt == null) {
+                val compactTitle = if (message.isOwn) "画布 / 页面调整指令" else "${store.name(message)} · 页面操作记录"
+                val preview = messageSummary(message)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { expansion.showCompactBody = !expansion.showCompactBody }
+                        .padding(vertical = 2.dp),
+                ) {
+                    Text(
+                        if (expansion.showCompactBody) "▾ $compactTitle" else "▸ $compactTitle",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = if (message.isOwn) palette.userBubbleText else palette.textSecondary,
+                    )
+                    if (!expansion.showCompactBody && preview.isNotBlank()) {
+                        Text(
+                            "· $preview",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (message.isOwn) palette.userBubbleText.copy(alpha = 0.78f) else palette.textTertiary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                if (expansion.showCompactBody) {
+                    if (message.content.isNotEmpty()) {
+                        MarkdownMessageContent(
+                            text = message.content,
+                            color = if (message.isOwn) palette.userBubbleText else MaterialTheme.colorScheme.onSurface,
+                            linkColor = if (message.isOwn) palette.userBubbleText else MaterialTheme.colorScheme.primary,
+                            isOwn = message.isOwn,
+                            mentionTargets = allMentionTargets,
+                            onOpenLink = openLink,
+                        )
+                    }
+                    TechnicalDetails(message, expansion, openLink)
+                }
+            } else {
+                if (message.content.isNotEmpty()) {
+                    MarkdownMessageContent(
+                        text = message.content,
+                        color = if (message.isOwn) palette.userBubbleText else MaterialTheme.colorScheme.onSurface,
+                        linkColor = if (message.isOwn) palette.userBubbleText else MaterialTheme.colorScheme.primary,
+                        isOwn = message.isOwn,
+                        mentionTargets = allMentionTargets,
+                        onOpenLink = openLink,
+                    )
+                }
+                TechnicalDetails(message, expansion, openLink)
             }
-            TechnicalDetails(message, expansion, openLink)
             if (message.acks.isNotEmpty()) Acknowledgments(store, message)
         }
     }

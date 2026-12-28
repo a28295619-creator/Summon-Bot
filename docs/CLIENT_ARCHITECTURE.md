@@ -64,6 +64,7 @@ Compose can recompose a row at any time. The chat screen owns the list state and
 | [ChatMessage](../android/app/src/main/java/org/lin0/relay/ChatMessage.kt) · [ChatMedia](../android/app/src/main/java/org/lin0/relay/ChatMedia.kt) | Message rows and attachments |
 | [ChatPrompt](../android/app/src/main/java/org/lin0/relay/ChatPrompt.kt) | Message and execution prompt cards |
 | [ChatComposer](../android/app/src/main/java/org/lin0/relay/ChatComposer.kt) | Waiting-border drawing |
+| [ChatCanvas](../android/app/src/main/java/org/lin0/relay/ChatCanvas.kt) · [RoomCanvasRuntime](../android/app/src/main/java/org/lin0/relay/RoomCanvasRuntime.kt) · [RoomCanvasWebView](../android/app/src/main/java/org/lin0/relay/RoomCanvasWebView.kt) · [StoreCanvas](../android/app/src/main/java/org/lin0/relay/StoreCanvas.kt) | Custom room canvas discovery, sandboxed WebView bridge, revision-tracked data sync, send confirmation and adaptive portrait/landscape/tablet layouts |
 
 ## How iOS preserves view identity and attachment ownership
 
@@ -84,5 +85,6 @@ The SwiftUI timeline, work drawer and prompt dock share `ChatView` state. Extens
 | [ChatPromptCard](../ios/Summon/Views/ChatPromptCard.swift) | Message prompt card |
 | [ChatView+PromptDock](../ios/Summon/Views/ChatView+PromptDock.swift) | Execution prompt card |
 | [ChatView](../ios/Summon/Views/ChatView.swift) | Waiting glow and reduced motion |
+| [ChatView+Canvas](../ios/Summon/Views/ChatView+Canvas.swift) · [RoomCanvasRuntime](../ios/Summon/Views/RoomCanvasRuntime.swift) · [RoomCanvasWebView](../ios/Summon/Views/RoomCanvasWebView.swift) · [SummonStore+Canvas](../ios/Summon/Store/SummonStore+Canvas.swift) | Custom room canvas discovery, sandboxed `WKWebView` bridge, revision-tracked data sync, send confirmation and adaptive portrait/landscape/iPad layouts |
 
 [System architecture](ARCHITECTURE.md) · [Web](../web/README.en.md) · [Android](../android/README.en.md) · [iOS](../ios/README.en.md)
