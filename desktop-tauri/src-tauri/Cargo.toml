@@ -1,6 +1,6 @@
 [package]
 name = "summon-bot-tauri"
-version = "0.9.51"
+version = "0.9.52"
 description = "Summon Bot Tauri desktop client"
 authors = ["Summon Bot"]
 edition = "2021"

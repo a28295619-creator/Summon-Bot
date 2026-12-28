@@ -19,7 +19,7 @@ extension ChatView {
                 executionsExpanded = false
                 quoteScrollID = targetID
             }
-        ).content
+        )
     }
 }
 
@@ -41,8 +41,8 @@ private struct WorkDrawerListLayout: Layout {
     }
 }
 
-@MainActor
-private struct ChatWorkDrawer {
+// Keep the drawer's layout out of the composer's type, even while it is collapsed.
+private struct ChatWorkDrawer: View {
     let store: SummonStore
     let roomID: String
     let reduceMotion: Bool
@@ -91,8 +91,7 @@ private struct ChatWorkDrawer {
         return ""
     }
 
-    @ViewBuilder
-    var content: some View {
+    var body: some View {
         let hasRows = !data.goals.isEmpty || !data.looseExecs.isEmpty || !data.fallbackLive.isEmpty || !data.wakeups.isEmpty
         if hasRows || !data.openPrompts.isEmpty {
             let multiGoal = data.goals.count > 1
@@ -197,7 +196,7 @@ private struct ChatWorkDrawer {
                     }
                 }
                 ForEach(data.looseExecs) { ex in
-                    workLiveExecRowView(ex, indented: false)
+                    WorkLiveExecRow(exec: ex, indented: false, reduceMotion: reduceMotion)
                 }
             }
         }
@@ -333,23 +332,6 @@ private struct ChatWorkDrawer {
     }
 
     @ViewBuilder
-    private func workLiveExecRowView(_ exec: WorkLiveExecItem, indented: Bool) -> some View {
-        HStack(spacing: 6) {
-            WorkStatusDot(isWarn: exec.isWarn, isLive: exec.isLive, reduceMotion: reduceMotion)
-            WorkStatusText(name: exec.actorName, detail: exec.summaryText, speed: exec.speed)
-                .summonFont(.caption)
-                .foregroundStyle(exec.isWarn ? SummonTheme.warn : .secondary)
-            Spacer(minLength: 4)
-            if exec.isLive, let startedAt = exec.startedAtMs, startedAt > 0 {
-                WorkElapsedClockText(startedAtMs: startedAt)
-                    .fixedSize()
-            }
-        }
-        .padding(.vertical, 3)
-        .padding(.leading, indented ? 12 : 2)
-    }
-
-    @ViewBuilder
     private func workGoalSectionView(
         _ model: WorkGoalModel,
         isMultiGoal: Bool,
@@ -360,7 +342,6 @@ private struct ChatWorkDrawer {
         isGateLocked: Bool
     ) -> some View {
         let task = model.task
-        let steps = task.steps
         let livenessState = task.liveness?.state ?? (!model.displayExecs.isEmpty ? "working" : (task.status == "waiting" ? "waiting" : "idle"))
         let isGoalLive = livenessState == "working" && !task.isGateLocked && task.status != "completed"
         let isGoalWarn = task.status != "completed" && !isGoalLive
@@ -399,27 +380,65 @@ private struct ChatWorkDrawer {
                 }
             }
 
-            if task.status == "completed" {
-                let hasIncomplete = steps.contains { $0.status != "done" }
-                Text(hasIncomplete && !steps.isEmpty ? "✓ 已结案（保留未完成/跳过阶段真实状态）" : "✓ 已完成交付")
-                    .summonFont(.caption)
-                    .foregroundStyle(SummonTheme.ok)
-                    .padding(.leading, 13)
-                if hasIncomplete && !steps.isEmpty {
-                    workStages(model, isGoalWarn: false, livenessState: livenessState)
-                }
-            } else if steps.count > 1 {
-                workStages(model, isGoalWarn: isGoalWarn, livenessState: livenessState)
-            } else {
-                workActiveStageInnerView(task: task, displayExecs: model.displayExecs, livenessState: livenessState)
-                    .padding(.leading, 12)
-            }
+            WorkGoalDetails(
+                store: store, model: model, isGoalWarn: isGoalWarn, livenessState: livenessState,
+                reduceMotion: reduceMotion, expandedDoneStageTaskIDs: $expandedDoneStageTaskIDs
+            )
         }
         .padding(.vertical, 3)
     }
+}
+
+private struct WorkLiveExecRow: View {
+    let exec: WorkLiveExecItem
+    let indented: Bool
+    let reduceMotion: Bool
+
+    var body: some View {
+        HStack(spacing: 6) {
+            WorkStatusDot(isWarn: exec.isWarn, isLive: exec.isLive, reduceMotion: reduceMotion)
+            WorkStatusText(name: exec.actorName, detail: exec.summaryText, speed: exec.speed)
+                .summonFont(.caption)
+                .foregroundStyle(exec.isWarn ? SummonTheme.warn : .secondary)
+            Spacer(minLength: 4)
+            if exec.isLive, let startedAt = exec.startedAtMs, startedAt > 0 {
+                WorkElapsedClockText(startedAtMs: startedAt)
+                    .fixedSize()
+            }
+        }
+        .padding(.vertical, 3)
+        .padding(.leading, indented ? 12 : 2)
+    }
+}
+
+private struct WorkGoalDetails: View {
+    let store: SummonStore
+    let model: WorkGoalModel
+    let isGoalWarn: Bool
+    let livenessState: String
+    let reduceMotion: Bool
+    @Binding var expandedDoneStageTaskIDs: Set<String>
+
+    var body: some View {
+        let task = model.task
+        let completed = task.status == "completed"
+        let showStages = completed ? task.steps.contains { $0.status != "done" } : task.steps.count > 1
+        if completed {
+            Text(showStages ? "✓ 已结案（保留未完成/跳过阶段真实状态）" : "✓ 已完成交付")
+                .summonFont(.caption)
+                .foregroundStyle(SummonTheme.ok)
+                .padding(.leading, 13)
+        }
+        if showStages {
+            workStages
+        } else if !completed {
+            workActiveStageInnerView(task: task, displayExecs: model.displayExecs, livenessState: livenessState)
+                .padding(.leading, 12)
+        }
+    }
 
     @ViewBuilder
-    private func workStages(_ model: WorkGoalModel, isGoalWarn: Bool, livenessState: String) -> some View {
+    private var workStages: some View {
         let task = model.task
         let steps = task.steps
         let doneStages = steps.filter { $0.status == "done" }
@@ -432,7 +451,7 @@ private struct ChatWorkDrawer {
 
         VStack(alignment: .leading, spacing: 5) {
             if !activeStages.isEmpty {
-                currentStages(activeStages, model: model, isGoalWarn: isGoalWarn, livenessState: livenessState)
+                currentStages(activeStages)
             } else {
                 workActiveStageInnerView(task: task, displayExecs: model.displayExecs, livenessState: livenessState)
             }
@@ -530,8 +549,7 @@ private struct ChatWorkDrawer {
     }
 
     @ViewBuilder
-    private func currentStages(_ activeStages: [SummonTaskStep], model: WorkGoalModel,
-                               isGoalWarn: Bool, livenessState: String) -> some View {
+    private func currentStages(_ activeStages: [SummonTaskStep]) -> some View {
         let hasAnyWarn = isGoalWarn || activeStages.contains { $0.status == "waiting" || $0.status == "blocked" }
         VStack(alignment: .leading, spacing: 4) {
             ForEach(activeStages) { stage in
@@ -581,7 +599,7 @@ private struct ChatWorkDrawer {
         if !displayExecs.isEmpty {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(displayExecs) { ex in
-                    workLiveExecRowView(ex, indented: true)
+                    WorkLiveExecRow(exec: ex, indented: true, reduceMotion: reduceMotion)
                 }
             }
         } else if task.isGateLocked {

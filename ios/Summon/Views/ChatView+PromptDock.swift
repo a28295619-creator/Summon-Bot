@@ -1,16 +1,19 @@
 import SwiftUI
 
-extension ChatView {
-    @ViewBuilder
-    var pendingPromptDock: some View {
-        if let msg = chatData.unansweredStructuredPrompts.first, let prompt = msg.prompt {
+struct ChatPromptDock: View {
+    let chatData: ChatConversationData
+    @Binding var collapsedPromptDockKeys: Set<String>
+
+    var body: some View {
+        let prompts = chatData.unansweredStructuredPrompts
+        if let msg = prompts.first, let prompt = msg.prompt {
             let kind = prompt["kind"].string ?? "question"
             let dockKey = msg.id
             let collapsed = collapsedPromptDockKeys.contains(dockKey)
             let badgeText = kind == "secret" ? "隐私输入" : kind == "permission" ? "权限确认" : kind == "confirm" ? "待你确认" : "待你选择"
             let firstQuestionLabel: String? = prompt["questions"].array?.first.flatMap { $0["label"].string }
             let titleText = prompt["title"].string ?? firstQuestionLabel ?? badgeText
-            let extra = chatData.unansweredStructuredPrompts.count + (chatData.unansweredOpenReply != nil ? 1 : 0) - 1
+            let extra = prompts.count + (chatData.unansweredOpenReply != nil ? 1 : 0) - 1
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     Circle().fill(Color.orange).frame(width: 8, height: 8)
@@ -39,7 +42,7 @@ extension ChatView {
                 }
                 if !collapsed {
                     ScrollView {
-                        MessagePromptCardView(message: msg, roomID: roomID, prompt: prompt).id(msg.id)
+                        MessagePromptCardView(message: msg, roomID: chatData.roomID, prompt: prompt).id(msg.id)
                     }
                     .frame(maxHeight: 240)
                 }
@@ -51,9 +54,15 @@ extension ChatView {
             .padding(.horizontal, 14)
         }
     }
+}
 
-    @ViewBuilder
-    var suspendedRunNotices: some View {
+struct ChatSuspendedRuns: View {
+    @Environment(SummonStore.self) private var store
+    let roomID: String
+    @Binding var showModels: Bool
+    @Binding var localError: String?
+
+    var body: some View {
         let roomSuspended = store.suspendedRunsForRoom(roomID)
         if !roomSuspended.isEmpty {
             let latestByBot: [SummonJSONValue] = {
@@ -115,12 +124,18 @@ extension ChatView {
             .padding(.horizontal, 14)
         }
     }
+}
 
-    @ViewBuilder
-    var pendingExecutionInputs: some View {
-        if !chatData.pendingInputExecutions.isEmpty {
+struct ChatExecutionInputs: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let chatData: ChatConversationData
+    @Binding var localError: String?
+
+    var body: some View {
+        let inputs = chatData.pendingInputExecutions
+        if !inputs.isEmpty {
             let pendingBody = VStack(alignment: .leading, spacing: 8) {
-                ForEach(chatData.pendingInputExecutions, id: \.executionPromptIdentity) { pendingExec in
+                ForEach(inputs, id: \.executionPromptIdentity) { pendingExec in
                     let pendingRequests = pendingExec["pending_requests"].array ?? []
                     if !pendingRequests.isEmpty {
                         ForEach(pendingRequests, id: \.pendingRequestID) { request in
@@ -132,8 +147,8 @@ extension ChatView {
                         let targetIdentity = pendingExec.executionPromptIdentity
                         Button {
                             Task {
-                                await store.refresh()
-                                if let err = store.errorMessage, !err.isEmpty {
+                                await chatData.store.refresh()
+                                if let err = chatData.store.errorMessage, !err.isEmpty {
                                     localError = "刷新待处理请求失败：\(err)"
                                 } else {
                                     let latest = chatData.pendingInputExecutions.first { $0.executionPromptIdentity == targetIdentity }

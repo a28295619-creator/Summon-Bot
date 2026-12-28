@@ -677,9 +677,13 @@ extension ChatView {
         }
         composing = true
     }
+}
 
-    @ViewBuilder
-    var canvasComposerContextChips: some View {
+struct CanvasComposerContextChips: View {
+    @Environment(SummonStore.self) private var store
+    let roomID: String
+
+    var body: some View {
         if let design = store.canvasDesignModes[roomID] {
             let recipient = design.leadID.map { "@\(store.name(for: $0))" } ?? "主对话"
             HStack(spacing: 6) {

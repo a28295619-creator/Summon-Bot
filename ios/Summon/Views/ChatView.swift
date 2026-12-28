@@ -112,8 +112,6 @@ struct ChatView: View {
         !store.draft(for: roomID).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !files.isEmpty || !references.isEmpty
     }
 
-    private var hasWaitingTaskDismiss: Bool { false }
-
     var body: some View {
         conversation
         .fileImporter(
@@ -233,20 +231,23 @@ struct ChatView: View {
         }
     }
 
-    private var conversationLayout: some View {
-        Group {
-            if supportsRoomCanvas && canvasController.isCanvasActive {
-                canvasWorkspaceStage
-            } else {
-                VStack(spacing: 0) {
-                    if supportsRoomCanvas && hasAnyCanvasBanner {
-                        canvasNoticeBanners
-                    }
-                    chatScrollTimeline.id(roomID)
-                    composer
-                }
-            }
+    // Each mode embeds a composer. Keep both large view types out of the
+    // navigation and lifecycle modifiers that run on the room-opening stack.
+    private var roomContent: AnyView {
+        if supportsRoomCanvas && canvasController.isCanvasActive {
+            return AnyView(canvasWorkspaceStage)
         }
+        return AnyView(VStack(spacing: 0) {
+            if supportsRoomCanvas && hasAnyCanvasBanner {
+                canvasNoticeBanners
+            }
+            chatScrollTimeline.id(roomID)
+            composer
+        })
+    }
+
+    private var conversationLayout: some View {
+        roomContent
         .background(SummonTheme.background)
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
@@ -381,20 +382,27 @@ struct ChatView: View {
                     if let notice = store.protocolNotice {
                         SummonProtocolNotice(notice: notice, needsUpdate: store.needsClientUpdate)
                     }
-                    pendingPromptDock
+                    ChatPromptDock(chatData: chatData, collapsedPromptDockKeys: $collapsedPromptDockKeys)
                     if executionsExpanded {
                         workPanelDrawer
                     }
                 }
                 workActivityHeader
-                suspendedRunNotices
-                pendingExecutionInputs
+                ChatSuspendedRuns(roomID: roomID, showModels: $showModels, localError: $localError)
+                ChatExecutionInputs(chatData: chatData, localError: $localError)
                 stagedAttachments
                 mentionPicker
                 if let room, !room.members.contains("user") {
                     Label("正在查看 Bot 对话", systemImage: "eye").summonFont(.footnote).padding()
                 } else {
-                    messageEditor
+                    ChatMessageEditor(
+                        chatData: chatData, draftText: draftText, roomMentionTargets: roomMentionTargets,
+                        composerAccent: composerAccent, staging: staging, hasMessageContent: hasMessageContent,
+                        composing: $composing, activeMentionQuery: $activeMentionQuery,
+                        pendingMentionInsert: $pendingMentionInsert, composerTextOverflows: $composerTextOverflows,
+                        showPhotos: $showPhotos, showFiles: $showFiles,
+                        quoteScrollID: $quoteScrollID, localError: $localError, send: send
+                    )
                 }
             }
             .padding(.top, 18)
@@ -512,15 +520,40 @@ struct ChatView: View {
             .transition(.opacity.combined(with: .offset(y: reduceMotion ? 0 : 6)))
         }
     }
+}
 
-    @ViewBuilder
-    private var messageEditor: some View {
+// The timeline, canvas split and canvas sheet share the same draft and focus bindings.
+private struct ChatMessageEditor: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
+    let chatData: ChatConversationData
+    @Binding var draftText: String
+    let roomMentionTargets: [SummonMentionParser.Target]
+    let composerAccent: Color
+    let staging: Bool
+    let hasMessageContent: Bool
+    @Binding var composing: Bool
+    @Binding var activeMentionQuery: SummonMentionParser.ActiveQuery?
+    @Binding var pendingMentionInsert: ChatView.PendingMentionInsert?
+    @Binding var composerTextOverflows: Bool
+    @Binding var showPhotos: Bool
+    @Binding var showFiles: Bool
+    @Binding var quoteScrollID: String?
+    @Binding var localError: String?
+    let send: () -> Void
+
+    private var store: SummonStore { chatData.store }
+    private var roomID: String { chatData.roomID }
+    private var replyID: String? { store.draftReplies[roomID] }
+    private var files: [SummonAttachment] { store.draftAttachments[roomID] ?? [] }
+
+    var body: some View {
         let anchoredTitle = store.draftTaskTitles[roomID]
         let quotedReply = replyID.flatMap { id in chatData.messages.first { $0.id == id } }
         let canvasDesign = store.canvasDesignModes[roomID]
         let canvasPrefill = canvasDesign == nil ? store.canvasPrefills[roomID] : nil
         let hasInlineContext = canvasDesign != nil || canvasPrefill != nil || anchoredTitle != nil || replyID != nil
-        let showDismissWait = chatData.isAwaitingReply && !hasWaitingTaskDismiss
+        let showDismissWait = chatData.isAwaitingReply
         let composerExpanded = hasInlineContext || showDismissWait || composerTextOverflows
         let composerRadius: CGFloat = 24
         let canSend = !staging && store.protocolReady && !store.sendingRoomIDs.contains(roomID) && hasMessageContent
@@ -540,7 +573,7 @@ struct ChatView: View {
             }
             if let pendingReply = chatData.unansweredOpenReply { return "回复 \(pendingReply.sender_name ?? store.name(for: pendingReply.sender_id ?? ""))…" }
             if chatData.waitingUserTask != nil { return "输入回复以继续任务…" }
-            return isHub ? "随手问点什么、搜动态，或说“几天后提醒我…”" : "发消息"
+            return chatData.isHub ? "随手问点什么、搜动态，或说“几天后提醒我…”" : "发消息"
         }()
         VStack(alignment: .leading, spacing: 6) {
             draftContext(anchoredTitle: anchoredTitle, quotedReply: quotedReply)
@@ -552,7 +585,7 @@ struct ChatView: View {
         .padding(.bottom, 7)
         .glassEffect(.regular, in: .rect(cornerRadius: composerRadius))
         .overlay {
-            if chatData.isAwaitingReply {
+            if showDismissWait {
                 AwaitingReplyGlowOverlay(cornerRadius: composerRadius, isDark: colorScheme == .dark, reduceMotion: reduceMotion)
             }
         }
@@ -563,7 +596,7 @@ struct ChatView: View {
 
     @ViewBuilder
     private func draftContext(anchoredTitle: String?, quotedReply: SummonMessage?) -> some View {
-        canvasComposerContextChips
+        CanvasComposerContextChips(roomID: roomID)
         if let anchoredTitle {
             HStack(spacing: 6) {
                 Text("任务")
@@ -631,7 +664,7 @@ struct ChatView: View {
                                 canSend: Bool, showDismissWait: Bool) -> some View {
         ComposerShellLayout(expanded: composerExpanded) {
             InlineMentionTextView(
-                text: draftText,
+                text: $draftText,
                 isFocused: $composing,
                 isExpanded: composerExpanded,
                 placeholder: composerPlaceholder,
@@ -721,7 +754,9 @@ struct ChatView: View {
         .disabled(store.dismissingRoomIDs.contains(roomID))
         .accessibilityLabel("关闭等待回复")
     }
+}
 
+extension ChatView {
     private func draftToken(_ title: String, icon: String, remove: @escaping () -> Void) -> some View {
         HStack(spacing: 8) {
             Label(title, systemImage: icon).lineLimit(1)
