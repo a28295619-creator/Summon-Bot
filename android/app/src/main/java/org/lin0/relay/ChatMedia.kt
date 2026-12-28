@@ -1,11 +1,27 @@
 package org.lin0.relay
 
+import android.Manifest
+import android.content.ContentValues
+import android.content.Context
+import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
+import android.media.MediaScannerConnection
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.util.LruCache
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,16 +37,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.CircularProgressIndicator
@@ -43,25 +60,39 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.ContextCompat
+import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -316,6 +347,333 @@ private fun ChatMediaPager(store: SummonStore, items: List<ChatMediaItem>, onOpe
     }
 }
 
+private data class LightboxNotice(
+    val text: String,
+    val isError: Boolean,
+)
+
+private fun resolveImageMimeAndName(file: File, requestedName: String): Pair<String, String> {
+    val cleaned = requestedName
+        .replace(Regex("""[/\\]"""), "_")
+        .replace(Regex("""[\u0000-\u001F]"""), "")
+        .trim()
+        .ifEmpty { "image" }
+    val ext = cleaned.substringAfterLast('.', "").lowercase()
+    val knownExts = setOf("png", "jpg", "jpeg", "webp", "gif", "bmp", "heic", "heif")
+    val mime = when (ext) {
+        "png" -> "image/png"
+        "jpg", "jpeg" -> "image/jpeg"
+        "webp" -> "image/webp"
+        "gif" -> "image/gif"
+        "bmp" -> "image/bmp"
+        "heic" -> "image/heic"
+        "heif" -> "image/heif"
+        else -> {
+            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, opts)
+            opts.outMimeType?.takeIf { it.startsWith("image/") } ?: "image/png"
+        }
+    }
+    val finalName = if (ext in knownExts) {
+        cleaned
+    } else {
+        val fallbackExt = when (mime.lowercase()) {
+            "image/jpeg" -> "jpg"
+            "image/webp" -> "webp"
+            "image/gif" -> "gif"
+            "image/bmp" -> "bmp"
+            "image/heic" -> "heic"
+            "image/heif" -> "heif"
+            else -> "png"
+        }
+        "$cleaned.$fallbackExt"
+    }
+    return mime to finalName
+}
+
+private suspend fun saveImageToGallery(context: Context, source: File, requestedName: String): String =
+    withContext(Dispatchers.IO) {
+        val (mimeType, finalName) = resolveImageMimeAndName(source, requestedName)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val resolver = context.contentResolver
+            val relativePath = "${Environment.DIRECTORY_PICTURES}/Summon Bot"
+            val values = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, finalName)
+                put(MediaStore.Images.Media.MIME_TYPE, mimeType)
+                put(MediaStore.Images.Media.RELATIVE_PATH, relativePath)
+                put(MediaStore.Images.Media.IS_PENDING, 1)
+            }
+            val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                ?: throw IllegalStateException("无法创建系统相册记录。")
+            try {
+                resolver.openOutputStream(uri)?.use { output ->
+                    source.inputStream().use { input -> input.copyTo(output) }
+                } ?: throw IllegalStateException("无法写入系统相册。")
+                values.clear()
+                values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                resolver.update(uri, values, null, null)
+            } catch (error: Exception) {
+                runCatching { resolver.delete(uri, null, null) }
+                throw error
+            }
+        } else {
+            saveImageToLegacyPictures(context, source, finalName, mimeType)
+        }
+        "已保存到相册（Pictures/Summon Bot）"
+    }
+
+@Suppress("DEPRECATION")
+private fun saveImageToLegacyPictures(context: Context, source: File, finalName: String, mimeType: String) {
+    val picturesDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "Summon Bot")
+    if (!picturesDir.exists() && !picturesDir.mkdirs()) {
+        throw IllegalStateException("无法创建相册目录 Pictures/Summon Bot。")
+    }
+    val stem = finalName.substringBeforeLast('.', finalName)
+    val ext = finalName.substringAfterLast('.', "")
+    var target = File(picturesDir, finalName)
+    var suffix = 1
+    while (target.exists()) {
+        val candidate = if (ext.isNotEmpty()) "${stem}_$suffix.$ext" else "${stem}_$suffix"
+        target = File(picturesDir, candidate)
+        suffix++
+    }
+    source.inputStream().use { input -> target.outputStream().use { output -> input.copyTo(output) } }
+    MediaScannerConnection.scanFile(context, arrayOf(target.absolutePath), arrayOf(mimeType), null)
+}
+
+private fun fittedImageMetrics(bitmap: ImageBitmap, containerSize: IntSize): Triple<Float, Float, Float> {
+    if (containerSize.width <= 0 || containerSize.height <= 0 || bitmap.width <= 0 || bitmap.height <= 0) {
+        return Triple(0f, 0f, 5f)
+    }
+    val fitScale = minOf(
+        containerSize.width.toFloat() / bitmap.width.toFloat(),
+        containerSize.height.toFloat() / bitmap.height.toFloat(),
+    )
+    val fittedW = (bitmap.width * fitScale).coerceAtLeast(1f)
+    val fittedH = (bitmap.height * fitScale).coerceAtLeast(1f)
+    val fillRatio = maxOf(containerSize.width / fittedW, containerSize.height / fittedH)
+    val maxScale = maxOf(5f, minOf(12f, fillRatio * 3f))
+    return Triple(fittedW, fittedH, maxScale)
+}
+
+private fun clampZoomOffset(raw: Offset, targetScale: Float, bitmap: ImageBitmap, containerSize: IntSize): Offset {
+    if (targetScale <= 1.001f || containerSize.width <= 0 || containerSize.height <= 0) return Offset.Zero
+    val (fittedW, fittedH, _) = fittedImageMetrics(bitmap, containerSize)
+    val maxX = ((fittedW * targetScale - containerSize.width) / 2f).coerceAtLeast(0f)
+    val maxY = ((fittedH * targetScale - containerSize.height) / 2f).coerceAtLeast(0f)
+    return Offset(
+        x = raw.x.coerceIn(-maxX, maxX),
+        y = raw.y.coerceIn(-maxY, maxY),
+    )
+}
+
+@Composable
+private fun LightboxZoomablePage(
+    store: SummonStore,
+    item: ChatMediaItem,
+    isActive: Boolean,
+    onZoomChanged: (Boolean) -> Unit,
+) {
+    val nodePrefix = store.activeNodeID.orEmpty()
+    val fullCacheKey = "$nodePrefix:${item.fullPath}:4096"
+    val thumbCacheKey = "$nodePrefix:${item.thumbPath}:640"
+    var fullBitmap by remember(fullCacheKey) { mutableStateOf(SummonImageCache.get(fullCacheKey)) }
+    val thumbBitmap = remember(thumbCacheKey) { SummonImageCache.get(thumbCacheKey) }
+    var failed by remember(fullCacheKey) { mutableStateOf(false) }
+
+    LaunchedEffect(fullCacheKey, store.protocolReady) {
+        if (fullBitmap != null || !store.protocolReady) return@LaunchedEffect
+        failed = false
+        val decoded = runCatching {
+            val bytes = store.imageBytes(item.fullPath, thumb = false)
+            withContext(Dispatchers.IO) { SummonImageCache.decodeSampled(bytes, 4096) }
+        }.getOrNull()
+        if (decoded != null) {
+            SummonImageCache.put(fullCacheKey, decoded)
+            fullBitmap = decoded
+        } else {
+            failed = true
+        }
+    }
+
+    val displayBitmap = fullBitmap ?: thumbBitmap
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        when {
+            displayBitmap != null -> {
+                ZoomableImageCanvas(
+                    itemId = item.id,
+                    name = item.name,
+                    bitmap = displayBitmap,
+                    isActive = isActive,
+                    onZoomChanged = onZoomChanged,
+                )
+                if (fullBitmap == null && !failed) {
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.45f))
+                            .padding(10.dp),
+                    ) {
+                        CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
+                    }
+                }
+            }
+            failed -> Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(20.dp),
+            ) {
+                Icon(Icons.Filled.Image, null, tint = Color.White.copy(alpha = 0.75f))
+                Text(
+                    item.name,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White.copy(alpha = 0.75f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            else -> CircularProgressIndicator(Modifier.size(24.dp), color = Color.White, strokeWidth = 2.dp)
+        }
+    }
+}
+
+@Composable
+private fun ZoomableImageCanvas(
+    itemId: String,
+    name: String,
+    bitmap: ImageBitmap,
+    isActive: Boolean,
+    onZoomChanged: (Boolean) -> Unit,
+) {
+    var scale by remember(itemId) { mutableFloatStateOf(1f) }
+    var offset by remember(itemId) { mutableStateOf(Offset.Zero) }
+    var containerSize by remember { mutableStateOf(IntSize.Zero) }
+    val currentBitmap by rememberUpdatedState(bitmap)
+    val currentIsActive by rememberUpdatedState(isActive)
+    val currentOnZoomChanged by rememberUpdatedState(onZoomChanged)
+
+    LaunchedEffect(isActive) {
+        if (!isActive && (scale != 1f || offset != Offset.Zero)) {
+            scale = 1f
+            offset = Offset.Zero
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clipToBounds()
+            .onSizeChanged { newSize ->
+                containerSize = newSize
+                offset = clampZoomOffset(offset, scale, currentBitmap, newSize)
+            }
+            .pointerInput(itemId) {
+                detectTapGestures(
+                    onDoubleTap = { tapOffset ->
+                        if (scale > 1.05f) {
+                            scale = 1f
+                            offset = Offset.Zero
+                            if (currentIsActive) currentOnZoomChanged(false)
+                        } else if (containerSize.width > 0 && containerSize.height > 0) {
+                            val (fittedW, fittedH, maxScale) = fittedImageMetrics(currentBitmap, containerSize)
+                            val fillRatio = maxOf(
+                                containerSize.width / fittedW.coerceAtLeast(1f),
+                                containerSize.height / fittedH.coerceAtLeast(1f),
+                            )
+                            val targetScale = minOf(maxScale, maxOf(2.5f, minOf(fillRatio, 4f)))
+                            val center = Offset(containerSize.width / 2f, containerSize.height / 2f)
+                            val rawOffset = (tapOffset - center) * (1f - targetScale)
+                            scale = targetScale
+                            offset = clampZoomOffset(rawOffset, targetScale, currentBitmap, containerSize)
+                            if (currentIsActive) currentOnZoomChanged(true)
+                        }
+                    },
+                )
+            }
+            .pointerInput(itemId) {
+                val touchSlop = viewConfiguration.touchSlop
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    var pinchEngaged = false
+                    var panEngaged = false
+                    var panDistance = 0f
+                    do {
+                        val event = awaitPointerEvent()
+                        val pressedCount = event.changes.count { it.pressed }
+                        if (pressedCount >= 2) {
+                            val zoomChange = event.calculateZoom()
+                            val panChange = event.calculatePan()
+                            val centroid = event.calculateCentroid(useCurrent = true)
+                            if (zoomChange != 1f || panChange != Offset.Zero) {
+                                val (_, _, maxScale) = fittedImageMetrics(currentBitmap, containerSize)
+                                val oldScale = scale
+                                val newScale = (oldScale * zoomChange).coerceIn(1f, maxScale)
+                                val zoomFactor = if (oldScale > 0f) newScale / oldScale else 1f
+                                val center = Offset(containerSize.width / 2f, containerSize.height / 2f)
+                                val rawOffset = if (centroid != Offset.Unspecified) {
+                                    offset * zoomFactor + (centroid - center) * (1f - zoomFactor) + panChange
+                                } else {
+                                    offset * zoomFactor + panChange
+                                }
+                                scale = newScale
+                                offset = clampZoomOffset(rawOffset, newScale, currentBitmap, containerSize)
+                                pinchEngaged = true
+                                if (currentIsActive) currentOnZoomChanged(newScale > 1.02f)
+                            }
+                            event.changes.forEach { if (it.positionChanged()) it.consume() }
+                        } else if (pressedCount == 1) {
+                            if (event.changes.any { it.isConsumed }) continue
+                            if (scale > 1.02f) {
+                                val panChange = event.calculatePan()
+                                if (!panEngaged) {
+                                    panDistance += panChange.getDistance()
+                                    if (panDistance > touchSlop) panEngaged = true
+                                }
+                                if (panEngaged && panChange != Offset.Zero) {
+                                    offset = clampZoomOffset(offset + panChange, scale, currentBitmap, containerSize)
+                                    event.changes.forEach { if (it.positionChanged()) it.consume() }
+                                }
+                            } else if (pinchEngaged) {
+                                event.changes.forEach { if (it.positionChanged()) it.consume() }
+                            }
+                        }
+                    } while (event.changes.any { it.pressed })
+                    if (scale <= 1.02f) {
+                        scale = 1f
+                        offset = Offset.Zero
+                        if (currentIsActive) currentOnZoomChanged(false)
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(
+            bitmap = bitmap,
+            contentDescription = name,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    translationX = offset.x
+                    translationY = offset.y
+                },
+        )
+    }
+}
+
+private suspend fun ensureMediaDownloaded(
+    store: SummonStore,
+    cache: MutableMap<String, File>,
+    item: ChatMediaItem,
+): File {
+    cache[item.id]?.takeIf(File::isFile)?.let { return it }
+    val file = store.downloadMedia(item.downloadPath, item.name)
+    cache[item.id] = file
+    return file
+}
+
 @Composable
 private fun ChatImageLightboxDialog(
     store: SummonStore,
@@ -326,86 +684,260 @@ private fun ChatImageLightboxDialog(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val pagerState = rememberPagerState(initialPage = initialIndex.coerceIn(0, items.lastIndex), pageCount = { items.size })
-    var saving by remember { mutableStateOf(false) }
-    var saveError by remember { mutableStateOf<String?>(null) }
+    val downloadedFiles = remember { mutableStateMapOf<String, File>() }
+    val savedIds = remember { mutableStateMapOf<String, Boolean>() }
+    var currentPageZoomed by remember { mutableStateOf(false) }
+    var savingToGallery by remember { mutableStateOf(false) }
+    var preparingShare by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf<LightboxNotice?>(null) }
+    var pendingSaveItem by remember { mutableStateOf<ChatMediaItem?>(null) }
+
+    LaunchedEffect(pagerState.currentPage) {
+        currentPageZoomed = false
+        notice = null
+    }
+
+    LaunchedEffect(notice) {
+        val currentNotice = notice ?: return@LaunchedEffect
+        if (!currentNotice.isError) {
+            delay(2800)
+            if (notice == currentNotice) notice = null
+        }
+    }
+
+    val performSave: (ChatMediaItem) -> Unit = { item ->
+        scope.launch {
+            savingToGallery = true
+            notice = null
+            try {
+                val file = ensureMediaDownloaded(store, downloadedFiles, item)
+                val message = saveImageToGallery(context, file, item.name)
+                savedIds[item.id] = true
+                notice = LightboxNotice(message, isError = false)
+            } catch (e: Exception) {
+                notice = LightboxNotice(e.localizedMessage ?: "保存到相册失败。", isError = true)
+            } finally {
+                savingToGallery = false
+            }
+        }
+    }
+
+    val storagePermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val item = pendingSaveItem
+        pendingSaveItem = null
+        if (granted && item != null) {
+            performSave(item)
+        } else {
+            notice = LightboxNotice("未开启存储权限，无法保存到系统相册。", isError = true)
+        }
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.94f))) {
-            LightboxPages(pagerState, store, items)
-            val current = items[pagerState.currentPage.coerceIn(0, items.lastIndex)]
+        val current = items[pagerState.currentPage.coerceIn(0, items.lastIndex)]
+        val busy = savingToGallery || preparingShare
+        val alreadySaved = savedIds[current.id] == true
+
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            LightboxPages(
+                pagerState = pagerState,
+                store = store,
+                items = items,
+                userScrollEnabled = !currentPageZoomed,
+                onZoomChanged = { zoomed -> currentPageZoomed = zoomed },
+            )
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .align(Alignment.TopCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.Black.copy(alpha = 0.74f), Color.Transparent),
+                        ),
+                    )
                     .statusBarsPadding()
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 IconButton(onClick = onDismiss) {
                     Icon(Icons.Filled.Close, "关闭", tint = Color.White)
                 }
-                Text(
-                    text = if (items.size > 1) "${pagerState.currentPage + 1} / ${items.size} · ${current.name}" else current.name,
-                    color = Color.White,
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-                )
-                IconButton(
-                    enabled = !saving && store.protocolReady,
-                    onClick = {
-                        scope.launch {
-                            saving = true; saveError = null
-                            try {
-                                val saved = store.downloadMedia(current.downloadPath, current.name)
-                                shareFile(context, saved, "image/*")
-                            } catch (e: Exception) {
-                                saveError = e.localizedMessage
-                            } finally {
-                                saving = false
-                            }
-                        }
-                    },
-                ) {
-                    if (saving) CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
-                    else Icon(Icons.Filled.Download, "保存或分享原图", tint = Color.White)
+                Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
+                    Text(
+                        text = current.name,
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (items.size > 1) {
+                        Text(
+                            text = "${pagerState.currentPage + 1} / ${items.size}",
+                            color = Color.White.copy(alpha = 0.72f),
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
                 }
             }
-            saveError?.let { msg ->
-                Text(
-                    msg,
-                    color = Color.White,
-                    style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
-                        .padding(bottom = 24.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xCCDC2626))
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
-                )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.BottomCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f)),
+                        ),
+                    )
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                notice?.let { banner ->
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(if (banner.isError) Color(0xE0DC2626) else Color(0xCC111827))
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            if (banner.isError) Icons.Filled.ErrorOutline else Icons.Filled.CheckCircle,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            banner.text,
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                }
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = if (alreadySaved) Color(0x5216A34A) else Color.White.copy(alpha = 0.18f),
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable(enabled = !busy && store.protocolReady) {
+                                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+                                    ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                                        != PackageManager.PERMISSION_GRANTED
+                                ) {
+                                    pendingSaveItem = current
+                                    storagePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                                } else {
+                                    performSave(current)
+                                }
+                            },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            if (savingToGallery) {
+                                CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
+                            } else {
+                                Icon(
+                                    if (alreadySaved) Icons.Filled.CheckCircle else Icons.Filled.Download,
+                                    contentDescription = "保存到相册",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            Text(
+                                text = when {
+                                    savingToGallery -> "保存中..."
+                                    alreadySaved -> "已保存到相册"
+                                    else -> "保存到相册"
+                                },
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        }
+                    }
+
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.White.copy(alpha = 0.18f),
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable(enabled = !busy && store.protocolReady) {
+                                scope.launch {
+                                    preparingShare = true
+                                    notice = null
+                                    try {
+                                        val file = ensureMediaDownloaded(store, downloadedFiles, current)
+                                        val (mimeType, _) = withContext(Dispatchers.IO) {
+                                            resolveImageMimeAndName(file, current.name)
+                                        }
+                                        shareFile(context, file, mimeType)
+                                    } catch (e: Exception) {
+                                        notice = LightboxNotice(e.localizedMessage ?: "分享图片失败。", isError = true)
+                                    } finally {
+                                        preparingShare = false
+                                    }
+                                }
+                            },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            if (preparingShare) {
+                                CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
+                            } else {
+                                Icon(
+                                    Icons.Filled.Share,
+                                    contentDescription = "分享图片",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            Text(
+                                text = if (preparingShare) "准备中..." else "分享",
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        }
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun LightboxPages(pagerState: PagerState, store: SummonStore, items: List<ChatMediaItem>) {
+private fun LightboxPages(
+    pagerState: PagerState,
+    store: SummonStore,
+    items: List<ChatMediaItem>,
+    userScrollEnabled: Boolean,
+    onZoomChanged: (Boolean) -> Unit,
+) {
     HorizontalPager(
         state = pagerState,
         beyondViewportPageCount = 1,
-        modifier = Modifier.fillMaxSize().padding(vertical = 56.dp),
+        userScrollEnabled = userScrollEnabled,
+        modifier = Modifier.fillMaxSize(),
     ) { page ->
-        CachedMediaImage(
+        LightboxZoomablePage(
             store = store,
             item = items[page],
-            loadThumb = false,
-            maxDim = 2048,
-            modifier = Modifier.fillMaxSize().padding(8.dp),
+            isActive = page == pagerState.currentPage,
+            onZoomChanged = onZoomChanged,
         )
     }
 }

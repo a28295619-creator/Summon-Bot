@@ -35,6 +35,8 @@
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>连接你在局域网中运行的 Summon Bot 服务。</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>将聊天中的图片保存到系统相册。</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
