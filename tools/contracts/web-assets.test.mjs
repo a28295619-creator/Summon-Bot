@@ -25,8 +25,10 @@ test('desktop and Relay allow every module reachable from a page, with no cycles
   const html = readFileSync(new URL('index.html', frontend), 'utf8');
   const entries = Array.from(html.matchAll(/<script type="module" src="\/([^"]+)"/g), m => m[1]);
   assert.deepEqual(entries, [
-    'secret-input.js', 'avatars.js', 'summon-brand.js', 'models.js', 'canvas-overview.js', 'app.js', 'clients.js',
+    'onboarding.js', 'secret-input.js', 'avatars.js', 'summon-brand.js', 'models.js', 'canvas-overview.js', 'app.js', 'clients.js',
   ]);
+  const guideEntry = readFileSync(new URL('onboarding.js', frontend), 'utf8').match(/script\.src = '\/([^']+)'/)[1];
+  assert.equal(guideEntry, 'onboarding/guide.js');
   const relative = url => new URL(url).href.slice(frontend.href.length).split('?')[0];
   const hooks = registerHooks({
     resolve(specifier, context, next) {
@@ -45,6 +47,7 @@ test('desktop and Relay allow every module reachable from a page, with no cycles
     assert.equal(typeof context.SummonClients.install, 'function');
     assert.equal(typeof context.SummonOpenSettings, 'function');
     const elements = new Map();
+    context.document.documentElement.dataset = {};
     context.HTMLElement = class {};
     context.MutationObserver = class { observe() {} };
     context.Path2D = class { constructor() { return new Proxy(this, { get: () => () => {} }); } };
@@ -54,6 +57,10 @@ test('desktop and Relay allow every module reachable from a page, with no cycles
     assert.equal(typeof context.SummonCanvasOverview.mount, 'function');
     assert.equal(typeof context.SummonModels.load, 'function');
     assert.equal(typeof context.SummonSecretInput.openForPrompt, 'function');
+    assert.equal(typeof context.SummonOnboarding.startPreview, 'function');
+    context.frameElement = { hasAttribute: name => name === 'data-summon-guide' };
+    await import(new URL(guideEntry, frontend));
+    assert.equal(typeof context.startSummonGuide, 'function');
   } finally {
     hooks.deregister();
   }
@@ -65,7 +72,7 @@ test('desktop and Relay allow every module reachable from a page, with no cycles
     visited.add(file);
     for (const dep of graph.get(file) || []) visit(dep, [...stack, file]);
   }
-  for (const entry of entries) visit(entry);
+  for (const entry of [...entries, guideEntry]) visit(entry);
   for (const [file, mime] of frontendAssets.values()) {
     if (mime === 'text/javascript' && file.includes('/')) assert.ok(visited.has(file), file);
   }

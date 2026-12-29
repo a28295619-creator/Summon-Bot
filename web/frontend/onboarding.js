@@ -73,24 +73,18 @@ function makeSession({ setup = false } = {}) {
   function acceptCatalog(next) {
     catalog = next;
     const model = currentModel(next);
-    connection = model ? { kind: model.kind, chat_capabilities: null } : null;
+    connection = model ? { kind: model.kind, chatSpeed: null } : null;
     const captured = connection;
     if (!captured) return;
     void api(roomPath(SUMMON_ROOM_ID) + '/speed')
       .then((speed) => {
         if (!alive() || captured !== connection) return;
-        // No account IDs, usage, model names or billing details enter lesson data.
+        // Expose just the switch availability and cost notice, never account or model identifiers.
+        const chat = speed?.targets?.chat;
         const tiers = speed?.chat_capabilities?.tiers;
-        captured.chat_capabilities = tiers
-          ? {
-              tiers: Object.fromEntries(
-                ['fast', 'ultrafast'].map((key) => [
-                  key,
-                  { status: tiers[key]?.status === 'supported' ? 'supported' : 'unsupported' },
-                ]),
-              ),
-            }
-          : null;
+        if (chat?.supported === true && ['fast', 'ultrafast'].some((key) => tiers?.[key]?.status === 'supported')) {
+          captured.chatSpeed = { supported: true, requires_explicit_cost_auth: chat.requires_explicit_cost_auth === true };
+        }
         panel?.updateSpeed();
       })
       .catch(() => {}); // No verified tier means no acceleration lesson.

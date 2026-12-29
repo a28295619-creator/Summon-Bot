@@ -25,6 +25,14 @@ export async function execute(run, { expect, restart }) {
   expect('01.01 restart preserves the lead and both teams', sameTeam(afterRestart));
   const skipped = await api.post('/onboarding/start', { skipEngine: true });
   expect('01.04 explicit skip ends onboarding', skipped.status === 'completed' && Boolean(skipped.completedAt));
+  const { messages } = await api.get(path);
+  const completedMessages = messages.map(m => m.id);
+  const [greeting] = messages;
+  expect('01.04 setup preserves existing messages and greets an empty hub once without a prompt',
+    beforeMessages.length
+      ? JSON.stringify(completedMessages) === JSON.stringify(beforeMessages)
+      : messages.length === 1 && greeting.senderId === bots.lead && Boolean(greeting.content) && !greeting.prompt,
+    { previous: beforeMessages, completed: completedMessages });
   await restart();
   const finished = await api.get('/onboarding');
   const reopened = await api.get('/state');
@@ -32,6 +40,6 @@ export async function execute(run, { expect, restart }) {
   expect('01.04 reopening the completed flow preserves completion, original roles and hub history',
     finished.status === 'completed' && finished.completedAt === skipped.completedAt &&
     finished.startedAt === skipped.startedAt && finished.roomId === hubId &&
-    sameTeam(reopened) && JSON.stringify(afterMessages) === JSON.stringify(beforeMessages),
+    sameTeam(reopened) && JSON.stringify(afterMessages) === JSON.stringify(completedMessages),
     { stage: finished.status, lead: bots.lead, hubMessages: afterMessages });
 }

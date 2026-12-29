@@ -156,12 +156,12 @@ test('onboarding supports both spellings and resumes only the selected connectio
   const { request, platform, models, calls, fn } = fixture();
   models.select = fn('select');
   platform.startOnboarding = fn('start');
-  await request('POST', 'onboarding/start', { connectionId: 'm', check_engine: 'e', skipEngine: true });
+  await request('POST', 'onboarding/start', { connectionId: 'm', check_engine: 'e', skipEngine: true, deferWelcome: true });
   await request('POST', 'onboarding/start', { checkEngine: 'other', choose_engine: true });
   assert.deepEqual(calls, [
     ['select', 'm'], ['initialize'], ['resume', { kind: 'model', id: 'm' }],
-    ['start', { checkEngine: 'e', skipEngine: true, chooseEngine: false }],
-    ['start', { checkEngine: 'other', skipEngine: false, chooseEngine: true }],
+    ['start', { checkEngine: 'e', skipEngine: true, chooseEngine: false, deferWelcome: true }],
+    ['start', { checkEngine: 'other', skipEngine: false, chooseEngine: true, deferWelcome: false }],
   ]);
 });
 
@@ -174,12 +174,14 @@ test('model routing writes initialize, notify and resume only after successful s
   const post = (path, args) => request('POST', 'model-settings/' + path, args);
   const resume = id => ['resume', { kind: 'model', id }];
   await post('local/import', { kind: 'local', activate: true });
+  await post('local/import', { kind: 'local', deferActivation: true });
   await post('connections', { activate: true });
   await post('routing', { mode: 'auto' });
   await post('auto-recommend', { apply: false });
   await post('active', { id: 'm' });
   assert.deepEqual(calls.splice(0), [
-    ['import', 'local', { activate: true }], ['initialize'], ['connection', 'one', { reason: 'import_local' }], resume('one'),
+    ['import', 'local', { activate: true, deferActivation: false }], ['initialize'], ['connection', 'one', { reason: 'import_local' }], resume('one'),
+    ['import', 'local', { activate: false, deferActivation: true }], ['initialize'], ['connection', 'one', { reason: 'import_local' }], resume('one'),
     ['save', { activate: true }], ['initialize'], ['connection', 'two', { reason: 'saved' }], resume('two'),
     ['routing', { mode: 'auto' }], resume(null), ['auto', { apply: false, reason: 'manual' }], resume(null),
     ['select', 'm'], ['initialize'], resume('m'),

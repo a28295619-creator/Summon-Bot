@@ -506,12 +506,12 @@ function renderScene(
   }
 }
 
-export function setLessonTiers(tiers) {
-  if (ui.speedPanelData[GAME]?.chat_capabilities?.tiers === tiers) return;
+export function setLessonSpeed(chat) {
+  if (ui.speedPanelData[GAME]?.targets?.chat === chat) return;
   ui.speedPanelData[GAME] = {
     items: [],
     active: false,
-    chat_capabilities: tiers ? { tiers } : null,
+    targets: { chat, engines: [] },
   };
 }
 

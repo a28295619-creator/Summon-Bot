@@ -58,7 +58,7 @@ function services(deps, attached) {
   });
   const host = new settings.HostSettings({
     store, dataRoot, models, emit, engines, deliveries, capabilityProfile, nerves, selfUpdate,
-    startup, getRuntime, getSecrets, workspaceRecords, revokeSessions,
+    startup, getRoom: () => attached.room, getRuntime, getSecrets, workspaceRecords, revokeSessions,
   });
   return { host, startup };
 }
@@ -78,6 +78,7 @@ function fixture() {
   const attached = {
     room: {
       ensureSummonHubRoom: note('hub'),
+      recentMessages: () => [],
       send: (...args) => { note('send')(...args); return { message: { id: 'sent' } }; },
     },
     runtime: { wake: note('wake'), resumeRecoveredRuns: note('resume') },
@@ -91,7 +92,7 @@ function fixture() {
     },
     projects: { ensureDefault: () => ({ id: 'project' }) },
     engines: {
-      get: () => engine, list: () => [engine], setEnabled: note('enabled'), ensureDefaults: note('engines'),
+      get: () => engine, list: () => [engine], available: () => [engine], setEnabled: note('enabled'), ensureDefaults: note('engines'),
       clearRuntimeFault: note('clear'), discoverModels: async () => ({ models: [] }),
     },
     capabilities: { ensureDefaults: note('capabilities') },
@@ -148,20 +149,28 @@ test('engine checks distinguish background discovery from explicit private check
   assert.equal(names().includes('send'), false);
 });
 
-test('onboarding publishes once, then checks the selected engine in a later microtask', async () => {
-  const { host, catalog, names, deps } = fixture();
+test('onboarding sends one plain greeting and checks the selected engine in a later microtask', async () => {
+  const { host, catalog, names, deps, log } = fixture();
   catalog.activeId = null;
   assert.equal(host.startOnboarding().status, 'awaiting_model');
   catalog.activeId = 'm';
   const result = host.startOnboarding({ checkEngine: 'demo' });
-  assert.deepEqual(result.preview, ['demo']);
+  assert.equal(result.engineId, 'demo');
   assert.equal(result.roomId, summonHubRoomId);
-  assert.deepEqual(names().slice(-5), ['enabled', 'emit', 'onboarding', 'save', 'emit']);
+  assert.deepEqual(names().slice(-5), ['enabled', 'emit', 'send', 'save', 'emit']);
+  const [, roomId, message, sender, options] = log.find(([name]) => name === 'send');
+  assert.equal(roomId, summonHubRoomId);
+  assert.equal(sender, summonLeadId);
+  assert.equal(message.presentation, 'bubble');
+  assert.ok(message.text);
+  assert.equal(message.prompt, undefined);
+  assert.equal(options.skipDelivery, true);
   await Promise.resolve();
   assert.equal(names().at(-1), 'changed');
   assert.equal(host.startOnboarding({ skipEngine: true }).startedAt, result.startedAt);
-  assert.equal(names().filter(name => name === 'onboarding').length, 1);
   assert.equal(host.finishOnboarding().status, 'completed');
+  assert.equal(names().filter(name => name === 'send').length, 1);
+  assert.equal(names().includes('onboarding'), false);
   assert.equal(deps.store.get('platform-settings', 'onboarding').roomId, summonHubRoomId);
 });
 

@@ -106,7 +106,7 @@ test('Tauri emits the event names used by both bridges and listeners detach clea
       emit({ payload: 'stale' });
       await Promise.resolve();
       assert.deepEqual(payloads, [['onWindowActive', 'onWindowOccluded'].includes(name) ? true :
-        ['onOpenUpdates', 'onInstallRequested', 'onPreviewOnboarding'].includes(name) ? undefined : 'ready']);
+        ['onOpenUpdates', 'onInstallRequested'].includes(name) ? undefined : 'ready']);
       const [unsubscribe, args] = fixture.calls.at(-1);
       assert.equal(unsubscribe, 'plugin:event|unlisten');
       assert.equal(args.event, event);
@@ -115,6 +115,9 @@ test('Tauri emits the event names used by both bridges and listeners detach clea
   const src = new URL('src-tauri/src/', root);
   const emitted = readdirSync(src, { recursive: true }).filter(path => path.endsWith('.rs')).flatMap(path =>
     [...read('src-tauri/src/' + path).matchAll(/\.emit\(\s*"(summon:[^"]+)"/g)].map(m => m[1]));
-  assert.equal(events.size, 9);
+  assert.deepEqual(events, new Set([
+    'summon:boot-state', 'summon:window-maximized', 'summon:native-file-drop', 'summon:open-updates',
+    'summon:request-install', 'summon:update-state', 'summon:window-active', 'summon:window-occluded',
+  ]));
   assert.deepEqual(new Set(emitted), events);
 });

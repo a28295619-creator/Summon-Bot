@@ -81,7 +81,11 @@ test('catalog and default palettes keep known identities stable', () => {
   assert.equal(avatars.shapes.length, 8);
   assert.equal(avatars.templates.length, 12);
   assert.ok(Object.isFrozen(avatars));
-  assert.equal(avatars.defaults('bot-engineer').shape, 'squircle');
+  for (const id of ['bot-engineer', 'bot-qa', 'bot-lead-room-default-bot-maintenance', 'new.bot']) {
+    assert.equal(avatars.defaults(id).shape, 'nuage');
+  }
+  assert.equal(avatars.defaults('bot-engineer').color, '#597C91');
+  assert.equal(avatars.normalize({ shape: 'squircle' }).shape, 'squircle');
   assert.equal(avatars.defaults('bot-qa').color, '#867399');
   assert.deepEqual(avatars.defaults('new.bot', 5), avatars.defaults('new.bot', 7));
   for (const id of ['idle', 'work', 'wait', 'done', 'asleep', 'failed', 'alert', 'wink']) assert.ok(avatars.states.includes(id), id);
@@ -90,7 +94,7 @@ test('catalog and default palettes keep known identities stable', () => {
 test('normalization rejects unsupported image sources, escapes attributes and clamps dimensions', () => {
   const value = avatars.normalize({ image: 'https://example.invalid/private', color: '#aabbcc', shape: 'unknown' });
   assert.equal(value.image, null);
-  assert.equal(value.shape, 'cercle');
+  assert.equal(value.shape, 'nuage');
   assert.equal(value.color, '#AABBCC');
   assert.match(avatars.render({}, 3, { key: 'a"&<', viewSpan: 240 }), /data-avatar-key="a&quot;&amp;&lt;"/);
   assert.match(avatars.render({}, 3), /data-paper-size="8"/);

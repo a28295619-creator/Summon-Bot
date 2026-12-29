@@ -67,10 +67,15 @@ test('pending prompts, diagnostics, hub cards and the work panel keep their over
     '@media (max-width: 640px)', '.work-panel-drawer {', '.work-goals-scroll {', 'max-height: 240px;');
 });
 
-test('desktop onboarding keeps the model, engines, bot and accessibility overrides in order', () => {
-  ordered(styles('onboarding'), 'html.desktop-onboarding-window .app-shell {', 'opacity: 0;',
-    'pointer-events: none;', '.ob-stage {', '.ob-window-bar {', '.ob-model-scroll {',
-    '.ob-engine-list {', '.ob-bot-shell {', '.ob-status {', '@media (max-width: 560px)',
+test('desktop onboarding isolates the walkthrough and preserves model and accessibility overrides', () => {
+  ordered(styles('onboarding'), '.ob-guide > iframe {', 'width: 100%;', 'height: 100%;',
+    'html.desktop-onboarding-window .app-shell {', 'opacity: 0;', 'pointer-events: none;',
+    '.ob-stage {', '.ob-model-scroll {', '.ob-status {', '@media (max-width: 560px)',
     'grid-template-columns: repeat(2, minmax(0, 1fr));', '@media (prefers-reduced-motion: reduce)',
     'transition: none !important;', 'animation: none !important;');
+  const guide = readFileSync(new URL('onboarding/guide.css', root), 'utf8');
+  assert.deepEqual(frontendAssets.get('/onboarding/guide.css'), ['onboarding/guide.css', 'text/css']);
+  ordered(guide, '.learn-dock .learn-setup {', '.story-engine-title {', '@container story-page',
+    '.learn-dock .story-cut {', '@media (prefers-reduced-motion: reduce)', 'animation: none;',
+    '.learn-setup .we-deck {', '.we-mascot {', '.learn-dock .we-ending {');
 });

@@ -6,7 +6,7 @@ import { icon } from '../app/dom.js';
 import { story, recipe } from './templates.js';
 import {
   stories,
-  setLessonTiers,
+  setLessonSpeed,
   responseAvatar,
   gameRequest,
   dispatch,
@@ -317,15 +317,15 @@ function startGuide(host) {
         point: '.composer-speed-btn',
         onlySpeed: true,
         title: '闪电可以加快回复速度',
-        body: '点闪电看可用的加速档位。能否加速，取决于当前模型和接入的 API 或导入的订阅。',
-        go: '查看加速档位',
+        body: '点闪电查看这个群的加速开关。能否加速，取决于当前模型和接入的 API 或导入的订阅。',
+        go: '查看加速开关',
       },
       {
         scene: 'speed',
         point: '.speed-popover',
         onlySpeed: true,
         title: '需要快一点时再开启',
-        body: '支持时可让主模型更快回复，可能多用订阅额度或产生额外费用。这里仅演示入口，保持原来的档位。',
+        body: '「聊天」开关可以让主模型更快回复，工作引擎可以单独设置。加速可能多用订阅额度或产生额外费用。这里的演示不会改动你的设置。',
         go: '回主群，准备晚饭',
         cut: ['周六 14:10', '4 小时后', '周六 18:10', '冰箱里还有什么？', 'kitchen'],
       },
@@ -778,13 +778,9 @@ function startGuide(host) {
     outer.main.innerHTML = screen.body;
     if (guide) {
       if (!canTeachSpeed(host.connection()))
-        for (const el of many(outer.main, '.composer-speed-popover-host,.composer-speed-btn,.speed-header-control'))
+        for (const el of many(outer.main, '.composer-speed-popover-host,.composer-speed-btn'))
           el.remove();
       if (screen.room === GM && screen.game === 8) appendLevelPlan();
-      if (phase === 2 && host.connection()?.kind === 'api') {
-        const note = $ui('.speed-billing-bar');
-        if (note) note.textContent = '加速可能产生额外费用，具体以所选 API 为准。';
-      }
     }
     setHydrated(outer.side);
     setHydrated(outer.main);
@@ -1091,12 +1087,11 @@ function startGuide(host) {
   }
 
   function canTeachSpeed(context) {
-    const tiers = context?.chat_capabilities?.tiers;
-    return ['fast', 'ultrafast'].some((tier) => tiers?.[tier]?.status === 'supported');
+    return context?.chatSpeed?.supported === true;
   }
   function applySpeedSupport() {
     const enabled = canTeachSpeed(host.connection());
-    setLessonTiers(host.connection()?.chat_capabilities?.tiers);
+    setLessonSpeed(host.connection()?.chatSpeed);
     book[2] = allProjectSteps
       .filter((s) => enabled || !s.onlySpeed)
       .map((s) =>
