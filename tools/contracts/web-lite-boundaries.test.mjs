@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
+import { switchComputer } from '../../desktop-lite/frontend/build/navigation.mjs';
+import { normalizeLf } from '../../desktop-lite/frontend/build/transform.mjs';
 import { RelayConnector } from '../../web/backend/relay-connector.mjs';
 import {
   richText, stripMarkdown, splitTableRow, safeHref, renderInline,
@@ -98,6 +101,10 @@ async function lite(t, commit) {
 }
 
 test('Lite keeps the offline pinned computer and commits its draft before a cross-node jump', async t => {
+  const source = readFileSync(new URL('../../web/frontend/app/navigation.js', import.meta.url), 'utf8');
+  const liteNavigation = switchComputer(normalizeLf(source), 'app/navigation.js');
+  assert.match(liteNavigation, /await hub\.switchNodeAndSelectRoom\(nodeId, id, \{ highlightMessageId \}\)/);
+  assert.doesNotMatch(liteNavigation, /ui\.hubCrossReply = null|ui\.avatarEditing/);
   const { hub, events } = await lite(t);
   assert.equal(hub.apiPath('/api/tasks'), '/nodes/a/api/tasks');
   assert.equal(hub.apiPath('/api/tasks', 'x/x'), '/api/__lite_no_active_node__');

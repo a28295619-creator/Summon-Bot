@@ -151,7 +151,7 @@ export function switchComputer(code, label) {
       '    resetNodeView(nodeId);',
       "    ui.navigationSeq++; ui.creatingRoom = false; ui.roomId = id; ui.view = 'chat'; ui.mobileRoom = true;",
       '  if (isFocusRoom(roomById(id))) ui.focusDropdownOpen = true;',
-      '    ui.menu = null; ui.hubCrossReply = null; ui.draftIdeaTweak = null; ui.detailOpen = false; ui.profileBotId = null; ui.avatarEditing = false;',
+      '    ui.menu = null; ui.hubCrossReply = null; ui.draftIdeaTweak = null; ui.detailOpen = false; ui.profileBotId = null;',
       "    ui.roomSuspendedRuns = []; ui.roomActivities = []; ui.roomTasks = []; ui.roomWorkState = null; ui.workMenuOpen = false; ui.roomDrawerMode = 'plan'; ui.openRoomExecution = null; ui.activityTickerIndex = 0;",
       "    location.hash = 'chat';",
       '    render();',
@@ -162,7 +162,7 @@ export function switchComputer(code, label) {
       '  }',
       "  ui.navigationSeq++; ui.creatingRoom = false; ui.roomId = id; ui.view = 'chat'; ui.mobileRoom = true;",
       '  if (isFocusRoom(roomById(id))) ui.focusDropdownOpen = true;',
-      '  ui.menu = null; ui.hubCrossReply = null; ui.draftIdeaTweak = null; ui.detailOpen = false; ui.profileBotId = null; ui.avatarEditing = false;',
+      '  ui.menu = null; ui.hubCrossReply = null; ui.draftIdeaTweak = null; ui.detailOpen = false; ui.profileBotId = null;',
     ].join('\n'),
     [
       '  if (nodeId && hub && nodeId !== hub.state.activeNodeId) {',
@@ -171,7 +171,7 @@ export function switchComputer(code, label) {
       '  }',
       "  ui.navigationSeq++; ui.creatingRoom = false; ui.roomId = id; ui.view = 'chat'; ui.mobileRoom = true;",
       '  if (isFocusRoom(roomById(id))) ui.focusDropdownOpen = true;',
-      '  ui.menu = null; ui.draftIdeaTweak = null; ui.detailOpen = false; ui.profileBotId = null; ui.avatarEditing = false;',
+      '  ui.menu = null; ui.draftIdeaTweak = null; ui.detailOpen = false; ui.profileBotId = null;',
     ].join('\n'),
   );
   return out;
