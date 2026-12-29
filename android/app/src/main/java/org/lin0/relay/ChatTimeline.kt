@@ -43,14 +43,10 @@ internal data class ChatTimeline(
     val handoffsByTask: Map<String, List<SummonTaskHandoff>>,
     val lastBotMsgIdByTask: Map<String, String>,
     val lastAvatarBySender: Map<String, String>,
-    val hubLiveQuestions: List<Pair<SummonRoom, SummonPendingPrompt>>,
-    val hubLiveIdeas: List<SummonJson>,
-    val showHubLiveQuestions: Boolean,
-    val showHubLiveIdeas: Boolean,
 )
 
 @Composable
-internal fun ChatRoomContext.rememberTimeline(hubFilter: String): ChatTimeline {
+internal fun ChatRoomContext.rememberTimeline(): ChatTimeline {
     val handoffsByTask = remember(roomTasks, messages) {
         buildMap<String, List<SummonTaskHandoff>> {
             for (task in roomTasks) {
@@ -68,19 +64,7 @@ internal fun ChatRoomContext.rememberTimeline(hubFilter: String): ChatTimeline {
             }
         }
     }
-    val hubLiveQuestions = remember(isHub, store.rooms, store.shelvedRooms) {
-        if (!isHub) emptyList()
-        else (store.rooms + store.shelvedRooms).filter { !it.isArchived && !it.isHub }.flatMap { r ->
-            val list = r.pendingPrompts.ifEmpty { listOfNotNull(r.pendingPrompt) }
-            list.map { p -> r to p }
-        }
-    }
-    val hubLiveIdeas = remember(isHub, store.openIdeas) {
-        if (!isHub) emptyList() else store.openIdeas
-    }
-    val showHubLiveQuestions = isHub && (hubFilter == "all" || hubFilter == "question") && hubLiveQuestions.isNotEmpty()
-    val showHubLiveIdeas = isHub && (hubFilter == "all" || hubFilter == "idea") && hubLiveIdeas.isNotEmpty()
-    val visibleMessages = remember(messages, isHub, hubFilter) {
+    val visibleMessages = remember(messages, isHub) {
         val foldedBySignpost = if (isHub) {
             messages.flatMap { it.card?.takeIf { c -> c["kind"].string == "focus_handoff" }?.get("folded_message_ids")?.array.orEmpty().mapNotNull { id -> id.string } }.toSet()
         } else emptySet()
@@ -88,10 +72,7 @@ internal fun ChatRoomContext.rememberTimeline(hubFilter: String): ChatTimeline {
             if (msg.isInternalOnly) false
             else if (!msg.foldedIntoRoomId.isNullOrBlank() || msg.id in foldedBySignpost) false
             else if (isHub && isLegacySupersededHubCard(msg)) false
-            else if (isHub && hubFilter != "all") {
-                if (hubFilter == "question" || hubFilter == "idea") false
-                else msg.card?.get("kind")?.string == hubFilter
-            }
+            else if (isHub && msg.card?.get("kind")?.string in setOf("relay", "reminder", "mandate", "speed_advice")) false
             else true
         }
     }
@@ -106,7 +87,6 @@ internal fun ChatRoomContext.rememberTimeline(hubFilter: String): ChatTimeline {
     val lastAvatarBySender = remember(visibleMessages) { lastVisibleAvatars(visibleMessages) }
     return ChatTimeline(
         visibleMessages, handoffsByTask, lastBotMsgIdByTask, lastAvatarBySender,
-        hubLiveQuestions, hubLiveIdeas, showHubLiveQuestions, showHubLiveIdeas,
     )
 }
 
@@ -217,29 +197,18 @@ internal fun ChatRoomContext.Stream(
     onJumpRoom: ((String) -> Unit)?,
 ) {
     val visibleMessages = timeline.visibleMessages
-    val hubLiveQuestions = timeline.hubLiveQuestions
-    val hubLiveIdeas = timeline.hubLiveIdeas
-    val showHubLiveQuestions = timeline.showHubLiveQuestions
-    val showHubLiveIdeas = timeline.showHubLiveIdeas
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize().chatEdgeFade(topBarClearance, bottomClearance),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topBarClearance + 8.dp, bottom = bottomClearance),
     ) {
-        if (visibleMessages.isEmpty() && !showHubLiveQuestions && !showHubLiveIdeas && !store.isLoading) {
+        if (visibleMessages.isEmpty() && !store.isLoading) {
             item {
-                if (isHub && ui.hubFilter != "all") {
-                    Column(Modifier.padding(top = 70.dp, start = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("当前没有该类型记录", color = palette.textSecondary)
-                        OutlinedButton(onClick = { ui.hubFilter = "all" }) { Text("查看全部") }
-                    }
-                } else {
-                    Text(
-                        if (isHub) "Summon\n随手问点什么、搜动态，或说“几天后提醒我…”" else "开始聊天\n发一条消息给 $title。",
-                        color = palette.textSecondary,
-                        modifier = Modifier.padding(top = 70.dp, start = 4.dp),
-                    )
-                }
+                Text(
+                    if (isHub) "Summon\n随手问点什么、搜动态，或说“几天后提醒我…”" else "开始聊天\n发一条消息给 $title。",
+                    color = palette.textSecondary,
+                    modifier = Modifier.padding(top = 70.dp, start = 4.dp),
+                )
             }
         }
         if (store.canLoadOlder(roomID)) {
@@ -251,27 +220,6 @@ internal fun ChatRoomContext.Stream(
         }
         itemsIndexed(visibleMessages, key = { _, it -> it.stableListID }) { index, message ->
             StreamRow(timeline, index, message, onJumpRoom)
-        }
-        if (showHubLiveQuestions) {
-            items(hubLiveQuestions, key = { (r, p) -> "hub-q:${r.id}:${p.messageId}" }) { (sourceRoom, pending) ->
-                Spacer(Modifier.height(14.dp))
-                HubQuestionBubbleRow(
-                    store = store,
-                    sourceRoom = sourceRoom,
-                    pending = pending,
-                    onJumpRoom = onJumpRoom,
-                )
-            }
-        }
-        if (showHubLiveIdeas) {
-            items(hubLiveIdeas, key = { idea -> "hub-idea:${idea["id"].string ?: idea.hashCode()}" }) { idea ->
-                Spacer(Modifier.height(14.dp))
-                HubIdeaBubbleRow(
-                    store = store,
-                    idea = idea,
-                    onJumpRoom = onJumpRoom,
-                )
-            }
         }
     }
 }

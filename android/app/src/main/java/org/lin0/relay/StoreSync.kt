@@ -111,6 +111,14 @@ internal fun SummonStore.startStream() {
                                     canvasStreamGeneration++
                                 }
                                 isConnected = true
+                                val digestEvent = when (event) {
+                                    is SummonStreamEvent.NodeChanged -> event.eventType.takeIf { event.nodeID == activeNodeID }
+                                    is SummonStreamEvent.Change -> event.eventType
+                                    else -> null
+                                }
+                                if (digestEvent in setOf("hub_notices", "hub_source_seen", "message", "task", "room", "inference_speed", "field")) {
+                                    hubDigestRevision++
+                                }
                                 when (event) {
                                     is SummonStreamEvent.NodeChanged -> if (event.nodeID == activeNodeID) {
                                         when (event.eventType) {

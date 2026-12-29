@@ -300,7 +300,7 @@ extension SummonStore {
             try? JSONDecoder().decode(SummonJSONValue.self, from: JSONEncoder().encode(ws))
         } ?? .null
 
-        let chatData = ChatConversationData(store: self, roomID: room.id, hubFilter: "all")
+        let chatData = ChatConversationData(store: self, roomID: room.id)
         var openPrompts: [SummonJSONValue] = []
         for msg in chatData.unansweredStructuredPrompts {
             let promptTitle = msg.prompt?["title"].string ?? "待处理"

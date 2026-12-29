@@ -193,22 +193,13 @@ extension ChatView {
 
     @ViewBuilder
     private func timelineContent(_ proxy: ScrollViewProxy) -> some View {
-        if chatData.visibleMessages.isEmpty && !chatData.showHubLiveQuestions && !chatData.showHubLiveIdeas && !store.isLoading {
-            if isHub && hubFilter != "all" {
-                VStack(spacing: 12) {
-                    Text("当前没有该类型记录").summonFont(.subheadline).foregroundStyle(.secondary)
-                    Button("查看全部") { hubFilter = "all" }.buttonStyle(.bordered)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.top, 70)
-            } else {
-                ContentUnavailableView(
-                    isHub ? "Summon" : "开始聊天",
-                    systemImage: "bubble.left.and.text.bubble.right",
-                    description: Text(isHub ? "随手问点什么、搜动态，或说“几天后提醒我…”" : "发一条消息给 \(title)。")
-                )
-                .padding(.top, 70)
-            }
+        if chatData.visibleMessages.isEmpty && !store.isLoading {
+            ContentUnavailableView(
+                isHub ? "Summon" : "开始聊天",
+                systemImage: "bubble.left.and.text.bubble.right",
+                description: Text(isHub ? "随手问点什么、搜动态，或说“几天后提醒我…”" : "发一条消息给 \(title)。")
+            )
+            .padding(.top, 70)
         }
         if store.canLoadOlder(roomID) {
             Button("加载更早消息") {
@@ -225,27 +216,6 @@ extension ChatView {
                 .padding(.bottom, 12)
         }
         timelineRows
-        if chatData.showHubLiveQuestions {
-            ForEach(chatData.hubLiveQuestions) { item in
-                HubQuestionBubbleRow(
-                    sourceRoom: item.room,
-                    pending: item.pending,
-                    onJumpRoom: onJumpRoom,
-                    onError: { localError = $0 }
-                )
-                .padding(.top, 14)
-            }
-        }
-        if chatData.showHubLiveIdeas {
-            ForEach(Array(chatData.hubLiveIdeas.enumerated()), id: \.offset) { _, idea in
-                HubIdeaBubbleRow(
-                    idea: idea,
-                    onJumpRoom: onJumpRoom,
-                    onError: { localError = $0 }
-                )
-                .padding(.top, 14)
-            }
-        }
         Color.clear.frame(height: 12).id("conversation-bottom").accessibilityHidden(true)
     }
 

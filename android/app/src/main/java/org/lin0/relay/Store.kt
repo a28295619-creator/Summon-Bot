@@ -112,6 +112,7 @@ class SummonStore(internal val app: Context) {
     var roomMemoryRevisions by mutableStateOf<Map<String, Int>>(emptyMap())
         internal set
     var hostExperienceRevision by mutableStateOf(0)
+    internal var hubDigestRevision by mutableStateOf(0)
         internal set
     val fieldBadgeCount: Int get() = fieldActiveTensions + fieldOpenIdeas
     var roomExecutions by mutableStateOf<Map<String, List<SummonJson>>>(emptyMap())

@@ -246,7 +246,7 @@ function createGatewayLifecycle(dataRoot) {
     if (type === 'message' && payload?.roomId) Object.assign(event, { roomId: payload.roomId, messageId: payload.id, sequence: payload.sequence });
     if (type === 'room' && payload?.id) event.roomId = payload.id;
     if (type === 'room_memory' && payload?.roomId) event.roomId = payload.roomId;
-    if (type === 'inference_speed' && payload?.roomId) event.roomId = payload.roomId;
+    if ((type === 'inference_speed' || type === 'hub_source_seen') && payload?.roomId) event.roomId = payload.roomId;
     if (type === 'execution' && payload?.room_id) event.roomId = payload.room_id;
     if (type === 'focus_detached' && payload) Object.assign(event, payload);
     const line = `data: ${JSON.stringify(event)}\n\n`;

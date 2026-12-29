@@ -3,6 +3,7 @@ import { openModal, refresh, render, toast } from '../commands.js';
 import { insertInlineMention } from '../composer.js';
 import { $, esc, formatTime } from '../dom.js';
 import { nameOf } from '../identity.js';
+import { closeDigest, digestMessage } from '../hub-digest.js';
 import { closeImageLightbox, openImageLightbox, stepImageLightbox, syncCarouselState } from '../media.js';
 import { discardLocalMessage, sendLocalMessage } from '../outbox.js';
 import { addReference, configurePin, openReference, restoreMessageDraft } from '../references.js';
@@ -33,7 +34,8 @@ export const composerActions = {
   'reply-message'({ element, id }) {
     const roomId = element.dataset.room || element.closest('.chat-layout')?.dataset.roomId || ui.roomId;
     if (!roomId || roomId !== ui.roomId || !id || id.startsWith('local-')) return;
-    const message = mergedRoomMessages(roomId,ui.messages).find(item => item.id === id && !item._delivery);
+    const message = digestMessage(id) || mergedRoomMessages(roomId,ui.messages).find(item => item.id === id && !item._delivery);
+    if (message?.card) { closeDigest(); ui.hubCrossReply = null; ui.draftIdeaTweak = null; }
     ui.draftReplies[composerKey(roomId)] = message ?? { id,roomId,content:'原消息' };
     persistClientSession();
     render(); $('#message-input')?.focus(); return;

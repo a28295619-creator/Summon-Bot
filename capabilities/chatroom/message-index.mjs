@@ -21,6 +21,15 @@ export class MessageIndex {
       SELECT rowid AS sequence,data FROM records
       WHERE kind='messages' AND json_extract(data,'$.roomId')=? ORDER BY created_at,rowid
     `);
+    this.noticeCards = db.prepare(`
+      SELECT rowid AS sequence,data,updated_at FROM records
+      WHERE kind='messages' AND json_extract(data,'$.roomId')=?
+        AND json_extract(data,'$.card.kind') IN ('relay','reminder','mandate','speed_advice')
+        AND json_extract(data,'$.foldedIntoRoomId') IS NULL
+        AND COALESCE(json_extract(data,'$.card.superseded'),0)=0
+        AND (? OR COALESCE(json_extract(data,'$.card.status'),'open')='open')
+      ORDER BY updated_at DESC,rowid DESC
+    `);
     this.messagePage = db.prepare(`
       SELECT rowid AS sequence,data FROM records
       WHERE kind='messages' AND json_extract(data,'$.roomId')=?

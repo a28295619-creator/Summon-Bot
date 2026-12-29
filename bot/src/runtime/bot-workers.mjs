@@ -7,6 +7,7 @@ import { TaskObserver } from './task-observer.mjs';
 import { RoomDreamer } from './room-dreamer.mjs';
 import { TensionSupervisorRuntime } from './tension-supervisor.mjs';
 import { QuotaAdvisor } from './quota-advisor.mjs';
+import { HubDigest } from './hub-digest.mjs';
 
 export class BotWorkers {
   start({ model, platform, usage, clean, emit, gate, jobs, presence, ledger, deepTrack = null, wake }) {
@@ -49,6 +50,7 @@ export class BotWorkers {
     this.roomDreamer = new RoomDreamer({ ...shared, emit, clean, get draining() { return gate.draining; } });
     this.tensionSupervisor = new TensionSupervisorRuntime({ ...shared, emit, clean, get draining() { return gate.draining; } });
     this.quotaAdvisor = new QuotaAdvisor({ ...shared, emit, clean, get draining() { return gate.draining; }, get closed() { return gate.closed; } });
+    this.hubDigest = new HubDigest({ ...shared, emit, gate });
   }
 
   drainSnapshot() {
@@ -59,6 +61,7 @@ export class BotWorkers {
       room_dreamer: this.roomDreamer ? this.roomDreamer.activeList().map(item => item.id) : [],
       tension_supervisor: this.tensionSupervisor ? this.tensionSupervisor.activeList().map(item => item.id) : [],
       quota_advisor: this.quotaAdvisor ? this.quotaAdvisor.drainActive().map(item => item.id) : [],
+      hub_digest: this.hubDigest?.drainActive().map(item => item.id) || [],
     };
   }
 
@@ -70,6 +73,7 @@ export class BotWorkers {
       ...(this.roomDreamer ? this.roomDreamer.activeList() : []),
       ...(this.tensionSupervisor ? this.tensionSupervisor.activeList() : []),
       ...(this.quotaAdvisor ? this.quotaAdvisor.drainActive() : []),
+      ...(this.hubDigest?.drainActive() || []),
     ];
   }
 
@@ -77,7 +81,7 @@ export class BotWorkers {
     const pending = [
       this.fastRead?.close(), this.pulseGlance?.close(), this.reflection?.close(),
       this.taskObserver?.close(), this.roomDreamer?.close(), this.tensionSupervisor?.close(),
-      this.quotaAdvisor?.close(),
+      this.quotaAdvisor?.close(), this.hubDigest?.close(),
     ];
     this.engine?.stop();
     return pending;

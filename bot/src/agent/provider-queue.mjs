@@ -9,6 +9,7 @@ const BACKGROUND_PURPOSES = new Set([
   'room_dream',
   'task_observer',
   'quota_advisor',
+  'hub_digest',
   'investigation',
 ]);
 

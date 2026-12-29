@@ -131,6 +131,13 @@ export async function submitRoomMessage(form) {
     const prefix = `关于建议「${tweakingIdea.title || '协作建议'}」`;
     finalText = cleanBody ? `${prefix}：${cleanBody}` : prefix;
   }
+  const reply = !isIsolatedCanvasMode && ui.draftReplies[sendKey];
+  // A summary is a changing view, not a message id. Quote the text the user
+  // actually saw, so offline retries and later turns retain that same version.
+  if (reply?.digestQuote) {
+    const quote = [reply.card.title, reply.content].join('\n').split(/\r?\n/).map(line => '> ' + line).join('\n');
+    finalText = quote + '\n\n' + finalText;
+  }
   const payload = {
     text: finalText,
     mentions,
@@ -139,7 +146,7 @@ export async function submitRoomMessage(form) {
     ...(directed ? { directed: true } : {}),
     ...(compact ? { compact: true } : {}),
     ...(isCanvasDesign ? { canvas_design: true } : {}),
-    ...(!isIsolatedCanvasMode && ui.draftReplies[sendKey] ? { reply_to: messageRef(ui.draftReplies[sendKey].id) } : {}),
+    ...(reply && !reply.digestQuote ? { reply_to: messageRef(reply.id) } : {}),
     ...(!isIsolatedCanvasMode && ui.draftTaskByRoom[sendKey]?.id ? { task_id: ui.draftTaskByRoom[sendKey].id } : {}),
   };
   const entry = queueLocalMessage(room.id, payload, attachments);

@@ -16,7 +16,7 @@ const scripts = [
   'app/actions/prompt', 'app/actions/room', 'app/actions/task', 'app/appearance', 'app/attachments',
   'app/attention', 'app/avatars', 'app/bot-editor', 'app/chat', 'app/client', 'app/commands',
   'app/composer', 'app/conversation-list', 'app/dispatch', 'app/dom', 'app/editor-events',
-  'app/execution-drawer', 'app/execution-prompts', 'app/forms', 'app/hub-feed', 'app/identity',
+  'app/execution-drawer', 'app/execution-prompts', 'app/forms', 'app/hub-feed', 'app/hub-digest', 'app/identity',
   'app/inference-speed', 'app/input-size', 'app/markdown', 'app/markdown-inline', 'app/markdown-tokens',
   'app/markdown-blocks', 'app/markdown-preview', 'app/media', 'app/menus', 'app/message-parts', 'app/messages', 'app/modals',
   'app/navigation', 'app/outbox', 'app/presence', 'app/profile', 'app/prompt-card', 'app/prompts',
@@ -35,7 +35,7 @@ const styles = [
   'cybercab/goals', 'cybercab/editor', 'cybercab/panels', 'cybercab/media',
   'cybercab/folders', 'cybercab/responsive', 'cybercab/prompts', 'cybercab/group-draft',
   'cybercab/settings', 'cybercab/canvas', 'cybercab/inspector', 'cybercab/pending-reply',
-  'cybercab/diagnostics', 'cybercab/hub', 'cybercab/work-panel', 'cybercab/inference-speed',
+  'cybercab/diagnostics', 'cybercab/hub', 'cybercab/hub-digest', 'cybercab/work-panel', 'cybercab/inference-speed',
   'cybercab/speed-advice', 'cybercab/speed-composer', 'cybercab/room-canvas',
   'onboarding/model', 'onboarding/controls',
 ];

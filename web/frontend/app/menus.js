@@ -2,6 +2,7 @@ import { groupAvatar } from './avatars.js';
 import { act, render, renderTopbar, toast } from './commands.js';
 import { buildHomeEntries, focusNotePreview, roomUnreadInfo } from './conversation-list.js';
 import { $, esc, icon } from './dom.js';
+import { closeDigest, digestMessage } from './hub-digest.js';
 import { navigate } from './navigation.js';
 import { folderIdForEntry, homeOrg } from './session.js';
 import { isArchivedRoom, mergedRoomMessages, roomById, state, ui } from './state.js';
@@ -39,7 +40,7 @@ function openFloatingContextMenu(x, y, html, extraClass = '') {
 export function openMessageContextMenu(messageId, x, y) {
   const room = roomById(ui.roomId);
   if (!room || isArchivedRoom(room) || !messageId || messageId.startsWith('local-')) return;
-  const message = mergedRoomMessages(room.id, ui.messages).find(item => item.id === messageId);
+  const message = digestMessage(messageId) || mergedRoomMessages(room.id, ui.messages).find(item => item.id === messageId);
   if (!message || message._delivery) return;
   const card = message.card;
   const isRelay = card?.kind === 'relay';
@@ -252,6 +253,10 @@ function onMenusClick(event) {
 function onMenusKeydown(event) {
   if (event.key === 'Escape') {
     if (window.SummonSecretInput?.isOpen?.()) return;
+    if (!$('#modal')?.open && !$('.floating-context-menu') && closeDigest()) {
+      $('.digest-toggle')?.focus({ preventScroll: true });
+      return;
+    }
     if (ui.searchOpen && event.target?.id === 'room-search') { ui.searchOpen = false; ui.roomQuery = ''; renderTopbar(); return; }
     if (ui.workMenuOpen) { ui.workMenuOpen = false; render(); return; }
     closeFloatingMenus();
@@ -262,6 +267,9 @@ function onMenusKeydown(event) {
 }
 
 export function installMenus() {
+  document.addEventListener('pointerdown', event => {
+    if (!event.target.closest('.hub-digest-host,[data-action="digest-history"],.floating-context-menu,dialog')) closeDigest();
+  });
   document.addEventListener('contextmenu', onMenusContextmenu);
   document.addEventListener('wheel', event => {
     if (document.querySelector('.floating-context-menu') && !event.target.closest?.('.floating-context-menu')) closeFloatingMenus();

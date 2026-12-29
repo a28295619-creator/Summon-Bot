@@ -4,6 +4,7 @@ import { roleCatalog, summonHubRoomId } from '../bot-management/roles.mjs';
 import { isSurfaceLifecycleTension } from '../platform/attention-surface.mjs';
 import { protocolVersion, user } from '../platform/contract.mjs';
 import { readUserProfile } from '../platform/user-profile.mjs';
+import { dismissHubNotices, readHubInbox, readHubPanel } from '../platform/hub-notices.mjs';
 import { roomSpeedSnapshot } from '../platform/speed-panel.mjs';
 import { runCardAction } from './card-actions.mjs';
 import { runIdeaAction } from './idea-actions.mjs';
@@ -168,6 +169,7 @@ async function stopAll(platform, room) {
     } catch {}
   }
   try { platform.runtime?.reflection?.abortAutonomous?.({ reason: 'stop_all' }); } catch {}
+  platform.runtime?.hubDigest?.abort();
   return { stopped: true, room_ids: stoppedRoomIds };
 }
 
@@ -300,13 +302,15 @@ export function routeActivity({ method, path, params, args, clientId }, { platfo
     return platform.nerves.recordPresenceTransition(args);
   }
   if (path === '/api/delivery/visibility' && method === 'POST') {
-    return platform.cognitionStore.recordClientVisibilitySnapshot({
+    const result = platform.cognitionStore.recordClientVisibilitySnapshot({
       user_id: user.id,
       device_id: args.device_id || 'web-default',
       room_id: args.room_id || null,
       last_read_seq: args.last_read_seq != null ? Number(args.last_read_seq) : null,
       visible_results: Array.isArray(args.visible_results) ? args.visible_results : [],
     });
+    if (result.updated_count && args.room_id && args.room_id !== summonHubRoomId) emit('hub_source_seen', { roomId: args.room_id });
+    return result;
   }
   if (path === '/api/mandates') {
     if (method === 'GET') return { items: platform.cognitionStore.listMandates({ status: params.get('status') || null, room_id: params.get('room') || null }) };
@@ -367,6 +371,18 @@ export function routeActivity({ method, path, params, args, clientId }, { platfo
     return runCardAction({ platform, room, mutation, clientId, emit }, decodeURIComponent(match[1]), args);
   }
   if (method === 'GET' && path === '/api/summon/detail') return summonDetail(platform);
+  if (method === 'GET' && path === '/api/summon/cards') {
+    return readHubInbox(platform, room, params.get('history') === '1').then(({ cards, units }) => ({ cards, units }));
+  }
+  if (method === 'POST' && path === '/api/summon/dismiss') {
+    const result = dismissHubNotices(platform, room, args.targets);
+    if (result.hidden.length) emit('hub_notices');
+    return result;
+  }
+  if (method === 'POST' && path === '/api/summon/digest') {
+    if (args.panel === true) return readHubPanel(platform, room, args.history === true);
+    return platform.runtime?.hubDigest?.read(room) ?? { current: null };
+  }
   if ((method === 'DELETE' && path === '/api/summon/preferences')
       || (method === 'POST' && path === '/api/summon/preferences/remove')) {
     const rule = typeof args.rule === 'string' ? args.rule : params.get('rule');

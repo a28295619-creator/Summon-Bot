@@ -122,7 +122,7 @@ function savePendingVisibilityMap(map) {
 }
 function collectVisibleDeliveryResults(roomId) {
   const results = [];
-  const scroller = $('.messages');
+  const scroller = $('.hub-digest-host.is-open .digest-scroll') || $('.messages');
   if (!scroller || !roomId || isWindowOccluded() || ui.messagesRoomId !== roomId) return results;
   const viewRect = scroller.getBoundingClientRect();
   if (viewRect.height <= 0) return results;
@@ -131,8 +131,7 @@ function collectVisibleDeliveryResults(roomId) {
     return rect.height > 0 && rect.bottom > viewRect.top + 8 && rect.top < viewRect.bottom - 8;
   };
   for (const node of $$('[data-result-id], [data-result-items]', scroller)) {
-    const foldParent = node.closest('details.bubble-fold');
-    if (foldParent && !foldParent.open) continue; // Unexpanded fold items never count as displayed!
+    if (node.closest('details.bubble-fold:not([open]),details.digest-originals:not([open])')) continue;
     if (!isNodeVisible(node)) continue;
     if (node.dataset.resultItems) {
       try {

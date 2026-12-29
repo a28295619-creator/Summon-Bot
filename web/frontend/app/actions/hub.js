@@ -1,6 +1,7 @@
 import { api, loadCurrent, render, scheduleRefresh, toast } from '../commands.js';
 import { $ } from '../dom.js';
 import { buildHubIdeaVirtual, buildHubQuestionVirtual } from '../hub-feed.js';
+import { closeDigest, refreshDigestCards } from '../hub-digest.js';
 import { nameOf } from '../identity.js';
 import { syncRoomSpeedSummary } from '../inference-speed.js';
 import { openMessageContextMenu } from '../menus.js';
@@ -39,6 +40,7 @@ export const hubActions = {
     element.disabled = true;
     try {
       const res = await api(`/api/messages/${encodeURIComponent(msgId)}/card-action`, 'POST', { action: cardAction });
+      refreshDigestCards();
       if (cardAction === 'ack') toast('已标记知道了');
       else if (cardAction === 'snooze_reminder') toast('已顺延 1 小时后再提醒');
       else if (cardAction === 'less_like_this') toast('已记住：以后减少这类通知上浮');
@@ -98,6 +100,7 @@ export const hubActions = {
     const ideaId = element.dataset.ideaId;
     const idea = (state.openIdeas || []).find(item => item.id === ideaId);
     if (!idea || !isSummonHubRoom(ui.roomId)) return;
+    closeDigest();
     ui.draftIdeaTweak = idea;
     ui.hubCrossReply = null;
     delete ui.draftReplies[composerKey(ui.roomId)];
@@ -115,6 +118,7 @@ export const hubActions = {
     const taskId = element.dataset.taskId || null;
     const hubKey = element.dataset.hubKey || null;
     if (!targetRoomId || !isSummonHubRoom(ui.roomId)) return;
+    closeDigest();
     const targetRoom = roomById(targetRoomId);
     const list = Array.isArray(targetRoom?.pending_prompts)
       ? targetRoom.pending_prompts

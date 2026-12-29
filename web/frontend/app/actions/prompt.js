@@ -1,6 +1,7 @@
 import { render, toast } from '../commands.js';
 import { $ } from '../dom.js';
 import { isExecPromptSecret, skipExecPromptCard, submitExecPromptCard } from '../execution-prompts.js';
+import { openDigestMessage } from '../hub-digest.js';
 import { getPromptDraft, openSecretPromptModal, resolvePromptTarget, skipPromptCard, submitPromptCard } from '../prompts.js';
 import { loadOlderMessages } from '../room-data.js';
 import { ui } from '../state.js';
@@ -72,12 +73,13 @@ export const promptActions = {
   },
   async 'jump-to-prompt-msg'({ element }) {
     const msgId = element.dataset.msgId;
-    if (!msgId) return;
+    if (!msgId || openDigestMessage(msgId)) return;
     const findAnchor = () => $('.messages [data-message-id="' + CSS.escape(msgId) + '"]');
     let anchor = findAnchor();
     if (!anchor && ui.historyCursor) {
       for (let attempt = 0; attempt < 2 && !anchor && ui.historyCursor; attempt++) {
         try { await loadOlderMessages(); } catch { break; }
+        if (openDigestMessage(msgId)) return;
         anchor = findAnchor();
       }
     }

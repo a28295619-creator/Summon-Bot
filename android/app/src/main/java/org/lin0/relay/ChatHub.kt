@@ -61,6 +61,7 @@ internal fun HubCardRow(
     card: SummonJson,
     onReply: () -> Unit,
     onJumpRoom: ((String) -> Unit)? = null,
+    inDigest: Boolean = false,
 ) {
     val palette = LocalSummonPalette.current
     val scope = rememberCoroutineScope()
@@ -149,7 +150,7 @@ internal fun HubCardRow(
             )
             HubCardBody(
                 store, card, bubbleShape, isUrgent, kind, sourceLabel, bodyText, foldedItems, foldState,
-                sourceRoom, onJumpRoom, isActed, busy, ::runAction,
+                sourceRoom, onJumpRoom, isActed, busy, inDigest, ::runAction,
             )
         }
     }
@@ -208,7 +209,7 @@ private fun HubCardBody(
     store: SummonStore, card: SummonJson, bubbleShape: RoundedCornerShape, isUrgent: Boolean,
     kind: String, sourceLabel: String, bodyText: String, foldedItems: List<SummonJson>,
     foldState: MutableState<Boolean>, sourceRoom: SummonRoom?, onJumpRoom: ((String) -> Unit)?,
-    isActed: Boolean, busy: Boolean, runAction: (String) -> Unit,
+    isActed: Boolean, busy: Boolean, inDigest: Boolean, runAction: (String) -> Unit,
 ) {
     val palette = LocalSummonPalette.current
     val openLink = rememberSummonLinkOpener(store)
@@ -250,6 +251,15 @@ private fun HubCardBody(
                     }
                 }
             }
+            if (kind == "relay" && !isActed) {
+                card["policy_options"].array.orEmpty().forEach { option ->
+                    val action = option["action"].string
+                    val title = option["label"].string
+                    if (action != null && title != null) {
+                        OutlinedButton(enabled = !busy, onClick = { runAction(action) }) { Text(title) }
+                    }
+                }
+            }
             if (kind == "relay" && sourceRoom != null && onJumpRoom != null) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     Text(
@@ -263,7 +273,7 @@ private fun HubCardBody(
                 if (!isActed) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                         OutlinedButton(enabled = !busy, onClick = { runAction("snooze_reminder") }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)) { Text("1 小时后") }
-                        Button(enabled = !busy, onClick = { runAction("ack") }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp)) { Text("知道了") }
+                        if (!inDigest) Button(enabled = !busy, onClick = { runAction("ack") }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp)) { Text("知道了") }
                     }
                 } else {
                     card["status_label"].string?.takeIf { it.isNotBlank() }?.let { label ->
@@ -293,9 +303,9 @@ private fun HubCardBody(
                         ?: if (card["speed_tier"].string == "ultrafast") "关闭超高速" else "关闭加速"
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                         OutlinedButton(enabled = !busy, onClick = { runAction("speed_keep_on") }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)) { Text("保持开启") }
-                        if (isViewResets) {
+                        if (isViewResets && !inDigest) {
                             Button(enabled = !busy, onClick = { runAction("speed_dismiss") }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp)) { Text("知道了") }
-                        } else {
+                        } else if (!isViewResets) {
                             Button(enabled = !busy, onClick = { runAction("speed_turn_off") }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp)) { Text(offLabel) }
                         }
                     }

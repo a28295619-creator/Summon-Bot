@@ -60,6 +60,7 @@ final class SummonStore {
     private(set) var fieldOverview: SummonJSONValue = .null
     private(set) var roomMemoryRevisions: [String: Int] = [:]
     private(set) var hostExperienceRevision = 0
+    private(set) var hubDigestRevision = 0
     private(set) var summonDetail: SummonJSONValue = .null
     private(set) var roomExecutions: [String: [SummonJSONValue]] = [:]
     private(set) var roomActivities: [String: [SummonRoomActivity]] = [:]
@@ -997,6 +998,10 @@ final class SummonStore {
     }
 
     private func receiveChange(room changedRoom: String?, type eventType: String?, payload: SummonJSONValue? = nil, includeRemote: Bool) {
+        if let eventType, ["hub_notices", "hub_source_seen", "message", "task", "room", "inference_speed", "field"].contains(eventType) {
+            hubDigestRevision += 1
+            if eventType == "hub_notices" || eventType == "hub_source_seen" { return }
+        }
         if eventType == "room_memory" {
             roomMemoryRevisions[changedRoom ?? "", default: 0] += 1
             return

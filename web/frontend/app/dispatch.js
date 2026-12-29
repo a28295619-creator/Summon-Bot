@@ -1,6 +1,7 @@
 import { attentionActions } from './actions/attention.js';
 import { composerActions, mediaActions } from './actions/composer.js';
 import { hubActions } from './actions/hub.js';
+import { digestActions } from './hub-digest.js';
 import { homeActions, navigationActions } from './actions/navigation.js';
 import { promptActions } from './actions/prompt.js';
 import { botActions, resourcesActions, roomActions } from './actions/room.js';
@@ -20,6 +21,7 @@ const commands = new Map(Object.entries({
   ...mediaActions,
   ...attentionActions,
   ...hubActions,
+  ...digestActions,
   ...composerActions,
   ...taskActions,
   ...botActions,

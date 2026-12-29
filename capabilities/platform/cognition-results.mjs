@@ -1,4 +1,5 @@
 import { keyOf, reject } from './contract.mjs';
+import { summonHubRoomId } from '../bot-management/roles.mjs';
 import { deliveryResultRecords, subscriptionRecords, cleanShort } from './cognition-evidence.mjs';
 
 export function registerDeliveryResult(cognition, {
@@ -108,12 +109,18 @@ export function recordClientVisibilitySnapshot(cognition, { user_id = 'user', de
       }
     }
     if (Array.isArray(visible_results)) {
-      for (const item of visible_results.slice(0, 64)) {
+      for (const item of visible_results) {
         const resultId = typeof item?.result_id === 'string' ? item.result_id.trim() : '';
         const resultRev = Number.isSafeInteger(Number(item?.result_revision)) ? Number(item.result_revision) : 1;
         if (!resultId) continue;
         const id = cognition.deliveryKey(user_id, resultId, resultRev);
         const existing = cognition.store.get(deliveryResultRecords, id);
+        // Only the actual display in the source room is evidence for this
+        // revision. Expanding the hub or its history must not create it.
+        const inSource = room_id && room_id !== summonHubRoomId &&
+          (!item.room_id || item.room_id === room_id) && (!existing?.room_id || existing.room_id === room_id);
+        const sourceView = inSource && !existing?.source_displayed_at
+          ? { source_displayed_at: nowIso, source_displayed_room_id: room_id } : null;
         if (!existing) {
           const created = cognition.store.save(deliveryResultRecords, {
             id,
@@ -125,6 +132,8 @@ export function recordClientVisibilitySnapshot(cognition, { user_id = 'user', de
             generated_at: nowIso,
             delivered_at: nowIso,
             displayed_at: nowIso,
+            first_displayed_room_id: room_id,
+            ...sourceView,
             displayed_devices: [device_id],
             read_at: null,
             confirmed_at: null,
@@ -135,10 +144,12 @@ export function recordClientVisibilitySnapshot(cognition, { user_id = 'user', de
           continue;
         }
         const devices = [...new Set([...(existing.displayed_devices || []), device_id])].slice(-12);
-        if (!existing.displayed_at || devices.length !== (existing.displayed_devices || []).length) {
+        if (sourceView || !existing.displayed_at || devices.length !== (existing.displayed_devices || []).length) {
           const saved = cognition.store.save(deliveryResultRecords, {
             id: existing.id,
             displayed_at: existing.displayed_at || nowIso,
+            ...(!existing.displayed_at ? { first_displayed_room_id: room_id } : {}),
+            ...sourceView,
             displayed_devices: devices,
             updated_at: nowIso,
           });
@@ -158,6 +169,7 @@ export function recordClientVisibilitySnapshot(cognition, { user_id = 'user', de
               cognition.store.save(deliveryResultRecords, {
                 id: subRec.id,
                 displayed_at: subRec.displayed_at || nowIso,
+                ...(!subRec.displayed_at ? { first_displayed_room_id: room_id } : {}),
                 displayed_devices: subDevices,
                 updated_at: nowIso,
               });

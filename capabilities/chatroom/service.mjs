@@ -17,6 +17,37 @@ import { RoomLifecycle } from './room-lifecycle.mjs';
 
 export { isInternalOnlyMessage, messageEvent } from './message-data.mjs';
 
+// A read-only projection. A historical decision may still be marked "open"
+// in chat even though its quota window or task revision has since changed.
+function projectNotice(card, platform, now) {
+  if (card.status && card.status !== 'open') return card;
+  const inactive = label => ({ ...card, status: 'expired', status_label: label });
+  const deadlines = [card.expires_at, card.valid_until];
+  const supervisor = platform?.tensionSupervisor;
+  if (card.policy_lease_key && supervisor) {
+    const lease = supervisor.getPolicyLease(card.policy_lease_key, now);
+    if (!lease || lease.decision !== 'pending_user' || (lease.decision_id && lease.decision_id !== card.decision_id)) {
+      return inactive('该策略提醒已失效');
+    }
+    deadlines.push(lease.window_reset_at, lease.expires_at);
+  }
+  const end = Math.min(...deadlines.map(date => Date.parse(date)).filter(Number.isFinite));
+  if (end <= now) return inactive('已过期');
+  if (card.speed_advice_id && platform?.inferenceSpeed) {
+    const advice = platform.inferenceSpeed.getAdvice(card.speed_advice_id);
+    if (advice?.status !== 'open') return inactive('该加速建议已失效');
+    if (advice.scope !== 'tank' && Number.isSafeInteger(advice.settings_revision) &&
+        (platform.inferenceSpeed.getSetting(advice.setting_id)?.revision ?? 0) !== advice.settings_revision) {
+      return inactive('加速设置已变更');
+    }
+  }
+  const source = card.supervisor_room_id || card.source_room_id;
+  if (card.decision_id && source && supervisor && !supervisor.isActionFresh(source, {
+    taskId: card.task_id, goalRevision: card.goal_revision, allowWhileStopped: true, allowCompleted: true,
+  }).ok) return inactive('原群或关联任务已变更');
+  return Number.isFinite(end) ? { ...card, expires_at: new Date(end).toISOString() } : card;
+}
+
 export class ChatroomService {
   #dataRoot;
   #describeRoomWorkspaces;
@@ -25,6 +56,7 @@ export class ChatroomService {
   #noteRoomUserMessage;
   #setRoomHorizon;
   #reconcileAttentionSurface;
+  #projectNotice;
   #index;
   #access;
   #writer;
@@ -35,6 +67,7 @@ export class ChatroomService {
     this.store = store;
     this.attachments = attachments;
     this.#dataRoot = () => platform?.dataRoot;
+    this.#projectNotice = (card, now) => projectNotice(card, platform, now);
     this.#describeRoomWorkspaces = room => platform?.roomWorkspaces?.(room) || { roomWorkspace: null, attachedWorkspaces: [] };
     this.#describeRoomAttention = (room, ctx) => platform?.attentionSurface?.projectRoomAttention?.(room, ctx) || null;
     this.#recordRoomEvidence = (roomId, evidence) => platform?.attentionSurface?.recordRoomEvidence?.(roomId, evidence);
@@ -231,6 +264,27 @@ export class ChatroomService {
     const userName = this.currentUserName();
     const list = this.roomMessages.all(room.id).map(row => rowMessage(row, userName));
     return actorId === 'user' ? list : list.filter(m => !m?.card?.private_to_user);
+  }
+
+  // User-only projection, independent of the chat history cursor.
+  summonCards(includeSettled = false) {
+    this.room(summonHubRoomId, 'user');
+    const name = this.currentUserName();
+    const now = Date.now();
+    const cards = [];
+    for (const row of this.#index.noticeCards.all(summonHubRoomId, Number(includeSettled))) {
+      const msg = rowMessage(row, name);
+      const card = this.#projectNotice(msg.card, now);
+      if (includeSettled || !card.status || card.status === 'open') cards.push({ ...msg, card, updatedAt: row.updated_at });
+    }
+    return cards;
+  }
+
+  summonPending() {
+    const name = this.currentUserName();
+    return this.store.list('rooms').filter(room => room.id !== summonHubRoomId &&
+      !room.archivedAt && room.members?.includes('user')).flatMap(room =>
+      this.#prompts.pending(room, name).map(item => ({ room_id: room.id, room_name: room.name, ...item })));
   }
 
   recentMessages(id, actor, limit = 25, options = {}) {

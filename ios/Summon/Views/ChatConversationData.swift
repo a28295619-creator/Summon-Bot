@@ -4,51 +4,12 @@ import SwiftUI
 struct ChatConversationData {
     let store: SummonStore
     let roomID: String
-    let hubFilter: String
 
     var room: SummonRoom? { store.room(id: roomID) }
     var isHub: Bool { room?.isHub == true }
     var roomTasks: [SummonRoomTask] { room?.isCompanion == true ? [] : store.tasksForRoom(roomID) }
     var roomExecutions: [SummonJSONValue] { store.executionsForRoom(roomID) }
 
-    struct HubLiveQuestion: Identifiable {
-        let id: String
-        let room: SummonRoom
-        let pending: SummonPendingPrompt
-    }
-
-    private func isLegacySupersededHubCard(_ msg: SummonMessage) -> Bool {
-        guard let card = msg.card else { return false }
-        if card["superseded"].bool == true { return true }
-        let kind = card["kind"].string ?? ""
-        if kind == "idea" { return true }
-        return false
-    }
-
-    var hubLiveQuestions: [HubLiveQuestion] {
-        guard isHub else { return [] }
-        var out: [HubLiveQuestion] = []
-        for r in (store.rooms + store.shelvedRooms) where !r.isArchived && !r.isHub {
-            let list = r.pending_prompts ?? (r.pending_prompt.map { [$0] } ?? [])
-            for p in list {
-                out.append(HubLiveQuestion(id: "q:\(r.id):\(p.message_id)", room: r, pending: p))
-            }
-        }
-        return out
-    }
-
-    var hubLiveIdeas: [SummonJSONValue] {
-        guard isHub else { return [] }
-        return store.openIdeas
-    }
-
-    var showHubLiveQuestions: Bool {
-        isHub && (hubFilter == "all" || hubFilter == "question") && !hubLiveQuestions.isEmpty
-    }
-
-    var showHubLiveIdeas: Bool {
-        isHub && (hubFilter == "all" || hubFilter == "idea") && !hubLiveIdeas.isEmpty
-    }
 
     var messages: [SummonMessage] { store.messagesForRoom(roomID) }
     var visibleMessages: [SummonMessage] {
@@ -62,10 +23,9 @@ struct ChatConversationData {
         return messages.filter { msg in
             if msg.isInternalOnly { return false }
             if !(msg.foldedIntoRoomId ?? "").isEmpty || foldedBySignpost.contains(msg.id) { return false }
-            if isHub && isLegacySupersededHubCard(msg) { return false }
-            if isHub && hubFilter != "all" {
-                if hubFilter == "question" || hubFilter == "idea" { return false }
-                return msg.card?["kind"].string == hubFilter
+            if isHub, let card = msg.card {
+                if card["superseded"].bool == true { return false }
+                if ["idea", "relay", "reminder", "mandate", "speed_advice"].contains(card["kind"].string ?? "") { return false }
             }
             return true
         }

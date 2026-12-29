@@ -125,6 +125,7 @@ export class BotRuntime {
   }
   get tensionSupervisor() { return this.workers.tensionSupervisor; }
   get quotaAdvisor() { return this.workers.quotaAdvisor; }
+  get hubDigest() { return this.workers.hubDigest; }
   get disambiguateGateRelease() { return this.workers.disambiguateGateRelease; }
 
   async initialize() {

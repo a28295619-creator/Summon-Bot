@@ -36,14 +36,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -101,8 +99,7 @@ internal val LocalChatCovered = staticCompositionLocalOf<() -> Boolean> { { fals
 // A room switch clears its dialogs and transient actions. The viewport and picker
 // menu keep their original screen lifetime, independent of the selected room.
 internal class ChatRoomUi {
-    var hubFilter by mutableStateOf("all")
-    var hubFilterMenu by mutableStateOf(false)
+    var hubSheet by mutableStateOf("")
     var staging by mutableStateOf(false)
     var localError by mutableStateOf<String?>(null)
     var showDetails by mutableStateOf(false)
@@ -208,7 +205,7 @@ fun ChatScreen(
     val canvasSession: RoomCanvasSession = viewModel(key = "canvas:$roomID:$canvasScope")
     val canvas = remember(canvasSession) { RoomCanvasController(roomID, context, scope, canvasSession) }
     val chat = ChatRoomContext(store, roomID, room, scope, palette, ui, viewport)
-    val timeline = chat.rememberTimeline(ui.hubFilter)
+    val timeline = chat.rememberTimeline()
     val activity = chat.rememberActivity()
     val draft = chat.readDraft()
     val ticker = chat.rememberTicker(activity)
@@ -327,8 +324,9 @@ fun ChatScreen(
                     Box(Modifier.height(statusBarTop + 56.dp))
                     chat.CanvasSplitChatHeader(canvas)
                 }
+                if (isHub) chat.HubDigest(topBarClearance, onJumpRoom)
                 Box(Modifier.fillMaxSize()) {
-                    chat.Stream(timeline, listState, if (showSplit) 8.dp else topBarClearance, bottomClearance, onJumpRoom)
+                    chat.Stream(timeline, listState, if (showSplit || isHub) 8.dp else topBarClearance, bottomClearance, onJumpRoom)
                     if (!showingCanvas && chat.supportsRoomCanvas() && chat.hasAnyCanvasBanner(canvas)) {
                         chat.CanvasNoticeBanners(
                             canvas = canvas,
@@ -444,7 +442,9 @@ private fun BoxScope.ChatHeader(
                     }
                 }
                 Box {
-                    if (isHub) HubFilter(ui)
+                    if (isHub) HeaderPill({ ui.hubSheet = "history" }) {
+                        HeaderActionLabel(Icons.Filled.History, "动态历史", "动态历史")
+                    }
                     else if (hasCanvas) {
                         HeaderSide(false, progress, if (active) "画布选项" else "打开画布",
                             when {
@@ -632,30 +632,6 @@ internal fun HeaderActionLabel(icon: ImageVector, description: String, text: Str
     }
 }
 
-@Composable
-private fun ChatRoomContext.HubFilter(ui: ChatRoomUi) {
-    val filterLabel = when (ui.hubFilter) {
-        "question" -> "待处理"
-        "idea" -> "建议"
-        "relay" -> "通知"
-        "reminder" -> "提醒"
-        else -> "全部"
-    }
-    Box {
-        HeaderPill({ ui.hubFilterMenu = true }) {
-            HeaderActionLabel(Icons.Filled.ExpandMore, "筛选，$filterLabel", filterLabel)
-        }
-        DropdownMenu(ui.hubFilterMenu, { ui.hubFilterMenu = false }) {
-            listOf("all" to "全部", "question" to "待处理", "idea" to "建议", "relay" to "通知", "reminder" to "提醒").forEach { (key, label) ->
-                DropdownMenuItem(
-                    text = { Text(label) },
-                    trailingIcon = if (ui.hubFilter == key) ({ Icon(Icons.Filled.Check, null, modifier = Modifier.size(16.dp)) }) else null,
-                    onClick = { ui.hubFilter = key; ui.hubFilterMenu = false },
-                )
-            }
-        }
-    }
-}
 
 @Composable
 private fun ChatRoomContext.ChatDialogs(references: List<SummonReference>, canvas: RoomCanvasController, onDesign: () -> Unit) {

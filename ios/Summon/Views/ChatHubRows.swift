@@ -8,6 +8,7 @@ struct HubCardRow: View {
     let onReply: () -> Void
     var onJumpRoom: ((String) -> Void)? = nil
     var onError: ((String) -> Void)? = nil
+    var inDigest = false
     @State private var busy = false
     @State private var foldExpanded = false
 
@@ -213,6 +214,15 @@ struct HubCardRow: View {
 
     @ViewBuilder
     private var notificationActions: some View {
+        if kind == "relay", !isActed, let options = card["policy_options"].array {
+            ForEach(Array(options.enumerated()), id: \.offset) { _, option in
+                if let action = option["action"].string, let title = option["label"].string {
+                    Button(title) { runAction(action) }
+                        .buttonStyle(.bordered)
+                        .disabled(busy)
+                }
+            }
+        }
         if kind == "relay", let sourceRoom {
             HStack {
                 Spacer()
@@ -232,11 +242,13 @@ struct HubCardRow: View {
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                         .disabled(busy)
-                    Button("知道了") { runAction("ack") }
-                        .summonFont(.caption, weight: .medium)
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.small)
-                        .disabled(busy)
+                    if !inDigest {
+                        Button("知道了") { runAction("ack") }
+                            .summonFont(.caption, weight: .medium)
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
+                            .disabled(busy)
+                    }
                 }
             } else if let label = card["status_label"].string, !label.isEmpty {
                 HStack {
@@ -281,13 +293,13 @@ struct HubCardRow: View {
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                         .disabled(busy)
-                    if isViewResets {
+                    if isViewResets && !inDigest {
                         Button("知道了") { runAction("speed_dismiss") }
                             .summonFont(.caption, weight: .medium)
                             .buttonStyle(.borderedProminent)
                             .controlSize(.small)
                             .disabled(busy)
-                    } else {
+                    } else if !isViewResets {
                         Button(offLabel) { runAction("speed_turn_off") }
                             .summonFont(.caption, weight: .medium)
                             .buttonStyle(.borderedProminent)

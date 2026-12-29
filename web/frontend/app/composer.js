@@ -268,7 +268,7 @@ function composerQuotes(room, selectedReply, anchoredTask) {
       ? (selectedReply.card.source_room_name || selectedReply.card.title || '动态卡片')
       : nameOf(selectedReply.senderId);
     inlineQuoteItems.push(`<div class="composer-inline-quote is-reply">
-      <button type="button" class="composer-quote-jump" data-action="jump-to-prompt-msg" data-msg-id="${esc(selectedReply.id)}" data-no-press-scale title="定位到原消息">
+      <button type="button" class="composer-quote-jump" data-action="${selectedReply.digestQuote ? 'digest-snapshot' : 'jump-to-prompt-msg'}" data-msg-id="${esc(selectedReply.id)}" data-no-press-scale title="${selectedReply.digestQuote ? '查看引用时的动态' : '定位到原消息'}">
         ${selectedReply.card ? '' : avatar(selectedReply.senderId, 16, '')}
         <span class="composer-quote-author">${esc(replyLabel)}：</span>
         <span class="composer-quote-text">${esc(messagePreview(selectedReply))}</span>

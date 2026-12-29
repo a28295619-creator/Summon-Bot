@@ -1,4 +1,5 @@
 import { applyServerUiPreferences } from './appearance.js';
+import { refreshDigestCards } from './hub-digest.js';
 import { loadFieldOverview } from './attention.js';
 import { protocolMessage, readList, showConnection } from './client.js';
 import { api, loadCurrent, refreshOpenSettingsBody, render, scheduleRender, toast } from './commands.js';
@@ -230,6 +231,15 @@ export function scheduleRoomRead(delay = 60) {
 }
 
 export function syncActiveView(change) {
+  if (change?.type === 'hub_notices' || change?.type === 'hub_source_seen') {
+    if (isSummonHubRoom(ui.roomId)) refreshDigestCards(change.roomId);
+    return;
+  }
+  if (isSummonHubRoom(ui.roomId) && (!change || change.card || (change.roomId === ui.roomId && change.type === 'message'))) {
+    refreshDigestCards();
+  } else if (isSummonHubRoom(ui.roomId) && ['task', 'room', 'inference_speed', 'message'].includes(change?.type)) {
+    refreshDigestCards(change.roomId);
+  }
   if (change?.type === 'focus_detached') {
     void handleFocusDetached(change);
     return;

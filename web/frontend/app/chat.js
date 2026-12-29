@@ -3,12 +3,14 @@ import { closeComposerMentionPopover, patchChatComposer, setComposerEditorValue 
 import { $, esc, formatDay, icon } from './dom.js';
 import { renderRoomPendingPrompts } from './execution-prompts.js';
 import { HUB_FILTER_LABELS, collectHubLiveItems, isLegacySupersededHubCard } from './hub-feed.js';
+import { desktopHub, isNoticeCard, patchHubDigest } from './hub-digest.js';
 import { botActivity, botAvatar, currentAccent, face, nameOf, serverUserProfile } from './identity.js';
 import { resizeComposer, updateComposerButton } from './input-size.js';
 import { renderReference } from './message-parts.js';
 import { renderChatMessage } from './messages.js';
 import { parseSingleElement, reconcileKeyedChildren } from './reconcile.js';
 import { renderDetailPanel } from './room-details.js';
+import { loadOlderMessages } from './room-data.js';
 import {
   disposeAllCanvasesExcept, getRoomCanvasCatalog, getRoomCanvasViewState,
   installCanvasSplitResizer, isCanvasChatCollapsed, patchRoomCanvasStage,
@@ -78,11 +80,12 @@ export function mountOrPatchChat(main, activeChatKey) {
   const view = chatView(room);
   const { layout, samePersistentRoom, wasReady } = ensureChatLayout(main, view);
   const refs = layout._refs;
-  const activeHubFilter = view.isHub ? (ui.hubFilter || 'all') : 'all';
+  const activeHubFilter = view.isHub && !desktopHub() ? (ui.hubFilter || 'all') : 'all';
   patchChatHeader(refs, view, activeHubFilter);
   patchExecutionPrompts(refs, view.archived);
   if (!view.archived) patchChatComposer(refs, room, view.members, view.liveWorkItems, view.liveWork);
   patchChatDetails(layout, room);
+  if (view.isHub && desktopHub()) patchHubDigest(refs, view);
   try { patchMessageStream(refs, view, { activeHubFilter, samePersistentRoom, wasReady }); } catch (err) { console.error(err); }
   try { patchRoomCanvasStage(refs, room); } catch (err) { console.error(err); }
 }
@@ -142,6 +145,7 @@ function mountChatLayout(main, { room, viewKey, archived, isReady, isCompanion, 
   main.innerHTML = `<div data-persistent-chat="1" data-room-id="${esc(room.id)}" data-archived="${archived}" data-ready="${isReady}" class="chat-layout ${ui.detailOpen ? 'detail-open' : ''} ${isCompanion ? 'is-companion' : ''} ${isHub ? 'is-summon-hub' : ''}" style="--accent:${esc(accent)}">
       <section class="conversation">
         <div class="floating-header"></div>
+        ${isHub && desktopHub() ? '<div class="hub-digest-host" hidden></div>' : ''}
         <div class="room-canvas-notice-host"></div>
         <div class="conversation-split">
           <div class="room-canvas-stage" hidden></div>
@@ -253,7 +257,9 @@ function patchChatHeader(refs, { room, title, archived, members, bot, liveWork, 
           ${Object.entries(HUB_FILTER_LABELS).map(([k, label]) => `<button type="button" data-action="hub-filter-set" data-filter="${k}" class="${activeHubFilter === k ? 'is-active' : ''}"><span>${label}</span>${activeHubFilter === k ? icon('check', 15) : ''}</button>`).join('')}
         </div>`
       : '';
-    const hubHeaderActions = isHub
+    const hubHeaderActions = isHub && desktopHub()
+      ? `<button type="button" class="hub-filter-pill" data-action="digest-history" data-no-press-scale title="查看动态历史">${icon('layers', 14)}动态历史</button>`
+      : isHub
       ? `<div class="menu-anchor">
           <button type="button" class="hub-filter-pill ${activeHubFilter !== 'all' ? 'is-filtered' : ''}" data-action="hub-filter-toggle" aria-expanded="${ui.menu === 'hub-filter'}" title="按动态类型筛选">
             <span>${esc(HUB_FILTER_LABELS[activeHubFilter] || '全部')}</span>${icon('chevronDown', 13)}
@@ -308,6 +314,7 @@ function visibleChatTimeline(timeline, isHub, activeHubFilter) {
   const baseVisible = timeline
     .filter(message => !message.promptResponse && !isInternalOnlyMessage(message))
     .filter(message => !(isHub && (isLegacySupersededHubCard(message) || message.foldedIntoRoomId || foldedIds.has(message.id))));
+  if (isHub && desktopHub()) return baseVisible.filter(message => !isNoticeCard(message));
   const mergedHubStream = isHub
     ? [...baseVisible, ...collectHubLiveItems()].sort((a, b) => (parseTimestampMs(a.createdAt) || 0) - (parseTimestampMs(b.createdAt) || 0))
     : baseVisible;
@@ -425,6 +432,12 @@ function patchMessageStream(refs, view, { activeHubFilter, samePersistentRoom, w
   refs.messages.classList.toggle('is-hub-messages', isHub);
   const handoffsByTask = taskHandoffs(room, timeline);
   const visibleTimeline = visibleChatTimeline(timeline, isHub, activeHubFilter);
+  // A whole page of notifications can precede the last actual conversation.
+  if (isHub && desktopHub() && isReady && !visibleTimeline.length && ui.historyCursor
+      && refs._digestHistoryCursor !== ui.historyCursor && ui.protocolReady) {
+    refs._digestHistoryCursor = ui.historyCursor;
+    loadOlderMessages().catch(() => { /* The manual history button remains available. */ });
+  }
   const streamItems = chatStreamItems(view, visibleTimeline, handoffsByTask, activeHubFilter);
 
   // Only capture scroll anchor if older history is being prepended above the current viewport!

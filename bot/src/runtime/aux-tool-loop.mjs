@@ -857,7 +857,7 @@ export async function runAuxModelWithTools({
   const maxTurns = Math.max(1, Number(maxSteps) || AUX_SAFETY_MAX_STEPS);
   const reflectEvery = Math.max(4, Number(checkpointInterval) || AUX_REFLECTION_CHECKPOINT_INTERVAL);
 
-  const autonomousPurpose = ['reflection', 'discovery', 'investigation', 'pulse_glance', 'reflection_shadow', 'discovery_shadow', 'tension_supervisor', 'quota_advisor']
+  const autonomousPurpose = ['reflection', 'discovery', 'investigation', 'pulse_glance', 'reflection_shadow', 'discovery_shadow', 'tension_supervisor', 'quota_advisor', 'hub_digest']
     .includes(streamOptions?.usageContext?.purpose);
   const executedToolCallIds = [];
 

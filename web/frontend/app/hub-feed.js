@@ -111,9 +111,12 @@ function renderNotificationActions(message, { card, kind, canJumpSource, sourceR
       footHtml += `<div class="bubble-source-foot"><span class="bubble-settled-note">${esc(card.status_label)}</span></div>`;
     }
   }
-  if (kind === 'relay' && canJumpSource) {
+  const canAck = !message._digestPanel && kind === 'relay' && window.SummonDesktop && isSummonHubRoom(ui.roomId) && !card.policy_options?.length;
+  if (kind === 'relay' && (canJumpSource || canAck)) {
     footHtml += `<div class="bubble-source-foot">
-      <button type="button" class="bubble-source-link" data-action="jump-card-source" data-room="${esc(card.source_room_id)}" data-msg-id="${esc(card.source_message_id || '')}">去「${esc(sourceRoom.name)}」↗</button>
+      ${canJumpSource ? `<button type="button" class="bubble-source-link" data-action="jump-card-source" data-room="${esc(card.source_room_id)}" data-msg-id="${esc(card.source_message_id || '')}">去「${esc(sourceRoom.name)}」↗</button>` : ''}
+      ${!canAck ? '' : isActed ? `<span class="bubble-settled-note">${esc(card.status_label || '已处理')}</span>`
+        : `<button type="button" class="bubble-action-btn" data-action="hub-card-action" data-id="${esc(message.id)}" data-card-action="ack">知道了</button>`}
     </div>`;
   } else if (kind === 'mandate') {
     if (card.status === 'open') {
@@ -134,7 +137,7 @@ function renderNotificationActions(message, { card, kind, canJumpSource, sourceR
     if (!isActed) {
       footHtml = `<div class="bubble-action-row">
         <button type="button" class="bubble-action-btn" data-action="hub-card-action" data-id="${esc(message.id)}" data-card-action="snooze_reminder">1 小时后再提醒</button>
-        <button type="button" class="bubble-action-btn is-primary" data-action="hub-card-action" data-id="${esc(message.id)}" data-card-action="ack">知道了</button>
+        ${message._digestPanel ? '' : `<button type="button" class="bubble-action-btn is-primary" data-action="hub-card-action" data-id="${esc(message.id)}" data-card-action="ack">知道了</button>`}
       </div>`;
     } else if (card.status_label) {
       footHtml = `<div class="bubble-source-foot"><span class="bubble-settled-note">${esc(card.status_label)}</span></div>`;
@@ -164,6 +167,8 @@ export function renderHubNotificationBubble(message, roomId) {
   }
   const status = card.status || 'open';
   const isActed = status !== 'open';
+  const includeDate = window.SummonDesktop && isSummonHubRoom(roomId)
+    && new Date(message.createdAt).toDateString() !== new Date().toDateString();
   const hubRoom = roomById(roomId);
   const sourceRoom = card.source_room_id ? roomById(card.source_room_id) : null;
   const canJumpSource = Boolean(card.source_room_id && card.source_room_id !== roomId && sourceRoom);
@@ -193,9 +198,13 @@ export function renderHubNotificationBubble(message, roomId) {
     : '';
   const moreBtn = `<button type="button" class="bubble-hover-more" data-action="open-bubble-menu" data-id="${esc(message.id)}" title="更多操作" aria-label="更多操作">⋯</button>`;
 
-  const bodyText = card.summary || message.content || '';
+  const quota = !isActed && message.quota;
+  const bodyText = quota ? (quota.state === 'current'
+    ? `额度核对时间 ${formatTime(quota.checkedAt, true)}。\n${quota.windows.map(w => `${w.minutes ? w.minutes + ' 分钟窗口' : '订阅窗口'} · ${Number.isFinite(w.remaining) ? '剩余 ' + w.remaining + '%' : '余量未提供'} · ${formatTime(w.resetsAt, true)} 重置`).join('\n')}`
+    : '暂时无法核实原窗口的当前余量，请先核对额度再决定。') : card.summary || message.content || '';
   const foldedItems = Array.isArray(card.items) && card.items.length > 1 ? card.items : null;
-  const titleLine = (kind === 'relay' || kind === 'mandate') && card.title && card.title !== senderLabel
+  const titleLine = quota ? `<div class="bubble-card-title">${esc(card.badge || '模型策略提醒')}</div>`
+    : (kind === 'relay' || kind === 'mandate') && card.title && card.title !== senderLabel
     ? `<div class="bubble-card-title">${esc(card.title)}</div>`
     : '';
   const foldHtml = renderNotificationFold(card, foldedItems, canJumpSource);
@@ -217,12 +226,13 @@ export function renderHubNotificationBubble(message, roomId) {
         <strong>${esc(senderLabel)}</strong>
         ${tagHtml}
         ${createdHint}
-        <time datetime="${esc(message.createdAt)}" title="${esc(formatTime(message.createdAt, true))}">${formatTime(message.createdAt)}</time>
+        <time datetime="${esc(message.createdAt)}" title="${esc(formatTime(message.createdAt, true))}">${esc(formatTime(message.createdAt, includeDate))}</time>
         ${moreBtn}
       </div>
       <div class="message-bubble" tabindex="0">
         ${titleLine}
         <div class="message-content">${richText(bodyText)}</div>
+        ${quota ? `<details class="bubble-fold"><summary>原提醒 · ${esc(formatTime(message.createdAt, true))}</summary><div>${esc(card.summary || message.content || '')}</div></details>` : ''}
         ${foldHtml}
         ${footHtml}
       </div>

@@ -17,7 +17,7 @@ struct ChatView: View {
     @State var focusAfterCanvas: UUID?
     @State var canvasDragStartWidth: CGFloat? = nil
     @State var canvasSendExpanded = false
-    @State var hubFilter = "all"
+    @State private var hubSheet = ""
     @State private var attachments: [SummonAttachment] = []
     @State var showFiles = false
     @State var showPhotos = false
@@ -60,7 +60,7 @@ struct ChatView: View {
     }
 
     var chatData: ChatConversationData {
-        ChatConversationData(store: store, roomID: roomID, hubFilter: hubFilter)
+        ChatConversationData(store: store, roomID: roomID)
     }
 
     var room: SummonRoom? { store.room(id: roomID) }
@@ -93,15 +93,6 @@ struct ChatView: View {
     }
     var title: String { room?.name ?? "聊天" }
     var isHub: Bool { room?.isHub == true }
-    private var hubFilterTitle: String {
-        switch hubFilter {
-        case "question": return "待处理"
-        case "idea": return "建议"
-        case "relay": return "通知"
-        case "reminder": return "提醒"
-        default: return "全部"
-        }
-    }
     var roomWorkState: SummonRoomWorkState? { room?.isCompanion == true ? nil : store.workStateForRoom(roomID) }
     private var activeTask: SummonRoomTask? { chatData.roomTasks.first }
 
@@ -337,7 +328,16 @@ struct ChatView: View {
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(canvasOwnsBack)
         .toolbar(.hidden, for: .navigationBar)
-        .safeAreaInset(edge: .top, spacing: 0) { roomToolbar }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            VStack(spacing: 0) {
+                roomToolbar
+                if isHub {
+                    ChatHubDigest(roomID: roomID, tab: $hubSheet, onJumpRoom: onJumpRoom,
+                                  onReply: { store.setDraftReply($0, for: roomID); composing = true })
+                        .id(store.activeNodeID)
+                }
+            }
+        }
         .background(RoomPopGesture(enabled: !canvasOwnsBack))
     }
 
@@ -416,16 +416,10 @@ struct ChatView: View {
 
             ZStack {
                 if isHub {
-                    Menu {
-                        Button { hubFilter = "all" } label: { Label("全部", systemImage: hubFilter == "all" ? "checkmark" : "tray") }
-                        Button { hubFilter = "question" } label: { Label("待处理", systemImage: hubFilter == "question" ? "checkmark" : "questionmark.bubble") }
-                        Button { hubFilter = "idea" } label: { Label("建议", systemImage: hubFilter == "idea" ? "checkmark" : "lightbulb") }
-                        Button { hubFilter = "relay" } label: { Label("通知", systemImage: hubFilter == "relay" ? "checkmark" : "bell") }
-                        Button { hubFilter = "reminder" } label: { Label("提醒", systemImage: hubFilter == "reminder" ? "checkmark" : "clock") }
-                    } label: {
-                        roomActionLabel("chevron.down", text: hubFilterTitle)
+                    Button { hubSheet = "history" } label: {
+                        roomActionLabel("clock.arrow.circlepath", text: "动态历史")
                     }
-                    .accessibilityLabel("筛选，\(hubFilterTitle)")
+                    .accessibilityLabel("动态历史")
                 } else if hasRoomCanvas {
                     Color.clear
                         .overlay(alignment: .leading) {
