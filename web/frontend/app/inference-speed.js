@@ -350,12 +350,6 @@ export function renderSpeedAdviceBubble(message, _roomId) {
   </article>`;
 }
 
-export function renderDrawerSpeedBadge(speed, label = null) {
-  if (!speed || speed === 'standard') return '';
-  const text = label || (speed === 'ultrafast' ? 'Ultra' : 'Fast');
-  return `<span class="speed-drawer-badge" title="已为此任务开启 ${esc(text)} 加速">${icon('bolt', 11)}<span>${esc(text)}</span></span>`;
-}
-
 export function syncRoomSpeedSummary(roomId, summary, nodeId = activeNodeId()) {
   if (!roomId || !summary) return;
   recordKnownTargets(roomId, summary, nodeId);

@@ -399,7 +399,7 @@ struct ChatView: View {
     private var roomToolbar: AnyView {
         let progress = canvasProgress
         let focus = room?.isFocus == true && room?.isArchived != true
-        return AnyView(RoomHeaderLayout(animatableData: progress, hasCanvas: hasRoomCanvas) {
+        return AnyView(RoomHeaderLayout(animatableData: progress, hasCanvas: hasRoomCanvas, hasAvatar: directBot != nil || room != nil) {
             Button {
                 if showsRoomCanvas { canvasController.switchToChat(store: store) }
                 else if !canvasOwnsBack { dismiss() }
@@ -703,6 +703,7 @@ private struct CanvasSlideOffset: GeometryEffect {
 private struct RoomHeaderLayout: Layout {
     var animatableData: CGFloat
     let hasCanvas: Bool
+    let hasAvatar: Bool
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         CGSize(width: proposal.width ?? 0, height: 44)
@@ -731,23 +732,25 @@ private struct RoomHeaderLayout: Layout {
                               proposal: ProposedViewSize(width: max(0, end - 48), height: 44))
         }
 
-        // Reserve the wider endpoint once. Both modes use the same room name,
-        // so one truncated line stays on axis as the glass and decoration change.
+        // Reserve the wider endpoint once. Center the avatar and title column as
+        // one group in chat mode, then return to the centered title in canvas mode.
         let limit = max(0, bounds.width - 2 * (max(left, right) + 6))
         let text = ProposedViewSize(width: max(0, limit - 24), height: 32)
         let name = subviews[3].sizeThatFits(text)
         let caption = subviews[4].sizeThatFits(text)
         let labelWidth = max(name.width, caption.height > 0 ? caption.width : 0)
-        let space = (limit - 24 - labelWidth) / 2 - 4
+        let space = hasAvatar ? limit - 24 - labelWidth - 4 : 0
         let avatar: CGFloat = space >= 24 ? 24 : (space >= 16 ? 16 : 0)
-        let chatWidth = labelWidth + 24 + (avatar > 0 ? 2 * (avatar + 4) : 0)
+        let avatarSpan: CGFloat = avatar > 0 ? avatar + 4 : 0
+        let chatWidth = labelWidth + 24 + avatarSpan
         let width = max(44, chatWidth + (name.width + 20 - chatWidth) * p)
         subviews[2].place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center,
                           proposal: ProposedViewSize(width: width, height: 44))
+        let textX = bounds.midX + avatarSpan * (1 - p) / 2
         let y = bounds.midY - caption.height * (1 - p) / 2
-        subviews[3].place(at: CGPoint(x: bounds.midX, y: y), anchor: .center, proposal: text)
-        subviews[4].place(at: CGPoint(x: bounds.midX, y: y + name.height / 2), anchor: .top, proposal: text)
-        subviews[5].place(at: CGPoint(x: bounds.midX - labelWidth / 2 - 4, y: bounds.midY),
+        subviews[3].place(at: CGPoint(x: textX, y: y), anchor: .center, proposal: text)
+        subviews[4].place(at: CGPoint(x: textX, y: y + name.height / 2), anchor: .top, proposal: text)
+        subviews[5].place(at: CGPoint(x: textX - labelWidth / 2 - 4, y: bounds.midY),
                           anchor: .trailing, proposal: ProposedViewSize(width: avatar, height: avatar))
     }
 }

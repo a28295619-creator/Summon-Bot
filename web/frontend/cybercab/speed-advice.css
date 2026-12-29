@@ -109,22 +109,6 @@ html.dark .speed-advice-card {
   font-size: 10.5px;
 }
 
-/* Work drawer task / execution badge */
-.speed-drawer-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: var(--speed-pill-bg);
-  border: 1px solid var(--speed-pill-border);
-  color: var(--speed-pill-ink);
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1.35;
-  flex: none;
-}
-
 /* Mobile bottom sheet & narrow header behavior */
 @media (max-width: 768px) {
   .chat-header-center {

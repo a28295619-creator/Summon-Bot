@@ -543,13 +543,14 @@ private fun ChatRoomContext.HeaderSide(
     }
 }
 
-// Both modes use the room name. Keep one laid-out line on the screen axis even
-// when the avatar does not fit. Only the glass, avatar and focus caption move.
+// Both modes use the room name. Center the avatar and title column as one group
+// in chat mode, then return to the centered title in canvas mode.
 @Composable
 private fun ChatRoomContext.HeaderTitle(
     workingBotIDs: Set<String>, progress: () -> Float, interactive: Boolean, onClick: () -> Unit,
 ) {
     val focus = room?.isFocus == true && !room.isArchived
+    val hasAvatar = directBot != null || room != null
     Layout(content = {
         MovingPill(if (interactive) "$title，会话设置" else title, if (interactive) onClick else null, isTitle = true)
         Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clearAndSetSemantics { },
@@ -566,28 +567,32 @@ private fun ChatRoomContext.HeaderTitle(
     }) { children, bounds ->
         val p = progress()
         val h = 48.dp.roundToPx()
+        val gap = 4.dp.roundToPx()
+        val fullAvatar = 24.dp.roundToPx()
         val textBounds = bounds.copy(maxWidth = (bounds.maxWidth - 24.dp.roundToPx()).coerceAtLeast(0))
         val name = children[1].measure(textBounds)
         val caption = children.getOrNull(3)?.measure(textBounds)
         val textWidth = maxOf(name.width, caption?.width ?: 0)
-        val size = minOf(24.dp.roundToPx(), (textBounds.maxWidth - textWidth) / 2 - 4.dp.roundToPx())
-        val avatar = if (size >= 16.dp.roundToPx()) children[2].measure(Constraints.fixed(size, size)) else null
-        val inset = if (avatar == null) 0 else size + 4.dp.roundToPx()
-        val chatWidth = textWidth + 2 * inset + 24.dp.roundToPx()
+        val size = if (hasAvatar) minOf(fullAvatar, textBounds.maxWidth - textWidth - gap) else 0
+        val avatar = if (size >= 16.dp.roundToPx()) children[2].measure(Constraints.fixed(fullAvatar, fullAvatar)) else null
+        val avatarScale = if (fullAvatar > 0) size.toFloat() / fullAvatar else 1f
+        val inset = if (avatar == null) 0 else size + gap
+        val chatWidth = textWidth + inset + 24.dp.roundToPx()
         val canvasWidth = name.width + 20.dp.roundToPx()
         val width = (chatWidth + (canvasWidth - chatWidth) * p).roundToInt()
             .coerceAtLeast(h).coerceAtMost(bounds.maxWidth)
         val pill = children[0].measure(Constraints.fixed(width, h))
         layout(width, h) {
             pill.placeRelative(0, 0)
+            val textCenter = width / 2f + inset * (1f - p) / 2f
             val captionHeight = caption?.height ?: 0
             val y = (h - name.height - (captionHeight * (1f - p)).roundToInt()) / 2
-            name.placeRelative((width - name.width) / 2, y)
-            caption?.placeRelativeWithLayer((width - caption.width) / 2, y + name.height) { alpha = 1f - p }
-            val avatarX = (width - textWidth) / 2 - inset
-            avatar?.placeRelativeWithLayer(avatarX, (h - size) / 2) {
+            name.placeRelative((textCenter - name.width / 2f).roundToInt(), y)
+            caption?.placeRelativeWithLayer((textCenter - caption.width / 2f).roundToInt(), y + name.height) { alpha = 1f - p }
+            val avatarX = (textCenter - textWidth / 2f - gap - (size + fullAvatar) / 2f).roundToInt()
+            avatar?.placeRelativeWithLayer(avatarX, (h - fullAvatar) / 2) {
                 alpha = (1f - p * 2.6f).coerceIn(0f, 1f)
-                scaleX = 1f - p * .65f
+                scaleX = avatarScale * (1f - p * .65f)
                 scaleY = scaleX
             }
         }

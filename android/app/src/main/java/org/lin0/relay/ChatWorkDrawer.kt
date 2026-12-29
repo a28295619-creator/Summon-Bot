@@ -602,7 +602,8 @@ private fun GoalControls.OtherSessions(
                 ) {
                     WorkStatusDot(isWarn = item.waiting, isLive = !item.waiting)
                     WorkStatusText(
-                        name = item.name, detail = item.status, speed = item.speed,
+                        name = item.name,
+                        detail = item.status,
                         color = palette.textSecondary,
                         modifier = Modifier.weight(1f),
                     )

@@ -1,7 +1,6 @@
 import { executionLabel } from './bot-editor.js';
 import { esc } from './dom.js';
 import { nameOf } from './identity.js';
-import { renderDrawerSpeedBadge, roomSpeedState } from './inference-speed.js';
 import { mergedRoomMessages, ui } from './state.js';
 import { findPromptAnswer } from './timeline.js';
 import {
@@ -40,7 +39,7 @@ function formatGoalProgress(task) {
   return '';
 }
 
-function renderLiveExecRow(ex, compact = true, roomSpeed = null) {
+function renderLiveExecRow(ex, compact = true) {
   const botId = ex.execution_actor?.id || ex.bot_id;
   const actorName = botId ? nameOf(botId) : executionLabel(ex);
   const isWait = ['needs_input', 'awaiting_input'].includes(ex.status);
@@ -48,10 +47,6 @@ function renderLiveExecRow(ex, compact = true, roomSpeed = null) {
   const isQuiet = !isWait && quietMs >= 120_000;
   const tone = (isWait || isQuiet) ? 'warn' : 'ok';
   const isLive = !isWait && !isQuiet;
-  const matchedSpeed = (roomSpeed?.items || []).find(it =>
-    it.scope_kind === 'task_engine' && ((ex.execution_ref?.id && it.session_id === ex.execution_ref.id) || (ex.task_id && it.task_id === ex.task_id))
-  );
-  const execSpeedBadge = renderDrawerSpeedBadge(ex.requested_speed || matchedSpeed?.speed, ex.speed_label || matchedSpeed?.label);
   // Prioritize Bot's clean work_summary over raw truncated live_progress!
   const primaryText = isWait
     ? (ex.waiting_reason || ex.pending_requests?.[0]?.question || '等待处理')
@@ -67,7 +62,6 @@ function renderLiveExecRow(ex, compact = true, roomSpeed = null) {
           <div class="work-live-left">
             <span class="work-dot is-sm is-${esc(tone)} ${isLive ? 'is-live' : ''}"></span>
             <span class="work-live-actor">${esc(actorName)}</span>
-            ${execSpeedBadge}
             <span class="work-live-sep">·</span>
             <span class="work-live-text is-${esc(tone)} ${isLive ? 'shimmer-status' : ''}">${esc(primaryText)}</span>
           </div>
@@ -84,7 +78,6 @@ function renderLiveExecRow(ex, compact = true, roomSpeed = null) {
           <div class="work-row-left">
             <span class="work-dot is-${esc(tone)} ${isLive ? 'is-live' : ''}"></span>
             <span class="work-row-title">${esc(primaryText)}</span>
-            ${execSpeedBadge}
             <span class="work-row-owner">${esc(actorName)}</span>
           </div>
           <div class="work-row-right">
@@ -151,9 +144,9 @@ function renderPromptBanner(openPrompts) {
   ` : '';
 }
 
-function renderStageStatus({ task, displayExecs, livenessState, isGoalLive, roomSpeed }, flat) {
+function renderStageStatus({ task, displayExecs, livenessState, isGoalLive }, flat) {
   if (displayExecs.length) {
-    return `<div class="work-stage-live-list${flat ? ' is-flat' : ''}">${displayExecs.map(ex => renderLiveExecRow(ex, true, roomSpeed)).join('')}</div>`;
+    return `<div class="work-stage-live-list${flat ? ' is-flat' : ''}">${displayExecs.map(ex => renderLiveExecRow(ex, true)).join('')}</div>`;
   }
   if (task.gate?.locked) {
     const fallback = flat ? '等你确认' : '已完成当前阶段，等你确认';
@@ -240,16 +233,14 @@ function renderRoadmap(model, steps) {
   return `${activeHtml}${pendingHtml}${skippedHtml}${doneHtml}`;
 }
 
-function renderDrawerGoal({ task, displayExecs }, gIdx, multiGoal, menuHtml, roomSpeed = null) {
+function renderDrawerGoal({ task, displayExecs }, gIdx, multiGoal, menuHtml) {
   const steps = Array.isArray(task.steps) ? task.steps : [];
   const livenessState = task.liveness?.state || (displayExecs.length ? 'working' : (task.status === 'waiting' ? 'waiting' : 'idle'));
   const isGoalLive = livenessState === 'working' && !task.gate?.locked && task.status !== 'completed';
   const goalTone = task.status === 'completed' ? 'ok' : (isGoalLive ? 'ok' : 'warn');
   const progText = formatGoalProgress(task);
   const isIdleWaiting = task.status === 'waiting' && !task.gate?.locked && !displayExecs.length;
-  const boundTaskSpeed = (roomSpeed?.items || []).find(it => it.scope_kind === 'task_engine' && it.task_id === task.id);
-  const taskSpeedBadge = boundTaskSpeed ? renderDrawerSpeedBadge(boundTaskSpeed.speed, boundTaskSpeed.label) : '';
-  const model = { task, displayExecs, livenessState, isGoalLive, goalTone, roomSpeed };
+  const model = { task, displayExecs, livenessState, isGoalLive, goalTone };
   const hasIncompleteSteps = steps.some(s => s.status !== 'done');
   const bodyHtml = task.status === 'completed'
     ? (steps.length >= 1 && hasIncompleteSteps
@@ -263,7 +254,6 @@ function renderDrawerGoal({ task, displayExecs }, gIdx, multiGoal, menuHtml, roo
           <div class="work-goal-left">
             <span class="work-dot is-${esc(goalTone)} ${isGoalLive ? 'is-live' : ''}"></span>
             <span class="work-goal-title">${esc(task.title)}</span>
-            ${taskSpeedBadge}
             ${progText ? `<span class="work-goal-prog">${esc(progText)}</span>` : ''}
           </div>
           <div class="work-goal-right">
@@ -276,12 +266,12 @@ function renderDrawerGoal({ task, displayExecs }, gIdx, multiGoal, menuHtml, roo
     `;
 }
 
-function renderLooseExecutions(looseExecs, fallbackLive, hasGoals, menuHtml, roomSpeed = null) {
+function renderLooseExecutions(looseExecs, fallbackLive, hasGoals, menuHtml) {
   return looseExecs.length ? `
     <div class="work-loose-list ${hasGoals ? 'has-sep' : ''}">
       ${looseExecs.map((ex, idx) => `
         <div class="work-loose-wrap">
-          ${renderLiveExecRow(ex, false, roomSpeed)}
+          ${renderLiveExecRow(ex, false)}
           ${!hasGoals && idx === 0 ? `<div class="work-loose-menu">${menuHtml}</div>` : ''}
         </div>
       `).join('')}
@@ -349,11 +339,10 @@ export function renderRoomExecutionDrawer(room, liveItems) {
     return '';
   }
 
-  const roomSpeed = roomSpeedState(room);
   const menuHtml = renderWorkMenu(goalModels, looseExecs, wakeups, lockedTask);
   const promptBannerHtml = renderPromptBanner(openPrompts);
-  const goalsHtml = goalModels.map((goal, index) => renderDrawerGoal(goal, index, goalModels.length > 1, menuHtml, roomSpeed)).join('');
-  const looseHtml = renderLooseExecutions(looseExecs, fallbackLive, goalModels.length > 0, menuHtml, roomSpeed);
+  const goalsHtml = goalModels.map((goal, index) => renderDrawerGoal(goal, index, goalModels.length > 1, menuHtml)).join('');
+  const looseHtml = renderLooseExecutions(looseExecs, fallbackLive, goalModels.length > 0, menuHtml);
   const wakeupsHtml = renderActiveWakeups(wakeups);
   const gateActionHtml = renderGateAction(lockedTask, stalledTask);
 

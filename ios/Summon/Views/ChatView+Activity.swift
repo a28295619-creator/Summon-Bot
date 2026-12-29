@@ -3,15 +3,6 @@ import SwiftUI
 struct WorkSpeed: Equatable {
     enum State: String {
         case configured, sent, confirmed, downgraded
-
-        var label: String {
-            switch self {
-            case .configured: "已设 Fast"
-            case .sent: "已请求 Fast"
-            case .confirmed: "加速中"
-            case .downgraded: "已降档"
-            }
-        }
     }
 
     let scope: String
@@ -28,14 +19,6 @@ struct WorkSpeed: Equatable {
         guard let row else { return nil }
         if row["speed_scope"] == .null && row["speed_state"] == .null { return fallback }
         return WorkSpeed(scope: row["speed_scope"].string, state: row["speed_state"].string)
-    }
-
-    var scopeLabel: String { scope == "chat" ? "聊天" : "工作" }
-    var label: String { "\(scopeLabel)·\(state.label)" }
-    var badge: Text {
-        let symbol = state == .downgraded ? "bolt.slash" : (state == .confirmed ? "bolt.fill" : "bolt")
-        return Text("\(Image(systemName: symbol))\(label)")
-            .foregroundColor(state == .confirmed ? SummonTheme.ok : .secondary)
     }
 }
 
@@ -67,31 +50,9 @@ private struct ActivityRotationKey: Equatable {
 struct WorkStatusText: View {
     let name: String
     let detail: String
-    let speed: WorkSpeed?
-    var compact = false
 
     var body: some View {
-        if let speed {
-            Group {
-                if compact {
-                    HStack(spacing: 6) {
-                        speed.badge
-                            .summonFont(.caption2, weight: .medium)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .layoutPriority(1)
-                        Text("\(name) · \(detail)")
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                    }
-                } else {
-                    Text("\(name) · \(speed.badge) · \(detail)")
-                }
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(name)，\(speed.scopeLabel)，\(speed.state.label)，\(detail)")
-        } else {
-            Text("\(name) · \(detail)")
-        }
+        Text("\(name) · \(detail)")
     }
 }
 
@@ -210,8 +171,10 @@ extension ChatView {
                 HStack(spacing: 6) {
                     WorkStatusDot(isWarn: isWarn, isLive: isLive, reduceMotion: reduceMotion)
                     if let item {
-                        WorkStatusText(name: item.name, detail: item.status, speed: item.speed, compact: true)
+                        WorkStatusText(name: item.name, detail: item.status)
                             .summonFont(.caption, weight: .medium)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     } else {
                         Text(summary?.title ?? "")

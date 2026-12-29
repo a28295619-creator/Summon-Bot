@@ -19,15 +19,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.InlineTextContent
-import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -47,17 +42,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.Placeholder
-import androidx.compose.ui.text.PlaceholderVerticalAlign
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import kotlinx.coroutines.delay
 
 internal fun isAndroidIdleWaitingTask(task: SummonRoomTask): Boolean =
@@ -183,42 +171,20 @@ private fun WorkElapsedClockText(startedAtMs: Long) {
 internal fun WorkStatusText(
     name: String,
     detail: String,
-    speed: WorkSpeed?,
     color: Color,
     modifier: Modifier,
-    compact: Boolean = false,
+    style: TextStyle = MaterialTheme.typography.labelSmall,
+    maxLines: Int = Int.MAX_VALUE,
+    overflow: TextOverflow = TextOverflow.Clip,
 ) {
-    val style = MaterialTheme.typography.labelSmall
-    if (speed == null) {
-        Text("$name · $detail", style = style, color = color, modifier = modifier)
-        return
-    }
-    val palette = LocalSummonPalette.current
-    val tint = if (speed.state == "confirmed") palette.ok else palette.textSecondary
-    val icon = when (speed.state) {
-        "confirmed" -> Icons.Filled.Bolt
-        "downgraded" -> Icons.Filled.FlashOff
-        else -> Icons.Outlined.Bolt
-    }
-    val inline = mapOf("bolt" to InlineTextContent(Placeholder(1.em, 1.em, PlaceholderVerticalAlign.TextCenter)) {
-        Icon(icon, contentDescription = null, tint = tint)
-    })
-    val text = buildAnnotatedString {
-        if (!compact) append("$name · ")
-        appendInlineContent("bolt")
-        withStyle(SpanStyle(color = tint, fontWeight = FontWeight.Medium)) { append(speed.label) }
-        if (!compact) append(" · $detail")
-    }
-    val accessible = modifier.clearAndSetSemantics { contentDescription = "$name，${speed.label}，$detail" }
-    if (compact) {
-        Row(accessible, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(text, style = style, inlineContent = inline)
-            Text("$name · $detail", style = MaterialTheme.typography.labelMedium, color = color,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        }
-    } else {
-        Text(text, style = style, inlineContent = inline, color = color, modifier = accessible)
-    }
+    Text(
+        "$name · $detail",
+        style = style,
+        color = color,
+        maxLines = maxLines,
+        overflow = overflow,
+        modifier = modifier,
+    )
 }
 
 @Composable
@@ -254,8 +220,15 @@ internal fun WorkStatusBand(
             ) {
                 WorkStatusDot(isWarn = isWarn, isLive = isLive)
                 if (item != null) {
-                    WorkStatusText(item.name, item.status, item.speed, MaterialTheme.colorScheme.onSurface,
-                        Modifier.weight(1f), compact = true)
+                    WorkStatusText(
+                        name = item.name,
+                        detail = item.status,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 } else if (summary != null) {
                     WorkSummaryText(summary, Modifier.weight(1f))
                 }
@@ -380,7 +353,8 @@ internal fun WorkLiveExecRow(
     ) {
         WorkStatusDot(isWarn = exec.isWarn, isLive = exec.isLive)
         WorkStatusText(
-            name = exec.actorName, detail = exec.summaryText, speed = exec.speed,
+            name = exec.actorName,
+            detail = exec.summaryText,
             color = if (exec.isWarn) palette.warn else palette.textSecondary,
             modifier = Modifier.weight(1f),
         )

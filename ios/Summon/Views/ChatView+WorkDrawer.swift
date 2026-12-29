@@ -206,7 +206,7 @@ private struct ChatWorkDrawer: View {
                 ForEach(Array(data.fallbackLive.enumerated()), id: \.element.rowID) { idx, item in
                     HStack(spacing: 6) {
                         WorkStatusDot(isWarn: item.waiting, isLive: !item.waiting, reduceMotion: reduceMotion)
-                        WorkStatusText(name: item.name, detail: item.status, speed: item.speed)
+                        WorkStatusText(name: item.name, detail: item.status)
                             .summonFont(.caption)
                             .foregroundStyle(.secondary)
                         Spacer(minLength: 4)
@@ -397,7 +397,7 @@ private struct WorkLiveExecRow: View {
     var body: some View {
         HStack(spacing: 6) {
             WorkStatusDot(isWarn: exec.isWarn, isLive: exec.isLive, reduceMotion: reduceMotion)
-            WorkStatusText(name: exec.actorName, detail: exec.summaryText, speed: exec.speed)
+            WorkStatusText(name: exec.actorName, detail: exec.summaryText)
                 .summonFont(.caption)
                 .foregroundStyle(exec.isWarn ? SummonTheme.warn : .secondary)
             Spacer(minLength: 4)
