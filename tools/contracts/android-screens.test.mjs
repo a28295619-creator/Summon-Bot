@@ -21,7 +21,8 @@ test('chat activates and disposes the same room and animates only while followin
 });
 
 test('chat visibility is sampled after settling and reported with sequence and delivery metadata', () => {
-  assert.match(chat, /LaunchedEffect\(roomID, visibleMessages\)[\s\S]*?delay\(600L\)\s*if \(listState\.isScrollInProgress\) return@collect\s*val settledKeys = listState\.layoutInfo\.visibleItemsInfo/);
+  assert.match(chat, /CompositionLocalProvider\(LocalChatCovered provides isCovered\) \{\s*if \(!covered\) chat\.ReportVisibleMessages\(listState, timeline\.visibleMessages\)/);
+  assert.match(chat, /val covered = LocalChatCovered\.current\s*LaunchedEffect\(roomID, visibleMessages, covered\) \{[\s\S]{0,300}?\.collect \{\s*delay\(600L\)\s*if \(covered\(\) \|\| listState\.isScrollInProgress\) return@collect\s*val settledKeys = listState\.layoutInfo\.visibleItemsInfo/);
   assert.match(chat, /visibleMsgs\.mapNotNull \{ it\.sequence \}\.maxOrNull\(\)/);
   assert.match(chat, /store\.reportVisibilitySnapshot\(roomID, lastReadSeq = maxSeq, visibleResults = metas\)/);
   assert.match(chat, /if \((?:\w+\.)?nearBottom && !listState\.isScrollInProgress && listState\.layoutInfo\.totalItemsCount > 0\)/);
