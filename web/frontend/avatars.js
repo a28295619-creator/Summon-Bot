@@ -20,7 +20,7 @@ function render(config = {}, size = 40, options = {}) {
   const isStatic = !(!options.static && options.key);
   const viewSpan = Number(options.viewSpan) > 0 ? Number(options.viewSpan) : DEFAULT_VIEW_SPAN;
   const avatarJson = escAttr(JSON.stringify(r));
-  return `<span class="summon-bot-face" aria-hidden="true" data-paper-avatar="${avatarJson}" data-avatar-key="${escAttr(options.key || '')}" data-paper-identity="${escAttr(options.identity || '')}" data-paper-state="${escAttr(state)}" data-paper-static="${isStatic}" data-paper-preview="${Boolean(options.preview)}" data-paper-intro="${Boolean(options.intro)}" data-paper-follow-pointer="${Boolean(options.followPointer)}" data-paper-size="${px}"${viewSpan !== DEFAULT_VIEW_SPAN ? ` data-paper-view-span="${viewSpan}"` : ''} style="width:${px}px;height:${px}px"><canvas class="summon-bot-canvas" aria-hidden="true"></canvas></span>`;
+  return `<span class="summon-bot-face" aria-hidden="true" data-paper-avatar="${avatarJson}" data-avatar-key="${escAttr(options.key || '')}" data-paper-identity="${escAttr(options.identity || '')}" data-paper-scope="${escAttr(options.scope || '')}" data-paper-state="${escAttr(state)}" data-paper-static="${isStatic}" data-paper-preview="${Boolean(options.preview)}" data-paper-intro="${Boolean(options.intro)}" data-paper-follow-pointer="${Boolean(options.followPointer)}" data-paper-size="${px}"${viewSpan !== DEFAULT_VIEW_SPAN ? ` data-paper-view-span="${viewSpan}"` : ''} style="width:${px}px;height:${px}px"><canvas class="summon-bot-canvas" aria-hidden="true"></canvas></span>`;
 }
 
 function paintStaticSlot(slot, appearance, state, viewSpan, ringKind, cssSize) {
@@ -78,6 +78,7 @@ function attachSlot(node, now) {
   const isStatic = node.dataset.paperStatic === 'true';
   const slotKey = node.dataset.avatarKey || '';
   const identity = node.dataset.paperIdentity || '';
+  const scope = node.dataset.paperScope || identity;
   const state = node.dataset.paperState || 'idle';
   const preview = node.dataset.paperPreview === 'true';
   const intro = node.dataset.paperIntro === 'true';
@@ -98,7 +99,7 @@ function attachSlot(node, now) {
 
   // Shared actor for regular bot slots; dedicated actor for preview / followPointer / intro / non-bot slots
   const isShared = Boolean(identity && !preview && !followPointer && !intro);
-  const actorId = isShared ? `shared:${identity}|${viewSpan}` : `slot:${slotKey}`;
+  const actorId = isShared ? `shared:${scope}|${viewSpan}` : `slot:${slotKey}`;
 
   if (slot.actor && slot.actor.id !== actorId) {
     slot.actor.slots.delete(slot);
@@ -163,6 +164,7 @@ function update(elOrRoot, config, options = {}) {
   node.dataset.paperAvatar = JSON.stringify(r);
   if (options.state !== undefined) node.dataset.paperState = options.state || 'idle';
   if (options.key !== undefined) node.dataset.avatarKey = options.key || '';
+  if (options.scope !== undefined) node.dataset.paperScope = options.scope || '';
   if (options.identity !== undefined) node.dataset.paperIdentity = options.identity || '';
   if (options.static !== undefined) node.dataset.paperStatic = String(Boolean(options.static));
   if (options.preview !== undefined) node.dataset.paperPreview = String(Boolean(options.preview));
@@ -221,6 +223,25 @@ function hasKey(key) {
   return actor.requested !== 'idle' || actor.isTransitioning();
 }
 
+// A slot must have actually displayed the worker. Sharing the same actor in
+// another part of the UI does not earn this slot a completion animation.
+function finishingSlot(key) {
+  if (reducedMotion.matches || document.hidden) return -1;
+  const actor = actors.get(slotKeyIndex.get(key));
+  if (!actor) return -1;
+  for (const slot of actor.slots) {
+    if (slot.slotKey !== key || !slot.el.isConnected) continue;
+    const tile = slot.el.closest('[data-group-slot]');
+    if (!tile) continue;
+    if (tile.hasAttribute('data-completing') && actor.completedUntil > actor.time) return Number(tile.dataset.groupSlot);
+    if (slot.requestedState !== 'work' || !visibleSlots.has(slot)) continue;
+    const rect = slot.el.getBoundingClientRect();
+    if (rect.width && rect.height && rect.bottom > 0 && rect.top < window.innerHeight
+        && rect.right > 0 && rect.left < window.innerWidth) return Number(tile.dataset.groupSlot);
+  }
+  return -1;
+}
+
 function redrawAllForTheme() {
   refreshThemeTokens();
   staticBitmapCache.clear();
@@ -252,6 +273,7 @@ Object.assign(window, {
     greet,
     release,
     has: hasKey,
+    finishingSlot,
     setActive,
     capture() {},
     states: Object.keys(STATES),

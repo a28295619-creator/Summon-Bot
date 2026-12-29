@@ -58,11 +58,12 @@ function isBlockingConflictMessage(msg, actor, draft) {
 
 // Room activity uses SQLite row sequence. Presentation order by creation time belongs to MessageIndex.
 export class RoomHistory {
-  constructor({ store, messageRow, requireRoom, currentUserName, canReadEvent, emit, dataRoot = null }) {
+  constructor({ store, messageRow, requireRoom, currentUserName, readMessage, canReadEvent, emit, dataRoot = null }) {
     this.store = store;
     this.messageRow = messageRow;
     this.requireRoom = requireRoom;
     this.currentUserName = currentUserName;
+    this.readMessage = readMessage;
     this.canReadEvent = canReadEvent;
     this.emit = emit;
     this.dataRoot = typeof dataRoot === 'function' ? dataRoot : (() => dataRoot);
@@ -91,7 +92,7 @@ export class RoomHistory {
 
   range(id, after, end, userName) {
     const rows = this.publicMessages.all(id, after, end);
-    const messages = rows.map(row => rowMessage(row, userName));
+    const messages = rows.map(row => this.readMessage(row, userName));
     return this.#filterContextMessages(id, messages, userName);
   }
 
@@ -114,7 +115,7 @@ export class RoomHistory {
     if (missingRefs.length) {
       const extra = [];
       for (const refId of missingRefs) {
-        const refMsg = rowMessage(this.messageRow.get(refId), userName);
+        const refMsg = this.readMessage(this.messageRow.get(refId), userName);
         if (refMsg && refMsg.roomId === roomId && refMsg.excludeFromContext) extra.push(refMsg);
       }
       if (extra.length) {
@@ -252,7 +253,7 @@ export class RoomHistory {
     const userName = this.currentUserName();
     const events = [];
     for (const row of this.activityRange.iterate(roomId, after, until, workStart)) {
-      const event = row.kind === 'messages' ? messageEvent(rowMessage(row, userName)) : { ...JSON.parse(row.data), sequence: row.sequence };
+      const event = row.kind === 'messages' ? messageEvent(this.readMessage(row, userName)) : { ...JSON.parse(row.data), sequence: row.sequence };
       if (!this.canReadEvent(event, context)) continue;
       if (events.length === limit) return { events, more: true };
       events.push(event);

@@ -1,3 +1,4 @@
+import { t as tr } from './app/i18n.js';
 export const hub = {
   initialized: false,
   mode: 'hub',
@@ -74,7 +75,7 @@ export async function flushSession(switching = false) {
     }
     return !window.SummonLiteScope.isFreezing();
   } catch (error) {
-    if (switching) hub.callbacks?.toast?.(error.message || '未能保存当前工作电脑的草稿，请稍后重试。', true);
+    if (switching) hub.callbacks?.toast?.(error.message || tr('web.hub.couldnt_save_drafts_for_this_computer'), true);
     return false;
   }
 }
@@ -99,10 +100,14 @@ export async function hubRequest(path, method = 'GET', body, { authEndpoint = fa
   const data = await res.json().catch(() => ({}));
   if (!authEndpoint && (res.status === 401 || (res.status === 409 && data?.code === 'session_changed'))) {
     void handleUnauthorized();
-    throw Object.assign(new Error(data.error || '请重新登录 Summon Bot 账号'), { status: res.status, code: data.code });
+    throw Object.assign(new Error(tr('web.hub.sign_in_to_summon_bot_again')), { status: res.status, code: data.code });
   }
   if (!res.ok) {
-    throw Object.assign(new Error(data.error || `请求失败（${res.status}）`), { status: res.status, code: data.code });
+    const detail = typeof data?.error === 'string' ? data.error : data?.error?.message || '';
+    const label = tr('web.hub.request_failed', { value: res.status });
+    throw Object.assign(new Error([label, detail].filter(Boolean).join(' · ')), {
+      status: res.status, code: data?.code || data?.error?.code, detail,
+    });
   }
   return data;
 }

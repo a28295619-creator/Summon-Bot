@@ -5,6 +5,8 @@ import UniformTypeIdentifiers
 
 struct ChatView: View {
     @Environment(SummonStore.self) var store
+    @Environment(SummonLanguageController.self) var language
+    @Environment(\.summonI18n) var i18n
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Environment(\.colorScheme) var colorScheme
     @Environment(\.dismiss) private var dismiss
@@ -91,7 +93,7 @@ struct ChatView: View {
                 || bot.id.lowercased().contains(q)
         }
     }
-    var title: String { room?.name ?? "聊天" }
+    var title: String { room?.name ?? i18n.t("chat.title") }
     var isHub: Bool { room?.isHub == true }
     var roomWorkState: SummonRoomWorkState? { room?.isCompanion == true ? nil : store.workStateForRoom(roomID) }
     private var activeTask: SummonRoomTask? { chatData.roomTasks.first }
@@ -148,15 +150,30 @@ struct ChatView: View {
         .summonSheet(isPresented: $showSpeedSettings) {
             ChatSpeedSheetView(roomID: roomID)
         }
+        .summonSheet(isPresented: Binding(
+            get: { language.isPreviewPresented },
+            set: { language.setPreviewPresented($0) }
+        )) {
+            SummonLanguagePackPreviewSheet()
+        }
         .onChange(of: roomWorkState?.summary?.isVisible) { _, visible in
             if visible == false { executionsExpanded = false }
         }
         .alert(
-            confirmStopTask.map { Self.isIdleWaitingTask($0) ? "关闭此项任务？" : "取消此项任务？" } ?? "取消此项任务？",
+            confirmStopTask.map {
+                Self.isIdleWaitingTask($0)
+                    ? i18n.t("mobile.protect.task_stop.close_title")
+                    : i18n.t("mobile.protect.task_stop.cancel_title")
+            } ?? i18n.t("mobile.protect.task_stop.cancel_title"),
             isPresented: $showStopTaskConfirm
         ) {
             let isIdle = confirmStopTask.map { Self.isIdleWaitingTask($0) } ?? false
-            Button(isIdle ? "关闭" : "取消此项", role: .destructive) {
+            Button(
+                isIdle
+                    ? i18n.t("mobile.protect.task_stop.close_short")
+                    : i18n.t("mobile.protect.task_stop.cancel_item"),
+                role: .destructive
+            ) {
                 let target = confirmStopTask
                 confirmStopTask = nil
                 if let target {
@@ -166,13 +183,13 @@ struct ChatView: View {
                     }
                 }
             }
-            Button("返回", role: .cancel) { confirmStopTask = nil }
+            Button(i18n.t("mobile.protect.task_stop.back"), role: .cancel) { confirmStopTask = nil }
         } message: {
             if let task = confirmStopTask {
                 if Self.isIdleWaitingTask(task) {
-                    Text("将从任务面板移除搁置任务「\(task.title)」，不影响群内其他对话。")
+                    Text(i18n.t("mobile.protect.task_stop.close_body", ["title": task.title]))
                 } else {
-                    Text("将取消「\(task.title)」并立即结束关联的工作进程。")
+                    Text(i18n.t("mobile.protect.task_stop.cancel_body", ["title": task.title]))
                 }
             }
         }
@@ -354,6 +371,7 @@ struct ChatView: View {
             canvasController.bootstrap(store: store, isDark: colorScheme == .dark)
         }
         .onDisappear {
+            if language.isPreviewPresented { language.cancelPreview() }
             store.deactivateRoom(roomID)
             canvasController.leaveRoom(store: store)
         }
@@ -370,6 +388,9 @@ struct ChatView: View {
         }
         .onChange(of: colorScheme) { _, scheme in
             canvasController.updateTheme(isDark: scheme == .dark)
+        }
+        .onChange(of: i18n) { _, _ in
+            canvasController.updateTheme(isDark: colorScheme == .dark)
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { canvasController.probe(store: store, force: false) }
@@ -412,14 +433,14 @@ struct ChatView: View {
                     .roomPill()
             }
             .disabled(canvasController.returning)
-            .accessibilityLabel(canvasOwnsBack ? "返回群聊" : "返回")
+            .accessibilityLabel(canvasOwnsBack ? i18n.t("mobile.chat.back_to_group") : i18n.t("common.back"))
 
             ZStack {
                 if isHub {
                     Button { hubSheet = "history" } label: {
-                        roomActionLabel("clock.arrow.circlepath", text: "动态历史")
+                        roomActionLabel("clock.arrow.circlepath", text: i18n.t("mobile.chat.feed_history"))
                     }
-                    .accessibilityLabel("动态历史")
+                    .accessibilityLabel(i18n.t("mobile.chat.feed_history"))
                 } else if hasRoomCanvas {
                     Color.clear
                         .overlay(alignment: .leading) {
@@ -441,7 +462,7 @@ struct ChatView: View {
                         } label: {
                             Color.clear.contentShape(Capsule())
                         }
-                        .accessibilityLabel("\(title)，会话设置")
+                        .accessibilityLabel(i18n.t("mobile.chat.header_settings_a11y", ["title": title]))
                     }
                 }
             Text(title)
@@ -451,7 +472,7 @@ struct ChatView: View {
                 .allowsHitTesting(false)
                 .accessibilityHidden(!canvasOwnsBack)
                 .accessibilityAddTraits(.isHeader)
-            Text("轻量关注")
+            Text(i18n.t("room.focus_subtitle"))
                 .font(.system(size: 10))
                 .foregroundStyle(.tertiary)
                 .lineLimit(1)
@@ -466,8 +487,8 @@ struct ChatView: View {
             .opacity(1 - progress)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
-            roomActionText("群聊").opacity(hasRoomCanvas ? progress : 0)
-            roomActionText("画布").opacity(hasRoomCanvas ? 1 - progress : 0)
+            roomActionText(i18n.t("room.groups")).opacity(hasRoomCanvas ? progress : 0)
+            roomActionText(i18n.t("room.canvas")).opacity(hasRoomCanvas ? 1 - progress : 0)
         }
         .buttonStyle(.plain)
         .foregroundStyle(.primary)
@@ -545,7 +566,7 @@ struct ChatView: View {
                 stagedAttachments
                 mentionPicker
                 if let room, !room.members.contains("user") {
-                    Label("正在查看 Bot 对话", systemImage: "eye").summonFont(.footnote).padding()
+                    Label(i18n.t("mobile.chat.viewing_bot_dialogue"), systemImage: "eye").summonFont(.footnote).padding()
                 } else {
                     ChatMessageEditor(
                         chatData: chatData, draftText: draftText, roomMentionTargets: roomMentionTargets,
@@ -586,11 +607,11 @@ struct ChatView: View {
     @ViewBuilder
     private func archivedRoomNotice(_ room: SummonRoom) -> some View {
         HStack(spacing: 12) {
-            Label("该群聊已归档", systemImage: "archivebox")
+            Label(i18n.t("mobile.chat.room_archived_banner"), systemImage: "archivebox")
                 .summonFont(.footnote)
                 .foregroundStyle(.secondary)
             Spacer()
-            Button("移出归档") {
+            Button(i18n.t("mobile.chat.unarchive_short")) {
                 Task {
                     do { try await store.restoreRoom(room); localError = nil }
                     catch { localError = error.localizedDescription }
@@ -657,7 +678,7 @@ struct ChatView: View {
                                     .lineLimit(1)
                                 Spacer(minLength: 4)
                                 if let roleText = bot.role_id, !roleText.isEmpty, roleText != "custom" {
-                                    Text(roleText == "eggbot" ? "群助手" : roleText)
+                                    Text(roleText == "eggbot" ? i18n.t("room.assistant") : roleText)
                                         .summonFont(.caption2)
                                         .foregroundStyle(.secondary)
                                 }
@@ -712,10 +733,11 @@ private struct RoomHeaderLayout: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         guard subviews.count == 8 else { return }
         let p = min(1, max(0, animatableData))
-        let side = ProposedViewSize(width: max(44, bounds.width * 0.3), height: 44)
+        let maxSide = max(44, min(bounds.width * 0.3, (bounds.width - 132) / 2))
+        let side = ProposedViewSize(width: maxSide, height: 44)
         func expanded(_ label: Int) -> CGFloat {
             let desired = 48 + subviews[label].sizeThatFits(.unspecified).width
-            return desired <= (side.width ?? 44) ? desired : 44
+            return desired <= maxSide ? desired : 44
         }
         let left = hasCanvas ? expanded(6) : 44
         let right = hasCanvas ? expanded(7) : subviews[1].sizeThatFits(side).width
@@ -805,6 +827,7 @@ private struct RoomPopGesture: UIViewControllerRepresentable {
 private struct ChatMessageEditor: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.summonI18n) private var i18n
     let chatData: ChatConversationData
     @Binding var draftText: String
     let roomMentionTargets: [SummonMentionParser.Target]
@@ -840,21 +863,23 @@ private struct ChatMessageEditor: View {
         let canSend = !staging && store.protocolReady && !store.sendingRoomIDs.contains(roomID) && hasMessageContent
         let composerPlaceholder: String = {
             if let canvasDesign {
-                return "说说想怎么调整画布 \(canvasDesign.file) 的布局、数据或交互…"
+                return i18n.t("mobile.chat.placeholder_canvas_design", ["file": canvasDesign.file])
             }
             if let canvasPrefill {
-                return "编辑后定向发送给 \(canvasPrefill.targetName)…"
+                return i18n.t("mobile.chat.placeholder_canvas_prefill", ["name": canvasPrefill.targetName])
             }
             if let quotedReply {
                 if let card = quotedReply.card {
-                    let label = card["source_room_name"].string ?? card["title"].string ?? "该动态"
-                    return "回复 \(label)…"
+                    let label = card["source_room_name"].string ?? card["title"].string ?? i18n.t("chat.feed_fallback")
+                    return i18n.t("composer.placeholder_reply", ["name": label])
                 }
-                return "回复 \(store.name(for: quotedReply))…"
+                return i18n.t("composer.placeholder_reply", ["name": store.name(for: quotedReply)])
             }
-            if let pendingReply = chatData.unansweredOpenReply { return "回复 \(pendingReply.sender_name ?? store.name(for: pendingReply.sender_id ?? ""))…" }
-            if chatData.waitingUserTask != nil { return "输入回复以继续任务…" }
-            return chatData.isHub ? "随手问点什么、搜动态，或说“几天后提醒我…”" : "发消息"
+            if let pendingReply = chatData.unansweredOpenReply {
+                return i18n.t("composer.placeholder_reply", ["name": pendingReply.sender_name ?? store.name(for: pendingReply.sender_id ?? "")])
+            }
+            if chatData.waitingUserTask != nil { return i18n.t("composer.placeholder_continue_task") }
+            return chatData.isHub ? i18n.t("composer.placeholder_hub") : i18n.t("mobile.chat.placeholder_short")
         }()
         VStack(alignment: .leading, spacing: 6) {
             draftContext(anchoredTitle: anchoredTitle, quotedReply: quotedReply)
@@ -880,13 +905,13 @@ private struct ChatMessageEditor: View {
         CanvasComposerContextChips(roomID: roomID)
         if let anchoredTitle {
             HStack(spacing: 6) {
-                Text("任务")
+                Text(i18n.t("mobile.chat.task_badge"))
                     .summonFont(.caption2, weight: .semibold)
                     .foregroundStyle(SummonTheme.ok)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
                     .background(SummonTheme.ok.opacity(0.14), in: Capsule())
-                Text("针对「\(anchoredTitle)」补充/纠偏")
+                Text(i18n.t("mobile.chat.task_followup", ["title": anchoredTitle]))
                     .summonFont(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -899,7 +924,7 @@ private struct ChatMessageEditor: View {
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("取消关联任务")
+                .accessibilityLabel(i18n.t("mobile.chat.task_unlink_a11y"))
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
@@ -911,12 +936,12 @@ private struct ChatMessageEditor: View {
             HStack(spacing: 6) {
                 if let quotedReply {
                     Button { quoteScrollID = quotedReply.stableListID } label: {
-                        Text("\(store.name(for: quotedReply))：\(quotedReply.previewText)")
+                        Text("\(store.name(for: quotedReply))：\(quotedReply.previewText(using: i18n))")
                             .summonFont(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                     .buttonStyle(.plain)
                 } else {
-                    Text("回复消息")
+                    Text(i18n.t("mobile.chat.reply_message"))
                         .summonFont(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -930,7 +955,7 @@ private struct ChatMessageEditor: View {
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("取消回复")
+                .accessibilityLabel(i18n.t("mobile.chat.cancel_reply_a11y"))
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
@@ -971,8 +996,8 @@ private struct ChatMessageEditor: View {
     @ViewBuilder
     private var attachmentMenu: some View {
         Menu {
-            Button("图片", systemImage: "photo") { showPhotos = true }.disabled(staging || files.count >= 8)
-            Button("文件", systemImage: "folder") { showFiles = true }.disabled(staging || files.count >= 8)
+            Button(i18n.t("composer.attach_image"), systemImage: "photo") { showPhotos = true }.disabled(staging || files.count >= 8)
+            Button(i18n.t("composer.attach_file"), systemImage: "folder") { showFiles = true }.disabled(staging || files.count >= 8)
         } label: {
             ZStack {
                 Circle()
@@ -989,7 +1014,7 @@ private struct ChatMessageEditor: View {
             .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("添加图片或文件")
+        .accessibilityLabel(i18n.t("composer.attach"))
     }
 
     @ViewBuilder
@@ -1009,11 +1034,11 @@ private struct ChatMessageEditor: View {
         }
         .buttonStyle(SummonPressStyle(compact: true))
         .disabled(!store.protocolReady || chatData.room?.isArchived == true)
-        .accessibilityLabel(isSpeedActive ? "加速设置，已开启加速" : "加速设置")
+        .accessibilityLabel(i18n.t(isSpeedActive ? "protect.billing.speed.title_active" : "protect.billing.speed.title"))
     }
 
     @ViewBuilder
-    private func sendButton(canSend: Bool) -> some View {
+    private var sendButton(canSend: Bool) -> some View {
         Button { send() } label: {
             ZStack {
                 Circle()
@@ -1027,7 +1052,7 @@ private struct ChatMessageEditor: View {
         }
         .buttonStyle(SummonPressStyle(compact: true))
         .disabled(!canSend)
-        .accessibilityLabel("发送消息")
+        .accessibilityLabel(i18n.t("composer.send"))
     }
 
     @ViewBuilder
@@ -1041,7 +1066,7 @@ private struct ChatMessageEditor: View {
             }
         } label: {
             HStack(spacing: 3) {
-                Text("不回复")
+                Text(i18n.t("composer.dismiss_wait"))
                     .summonFont(.caption2, weight: .medium)
                 Image(systemName: "xmark")
                     .font(.system(size: 10, weight: .semibold))
@@ -1054,7 +1079,7 @@ private struct ChatMessageEditor: View {
         }
         .buttonStyle(.plain)
         .disabled(store.dismissingRoomIDs.contains(roomID))
-        .accessibilityLabel("关闭等待回复")
+        .accessibilityLabel(i18n.t("mobile.chat.dismiss_wait_a11y"))
     }
 }
 
@@ -1062,20 +1087,20 @@ extension ChatView {
     private func draftToken(_ title: String, icon: String, remove: @escaping () -> Void) -> some View {
         HStack(spacing: 8) {
             Label(title, systemImage: icon).lineLimit(1)
-            Button("移除 \(title)", systemImage: "xmark.circle.fill", action: remove).labelStyle(.iconOnly)
+            Button(i18n.t("mobile.chat.remove_item_a11y", ["title": title]), systemImage: "xmark.circle.fill", action: remove).labelStyle(.iconOnly)
         }
         .summonFont(.caption).padding(10).background(SummonTheme.surface, in: Capsule())
     }
 
     private func send() {
-        guard !chatCoveredByCanvas, store.protocolReady, room?.members.contains("user") == true,
+        guard !chatCoveredByCanvas, !language.isPreviewCovering, store.protocolReady, room?.members.contains("user") == true,
               !store.sendingRoomIDs.contains(roomID), !staging, hasMessageContent else { return }
         activeMentionQuery = nil
         pendingMentionInsert = nil
         composerTextOverflows = false
         nearBottom = true; userScrolling = false; sentRevision += 1
         localError = nil
-        Task { if !chatCoveredByCanvas { await store.sendMessage(roomID: roomID) } }
+        Task { if !chatCoveredByCanvas && !language.isPreviewCovering { await store.sendMessage(roomID: roomID) } }
     }
 
     func stageFiles(_ urls: [URL]) async {
@@ -1084,7 +1109,7 @@ extension ChatView {
         let settings = store.settings
         defer { staging = false }
         for url in urls {
-            guard files.count < 8 else { localError = "每条消息最多添加 8 个附件。"; break }
+            guard files.count < 8 else { localError = i18n.t("mobile.error.too_many_attachments"); break }
             do {
                 let file = try await store.attachmentStaging.stageAttachment(fileURL: url)
                 if Task.isCancelled || settings.baseURL != store.settings.baseURL || settings.activeNodeID != store.activeNodeID { store.attachmentStaging.discardStagedAttachment(file); return }
@@ -1099,31 +1124,13 @@ extension ChatView {
         let settings = store.settings
         defer { staging = false }
         for item in items {
-            guard files.count < 8 else { localError = "每条消息最多添加 8 个附件。"; break }
+            guard files.count < 8 else { localError = i18n.t("mobile.error.too_many_attachments"); break }
             do {
                 guard let rawData = try await item.loadTransferable(type: Data.self) else {
                     throw CocoaError(.fileReadCorruptFile)
                 }
                 guard !Task.isCancelled, settings.baseURL == store.settings.baseURL, settings.activeNodeID == store.activeNodeID else { return }
-                let type = item.supportedContentTypes.first ?? .jpeg
-                let isSupportedRaster = type.conforms(to: .jpeg) || type.conforms(to: .png) || type.conforms(to: .gif) || type.conforms(to: .webP)
-                let uploadData: Data
-                let fileName: String
-                let mimeType: String
-                if isSupportedRaster {
-                    uploadData = rawData
-                    fileName = "照片.\(type.preferredFilenameExtension ?? "jpg")"
-                    mimeType = type.preferredMIMEType ?? "image/jpeg"
-                } else if let img = UIImage(data: rawData), let jpeg = img.jpegData(compressionQuality: 0.88) {
-                    uploadData = jpeg
-                    fileName = "照片.jpg"
-                    mimeType = "image/jpeg"
-                } else {
-                    uploadData = rawData
-                    fileName = "照片.\(type.preferredFilenameExtension ?? "jpg")"
-                    mimeType = type.preferredMIMEType ?? "image/jpeg"
-                }
-                let file = try store.attachmentStaging.stageAttachment(data: uploadData, name: fileName, mimeType: mimeType)
+                let file = try store.attachmentStaging.stagePhoto(data: rawData, declaredType: item.supportedContentTypes.first)
                 store.setDraftAttachments(files + [file], for: roomID)
             } catch {
                 localError = error.localizedDescription
@@ -1179,6 +1186,29 @@ private struct AwaitingReplyGlowOverlay: View {
                     .stroke(gradient, lineWidth: 1.8)
             }
             .allowsHitTesting(false)
+        }
+    }
+}
+
+struct RoomHeaderPreview: View {
+    @Environment(\.summonI18n) private var i18n
+    let title: String
+    let bot: SummonBot
+
+    var body: some View {
+        RoomHeaderLayout(animatableData: 0, hasCanvas: true, hasAvatar: true) {
+            Image(systemName: "chevron.backward").roomPill()
+            Color.clear.overlay(alignment: .leading) {
+                Image(systemName: "rectangle.3.group").frame(width: 44, height: 44)
+            }.roomPill()
+            Color.clear.roomPill()
+            Text(title).summonFont(.subheadline, weight: .semibold).lineLimit(1)
+            Text(i18n.t("room.focus_subtitle")).font(.system(size: 10)).lineLimit(1).frame(height: 12)
+            GeometryReader { geometry in
+                if geometry.size.width > 0 { MemberAvatar(bot: bot, size: geometry.size.width, animated: false) }
+            }
+            Text(i18n.t("room.groups")).lineLimit(1).opacity(0)
+            Text(i18n.t("room.canvas")).summonFont(.subheadline, weight: .medium).lineLimit(1).clipped()
         }
     }
 }

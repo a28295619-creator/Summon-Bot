@@ -40,6 +40,7 @@ import java.net.URLEncoder
 
 class SummonViewModel(app: Application) : AndroidViewModel(app) {
     val store = SummonStore(app)
+    internal val language = LanguageController(store, viewModelScope)
     val updater = SummonAppUpdater(app, viewModelScope)
     val display = SummonDisplayPreferences(app)
     override fun onCleared() {
@@ -63,6 +64,7 @@ private fun SummonApp(model: SummonViewModel = viewModel()) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START -> {
+                    model.language.refresh(store.app.resources.configuration.locales)
                     model.viewModelScope.launch { store.reconnect() }
                     model.updater.resumeInstall()
                     model.updater.check()
@@ -125,7 +127,7 @@ private fun SummonApp(model: SummonViewModel = viewModel()) {
             outlineVariant = palette.hairline,
         )
     }
-    SummonDisplay(model.display) {
+    SummonDisplay(model.display, model.language) {
         CompositionLocalProvider(
             LocalSummonIsDark provides isDark,
             LocalSummonPalette provides palette,
@@ -137,6 +139,7 @@ private fun SummonApp(model: SummonViewModel = viewModel()) {
                         SummonConnectionGuide(store, model.viewModelScope)
                         return@Surface
                     }
+                    LanguagePackDialog(model.language)
                     val nav = rememberNavController()
                     NavHost(nav, startDestination = "list",
                         enterTransition = { slideInHorizontally(tween(340)) { it } },

@@ -3,6 +3,7 @@ import { readList, showConnection } from './client.js';
 import { api, render, scheduleRefresh, scheduleRender, scheduleRoomRead, syncActiveView, toast } from './commands.js';
 import { defaultGroupRoom } from './conversation-list.js';
 import { $ } from './dom.js';
+import { t } from './i18n.js';
 import { reconcileOptimisticRoomWork } from './outbox.js';
 import { reconcileSingleRoomAttention, reconcileStateRoomsAttention, retireHistoryEpochAttention } from './presence.js';
 import { notifyRoomCanvasDataChanged } from './room-canvas/sandbox-host.js';
@@ -41,7 +42,7 @@ export function loadRoomMessages(id) {
   reads.set(id, entry);
   entry.promise = readRoomMessages(id).catch(error => {
     if (ui.roomReads === reads && ui.roomId === id) {
-      showConnection('暂时无法同步此会话。' + error.message);
+      showConnection(() => t('web.room_data.err_sync_room', { detail: error.message }));
       scheduleRoomRead(1500);
     }
   }).finally(() => {
@@ -161,7 +162,7 @@ export async function loadRoomMemory(id, { silent = false, force = false } = {})
     }
     if (!editingActive) scheduleRender();
   } catch (error) {
-    if (!silent) toast(error?.message || '读取项目活规矩失败', true);
+    if (!silent) toast(error?.message || t('web.room_data.err_load_playbook'), true);
   }
 }
 
@@ -435,7 +436,7 @@ export async function loadSummonDetail({ silent = false } = {}) {
     ui.summonDetail = detail;
     if (detail?.proactive_settings) state.proactiveSettings = detail.proactive_settings;
   } catch (error) {
-    if (!silent) toast(error.message || '读取 Summon 详情失败', true);
+    if (!silent) toast(error.message || t('web.room_data.err_load_summon_detail'), true);
   } finally {
     ui.summonDetailLoading = false;
     render();

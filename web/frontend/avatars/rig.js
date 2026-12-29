@@ -13,14 +13,21 @@ const lerpLook = (a, b, t) => ({
 });
 function lerpPose(a, b, t) {
   const r = 1 - t;
+  const fadeOutFace = clamp(r / 0.58);
   return {
+    baseBody: Boolean(a.baseBody && b.baseBody),
     sil: lerpSil(a.sil, b.sil, t),
     offX: lerp(a.offX, b.offX, t), offY: lerp(a.offY, b.offY, t),
     gaze: { yaw: lerp(a.gaze.yaw, b.gaze.yaw, t), pitch: lerp(a.gaze.pitch, b.gaze.pitch, t), roll: lerp(a.gaze.roll, b.gaze.roll, t) },
     split: lerp(a.split, b.split, t),
     eyes: [lerpEye(a.eyes[0], b.eyes[0], t), lerpEye(a.eyes[1], b.eyes[1], t)],
     eyeAlpha: lerp(a.eyeAlpha, b.eyeAlpha, t),
+    blinkMix: lerp(a.blinkMix ?? 1, b.blinkMix ?? 1, t),
     bodyAlpha: lerp(a.bodyAlpha, b.bodyAlpha, t),
+    faceDots: [
+      ...(a.faceDots || []).map(d => ({ ...d, opacity: d.opacity * fadeOutFace })),
+      ...(b.faceDots || []).map(d => ({ ...d, opacity: d.opacity * t })),
+    ],
     dots: [...a.dots.map(d => ({ ...d, opacity: d.opacity * r })), ...b.dots.map(d => ({ ...d, opacity: d.opacity * t }))],
     arcs: [...a.arcs.map(d => ({ ...d, id: `a${d.id}`, opacity: d.opacity * r })), ...b.arcs.map(d => ({ ...d, id: `b${d.id}`, opacity: d.opacity * t }))],
     notif: t < 0.5 ? a.notif : b.notif,
@@ -76,6 +83,7 @@ class PaperEngine {
     this.cur = cur;
     this.prev = null;
     this.frozenStart = null;
+    this.frozenOffset = null;
     this.tCur = 0;
     this.tPrev = 0;
     this.posePhase = 0;
@@ -127,7 +135,7 @@ class PaperEngine {
     return p >= 1 ? this.look : lerpLook(this.lookPrev, this.look, ease.easeOutQuint(clamp(p)));
   }
   posed(poseDef, t, radii, expr) {
-    let p = poseDef.pose(t);
+    let p = { ...poseDef.pose(t), baseBody: Boolean(poseDef.baseBody) };
     if (poseDef.baseBody && radii) p = { ...p, sil: { ...p.sil, radii } };
     if (poseDef.baseFace && expr) p = { ...p, gaze: expr.gaze, split: expr.split, eyes: expr.eyes };
     return p;
@@ -147,8 +155,23 @@ class PaperEngine {
     );
     return blend(this.shapeAt, PaperEngine.SHAPE_MORPH, forRadii(this.shapePrev), forRadii(this.shape));
   }
+  composedOffset(t) {
+    const curDef = posesMap.get(this.cur);
+    const off = this.offsetAtTime(t, this.cur);
+    const morph = this.curMorph ?? curDef.morph;
+    const dt = t - this.tCur;
+    if (dt >= morph || (!this.frozenOffset && !this.prev)) return off;
+    const po = this.frozenOffset ?? this.offsetAtTime(t, this.prev);
+    const k = ease.easeOutQuint(clamp(dt / morph));
+    return { x: lerp(po.x, off.x, k), y: lerp(po.y, off.y, k) };
+  }
   originPose(t, radii, expr, clock = null) {
-    if (this.frozenStart) return this.frozenStart;
+    if (this.frozenStart) {
+      if (this.frozenStart.baseBody && radii) {
+        return { ...this.frozenStart, sil: { ...this.frozenStart.sil, radii } };
+      }
+      return this.frozenStart;
+    }
     if (!this.prev) return null;
     const prevDef = posesMap.get(this.prev);
     const clk = clock ?? this.lastClock;
@@ -170,8 +193,9 @@ class PaperEngine {
   setState(next, t, phase = 0, morphOverride = null, clock = null) {
     if (next === this.cur) return;
     const curMorph = this.curMorph ?? posesMap.get(this.cur).morph;
-    const midMorph = this.prev !== null && t - this.tCur < curMorph;
+    const midMorph = (this.prev !== null || this.frozenStart !== null) && t - this.tCur < curMorph;
     this.frozenStart = midMorph ? this.composedPose(t, clock) : null;
+    this.frozenOffset = midMorph ? this.composedOffset(t) : null;
     this.prev = this.cur;
     this.tPrev = this.tCur;
     this.previousPosePhase = this.posePhase;
@@ -196,25 +220,33 @@ class PaperEngine {
     if (orig) {
       const k = ease.easeOutQuint(clamp(dt / morph));
       pose = lerpPose(orig, pose, k);
-      if (this.prev) {
-        const po = this.offsetAtTime(t, this.prev);
+      const po = this.frozenOffset ?? (this.prev ? this.offsetAtTime(t, this.prev) : null);
+      if (po) {
         off = { x: lerp(po.x, off.x, k), y: lerp(po.y, off.y, k) };
       }
     }
     const hasEyes = pose.eyeAlpha > 0.01;
+    const blinkMix = pose.blinkMix ?? 1;
     const look = this.lookAtTime(t);
-    const amb = sampleAmbient(t, { wander: hasEyes ? (this.cur === 'work' ? 0.16 : look.wander) : 0, blink: hasEyes });
+    const amb = sampleAmbient(t, {
+      wander: hasEyes ? (this.cur === 'work' ? 0.16 : look.wander) * blinkMix : 0,
+      blink: hasEyes && blinkMix > 0.01,
+    });
     const gaze = {
-      yaw: lerp(pose.gaze.yaw, look.yaw, look.mix) + amb.dYaw - look.spin,
-      pitch: lerp(pose.gaze.pitch, look.pitch, look.mix) + amb.dPitch,
+      yaw: lerp(pose.gaze.yaw, look.yaw, look.mix * blinkMix) + amb.dYaw - look.spin * blinkMix,
+      pitch: lerp(pose.gaze.pitch, look.pitch, look.mix * blinkMix) + amb.dPitch,
       roll: pose.gaze.roll + amb.dRoll,
     };
     const blinkProg = clamp((t - this.blinkAt) / 0.2);
     const forcedLid = blinkProg < 1 ? Math.abs(blinkProg * 2 - 1) : 1;
-    const lid = Math.min(amb.lid, forcedLid);
+    const lid = lerp(1, Math.min(amb.lid, forcedLid), blinkMix);
     const ox = pose.offX + amb.driftX;
     const oy = pose.offY + amb.driftY;
-    const bodyPts = silPoints({ ...pose.sil, cx: pose.sil.cx + ox, cy: pose.sil.cy + oy, sy: pose.sil.sy * amb.breath }, sc, this.pts);
+    const sx = pose.sil.sx ?? 1;
+    const sy = (pose.sil.sy ?? 1) * amb.breath;
+    const bodyCx = pose.sil.cx + ox;
+    const bodyCy = pose.sil.cy + oy;
+    const bodyPts = silPoints({ ...pose.sil, cx: bodyCx, cy: bodyCy, sy }, sc, this.pts);
     const bodyPath2D = buildBodyPath2D(bodyPts);
     const radAt = (px, py) => sampleRadius(pose.sil.radii, Math.atan2(py, px) - pose.sil.rot);
     const eyes = [];
@@ -224,18 +256,33 @@ class PaperEngine {
         const o = proj[i];
         if (o.depth <= 0.02) continue;
         const eye = pose.eyes[i];
-        const rs = radAt(o.x, o.y);
+        const planar = eye.planar ?? 0;
+        const rs = lerp(radAt(o.x, o.y), 1, planar);
+        const oa = lerp(o.a, 1, planar), ob = lerp(o.b, 0, planar);
+        const oc = lerp(o.c, 0, planar), od = lerp(o.d, 1, planar);
         const rad = deg2rad(eye.tilt ?? 0), ct = Math.cos(rad), st = Math.sin(rad);
-        const a = o.a * ct + o.c * st, b = o.b * ct + o.d * st;
-        const c = -o.a * st + o.c * ct, d = -o.b * st + o.d * ct;
-        const open = lidScale(Math.min(lid, eye.open));
+        const a = (oa * ct + oc * st) * sx, b = (ob * ct + od * st) * sy;
+        const c = (-oa * st + oc * ct) * sx, d = (-ob * st + od * ct) * sy;
+        const open = lidScale(Math.min(lid, eye.open ?? 1));
         eyes.push({
           w: Math.max(eye.w * sc, 0.01),
           h: Math.max(eye.h * sc, 0.01),
           a, b: b * open, c, d: d * open,
-          tx: o.x * rs + (ox + off.x) * sc,
-          ty: o.y * rs + (oy + off.y) * sc,
-          alpha: pose.eyeAlpha * clamp(o.depth / 0.12),
+          tx: (o.x * rs + ((eye.dx ?? 0) + off.x) * sc) * sx + bodyCx * sc,
+          ty: (o.y * rs + ((eye.dy ?? 0) + off.y) * sc) * sy + bodyCy * sc,
+          alpha: pose.eyeAlpha * (eye.alpha ?? 1) * lerp(clamp(o.depth / 0.12), 1, planar),
+        });
+      }
+    }
+    const faceDots = [];
+    const uniScale = (sx + sy) * 0.5;
+    for (const dot of pose.faceDots || []) {
+      if (dot.opacity > 0.01 && dot.r > 5e-4) {
+        faceDots.push({
+          ...dot,
+          x: ((dot.x + off.x) * sx + bodyCx) * sc,
+          y: ((dot.y + off.y) * sy + bodyCy) * sc,
+          r: dot.r * uniScale * sc,
         });
       }
     }
@@ -246,15 +293,15 @@ class PaperEngine {
       }
     }
     const nScale = pose.notif ? radAt(pose.notif.x, pose.notif.y) : 1;
-    const nx = pose.notif ? (pose.notif.x * nScale + ox) * sc : 0;
-    const ny = pose.notif ? (pose.notif.y * nScale + oy) * sc : 0;
+    const nx = pose.notif ? (pose.notif.x * nScale * sx + bodyCx) * sc : 0;
+    const ny = pose.notif ? (pose.notif.y * nScale * sy + bodyCy) * sc : 0;
     const notif = pose.notif ? { x: nx, y: ny, r: pose.notif.r * sc } : null;
     const notch = pose.notif ? { x: nx, y: ny, r: pose.notif.notch * sc } : null;
     const arcs = [];
     for (const arc of pose.arcs) {
       if (arc.opacity > 0.01) arcs.push(computeArc(arc.seed, arc.t, sc, arc.id, arc.opacity));
     }
-    return { bodyPath2D, bodyAlpha: pose.bodyAlpha, eyes, dots, dotsBehind: pose.dotsBehind, arcs, notif, notch };
+    return { bodyPath2D, bodyAlpha: pose.bodyAlpha, eyes, faceDots, dots, dotsBehind: pose.dotsBehind, arcs, notif, notch };
   }
 }
 

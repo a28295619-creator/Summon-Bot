@@ -1,4 +1,5 @@
 import { renderTopbar } from './commands.js';
+import { t } from './i18n.js';
 import { attachmentUrl } from './media.js';
 import { activeNodeId, composerKey, messageRef, newClientId, ui } from './state.js';
 
@@ -79,7 +80,7 @@ export function restoreClientSession(saved) {
   ui.draftReplies = scoped(saved.replies); ui.draftTaskByRoom = scoped(saved.tasks);
   for (const [key, entries] of Object.entries(scoped(saved.attachments))) {
     ui.draftAttachments[key] = entries.filter(entry => entry.status === 'ready' && attachmentUrl(entry.attachment) || entry.file instanceof File)
-      .map(entry => ['ready','staged'].includes(entry.status) ? entry : { ...entry, status:'error', error:'上传尚未确认，可重试' });
+      .map(entry => ['ready','staged'].includes(entry.status) ? entry : { ...entry, status:'error', error:t('web.session.upload_unconfirmed') });
   }
   for (const [key, entries] of Object.entries(scoped(saved.localMessages))) for (const entry of entries) {
     const [nodeId, roomId] = JSON.parse(key);
@@ -92,7 +93,7 @@ export function restoreClientSession(saved) {
     }
     (ui.localMessages[key] ||= {})[entry.clientId] = { ...entry, nodeId,roomId,payload,
       status:['rejected','saved'].includes(entry.status) ? entry.status : 'unconfirmed',
-      error:entry.status === 'saved' ? '' : entry.error || '尚未确认消息是否保存' };
+      error:entry.status === 'saved' ? '' : entry.error || t('web.session.send_unconfirmed') };
   }
   for (const [roomId,previous] of Object.entries(saved.outbound || {})) {
     if (typeof previous?.id !== 'string' || ui.localMessages[composerKey(roomId, owner)]?.[previous.id]) continue;
@@ -105,7 +106,7 @@ export function restoreClientSession(saved) {
       attachments:attachments.map(item => ({ kind:'file',id:item.id })), ...(original.replyTo ? { reply_to:messageRef(original.replyTo) } : {}) };
     const message = { id:'local-' + previous.id, clientId:previous.id, roomId, content:payload.text, mentions:payload.mentions, attachments,
       replyTo:payload.reply_to?.id, senderId:'user', createdAt:new Date(saved.savedAt || Date.now()).toISOString() };
-    (ui.localMessages[composerKey(roomId, owner)] ||= {})[previous.id] = { roomId,nodeId:owner,clientId:previous.id,payload,message,status:'unconfirmed',error:'尚未确认消息是否保存' };
+    (ui.localMessages[composerKey(roomId, owner)] ||= {})[previous.id] = { roomId,nodeId:owner,clientId:previous.id,payload,message,status:'unconfirmed',error:t('web.session.send_unconfirmed') };
   }
 }
 

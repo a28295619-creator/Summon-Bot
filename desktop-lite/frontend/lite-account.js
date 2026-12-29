@@ -1,3 +1,4 @@
+import { withLanguageContextChange, refreshLanguageMarkup, t as tr, translatedHtml as th } from './app/i18n.js';
 import { hub, hubRequest, flushSession, teardown } from './lite-transport.js';
 import { escapeHubText } from './lite-hub-views.js';
 
@@ -17,43 +18,61 @@ export function openAuthOverlay({ mode = 'login', initialError = '' } = {}) {
     document.body.appendChild(root);
   }
   const isReg = mode === 'register';
-  root.innerHTML = `<div class="hub-auth-card" role="dialog" aria-modal="true" aria-label="${isReg ? '注册 Summon Bot 账号' : '登录 Summon Bot Lite'}">
+  const card = () => `<div class="hub-auth-card" role="dialog" aria-modal="true" aria-label="${isReg ? th('web.hub.create_a_summon_bot_account') : th('web.hub.lite_login')}">
       <div class="hub-auth-head">
+        ${window.SummonLanguageUI.renderQuickLanguageSelect()}
         <div>
           <h1>Summon Bot Lite</h1>
-          <p>登录中枢账号，连接并操控你名下的在线工作电脑。</p>
+          <p>${th('web.hub.sign_in_to_the_hub_to')}</p>
         </div>
-        <button type="button" class="secondary-button small-button lite-update-entry" data-action="open-settings" data-tab="updates">检查更新</button>
+        <button type="button" class="secondary-button small-button lite-update-entry" data-action="open-settings" data-tab="updates">${th('web.hub.check_for_updates')}</button>
       </div>
       <div class="hub-auth-tabs" role="tablist">
-        <button type="button" role="tab" aria-selected="${!isReg}" class="${!isReg ? 'active' : ''}" data-hub-action="auth-tab" data-mode="login">账号登录</button>
-        <button type="button" role="tab" aria-selected="${isReg}" class="${isReg ? 'active' : ''}" data-hub-action="auth-tab" data-mode="register">邀请码注册</button>
+        <button type="button" role="tab" aria-selected="${!isReg}" class="${!isReg ? 'active' : ''}" data-hub-action="auth-tab" data-mode="login">${th('web.hub.account_sign_in')}</button>
+        <button type="button" role="tab" aria-selected="${isReg}" class="${isReg ? 'active' : ''}" data-hub-action="auth-tab" data-mode="register">${th('web.hub.register_with_an_invite')}</button>
       </div>
       <form class="hub-auth-form" id="hub-auth-form">
-        ${isReg ? `<label class="hub-field"><span>邀请码</span><input name="inviteCode" required autocomplete="off" placeholder="例如 SUMMON-XXXX-XXXX-XXXX"></label>` : ''}
-        <label class="hub-field"><span>用户名</span><input name="username" required autocomplete="username" placeholder="2–32 位字母或数字"></label>
-        ${isReg ? `<label class="hub-field"><span>显示名称（可选）</span><input name="displayName" autocomplete="name" placeholder="你的昵称"></label>` : ''}
-        <label class="hub-field"><span>密码</span><input name="password" type="password" required autocomplete="${isReg ? 'new-password' : 'current-password'}" placeholder="${isReg ? '至少 8 位密码' : '输入密码'}"></label>
+        ${isReg ? `<label class="hub-field"><span>${th('web.hub.invite_code')}</span><input name="inviteCode" required autocomplete="off" placeholder="${th('web.hub.e_g_summon_xxxx_xxxx_xxxx')}"></label>` : ''}
+        <label class="hub-field"><span>${th('web.hub.username')}</span><input name="username" required autocomplete="username" placeholder="${th('web.hub.2_32_letters_or_digits')}"></label>
+        ${isReg ? `<label class="hub-field"><span>${th('web.hub.display_name_optional')}</span><input name="displayName" autocomplete="name" placeholder="${th('web.hub.your_nickname')}"></label>` : ''}
+        <label class="hub-field"><span>${th('web.hub.password')}</span><input name="password" type="password" required autocomplete="${isReg ? 'new-password' : 'current-password'}" placeholder="${isReg ? th('web.hub.at_least_8_characters') : th('web.hub.enter_password')}"></label>
         <p class="hub-auth-error" id="hub-auth-error" role="alert" ${initialError ? '' : 'hidden'}>${escapeHubText(initialError)}</p>
-        <button type="submit" class="primary-button hub-auth-submit">${isReg ? '注册并连接' : '登录'}</button>
+        <button type="submit" class="primary-button hub-auth-submit">${isReg ? th('web.hub.register_and_connect') : th('protect.auth.secret.open_login')}</button>
       </form>
     </div>`;
+
+  root.innerHTML = card();
+
+  const showSignInError = error => {
+    const errEl = root.querySelector('#hub-auth-error');
+    const raw = error.detail ?? error.message;
+    errEl.textContent = [tr('web.hub.sign_in_failed_check_your_account'), raw].filter(Boolean).join(' · ');
+  };
+  let signInError;
+  root.refreshLanguage = () => {
+    refreshLanguageMarkup(root, card());
+    if (signInError) showSignInError(signInError);
+  };
 
   const form = root.querySelector('#hub-auth-form');
   form.onsubmit = async event => {
     event.preventDefault();
     const errEl = root.querySelector('#hub-auth-error');
     const submitBtn = root.querySelector('.hub-auth-submit');
+    signInError = null;
     errEl.hidden = true;
     submitBtn.disabled = true;
     const fd = new FormData(form);
     const payload = Object.fromEntries(fd.entries());
     try {
       const endpoint = isReg ? '/hub/auth/register' : '/hub/auth/login';
-      const res = await hubRequest(endpoint, 'POST', payload, { authEndpoint: true });
-      await applyAuthResult(res);
+      await withLanguageContextChange(async () => {
+        const res = await hubRequest(endpoint, 'POST', payload, { authEndpoint: true });
+        await applyAuthResult(res);
+      });
     } catch (error) {
-      errEl.textContent = error.message || '登录失败，请检查账号信息或网络连接后重试';
+      signInError = error;
+      showSignInError(error);
       errEl.hidden = false;
     } finally {
       submitBtn.disabled = false;
@@ -64,7 +83,7 @@ export function openAuthOverlay({ mode = 'login', initialError = '' } = {}) {
 export async function applyAuthResult(res) {
   const user = res?.user;
   if (!user?.id) {
-    throw new Error('中枢未返回有效的账户会话');
+    throw new Error(tr('web.hub.the_hub_returned_an_invalid_session'));
   }
   await flushSession();
   teardown();
@@ -96,22 +115,27 @@ function openLogoutErrorOverlay(detailMessage) {
     root.className = 'hub-auth-overlay';
     document.body.appendChild(root);
   }
-  const detail = String(detailMessage || '未能删除本机登录凭据，请检查系统凭据存储权限后重试。').trim();
-  root.innerHTML = `<div class="hub-auth-card" role="alertdialog" aria-modal="true" aria-label="本机退出未完成">
+  const detail = String(detailMessage || tr('web.hub.couldnt_delete_local_credentials_check_access')).trim();
+  root.innerHTML = `<div class="hub-auth-card" role="alertdialog" aria-modal="true" aria-label="${th('web.hub.local_sign_out_incomplete')}">
       <div class="hub-auth-head">
         <div>
-          <h1>本机退出未完成</h1>
+          <h1>${th('web.hub.local_sign_out_incomplete')}</h1>
           <p>${escapeHubText(detail)}</p>
         </div>
       </div>
       <div class="lite-preview-actions" style="justify-content:flex-end;margin-top:18px">
-        <button type="button" class="secondary-button" data-hub-action="dismiss-logout-error">暂不退出</button>
-        <button type="button" class="primary-button" data-hub-action="logout">重试退出</button>
+        <button type="button" class="secondary-button" data-hub-action="dismiss-logout-error">${th('web.hub.stay_signed_in')}</button>
+        <button type="button" class="primary-button" data-hub-action="logout">${th('web.hub.retry_sign_out')}</button>
       </div>
     </div>`;
 }
 
 export async function logoutAccount() {
+  if (logoutBusy || window.SummonLiteScope?.isFreezing?.()) return false;
+  return withLanguageContextChange(performLogout);
+}
+
+async function performLogout() {
   if (logoutBusy || window.SummonLiteScope?.isFreezing?.()) return false;
   logoutBusy = true;
   for (const b of document.querySelectorAll('[data-hub-action="logout"]')) b.disabled = true;
@@ -126,7 +150,7 @@ export async function logoutAccount() {
         cache: 'no-store',
       });
     } catch (err) {
-      const msg = err?.message ? `本机退出未完成：${err.message}` : '本机退出未完成：无法确认本机登录凭据是否已清除，请重试。';
+      const msg = err?.message ? tr('web.hub.logout_detail', { value: err.message }) : tr('web.hub.sign_out_incomplete_couldnt_confirm_credential');
       openLogoutErrorOverlay(msg);
       hub.callbacks?.toast?.(msg, true);
       return false;
@@ -144,8 +168,8 @@ export async function logoutAccount() {
 
     const rawError = typeof data?.error === 'string' ? data.error.trim() : '';
     const msg = rawError
-      ? (rawError.includes('本机退出未完成') ? rawError : `本机退出未完成：${rawError}`)
-      : `本机退出未完成（HTTP ${res.status}）：未收到本机凭据清除确认，请重试。`;
+      ? tr('web.hub.logout_detail', { value: rawError })
+      : tr('web.hub.logout_http', { value: res.status });
     openLogoutErrorOverlay(msg);
     hub.callbacks?.toast?.(msg, true);
     return false;

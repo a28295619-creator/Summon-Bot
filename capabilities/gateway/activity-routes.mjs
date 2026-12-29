@@ -104,7 +104,7 @@ export function buildState({ platform, room, models, historyEpoch, userContext }
     archivedBots: visible.filter(bot => Boolean(bot.archivedAt)).map(enrichBot),
     engines: engines.map(item => ({
       ...item,
-      stamina: models.engineStaminaSummary?.(item, catalog, modelSettings?.tanks) || null,
+      ...models.engineStaminaFields(item, catalog, modelSettings?.tanks),
     })),
     roles: roleCatalog,
     rooms: allRooms.filter(item => !item.archived_at && !item.shelved_at),

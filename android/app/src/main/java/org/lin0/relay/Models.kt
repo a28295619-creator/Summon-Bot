@@ -21,7 +21,7 @@ data class SummonAvatar(
 
     companion object {
         val summon = SummonAvatar()
-        val shapes = PaperLibrary.ids.zip(PaperLibrary.names)
+        val shapes get() = PaperLibrary.ids.zip(PaperLibrary.names)
 
         fun parse(json: SummonJson): SummonAvatar = SummonAvatar(
             shape = json["shape"].string ?: summon.shape,
@@ -142,9 +142,9 @@ data class SummonBootstrap(val protocolVersion: Int, val updating: Boolean, val 
     val ready: Boolean get() = protocolVersion == SummonApiClient.PROTOCOL_VERSION
     val notice: String?
         get() = when {
-            updating -> "服务正在更新。草稿和待确认的发送已保留。"
-            protocolVersion > SummonApiClient.PROTOCOL_VERSION -> "当前客户端需要更新。"
-            protocolVersion < SummonApiClient.PROTOCOL_VERSION -> "正在等待服务更新。草稿和待确认的发送已保留。"
+            updating -> tr("mobile.error.protocol_updating")
+            protocolVersion > SummonApiClient.PROTOCOL_VERSION -> tr("android.update.protocol_newer")
+            protocolVersion < SummonApiClient.PROTOCOL_VERSION -> tr("mobile.error.protocol_waiting_service")
             else -> null
         }
 
@@ -214,7 +214,7 @@ data class SummonUserProfile(
 
 data class SummonConnectionSettings(
     val baseURL: String = "",
-    val userName: String = "本地账户",
+    val userName: String = "",
     val hubUsername: String? = null,
     val activeNodeID: String? = null,
     // Keystore and offline data keep their local identifier when the Hub moves.
@@ -233,7 +233,7 @@ data class SummonConnectionSettings(
     companion object {
         fun parse(json: SummonJson): SummonConnectionSettings = SummonConnectionSettings(
             baseURL = json["baseURL"].string ?: "",
-            userName = json["userName"].string?.ifBlank { "本地账户" } ?: "本地账户",
+            userName = json["userName"].string.orEmpty(),
             hubUsername = json["hubUsername"].string,
             activeNodeID = json["activeNodeID"].string,
             localStorageID = json["localStorageID"].string,

@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 globalThis.window = globalThis;
+Object.defineProperty(globalThis, 'navigator', {
+  configurable: true, value: { language: 'zh-CN', languages: ['zh-CN'] },
+});
 const noop = () => {};
 
 const listeners = {};

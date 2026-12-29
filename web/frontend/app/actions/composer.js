@@ -2,6 +2,7 @@ import { chooseAttachments, removeAttachment, uploadAttachment } from '../attach
 import { openModal, refresh, render, toast } from '../commands.js';
 import { insertInlineMention } from '../composer.js';
 import { $, esc, formatTime } from '../dom.js';
+import { t } from '../i18n.js';
 import { nameOf } from '../identity.js';
 import { closeDigest, digestMessage } from '../hub-digest.js';
 import { closeImageLightbox, openImageLightbox, stepImageLightbox, syncCarouselState } from '../media.js';
@@ -36,7 +37,7 @@ export const composerActions = {
     if (!roomId || roomId !== ui.roomId || !id || id.startsWith('local-')) return;
     const message = digestMessage(id) || mergedRoomMessages(roomId,ui.messages).find(item => item.id === id && !item._delivery);
     if (message?.card) { closeDigest(); ui.hubCrossReply = null; ui.draftIdeaTweak = null; }
-    ui.draftReplies[composerKey(roomId)] = message ?? { id,roomId,content:'原消息' };
+    ui.draftReplies[composerKey(roomId)] = message ?? { id, roomId, content: t('web.messages.quoted_message') };
     persistClientSession();
     render(); $('#message-input')?.focus(); return;
   },
@@ -78,9 +79,9 @@ export const composerActions = {
     const text = ui.messages.map(message => nameOf(message.senderId) + ' · ' + formatTime(message.createdAt,true) + '\n' + message.content).join('\n\n');
     try {
       await navigator.clipboard.writeText(text);
-      return toast('已复制当前加载的会话文字');
+      return toast(t('web.actions.copied_conversation'));
     } catch {
-      return openModal('复制已加载的会话文字', '', `<textarea class="execution-output" rows="10" aria-label="已加载的会话文字" readonly>${esc(text)}</textarea>`);
+      return openModal(t('web.actions.copy_conversation_modal'), '', `<textarea class="execution-output" rows="10" aria-label="${esc(t('web.actions.copy_conversation_modal'))}" readonly>${esc(text)}</textarea>`);
     }
   },
 };
@@ -98,7 +99,7 @@ export const mediaActions = {
   async 'copy-code'({ element }) {
     const code = element.closest('.code-block')?.querySelector('pre code')?.textContent || '';
     await navigator.clipboard?.writeText(code);
-    const before = element.textContent; element.textContent = '✓ 已复制';
+    const before = element.textContent; element.textContent = t('web.actions.copied_code_badge');
     setTimeout(() => { if (element.isConnected) element.textContent = before; }, 1400);
     return;
   },
@@ -109,7 +110,7 @@ export const mediaActions = {
     const contentEl = element.closest('.bubble-column')?.querySelector('.message-content');
     const text = raw || contentEl?.innerText || contentEl?.textContent || '';
     await navigator.clipboard?.writeText(text);
-    return toast('已复制消息文字');
+    return toast(t('web.actions.copied_message'));
   },
   'preview-image'({ element }) {
     let items = [];
@@ -117,7 +118,7 @@ export const mediaActions = {
       try { items = JSON.parse(element.dataset.gallery); } catch {}
     }
     if (!Array.isArray(items) || !items.length) {
-      items = [{ src: element.dataset.src, download: element.dataset.download || element.dataset.src, name: element.dataset.name || '图片预览' }];
+      items = [{ src: element.dataset.src, download: element.dataset.download || element.dataset.src, name: element.dataset.name || t('chat.image_preview') }];
     }
     const idx = Math.max(0, Math.min(items.length - 1, Number(element.dataset.index) || 0));
     openImageLightbox(items, idx);

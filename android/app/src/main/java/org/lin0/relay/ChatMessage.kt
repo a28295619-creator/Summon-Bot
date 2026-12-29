@@ -165,7 +165,7 @@ private fun MessageQuote(
                 )
             }
         } else {
-            TextButton(onClick = { actions.reference = SummonReference("event", id) }) { Text("查看引用的消息") }
+            TextButton(onClick = { actions.reference = SummonReference("event", id) }) { Text(tr("mobile.chat.view_quoted_message")) }
         }
     }
 }
@@ -248,7 +248,7 @@ private fun MessageMentions(
 
     if (!expansion.showMentions) {
         val firstName = store.name(topMentions[0])
-        val label = if (isAllMembers) "@全体成员（${topMentions.size} 人）" else "@$firstName 等 ${topMentions.size} 人"
+        val label = if (isAllMembers) tr("mobile.chat.mention_all", "count" to topMentions.size) else tr("mobile.chat.mention_group", "name" to firstName, "count" to topMentions.size)
         Surface(
             shape = CircleShape,
             color = palette.surface.copy(alpha = 0.85f),
@@ -292,7 +292,7 @@ private fun MessageMentions(
                 modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { expansion.showMentions = false },
             ) {
                 Text(
-                    "收起 ▴",
+                    tr("common.collapse") + " ▴",
                     style = MaterialTheme.typography.labelSmall,
                     color = palette.textSecondary,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -327,7 +327,7 @@ private fun MessageBubble(
     ) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (message.compact && message.prompt == null) {
-                val compactTitle = if (message.isOwn) "画布 / 页面调整指令" else "${store.name(message)} · 页面操作记录"
+                val compactTitle = if (message.isOwn) tr("mobile.chat.canvas_command_own") else tr("mobile.chat.canvas_log_bot", "name" to (store.name(message)))
                 val preview = messageSummary(message)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -353,7 +353,10 @@ private fun MessageBubble(
                     }
                 }
                 if (expansion.showCompactBody) {
-                    if (message.content.isNotEmpty()) {
+                    val platformText = message.platformBody()
+                    if (platformText != null) {
+                        Text(platformText, style = MaterialTheme.typography.bodyMedium)
+                    } else if (message.content.isNotEmpty()) {
                         MarkdownMessageContent(
                             text = message.content,
                             color = if (message.isOwn) palette.userBubbleText else MaterialTheme.colorScheme.onSurface,
@@ -366,7 +369,10 @@ private fun MessageBubble(
                     TechnicalDetails(message, expansion, openLink)
                 }
             } else {
-                if (message.content.isNotEmpty()) {
+                val platformText = message.platformBody()
+                if (platformText != null) {
+                    Text(platformText, style = MaterialTheme.typography.bodyMedium)
+                } else if (message.content.isNotEmpty()) {
                     MarkdownMessageContent(
                         text = message.content,
                         color = if (message.isOwn) palette.userBubbleText else MaterialTheme.colorScheme.onSurface,
@@ -396,7 +402,7 @@ private fun TechnicalDetails(
         }
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
-                if (expansion.showDetails) "▾ 收起技术明细" else "▸ 展开技术明细",
+                if (expansion.showDetails) "▾ " + tr("mobile.chat.details_collapse") else "▸ " + tr("mobile.chat.details_expand"),
                 style = MaterialTheme.typography.labelSmall,
                 color = palette.textSecondary,
                 modifier = Modifier
@@ -439,7 +445,7 @@ private fun Acknowledgments(store: SummonStore, message: SummonMessage) {
                 ) {
                     Icon(Icons.Filled.Check, null, tint = palette.ok, modifier = Modifier.size(11.dp))
                     Text(
-                        ack.label,
+                        ack.label.ifBlank { tr("mobile.chat.ack_received") },
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                         color = palette.ok,
                     )
@@ -467,7 +473,7 @@ private fun HandoffDetails(store: SummonStore, attachedHandoffs: List<SummonTask
         ) {
             Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    (if (expansion.showHandoffs) "▾ 收起" else "▸ 查看") + "协作过程（${attachedHandoffs.size} 条内部交接）",
+                    (if (expansion.showHandoffs) "▾ " + tr("common.collapse") else "▸ " + tr("common.view")) + tr("mobile.chat.handoffs_count", "count" to attachedHandoffs.size),
                     style = MaterialTheme.typography.labelSmall,
                     color = palette.textSecondary,
                     modifier = Modifier
@@ -515,7 +521,7 @@ private fun MessageFiles(store: SummonStore, message: SummonMessage, actions: Me
         extractChatMediaItems(message)
     }
     val fileAttachments = remember(message.id, message.attachments) {
-        message.attachments.filter { !it.isImage || it.resolvedPreviewPath == null }
+        message.attachments.filter { it.uiPack.obj != null || !it.isImage || it.resolvedPreviewPath == null }
     }
     val nonImageRefs = remember(message.id, message.references) {
         message.references.filterNot { ref ->
@@ -525,7 +531,22 @@ private fun MessageFiles(store: SummonStore, message: SummonMessage, actions: Me
     if (mediaItems.isNotEmpty()) {
         ChatMediaGallery(store, mediaItems)
     }
-    fileAttachments.forEach { AttachmentRow(store, it) }
+    val language = LocalSummonLanguage.current
+    val account = language.originAccount()
+    val node = store.activeNodeID
+    fileAttachments.forEach { attachment ->
+        if (attachment.uiPack.obj != null) {
+            val tag = PackHeader.parse(attachment.uiPack)?.locale
+            Text("🌐 " + tr("protect.lang.personal_badge") + (tag?.let { " · " + languageName(it) } ?: ""))
+        }
+        AttachmentRow(store, attachment)
+        if (attachment.uiPack.obj != null) {
+            androidx.compose.material3.OutlinedButton(
+                enabled = !attachment.staged && !attachment.unavailable && store.protocolReady,
+                onClick = { language.open(message, attachment, account, node) },
+            ) { Text(tr("protect.preview.open_action")) }
+        }
+    }
     nonImageRefs.forEach { item ->
         Surface(
             shape = CircleShape,
@@ -558,21 +579,21 @@ private fun MessageDelivery(
                 trackColor = palette.textSecondary.copy(alpha = 0.18f),
             )
         } else {
-            Text(pending.error ?: "保存状态待确认", color = palette.warn, style = MaterialTheme.typography.labelSmall)
+            Text(pending.error ?: tr(pending.localErrorKey ?: "mobile.chat.pending_receipt_unconfirmed"), color = palette.warn, style = MaterialTheme.typography.labelSmall)
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (pending.status == "rejected") {
                     TextButton(onClick = {
                         try { store.restoreRejectedMessage(pending) }
                         catch (failure: Exception) { actions.error = failure.localizedMessage }
-                    }) { Text("转回草稿") }
+                    }) { Text(tr("mobile.chat.restore_to_draft")) }
                 } else {
                     TextButton(
                         enabled = store.protocolReady && roomID !in store.sendingRoomIDs,
                         onClick = { scope.launch { store.retryMessage(pending.clientID) } },
-                    ) { Text("查询并重试") }
+                    ) { Text(tr("mobile.chat.check_and_retry")) }
                 }
                 TextButton(onClick = { store.discardPendingMessage(pending) }) {
-                    Text("取消", color = palette.textSecondary)
+                    Text(tr("common.cancel"), color = palette.textSecondary)
                 }
             }
         }
@@ -586,10 +607,10 @@ private fun MessageMenu(
     context: Context, scope: CoroutineScope, clipboard: ClipboardManager, actions: MessageActions, onReply: () -> Unit,
 ) {
     DropdownMenu(actions.menu, { actions.menu = false }) {
-        if (room != null && !room.isArchived) DropdownMenuItem(text = { Text("回复") }, onClick = { actions.menu = false; onReply() })
+        if (room != null && !room.isArchived) DropdownMenuItem(text = { Text(tr("chat.reply")) }, onClick = { actions.menu = false; onReply() })
         if (room != null && !room.isArchived && store.protocolReady) {
             val pinned = ref in room.pins
-            DropdownMenuItem(text = { Text(if (pinned) "取消置顶" else "置顶") }, onClick = {
+            DropdownMenuItem(text = { Text(if (pinned) tr("room.unpin") else tr("room.pinned")) }, onClick = {
                 actions.menu = false
                 scope.launch {
                     try { store.setPin(ref, room, pinned); actions.error = null }
@@ -598,8 +619,8 @@ private fun MessageMenu(
             })
         }
         if (message.content.isNotEmpty()) {
-            DropdownMenuItem(text = { Text("复制") }, onClick = { actions.menu = false; clipboard.setText(AnnotatedString(message.content)) })
-            DropdownMenuItem(text = { Text("分享") }, onClick = { actions.menu = false; shareText(context, message.content) })
+            DropdownMenuItem(text = { Text(tr("common.copy")) }, onClick = { actions.menu = false; clipboard.setText(AnnotatedString(message.content)) })
+            DropdownMenuItem(text = { Text(tr("mobile.chat.share")) }, onClick = { actions.menu = false; shareText(context, message.content) })
         }
     }
 }

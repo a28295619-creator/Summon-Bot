@@ -48,7 +48,7 @@ private class FieldOverview(
                     store.loadFieldOverview()
                     error = null
                 } catch (failure: Exception) {
-                    error = failure.localizedMessage ?: "读取后台动态失败"
+                    error = failure.localizedMessage ?: tr("mobile.field.load_failed")
                 } finally {
                     loading = false
                 }
@@ -57,30 +57,30 @@ private class FieldOverview(
     }
 
     fun tensionTypeLabel(type: String): String = when (type) {
-        "cognitive" -> "认知"
-        "action" -> "动作"
-        "interaction" -> "交互"
+        "cognitive" -> tr("mobile.field.kind_cognitive")
+        "action" -> tr("mobile.field.kind_action")
+        "interaction" -> tr("mobile.field.kind_interaction")
         else -> ""
     }
 
     fun mandateStatusLabel(status: String): String = when (status) {
-        "draft" -> "待确认"
-        "active" -> "生效中"
-        "paused" -> "已暂停"
-        "revoked" -> "已撤销"
-        "expired" -> "已过期"
-        "superseded" -> "已替代"
-        else -> status.ifBlank { "未知" }
+        "draft" -> tr("mobile.field.status_draft")
+        "active" -> tr("mobile.field.status_active")
+        "paused" -> tr("mobile.field.status_paused")
+        "revoked" -> tr("mobile.field.status_revoked")
+        "expired" -> tr("mobile.field.status_expired")
+        "superseded" -> tr("mobile.field.status_superseded")
+        else -> status.ifBlank { tr("mobile.field.status_unknown") }
     }
 
     fun domainLabel(domain: String): String = when (domain) {
-        "external.watch" -> "外部追踪"
-        "capability" -> "能力与引擎"
-        "team.reflect" -> "团队复盘"
-        "personal.rhythm" -> "个人节奏"
-        "host.onboarding" -> "初始配置"
-        "room.work" -> "群内协作"
-        else -> domain.ifBlank { "事项" }
+        "external.watch" -> tr("mobile.field.domain_watch")
+        "capability" -> tr("mobile.field.domain_capability")
+        "team.reflect" -> tr("mobile.field.domain_reflect")
+        "personal.rhythm" -> tr("mobile.field.domain_rhythm")
+        "host.onboarding" -> tr("mobile.field.domain_onboarding")
+        "room.work" -> tr("mobile.field.domain_room_work")
+        else -> domain.ifBlank { tr("mobile.field.domain_fallback") }
     }
 }
 
@@ -112,7 +112,7 @@ internal fun FieldOverviewScreen(
         val pulse = overview["recent_pulse"].array.orEmpty()
         val wakeStats = overview["wake_stats"]
         val proactive = if (overview["proactive_settings"].obj != null) overview["proactive_settings"] else store.proactiveSettings
-        SummonDetailsPage("后台运行诊断", onBack, embedded = embedded) {
+        SummonDetailsPage(tr("mobile.settings.diagnostics_entry"), onBack, embedded = embedded) {
             form.error?.let { SummonError(it) }
             Preferences(wakeStats, cogSummary, budgetLedger, proactive)
             Experiments(activeExperiments)
@@ -123,7 +123,7 @@ internal fun FieldOverviewScreen(
             Subscriptions(subscriptions)
             RecentDecisions(recentDecisions)
             if (pulse.isNotEmpty()) {
-                Text("脱敏跨群状态信号", style = MaterialTheme.typography.titleMedium)
+                Text(tr("mobile.field.cross_room_signals"), style = MaterialTheme.typography.titleMedium)
                 pulse.forEach { item ->
                     Text(
                         item["summary"].string ?: item["tag"].string.orEmpty(),
@@ -159,24 +159,24 @@ private fun FieldOverview.Preferences(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("自主运行与勿扰控制", style = MaterialTheme.typography.titleSmall)
+                Text(tr("mobile.field.autonomy_section"), style = MaterialTheme.typography.titleSmall)
                 Text(
-                    "近 1 小时轻瞄 ${wakeStats["glances_last_hour"].int ?: 0} 次 · 后台处理 ${wakeStats["private_mains_last_hour"].int ?: 0} 次 · 熔断：${if (wakeStats["tripped"].bool == true) "冷却中" else "正常"}",
+                    tr("mobile.field.wake_summary_line", "glances" to (wakeStats["glances_last_hour"].int ?: 0), "privateRuns" to (wakeStats["private_mains_last_hour"].int ?: 0), "breaker" to (if (wakeStats["tripped"].bool == true) tr("mobile.field.breaker_cooling") else tr("mobile.field.breaker_normal"))),
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.textSecondary,
                 )
                 Text(
-                    "外部事件 ${cogSummary["external_event_tensions"].int ?: 0} · 任务跟进 ${cogSummary["followup_tensions"].int ?: 0} · 自主发现 ${cogSummary["autonomous_discoveries"].int ?: 0} · 影子 ${cogSummary["shadow_decisions"].int ?: 0}",
+                    tr("mobile.field.category_line", "ext" to (cogSummary["external_event_tensions"].int ?: 0), "followup" to (cogSummary["followup_tensions"].int ?: 0), "disc" to (cogSummary["autonomous_discoveries"].int ?: 0), "shadow" to (cogSummary["shadow_decisions"].int ?: 0)),
                     style = MaterialTheme.typography.labelSmall,
                     color = palette.textSecondary,
                 )
                 Text(
-                    "今日自主调用 $todayCalls 次 · 消耗 $todayTokens tok · 在途预留 $activeRes 项",
+                    tr("mobile.field.today_budget_line", "calls" to todayCalls, "tokens" to todayTokens, "reserved" to activeRes),
                     style = MaterialTheme.typography.labelSmall,
                     color = palette.textSecondary,
                 )
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("允许后台隐式发现与主动提醒", style = MaterialTheme.typography.bodyMedium)
+                    Text(tr("mobile.field.allow_discovery_full"), style = MaterialTheme.typography.bodyMedium)
                     Switch(checked = implicitEnabled, onCheckedChange = { checked ->
                         scope.launch {
                             runCatching {
@@ -186,7 +186,7 @@ private fun FieldOverview.Preferences(
                     })
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("L4 影子评估（严格只读，仅记录不执行）", style = MaterialTheme.typography.bodyMedium)
+                    Text(tr("mobile.field.l4_shadow_toggle"), style = MaterialTheme.typography.bodyMedium)
                     Switch(checked = l4ShadowEnabled, onCheckedChange = { checked ->
                         scope.launch {
                             runCatching {
@@ -196,7 +196,7 @@ private fun FieldOverview.Preferences(
                     })
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("全局勿扰（$quietStart–$quietEnd）", style = MaterialTheme.typography.bodyMedium)
+                    Text(tr("mobile.settings.quiet_hours", "start" to quietStart, "end" to quietEnd), style = MaterialTheme.typography.bodyMedium)
                     Switch(checked = quietEnabled, onCheckedChange = { checked ->
                         scope.launch {
                             runCatching {
@@ -220,12 +220,12 @@ private fun FieldOverview.Preferences(
 private fun FieldOverview.Tensions(tensions: List<SummonJson>) {
     with(form) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("正在留心的事项（${tensions.size}）", style = MaterialTheme.typography.titleMedium)
-            TextButton(enabled = !loading, onClick = { reload() }) { Text(if (loading) "刷新中…" else "刷新") }
+            Text(tr("mobile.field.tensions_section", "count" to tensions.size), style = MaterialTheme.typography.titleMedium)
+            TextButton(enabled = !loading, onClick = { reload() }) { Text(if (loading) tr("mobile.models.refreshing") else tr("common.refresh")) }
         }
         if (tensions.isEmpty()) {
             Text(
-                if (loading) "正在读取…" else "当前没有在盯的后台事项，系统保持零定时静默待命。",
+                if (loading) tr("common.loading") else tr("mobile.field.tensions_empty"),
                 style = MaterialTheme.typography.bodySmall,
                 color = palette.textSecondary,
             )
@@ -254,15 +254,15 @@ private fun FieldOverview.Tensions(tensions: List<SummonJson>) {
                                         .onFailure { error = it.localizedMessage }
                                     busyId = null
                                 }
-                            }) { Text("不再盯") }
+                            }) { Text(tr("mobile.field.stop_watching")) }
                         }
                         Text(summary, style = MaterialTheme.typography.bodyMedium)
                         item["wait_reason"].string?.takeIf { it.isNotBlank() }?.let { waitReason ->
-                            Text("等待条件：$waitReason", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+                            Text(tr("mobile.field.wait_condition", "reason" to waitReason), style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
                         }
                         roomId?.let { rid -> store.room(rid) }?.let { targetRoom ->
                             TextButton(onClick = { onBack(); onOpenRoom(targetRoom.id) }) {
-                                Text("群：${targetRoom.name}")
+                                Text(tr("mobile.field.room_button", "name" to targetRoom.name))
                             }
                         }
                     }
@@ -274,9 +274,9 @@ private fun FieldOverview.Tensions(tensions: List<SummonJson>) {
 
 @Composable
 private fun FieldOverview.Mandates(mandates: List<SummonJson>) {
-    Text("常驻自主授权 · Mandates（${mandates.size}）", style = MaterialTheme.typography.titleMedium)
+    Text(tr("mobile.field.mandates_section", "count" to mandates.size), style = MaterialTheme.typography.titleMedium)
     if (mandates.isEmpty()) {
-        Text("暂无常驻自主授权。", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+        Text(tr("mobile.field.mandates_empty"), style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
     } else {
         mandates.forEach { item ->
             val id = item["id"].string.orEmpty()
@@ -288,19 +288,24 @@ private fun FieldOverview.Mandates(mandates: List<SummonJson>) {
             val minutes = item["usage_ledger"]["total_minutes"].double?.toInt() ?: 0
             val freqMax = item["frequency_limit"]["max_per_period"].int
             val freqHrs = item["frequency_limit"]["period_hours"].int
-            val freqLabel = if (freqMax != null && freqHrs != null) "每 ${freqHrs}h 最多 ${freqMax} 次" else "不限频"
+            val freqLabel = if (freqMax != null && freqHrs != null) tr("mobile.field.freq_limit", "hours" to freqHrs, "max" to freqMax) else tr("mobile.field.freq_unlimited")
             val durLimit = item["duration_limit_minutes"].int
-            val durLabel = durLimit?.let { "单次≤${it}m" } ?: "不限时"
+            val durLabel = durLimit?.let { tr("mobile.field.dur_limit", "minutes" to it) } ?: tr("mobile.field.dur_unlimited")
             val validUntil = item["valid_until"].string ?: item["expires_at"].string.orEmpty()
-            val expiryLabel = if (validUntil.isNotBlank()) "到期 ${validUntil.take(10)}" else "长期有效"
+            val expiryLabel = if (validUntil.isBlank()) tr("mobile.field.valid_long_term") else {
+                val day = runCatching {
+                    java.time.LocalDate.parse(validUntil.substringBefore('T')).format(displayDateFormat("yMMMd"))
+                }.getOrDefault(validUntil)
+                tr("mobile.field.valid_until", "date" to day)
+            }
             val maxCost = item["resources"]["max_cost_usd"].double ?: 0.0
             val allowedList = item["allowed_actions"].array.orEmpty().mapNotNull { it.string }
             val forbiddenList = item["forbidden_actions"].array.orEmpty().mapNotNull { it.string }
             val deliveryTarget = item["delivery_target"].string.orEmpty()
             val termsSummary = listOf(
-                if (allowedList.isNotEmpty()) "允许：${allowedList.joinToString("、")}" else "",
-                if (forbiddenList.isNotEmpty()) "禁止：${forbiddenList.joinToString("、")}" else "",
-                if (deliveryTarget.isNotBlank()) "交付至：$deliveryTarget" else "",
+                if (allowedList.isNotEmpty()) tr("mobile.field.allowed_list", "items" to (allowedList.joinToString("、"))) else "",
+                if (forbiddenList.isNotEmpty()) tr("mobile.field.forbidden_list", "items" to (forbiddenList.joinToString("、"))) else "",
+                if (deliveryTarget.isNotBlank()) tr("mobile.field.deliver_to", "target" to deliveryTarget) else "",
             ).filter { it.isNotBlank() }.joinToString(" · ")
             Surface(
                 shape = RoundedCornerShape(14.dp),
@@ -316,7 +321,7 @@ private fun FieldOverview.Mandates(mandates: List<SummonJson>) {
                     if (summary.isNotBlank()) Text(summary, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
                     if (termsSummary.isNotBlank()) Text(termsSummary, style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
                     Text(
-                        "已执行 $runs 次 · $minutes 分钟 · $freqLabel · $durLabel · $expiryLabel · ${if (maxCost > 0.0) String.format("预算上限 $%.2f", maxCost) else "禁止额外付费"}",
+                        tr("mobile.field.mandate_stats_line", "runs" to runs, "minutes" to minutes, "freq" to freqLabel, "dur" to durLabel, "expiry" to expiryLabel, "cost" to (if (maxCost > 0.0) tr("mobile.field.budget_cap", "amount" to String.format(activeStrings.locale, "%.2f", maxCost)) else tr("mobile.field.no_extra_paid"))),
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.textSecondary,
                     )
@@ -341,7 +346,7 @@ private fun FieldOverview.MandateActions(id: String, version: Int?, status: Stri
                         }.onFailure { error = it.localizedMessage }
                         busyId = null
                     }
-                }) { Text("确认授权") }
+                }) { Text(tr("mobile.protect.mandate.confirm")) }
             }
             if (status == "active") {
                 TextButton(enabled = busyId != id, onClick = {
@@ -353,7 +358,7 @@ private fun FieldOverview.MandateActions(id: String, version: Int?, status: Stri
                         }.onFailure { error = it.localizedMessage }
                         busyId = null
                     }
-                }) { Text("暂停") }
+                }) { Text(tr("mobile.protect.mandate.pause")) }
             }
             if (status == "paused") {
                 Button(enabled = busyId != id, onClick = {
@@ -365,7 +370,7 @@ private fun FieldOverview.MandateActions(id: String, version: Int?, status: Stri
                         }.onFailure { error = it.localizedMessage }
                         busyId = null
                     }
-                }) { Text("恢复") }
+                }) { Text(tr("mobile.protect.mandate.resume")) }
             }
             if (status == "draft" || status == "active" || status == "paused") {
                 TextButton(enabled = busyId != id, onClick = {
@@ -377,7 +382,7 @@ private fun FieldOverview.MandateActions(id: String, version: Int?, status: Stri
                         }.onFailure { error = it.localizedMessage }
                         busyId = null
                     }
-                }) { Text("撤销") }
+                }) { Text(tr("mobile.protect.mandate.revoke")) }
             }
         }
     }
@@ -386,13 +391,13 @@ private fun FieldOverview.MandateActions(id: String, version: Int?, status: Stri
 @Composable
 private fun FieldOverview.Ideas(ideas: List<SummonJson>) {
     with(form) {
-        Text("后台建议 · Ideas（${ideas.size}）", style = MaterialTheme.typography.titleMedium)
+        Text(tr("mobile.field.ideas_section", "count" to ideas.size), style = MaterialTheme.typography.titleMedium)
         if (ideas.isEmpty()) {
-            Text("暂无新的后台改进建议。", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+            Text(tr("mobile.field.ideas_empty"), style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
         } else {
             ideas.forEach { item ->
                 val id = item["id"].string.orEmpty()
-                val title = item["title"].string ?: "协作建议"
+                val title = item["title"].string ?: tr("mobile.field.idea_fallback")
                 val summary = item["summary"].string.orEmpty()
                 val suggested = item["suggested_action"].string.orEmpty()
                 Surface(
@@ -404,7 +409,7 @@ private fun FieldOverview.Ideas(ideas: List<SummonJson>) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(title, style = MaterialTheme.typography.titleSmall)
                         if (summary.isNotBlank()) Text(summary, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
-                        if (suggested.isNotBlank()) Text("建议动作：$suggested", style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
+                        if (suggested.isNotBlank()) Text(tr("mobile.field.suggested_action", "action" to suggested), style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(enabled = busyId != id, onClick = {
                                 busyId = id
@@ -418,7 +423,7 @@ private fun FieldOverview.Ideas(ideas: List<SummonJson>) {
                                     }.onFailure { error = it.localizedMessage }
                                     busyId = null
                                 }
-                            }) { Text("采纳并执行") }
+                            }) { Text(tr("mobile.field.adopt_and_run")) }
                             TextButton(enabled = busyId != id, onClick = {
                                 busyId = id
                                 scope.launch {
@@ -426,7 +431,7 @@ private fun FieldOverview.Ideas(ideas: List<SummonJson>) {
                                         .onFailure { error = it.localizedMessage }
                                     busyId = null
                                 }
-                            }) { Text("稍后") }
+                            }) { Text(tr("mobile.hub.later")) }
                             TextButton(enabled = busyId != id, onClick = {
                                 busyId = id
                                 scope.launch {
@@ -434,7 +439,7 @@ private fun FieldOverview.Ideas(ideas: List<SummonJson>) {
                                         .onFailure { error = it.localizedMessage }
                                     busyId = null
                                 }
-                            }) { Text("忽略") }
+                            }) { Text(tr("mobile.failure.ignore")) }
                         }
                     }
                 }
@@ -446,7 +451,7 @@ private fun FieldOverview.Ideas(ideas: List<SummonJson>) {
 @Composable
 private fun FieldOverview.Experiments(experiments: List<SummonJson>) {
     if (experiments.isEmpty()) return
-    Text("L5 受托实验 · Experiments（${experiments.size}）", style = MaterialTheme.typography.titleMedium)
+    Text(tr("mobile.field.experiments_section", "count" to experiments.size), style = MaterialTheme.typography.titleMedium)
     experiments.forEach { item ->
         val title = item["title"].string ?: item["experiment_id"].string.orEmpty()
         val status = item["status"].string.orEmpty()
@@ -465,7 +470,7 @@ private fun FieldOverview.Experiments(experiments: List<SummonJson>) {
                     Text(if (verdict.isNotBlank()) "$status · $verdict" else status, style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
                 }
                 if (objective.isNotBlank()) Text(objective, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
-                if (observed.isNotBlank()) Text("实测：$observed", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+                if (observed.isNotBlank()) Text(tr("mobile.field.observed_line", "text" to observed), style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
             }
         }
     }
@@ -475,7 +480,7 @@ private fun FieldOverview.Experiments(experiments: List<SummonJson>) {
 private fun FieldOverview.FollowUpActions(actions: List<SummonJson>) {
     if (actions.isEmpty()) return
     with(form) {
-        Text("可恢复后续动作（${actions.size}）", style = MaterialTheme.typography.titleMedium)
+        Text(tr("mobile.field.followups_section", "count" to actions.size), style = MaterialTheme.typography.titleMedium)
         actions.forEach { item ->
             val id = item["id"].string.orEmpty()
             val kind = item["action_kind"].string ?: "action"
@@ -499,11 +504,11 @@ private fun FieldOverview.FollowUpActions(actions: List<SummonJson>) {
                                         .onFailure { error = it.localizedMessage }
                                     busyId = null
                                 }
-                            }) { Text("取消") }
+                            }) { Text(tr("common.cancel")) }
                         }
                     }
                     if (summary.isNotBlank()) Text(summary, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
-                    if (retryReason.isNotBlank()) Text("说明：$retryReason", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+                    if (retryReason.isNotBlank()) Text(tr("mobile.field.note_line", "text" to retryReason), style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
                 }
             }
         }
@@ -513,7 +518,7 @@ private fun FieldOverview.FollowUpActions(actions: List<SummonJson>) {
 @Composable
 private fun FieldOverview.Subscriptions(subscriptions: List<SummonJson>) {
     if (subscriptions.isEmpty()) return
-    Text("外部来源订阅（${subscriptions.size}）", style = MaterialTheme.typography.titleMedium)
+    Text(tr("mobile.field.subscriptions_section", "count" to subscriptions.size), style = MaterialTheme.typography.titleMedium)
     subscriptions.forEach { item ->
         val sourceId = item["source_id"].string.orEmpty()
         val sourceType = item["source_type"].string.orEmpty()
@@ -527,7 +532,7 @@ private fun FieldOverview.Subscriptions(subscriptions: List<SummonJson>) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(sourceId, style = MaterialTheme.typography.titleSmall)
-                    Text(if (item["enabled"].bool == false) "已停用" else sourceType, style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+                    Text(if (item["enabled"].bool == false) tr("common.disabled") else sourceType, style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
                 }
                 if (desc.isNotBlank()) Text(desc, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
             }
@@ -538,7 +543,7 @@ private fun FieldOverview.Subscriptions(subscriptions: List<SummonJson>) {
 @Composable
 private fun FieldOverview.RecentDecisions(decisions: List<SummonJson>) {
     if (decisions.isEmpty()) return
-    Text("近期认知决策与校正（${minOf(decisions.size, 10)}）", style = MaterialTheme.typography.titleMedium)
+    Text(tr("mobile.field.decisions_section", "count" to (minOf(decisions.size, 10))), style = MaterialTheme.typography.titleMedium)
     decisions.take(10).forEach { item ->
         val isShadow = item["shadow"].bool == true
         val dType = item["decision_type"].string ?: "reflection"
@@ -552,8 +557,8 @@ private fun FieldOverview.RecentDecisions(decisions: List<SummonJson>) {
         ) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("${if (isShadow) "影子" else "正式"} · $dType", style = MaterialTheme.typography.labelMedium)
-                    if (outcomes > 0) Text("已校正 $outcomes", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+                    Text("${if (isShadow) tr("mobile.field.mode_shadow") else tr("mobile.field.mode_live")} · $dType", style = MaterialTheme.typography.labelMedium)
+                    if (outcomes > 0) Text(tr("mobile.field.calibrated_count", "count" to outcomes), style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
                 }
                 if (rationale.isNotBlank()) Text(rationale, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
             }

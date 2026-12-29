@@ -192,7 +192,7 @@ class AvatarActor {
       if (!slot.el.isConnected) continue;
       if (slot.preview) anyPreview = true;
       if (slot.followPointer) anyFollow = true;
-      if (slot.requestedState && slot.requestedState !== 'idle') desired = slot.requestedState;
+      if (desired !== 'sleep' && slot.requestedState && slot.requestedState !== 'idle') desired = slot.requestedState;
     }
     this.preview = anyPreview;
     this.followPointer = anyFollow;
@@ -313,6 +313,9 @@ class AvatarActor {
     this.time += dt;
     if (!this.paletteSettled) this.paintPalette();
     if (this.completedUntil && this.time >= this.completedUntil) {
+      if (this.requested === 'idle' && [...this.slots].some(s => s.el.isConnected && s.el.closest('[data-completing]'))) {
+        requestCompletionRefresh();
+      }
       this.completedUntil = 0;
       this.changeMotion(this.requested, this.requested === 'work' ? WORK_SCHEDULE.morph : null, clock);
     }
@@ -362,15 +365,25 @@ class AvatarActor {
 }
 
 // ==================== MAIN ANIMATION LOOP (PER-ACTOR SLEEP, ZERO CONTAGION) ====================
+let completionRefresh = 0;
+function requestCompletionRefresh() {
+  if (completionRefresh) return;
+  completionRefresh = requestAnimationFrame(() => {
+    completionRefresh = 0;
+    document.dispatchEvent(new Event('summon-avatar-completed'));
+  });
+}
+
 const FRAME_INTERVAL_MS = 1000 / WORK_SCHEDULE.fps;
 
 function collectVisibleSlots(actorId, actor, now) {
   const targetSlots = [];
   let connectedCount = 0;
+  const before = actor.slots.size;
   for (const slot of actor.slots) {
     if (!slot.el.isConnected) {
       actor.slots.delete(slot);
-      if (slot.slotKey) {
+      if (slot.slotKey && ![...actor.slots].some(other => other.slotKey === slot.slotKey && other.el.isConnected)) {
         actor.slotKeys.delete(slot.slotKey);
         if (slotKeyIndex.get(slot.slotKey) === actorId) slotKeyIndex.delete(slot.slotKey);
       }
@@ -381,6 +394,7 @@ function collectVisibleSlots(actorId, actor, now) {
     connectedCount++;
     if (visibleSlots.has(slot)) targetSlots.push(slot);
   }
+  if (connectedCount && actor.slots.size !== before) actor.syncRequestedFromSlots();
   if (!connectedCount && now - actor.seen > 5000) {
     actor.dispose();
     actors.delete(actorId);
@@ -545,6 +559,11 @@ function installMotionListeners(redrawAllForTheme) {
       const clock = performance.now() / 1000;
       for (const actor of actors.values()) {
         actor.resetAim();
+        if (actor.completedUntil && actor.requested === 'idle') {
+          actor.completedUntil = 0;
+          actor.changeMotion('idle', 0, clock);
+          requestCompletionRefresh();
+        }
         const targets = [...actor.slots].filter(s => s.el.isConnected);
         if (targets.length) actor.drawAndBlit(clock, targets);
       }

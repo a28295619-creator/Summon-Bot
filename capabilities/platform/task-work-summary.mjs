@@ -4,7 +4,7 @@ export function emptyWorkSummary() {
   return { visible: false, tone: 'idle', live: false, title: '', progress: '', detail: '', started_at: null, silent_ms: 0, rail_pct: null };
 }
 
-function visibleSummary({ title, detail, tone = 'warn', live = false, startedAt = null, silentMs = 0, progress = '', railPct = null }) {
+function visibleSummary({ title, detail, ui_hint, tone = 'warn', live = false, startedAt = null, silentMs = 0, progress = '', railPct = null }) {
   return {
     visible: true,
     tone,
@@ -12,6 +12,7 @@ function visibleSummary({ title, detail, tone = 'warn', live = false, startedAt 
     title: cleanText(title, 60),
     progress,
     detail: cleanDisplayText(detail, 90),
+    ...(ui_hint ? { ui_hint } : {}),
     started_at: startedAt,
     silent_ms: quantizeSilentMs(silentMs),
     rail_pct: railPct,
@@ -63,6 +64,7 @@ function untrackedSummary(displayed, liveExecutions, activities, actorLabel, liv
   return visibleSummary({
     title: displayed.length > 1 ? `${displayed.length} 项进行中` : botName,
     detail,
+    ui_hint: live && !execution?.work_summary && (execution?.live_progress ? execution.ui_hint : activity?.ui_hint),
     tone: live ? 'ok' : 'warn',
     live,
     startedAt: live ? startedAt : null,
@@ -82,29 +84,38 @@ function workingDetail(task, execution, activity, actorLabel) {
   const multipleSessions = (task.liveness?.live_sessions || []).filter(s => s.is_heavy).length > 1;
 
   // A task-wide synthesis must never be attributed to a single actor.
-  if ((fresh || multipleSessions) && task.live_summary) return task.live_summary;
+  if ((fresh || multipleSessions) && task.live_summary) return { detail: task.live_summary };
   if (task.liveness?.active_bot_id && task.liveness?.activity_text) {
     const { active_bot_id, activity_text } = task.liveness;
-    return active_bot_id === 'user' ? activity_text : actorDetail(actorLabel, active_bot_id, activity_text);
+    return {
+      detail: active_bot_id === 'user' ? activity_text : actorDetail(actorLabel, active_bot_id, activity_text),
+      ui_hint: task.liveness.ui_hint,
+    };
   }
   if (execution) {
     const text = cleanDisplayText(execution.work_summary || execution.live_progress || '运行中', 80);
-    return actorDetail(actorLabel, execution.execution_actor?.id || execution.bot_id, text);
+    return {
+      detail: actorDetail(actorLabel, execution.execution_actor?.id || execution.bot_id, text),
+      ui_hint: !execution.work_summary && execution.live_progress && execution.ui_hint,
+    };
   }
-  if (task.live_summary) return task.live_summary;
-  if (activity) return actorDetail(actorLabel, activity.bot_id, cleanDisplayText(activity.text || '处理中', 80));
-  return task.progress?.current_step_title || '推进中';
+  if (task.live_summary) return { detail: task.live_summary };
+  if (activity) return {
+    detail: actorDetail(actorLabel, activity.bot_id, cleanDisplayText(activity.text || '处理中', 80)),
+    ui_hint: activity.ui_hint,
+  };
+  return { detail: task.progress?.current_step_title || '推进中' };
 }
 
 function workingSummary(primary, activeCount, execution, activity, actorLabel) {
   const progress = activeCount > 1 ? {} : goalProgressOf(primary);
-  const detail = workingDetail(primary, execution, activity, actorLabel);
+  const { detail, ui_hint } = workingDetail(primary, execution, activity, actorLabel);
   const startedAt = Date.parse(
     execution?.created_at || primary.liveness?.live_sessions?.[0]?.started_at || primary.created_at || 0,
   ) || null;
   return visibleSummary({
     title: activeCount > 1 ? `${activeCount} 条主线并行` : primary.title,
-    detail, tone: 'ok', live: true, startedAt, ...progress,
+    detail, ui_hint, tone: 'ok', live: true, startedAt, ...progress,
   });
 }
 

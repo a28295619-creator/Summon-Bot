@@ -51,10 +51,9 @@ data class RoomCanvasRuntimeBundle(
 
         private const val DEFAULT_CSP =
             "default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob:; style-src 'unsafe-inline' blob:; img-src data: blob:; media-src blob:; font-src data: blob:; connect-src 'none'; form-action 'none';"
-        private const val DEFAULT_FALLBACK_HTML =
-            "<!doctype html><html><head><meta charset=\"utf-8\"></head><body><p>Canvas runtime bundle unavailable.</p></body></html>"
+        private const val DEFAULT_FALLBACK_HTML = ""
 
-        fun themeSnapshot(isDark: Boolean): SummonJson {
+        fun themeSnapshot(isDark: Boolean, workbench: Boolean): SummonJson {
             val vars = if (isDark) {
                 mapOf(
                     "--bg" to SummonJson.Str("#0B0C10"),
@@ -82,7 +81,15 @@ data class RoomCanvasRuntimeBundle(
                     "--summon-canvas-fab-bottom" to SummonJson.Str("0px"),
                 )
             }
-            return SummonJson.obj("dark" to SummonJson.Bool(isDark), "vars" to SummonJson.Obj(vars))
+            val strings = activeStrings
+            return SummonJson.Obj(buildMap {
+                put("dark", SummonJson.Bool(isDark))
+                put("vars", SummonJson.Obj(vars))
+                put("locale", SummonJson.Str(strings.tag))
+                if (workbench) put("workbenchStrings", SummonJson.Obj(
+                    strings.workbenchStrings.mapValues { SummonJson.Str(it.value) }
+                ))
+            })
         }
 
         fun jsonLiteral(value: SummonJson): String {
@@ -137,15 +144,15 @@ data class RoomCanvasRuntimeBundle(
         private val HEAD_OPEN_RE = Regex("<head[^>]*>", RegexOption.IGNORE_CASE)
         private val VIEWPORT_META_RE = Regex("<meta[^>]+name\\s*=\\s*[\"']?viewport[\"']?", RegexOption.IGNORE_CASE)
 
-        fun injectHTML(context: Context, rawHtml: String, mountId: String, isDark: Boolean): String {
+        fun injectHTML(context: Context, rawHtml: String, mountId: String, theme: SummonJson): String {
             val bundle = load(context)
             val cspMeta = """<meta http-equiv="Content-Security-Policy" content="${bundle.csp}">"""
             val mountLiteral = jsonLiteral(SummonJson.Str(mountId))
-            val themeLiteral = jsonLiteral(themeSnapshot(isDark))
+            val themeLiteral = jsonLiteral(theme)
             val sdkBody = bundle.sdkTemplate
                 .replace("__SUMMON_MOUNT_ID__", mountLiteral)
-                .replace("__SUMMON_INITIAL_THEME__", themeLiteral)
                 .replace("__SUMMON_TRANSPORT__", "\"android\"")
+                .replace("__SUMMON_INITIAL_THEME__", themeLiteral)
             val sdkTag = "<script>\n$PARK_GUARD\n</script>\n<script>\n$sdkBody\n</script>"
             val viewportMeta = if (VIEWPORT_META_RE.containsMatchIn(rawHtml)) {
                 ""
@@ -194,8 +201,8 @@ class RoomCanvasPendingSend(
         deferred.complete(Result.success(value))
     }
 
-    fun reject(reason: String) {
-        deferred.complete(Result.failure(SummonApiException(reason)))
+    fun reject(reason: String, status: Int? = null) {
+        deferred.complete(Result.failure(SummonApiException(reason, status)))
     }
 }
 
@@ -204,6 +211,7 @@ data class RoomCanvasRpcResponse(
     val result: SummonJson? = null,
     val binaryBytes: ByteArray? = null,
     val error: String? = null,
+    val status: Int = 0,
 )
 
 internal fun canvasScopeKey(store: SummonStore, room: SummonRoom?, live: Boolean = true): String {
@@ -264,7 +272,7 @@ class RoomCanvasController(
         private set
     var mountReady by mutableStateOf(false)
         private set
-    var mountProgressText by mutableStateOf("正在读取画布…")
+    var mountProgressText by mutableStateOf(tr("mobile.canvas.loading_read"))
         private set
     var crashNotice by mutableStateOf<String?>(null)
         private set
@@ -369,6 +377,8 @@ class RoomCanvasController(
     private var readyTimerJob: Job? = null
     private var toastJob: Job? = null
     private var isDarkSnapshot = false
+    private var stringsSnapshot: SummonStrings? = null
+    private var mountedWorkbench = false
     internal var pushEventToWebView: ((String, SummonJson) -> Unit)? = null
 
     init {
@@ -462,7 +472,7 @@ class RoomCanvasController(
                     writeBootSentinel(skey, null)
                     mode = "chat"
                     activeFile = target
-                    crashNotice = "上次加载画布「$target」时异常中断，已自动安全打开群聊。"
+                    crashNotice = tr("mobile.canvas.crash_recovered", "file" to target)
                 } else {
                     pendingOpen = PendingOpen(target)
                     activeFile = target
@@ -476,8 +486,10 @@ class RoomCanvasController(
     }
 
     fun updateTheme(isDark: Boolean) {
-        if (isDarkSnapshot == isDark) return
+        val strings = activeStrings
+        if (isDarkSnapshot == isDark && stringsSnapshot === strings) return
         isDarkSnapshot = isDark
+        stringsSnapshot = strings
         themeDirty = true
         flushEvents()
     }
@@ -491,7 +503,7 @@ class RoomCanvasController(
     private fun flushEvents() {
         if (!isCanvasActive || coveredByDetails || !mountReady) return
         val send = pushEventToWebView ?: return
-        if (themeDirty) send("theme.changed", RoomCanvasRuntimeBundle.themeSnapshot(isDarkSnapshot))
+        if (themeDirty) send("theme.changed", RoomCanvasRuntimeBundle.themeSnapshot(isDarkSnapshot, mountedWorkbench))
         if (dataDirty) send("data.changed", SummonJson.obj("roomId" to SummonJson.Str(roomID)))
         themeDirty = false
         dataDirty = false
@@ -587,7 +599,7 @@ class RoomCanvasController(
                 if (createRequested) {
                     createRequested = false
                     if (confirmedEmpty) createWorkbench(store, wsId)
-                    else showToast("群内已有画布，未套用模板")
+                    else showToast(tr("mobile.canvas.toast_already_exists"))
                 }
             } catch (error: CancellationException) {
                 throw error
@@ -601,8 +613,8 @@ class RoomCanvasController(
                         return@launch
                     }
                     createRequested = false
-                    if (reloadPending && catalogError == null) showToast("暂时无法检查目录，确认后将刷新画布")
-                    catalogError = error.localizedMessage ?: "探测画布失败"
+                    if (reloadPending && catalogError == null) showToast(tr("mobile.canvas.toast_catalog_retry"))
+                    catalogError = error.localizedMessage ?: tr("mobile.canvas.err_probe_failed")
                     failedAtMs = System.currentTimeMillis()
                     retryJob = scope.launch { delay(2500L); probe(store, force = true) }
                 }
@@ -682,7 +694,7 @@ class RoomCanvasController(
         discardPage(store)
         files = emptyList()
         catalogChecked = false
-        catalogError = "画布访问权限已失效"
+        catalogError = tr("mobile.canvas.err_access_expired")
         checkedAtMs = 0L
         pendingOpen = null
         createRequested = false
@@ -827,12 +839,12 @@ class RoomCanvasController(
         if (homeIsCanvas && homeFile == target) {
             homeIsCanvas = false
             writeHomePref(skey, "chat", target)
-            showToast("已恢复「群聊」为本端默认首页")
+            showToast(tr("mobile.canvas.toast_home_chat"))
         } else {
             homeIsCanvas = true
             homeFile = target
             writeHomePref(skey, "canvas", target)
-            showToast("已设当前画布为本端默认首页")
+            showToast(tr("mobile.canvas.toast_home_canvas"))
         }
     }
 
@@ -848,19 +860,23 @@ class RoomCanvasController(
             try {
                 val html = withContext(Dispatchers.IO) { RoomCanvasRuntimeBundle.load(context).workbenchHtml }
                 if (!current(store) || !confirmedEmpty || !store.protocolReady) return@launch
+                if (html.isEmpty()) {
+                    showToast(tr("mobile.canvas.err_template_failed"))
+                    return@launch
+                }
                 store.writeWorkspaceFile(wsId, "canvas/index.html", html, createOnly = true)
                 if (!current(store)) return@launch
                 pendingOpen = PendingOpen("index.html")
                 catalogChecked = false
-                showToast("已套用内置工作台模板，可在群聊设置中改页面")
+                showToast(tr("mobile.canvas.toast_workbench_applied"))
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 if (!current(store)) return@launch
                 if ((error as? SummonApiException)?.status == 409) {
                     catalogChecked = false
-                    showToast("画布已存在，未覆盖，正在重新检查")
-                } else showToast(error.localizedMessage ?: "套用工作台模板失败")
+                    showToast(tr("mobile.canvas.toast_exists_rechecking"))
+                } else showToast(error.localizedMessage ?: tr("mobile.canvas.err_template_failed"))
             } finally {
                 if (actionJob == currentCoroutineContext()[Job]) {
                     busyAction = false
@@ -883,7 +899,7 @@ class RoomCanvasController(
                 history = latestHistory
                 val latest = historyForActiveFile(targetFile).firstOrNull()
                 if (latest == null) {
-                    showToast("画布「$targetFile」暂无可回滚的历史快照")
+                    showToast(tr("mobile.canvas.toast_no_snapshot", "file" to targetFile))
                     return@launch
                 }
                 val raw = store.readWorkspaceRaw(wsId, latest.path, preview = false)
@@ -894,11 +910,11 @@ class RoomCanvasController(
                 if (!current(store)) return@launch
                 pendingOpen = PendingOpen(targetFile, navigate = true)
                 crashNotice = null
-                showToast("已将 $targetFile 回滚至 ${latest.name}")
+                showToast(tr("mobile.canvas.toast_rolled_back", "file" to targetFile, "snapshot" to latest.name))
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                if (current(store)) showToast("回滚失败：${error.localizedMessage ?: "未知错误"}")
+                if (current(store)) showToast(tr("mobile.canvas.toast_rollback_failed", "detail" to (error.localizedMessage ?: tr("android.canvas.unknown"))))
             } finally {
                 if (actionJob == currentCoroutineContext()[Job]) {
                     busyAction = false
@@ -919,7 +935,7 @@ class RoomCanvasController(
         if (!current(store)) return
         loadJob?.cancel()
         readyTimerJob?.cancel()
-        clearPendingSend("画布已重新加载")
+        clearPendingSend(tr("mobile.canvas.rpc_reloaded"))
 
         val nextMountId = SummonStore.newID()
         val expectedScope = scopeKey
@@ -932,11 +948,12 @@ class RoomCanvasController(
         clearDisplay()
         mountLoading = true
         mountReady = false
-        mountProgressText = "正在读取画布…"
+        mountProgressText = tr("mobile.canvas.loading_read")
         reloadPending = false
         updateAvailable = null
         mountedFromCache = false
         mountedPage = null
+        mountedWorkbench = false
         writeBootSentinel(skey, "mounting", file)
 
         val wsId = store.roomWorkspaceId(room)
@@ -961,12 +978,15 @@ class RoomCanvasController(
                     decoded
                 }
                 if (!accepts(store, nextMountId)) return@launch
-                mountProgressText = "正在启动画布…"
-                val html = withContext(Dispatchers.Default) {
-                    if (rawHtml.isBlank()) throw SummonApiException("画布文件为空白内容")
-                    RoomCanvasRuntimeBundle.injectHTML(context, rawHtml, nextMountId, isDark)
+                mountProgressText = tr("mobile.canvas.loading_start")
+                val (html, isWorkbench) = withContext(Dispatchers.Default) {
+                    if (rawHtml.isBlank()) throw SummonApiException(tr("mobile.canvas.err_empty_html"))
+                    val workbench = rawHtml == RoomCanvasRuntimeBundle.load(context).workbenchHtml
+                    val theme = RoomCanvasRuntimeBundle.themeSnapshot(isDark, workbench)
+                    RoomCanvasRuntimeBundle.injectHTML(context, rawHtml, nextMountId, theme) to workbench
                 }
                 if (!accepts(store, nextMountId)) return@launch
+                mountedWorkbench = isWorkbench
                 displayID = nextMountId
                 mountedHTML = html
                 startReadyDeadline(store, nextMountId, file)
@@ -984,7 +1004,7 @@ class RoomCanvasController(
                     probe(store, force = true)
                     return@launch
                 }
-                handleCanvasFailure(store, file, error.localizedMessage ?: "文件无法读取")
+                handleCanvasFailure(store, file, error.localizedMessage ?: tr("mobile.canvas.err_unreadable"))
             }
         }
     }
@@ -1001,7 +1021,7 @@ class RoomCanvasController(
             } catch (error: SummonApiException) {
                 if (!accepts(store, id)) throw CancellationException()
                 if (error.status in setOf(502, 503, 504) && System.currentTimeMillis() < deadline) {
-                    mountProgressText = "正在等待主机恢复…"
+                    mountProgressText = tr("mobile.canvas.loading_host")
                     delay(delayMs)
                     delayMs = (delayMs * 2L).coerceAtMost(5000L)
                     continue
@@ -1016,7 +1036,7 @@ class RoomCanvasController(
         readyTimerJob = scope.launch {
             delay(8000L)
             if (accepts(store, expectedMountId) && displayID == expectedMountId && !(mountReady && painted)) {
-                handleCanvasFailure(store, file, if (mountReady) "画布首屏绘制超时" else "画布脚本启动超时")
+                handleCanvasFailure(store, file, if (mountReady) tr("mobile.canvas.err_paint_timeout") else tr("mobile.canvas.err_boot_timeout"))
             }
         }
     }
@@ -1059,7 +1079,7 @@ class RoomCanvasController(
             dropParkedPage(store, incomingMountId)
             return
         }
-        handleCanvasFailure(store, mountedFile, message.ifBlank { "脚本异常" })
+        handleCanvasFailure(store, mountedFile, message.ifBlank { tr("mobile.canvas.err_script") })
     }
 
     fun handleCanvasFailure(store: SummonStore, file: String, reason: String) {
@@ -1069,7 +1089,7 @@ class RoomCanvasController(
         mode = "chat"
         activeFile = file.ifBlank { "index.html" }
         session.view = mode to activeFile
-        crashNotice = "画布未能打开（$reason），已退回群聊。底层任务仍在继续。"
+        crashNotice = tr("mobile.canvas.open_failed_fallback", "reason" to reason)
         store.room(roomID)?.let { fetchRecoveryHistory(store, store.roomWorkspaceId(it)) }
     }
 
@@ -1082,7 +1102,7 @@ class RoomCanvasController(
     private fun dispose(store: SummonStore, clearSentinel: Boolean = true, keepDrawing: Boolean = false) {
         loadJob?.cancel(); loadJob = null
         readyTimerJob?.cancel(); readyTimerJob = null
-        clearPendingSend("画布已关闭")
+        clearPendingSend(tr("mobile.canvas.rpc_closed"))
         mountID = ""
         updateAvailable = null
         pushEventToWebView = null
@@ -1097,6 +1117,7 @@ class RoomCanvasController(
         mountReady = false
         reloadPending = false
         mountedPage = null
+        mountedWorkbench = false
         if (clearSentinel && preferenceKey.isNotEmpty()) {
             writeBootSentinel(preferenceKey, null)
         }
@@ -1141,11 +1162,11 @@ class RoomCanvasController(
     fun confirmPendingSend(store: SummonStore, current: RoomCanvasPendingSend) {
         if (current !== pendingSend) return
         val id = mountID
-        if (!accepts(store, id) || !store.foreground || store.room(roomID)?.members?.contains(current.targetBotId) != true) return clearPendingSend("请求已失效")
+        if (!accepts(store, id) || !store.foreground || store.room(roomID)?.members?.contains(current.targetBotId) != true) return clearPendingSend(tr("mobile.canvas.rpc_expired"))
         pendingSend = null
         scope.launch {
             if (!accepts(store, id) || !store.foreground || store.room(roomID)?.members?.contains(current.targetBotId) != true) {
-                current.reject("请求已失效")
+                current.reject(tr("mobile.canvas.rpc_expired"))
                 return@launch
             }
             try {
@@ -1156,10 +1177,10 @@ class RoomCanvasController(
                     compact = current.compact,
                 )
                 if (!accepts(store, id)) {
-                    current.reject("请求已失效")
+                    current.reject(tr("mobile.canvas.rpc_expired"))
                     return@launch
                 }
-                showToast("已定向发送给 ${current.targetName}")
+                showToast(tr("mobile.canvas.toast_sent_to", "name" to current.targetName))
                 current.resolve(
                     SummonJson.obj(
                         "ok" to SummonJson.Bool(true),
@@ -1169,18 +1190,18 @@ class RoomCanvasController(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                val msg = error.localizedMessage ?: "发送失败"
+                val msg = error.localizedMessage ?: tr("android.canvas.failed")
                 if (accepts(store, id)) {
                     if (accessLost(error)) revoke(store) else showToast(msg)
                 }
-                current.reject(msg)
+                current.reject(msg, (error as? SummonApiException)?.status)
             }
         }
     }
 
     fun prefillPendingSend(store: SummonStore, current: RoomCanvasPendingSend, openChat: () -> Unit) {
         if (current !== pendingSend) return
-        if (!accepts(store, mountID) || store.room(roomID)?.members?.contains(current.targetBotId) != true) return clearPendingSend("请求已失效")
+        if (!accepts(store, mountID) || store.room(roomID)?.members?.contains(current.targetBotId) != true) return clearPendingSend(tr("mobile.canvas.rpc_expired"))
         pendingSend = null
         store.startCanvasPrefill(
             roomId = current.roomId,
@@ -1189,7 +1210,7 @@ class RoomCanvasController(
             text = current.text,
             compact = current.compact,
         )
-        current.reject("已填到底部输入框供编辑发送")
+        current.reject(tr("mobile.canvas.rpc_prefilled"))
         openChat()
     }
 
@@ -1245,11 +1266,11 @@ class RoomCanvasController(
         params: SummonJson,
     ): RoomCanvasRpcResponse {
         if (!accepts(store, incomingMountId)) {
-            return RoomCanvasRpcResponse(ok = false, error = "画布实例已过期")
+            return RoomCanvasRpcResponse(ok = false, error = tr("mobile.canvas.rpc_instance_stale"))
         }
         val room = store.room(roomID)
         if (room == null || room.isHub || room.isArchived) {
-            return RoomCanvasRpcResponse(ok = false, error = "当前群聊不可操作画布")
+            return RoomCanvasRpcResponse(ok = false, error = tr("mobile.canvas.rpc_room_readonly"))
         }
         val roomWsId = store.roomWorkspaceId(room)
         return try {
@@ -1260,7 +1281,7 @@ class RoomCanvasController(
                     val snap = store.buildCanvasRoomSnapshot(
                         room = room,
                         loadedRoomFiles = roomFiles,
-                        theme = RoomCanvasRuntimeBundle.themeSnapshot(isDarkSnapshot),
+                        theme = RoomCanvasRuntimeBundle.themeSnapshot(isDarkSnapshot, mountedWorkbench),
                     )
                     RoomCanvasRpcResponse(ok = true, result = snap)
                 }
@@ -1288,10 +1309,10 @@ class RoomCanvasController(
                     }
                     val wsId = store.resolveAllowedWorkspace(room, ws)
                     val relPath = params["path"].string.orEmpty().trim()
-                    if (relPath.isEmpty()) return RoomCanvasRpcResponse(ok = false, error = "缺少文件路径")
+                    if (relPath.isEmpty()) return RoomCanvasRpcResponse(ok = false, error = tr("mobile.canvas.rpc_missing_path"))
                     val raw = store.readWorkspaceRaw(wsId, relPath, preview = true)
                     if (raw.bytes.size > CANVAS_MAX_READ_BYTES) {
-                        return RoomCanvasRpcResponse(ok = false, error = "文件过大，超出画布单次读取限制")
+                        return RoomCanvasRpcResponse(ok = false, error = tr("mobile.canvas.rpc_file_too_large"))
                     }
                     val mime = inferCanvasMimeType(raw.contentType, relPath)
                     val meta = SummonJson.obj(
@@ -1305,7 +1326,7 @@ class RoomCanvasController(
                 "readData", "writeData" -> {
                     val name = params["name"].string.orEmpty().trim()
                     if (!CANVAS_SAFE_DATA_NAME_RE.matches(name)) {
-                        return RoomCanvasRpcResponse(ok = false, error = "无效的数据文件名")
+                        return RoomCanvasRpcResponse(ok = false, error = tr("mobile.canvas.rpc_invalid_data_name"))
                     }
                     val access = dataRevisions.getOrPut(name) { DataAccess() }
                     val path = "canvas/data/$name"
@@ -1350,13 +1371,13 @@ class RoomCanvasController(
                     } else {
                         // Writes never queue. Only an already delivered snapshot can authorize an implicit save.
                         if (access.write != null || ticket <= (access.through ?: Long.MAX_VALUE)) {
-                            return RoomCanvasRpcResponse(ok = false, error = "同名数据操作重叠，请重新读取后再保存")
+                            return RoomCanvasRpcResponse(ok = false, error = tr("mobile.canvas.rpc_concurrent_write"))
                         }
                         val expected = when (val explicit = params.obj?.get("revision")) {
                             null -> access.revision
                             SummonJson.Null -> CanvasDataRevision.Missing
                             else -> exactRevision(explicit)
-                        } ?: return RoomCanvasRpcResponse(ok = false, error = "数据版本未确认，请重新读取后再保存")
+                        } ?: return RoomCanvasRpcResponse(ok = false, error = tr("mobile.canvas.rpc_missing_revision"))
                         val write = DataWrite(ticket)
                         access.write = write
                         val data = params["data"]
@@ -1384,29 +1405,29 @@ class RoomCanvasController(
                 }
                 "sendToBot" -> {
                     if (!store.foreground || store.activeRoomID != room.id || mode != "canvas") {
-                        return RoomCanvasRpcResponse(ok = false, error = "当前画布未处于前台可见状态，已拒绝发送消息")
+                        return RoomCanvasRpcResponse(ok = false, error = tr("mobile.canvas.rpc_not_foreground"))
                     }
                     if (params["userActivated"].bool == false) {
-                        return RoomCanvasRpcResponse(ok = false, error = "仅允许由你的明确点击触发向伙伴发消息，已拦截页面自动发送")
+                        return RoomCanvasRpcResponse(ok = false, error = tr("mobile.canvas.rpc_gesture_required"))
                     }
                     val text = params["text"].string.orEmpty().trim()
-                    if (text.isEmpty()) return RoomCanvasRpcResponse(ok = false, error = "消息内容不能为空")
+                    if (text.isEmpty()) return RoomCanvasRpcResponse(ok = false, error = tr("mobile.canvas.rpc_empty_message"))
                     val activeTasks = store.tasksForRoom(room.id).filter { it.status in setOf("active", "waiting") }
                     val requestedTarget = params["targetBot"].string
                     val targetBotId = when {
                         !requestedTarget.isNullOrBlank() && requestedTarget != "auto" -> {
                             if (requestedTarget !in room.members || requestedTarget == "user") {
-                                return RoomCanvasRpcResponse(ok = false, error = "指定的目标伙伴不在当前群聊中")
+                                return RoomCanvasRpcResponse(ok = false, error = tr("mobile.canvas.rpc_target_not_member"))
                             }
                             requestedTarget
                         }
                         activeTasks.size == 1 && !activeTasks[0].ownerBotId.isNullOrBlank() && activeTasks[0].ownerBotId in room.members ->
                             activeTasks[0].ownerBotId
                         else -> store.resolveCanvasDesignLeadId(room)
-                    } ?: return RoomCanvasRpcResponse(ok = false, error = "当前群未找到可定向的负责伙伴，请改用底部输入框手动 @ 指定伙伴")
+                    } ?: return RoomCanvasRpcResponse(ok = false, error = tr("mobile.canvas.rpc_no_lead_target"))
                     val targetName = store.name(targetBotId)
                     val compact = params["compact"].bool == true
-                    clearPendingSend("已被新的发送请求替换")
+                    clearPendingSend(tr("mobile.canvas.rpc_replaced"))
                     val deferred = CompletableDeferred<Result<SummonJson>>()
                     pendingSend = RoomCanvasPendingSend(
                         id = SummonStore.newID(),
@@ -1420,10 +1441,10 @@ class RoomCanvasController(
                     val outcome = deferred.await()
                     outcome.fold(
                         onSuccess = { RoomCanvasRpcResponse(ok = true, result = it) },
-                        onFailure = { RoomCanvasRpcResponse(ok = false, error = it.localizedMessage ?: "已取消发送") },
+                        onFailure = { RoomCanvasRpcResponse(ok = false, error = it.localizedMessage ?: tr("android.canvas.cancelled"), status = (it as? SummonApiException)?.status ?: 0) },
                     )
                 }
-                else -> RoomCanvasRpcResponse(ok = false, error = "不支持的画布方法：$method")
+                else -> RoomCanvasRpcResponse(ok = false, error = tr("mobile.canvas.rpc_unsupported_method", "method" to method))
             }
         } catch (error: Exception) {
             if (error is CancellationException) {
@@ -1438,9 +1459,10 @@ class RoomCanvasController(
                     (method in setOf("readData", "writeData") && error.code in setOf("workspace_not_found", "workspace_forbidden"))) revoke(store)
                 else if (accessLost(error)) probe(store, force = true)
             }
-            val message = if (method == "writeData" && (error as? SummonApiException)?.status == 409)
-                "409 数据已变更，请重新读取后再保存" else error.localizedMessage ?: "操作失败"
-            val failure = RoomCanvasRpcResponse(ok = false, error = message)
+            val failure = RoomCanvasRpcResponse(
+                ok = false, error = error.localizedMessage ?: tr("android.canvas.action_failed"),
+                status = (error as? SummonApiException)?.status ?: 0,
+            )
             if (method == "readData" && accepts(store, incomingMountId)) {
                 val batch = dataRevisions[params["name"].string.orEmpty().trim()]?.read
                 if (batch != null && ticket in batch.tickets) batch.result.complete(failure)

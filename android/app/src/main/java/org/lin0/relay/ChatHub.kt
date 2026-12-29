@@ -73,9 +73,9 @@ internal fun HubCardRow(
     if (kind == "focus_handoff") {
         val targetId = card["target_room_id"].string
         val targetRoom = targetId?.let { store.room(it) }
-        val label = targetRoom?.name ?: card["title"].string ?: "轻量主题"
+        val label = targetRoom?.name ?: card["title"].string ?: tr("mobile.hub.focus_topic_fallback")
         val enabled = targetRoom != null && onJumpRoom != null
-        val pillText = if (targetRoom == null) "已展开「$label」· 已删除" else "已单独展开「$label」"
+        val pillText = if (targetRoom == null) tr("mobile.hub.focus_expanded_deleted", "name" to label) else tr("mobile.hub.focus_expanded", "name" to label)
         Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
             Surface(
                 shape = CircleShape,
@@ -114,7 +114,7 @@ internal fun HubCardRow(
     val sourceLabel = if (kind == "reminder") {
         hubRoom?.leadBotId?.let { store.bot(it)?.name } ?: "Summon"
     } else {
-        card["source_room_name"].string ?: card["title"].string ?: "动态"
+        card["source_room_name"].string ?: card["title"].string ?: tr("chat.feed_fallback")
     }
     val bodyText = (card["summary"].string ?: message.content).trim().ifEmpty { messageSummary(message) }
     val foldedItems = card["items"].array.orEmpty().takeIf { it.size > 1 }.orEmpty()
@@ -168,15 +168,15 @@ private fun HubCardHeading(
         Text(sourceLabel, style = MaterialTheme.typography.labelMedium, color = palette.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (kind == "reminder") {
             Surface(shape = CircleShape, color = Color(0xFFB67D2E).copy(alpha = 0.14f)) {
-                Text("提醒", style = MaterialTheme.typography.labelSmall, color = Color(0xFFB67D2E), modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                Text(tr("chat.reminder_fallback"), style = MaterialTheme.typography.labelSmall, color = Color(0xFFB67D2E), modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
             }
         } else if (kind == "mandate") {
             Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)) {
-                Text("委托草案", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                Text(tr("mobile.hub.badge_mandate_draft"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
             }
         } else if (isUrgent) {
             Surface(shape = CircleShape, color = Color(0xFFD96B38).copy(alpha = 0.15f)) {
-                Text(card["badge"].string ?: "告警", style = MaterialTheme.typography.labelSmall, color = Color(0xFFD96B38), modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                Text(card["badge"].string ?: tr("mobile.hub.badge_alert"), style = MaterialTheme.typography.labelSmall, color = Color(0xFFD96B38), modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
             }
         }
         val timeText = formatSummonTime(message.createdAt)
@@ -192,12 +192,12 @@ private fun HubCardHeading(
                 modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { menuOpen = true }.padding(horizontal = 6.dp, vertical = 2.dp),
             )
             DropdownMenu(menuOpen, { menuOpen = false }) {
-                DropdownMenuItem(text = { Text("引用回复") }, onClick = { menuOpen = false; onReply() })
+                DropdownMenuItem(text = { Text(tr("mobile.hub.quote_reply")) }, onClick = { menuOpen = false; onReply() })
                 if (kind == "relay" && !isActed) {
-                    DropdownMenuItem(text = { Text("少推这类") }, onClick = { menuOpen = false; runAction("less_like_this") })
+                    DropdownMenuItem(text = { Text(tr("mobile.hub.less_like_this")) }, onClick = { menuOpen = false; runAction("less_like_this") })
                 }
                 if (sourceRoom != null && onJumpRoom != null) {
-                    DropdownMenuItem(text = { Text("去原群") }, onClick = { menuOpen = false; onJumpRoom(sourceRoom.id) })
+                    DropdownMenuItem(text = { Text(tr("chat.jump_source")) }, onClick = { menuOpen = false; onJumpRoom(sourceRoom.id) })
                 }
             }
         }
@@ -234,7 +234,7 @@ private fun HubCardBody(
             )
             if (foldedItems.isNotEmpty()) {
                 Text(
-                    (if (foldOpen) "▾ " else "▸ ") + "已合并近 20 分钟内 ${foldedItems.size} 条同类动态",
+                    (if (foldOpen) "▾ " else "▸ ") + tr("mobile.hub.folded_recent", "count" to foldedItems.size),
                     style = MaterialTheme.typography.labelSmall,
                     color = palette.textSecondary,
                     modifier = Modifier.clickable { foldOpen = !foldOpen }.padding(vertical = 2.dp),
@@ -263,7 +263,7 @@ private fun HubCardBody(
             if (kind == "relay" && sourceRoom != null && onJumpRoom != null) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     Text(
-                        "去「${sourceRoom.name}」↗",
+                        tr("mobile.hub.go_to_room", "name" to sourceRoom.name),
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.textSecondary,
                         modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { onJumpRoom(sourceRoom.id) }.padding(horizontal = 4.dp, vertical = 2.dp),
@@ -272,8 +272,8 @@ private fun HubCardBody(
             } else if (kind == "reminder") {
                 if (!isActed) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                        OutlinedButton(enabled = !busy, onClick = { runAction("snooze_reminder") }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)) { Text("1 小时后") }
-                        if (!inDigest) Button(enabled = !busy, onClick = { runAction("ack") }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp)) { Text("知道了") }
+                        OutlinedButton(enabled = !busy, onClick = { runAction("snooze_reminder") }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)) { Text(tr("mobile.hub.snooze_1h")) }
+                        if (!inDigest) Button(enabled = !busy, onClick = { runAction("ack") }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp)) { Text(tr("mobile.hub.got_it")) }
                     }
                 } else {
                     card["status_label"].string?.takeIf { it.isNotBlank() }?.let { label ->
@@ -285,9 +285,9 @@ private fun HubCardBody(
             } else if (kind == "mandate") {
                 if (!isActed) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                        TextButton(enabled = !busy, onClick = { runAction("revoke_mandate") }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) { Text("撤销") }
-                        OutlinedButton(enabled = !busy, onClick = { runAction("pause_mandate") }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)) { Text("暂停") }
-                        Button(enabled = !busy, onClick = { runAction("confirm_mandate") }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp)) { Text("确认授权") }
+                        TextButton(enabled = !busy, onClick = { runAction("revoke_mandate") }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) { Text(tr("mobile.protect.mandate.revoke")) }
+                        OutlinedButton(enabled = !busy, onClick = { runAction("pause_mandate") }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)) { Text(tr("mobile.protect.mandate.pause")) }
+                        Button(enabled = !busy, onClick = { runAction("confirm_mandate") }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp)) { Text(tr("mobile.protect.mandate.confirm")) }
                     }
                 } else {
                     card["status_label"].string?.takeIf { it.isNotBlank() }?.let { label ->
@@ -299,12 +299,12 @@ private fun HubCardBody(
             } else if (kind == "speed_advice") {
                 if (!isActed) {
                     val isViewResets = card["speed_action_kind"].string == "view_resets"
-                    val offLabel = card["speed_label"].string?.takeIf { it.isNotBlank() }
-                        ?: if (card["speed_tier"].string == "ultrafast") "关闭超高速" else "关闭加速"
+                    val offLabel =
+                        if (card["speed_tier"].string == "ultrafast") tr("protect.billing.speed.turn_off_ultra") else tr("protect.billing.speed.turn_off")
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                        OutlinedButton(enabled = !busy, onClick = { runAction("speed_keep_on") }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)) { Text("保持开启") }
+                        OutlinedButton(enabled = !busy, onClick = { runAction("speed_keep_on") }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)) { Text(tr("protect.billing.speed.keep_on")) }
                         if (isViewResets && !inDigest) {
-                            Button(enabled = !busy, onClick = { runAction("speed_dismiss") }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp)) { Text("知道了") }
+                            Button(enabled = !busy, onClick = { runAction("speed_dismiss") }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp)) { Text(tr("mobile.protect.speed.dismiss")) }
                         } else if (!isViewResets) {
                             Button(enabled = !busy, onClick = { runAction("speed_turn_off") }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp)) { Text(offLabel) }
                         }
@@ -351,7 +351,7 @@ internal fun HubQuestionBubbleRow(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(senderName, style = MaterialTheme.typography.labelMedium, color = palette.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    "来自「${sourceRoom.name}」↗",
+                    tr("mobile.hub.from_room", "name" to sourceRoom.name),
                     style = MaterialTheme.typography.labelSmall,
                     color = palette.textTertiary,
                     modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { onJumpRoom?.invoke(sourceRoom.id) }.padding(horizontal = 4.dp, vertical = 1.dp),
@@ -385,7 +385,10 @@ internal fun HubQuestionBubbleRow(
                             senderName = senderName,
                         )
                         val ctx = pending.content?.trim().orEmpty()
-                        if (ctx.isNotEmpty() && ctx != prompt["title"].string) {
+                        val labels = prompt.reinviteLabels()
+                        if (labels != null) {
+                            Text(labels.body, style = MaterialTheme.typography.bodyMedium)
+                        } else if (ctx.isNotEmpty() && ctx != prompt["title"].string) {
                             val openLink = rememberSummonLinkOpener(store)
                             MarkdownMessageContent(
                                 text = ctx,
@@ -410,7 +413,7 @@ private fun QuickReply(
     store: SummonStore, sourceRoom: SummonRoom, pending: SummonPendingPrompt,
     reply: HubReplyState, scope: CoroutineScope,
 ) {
-    val bodyText = pending.content?.takeIf { it.isNotBlank() } ?: pending.preview ?: pending.title ?: "等待你的回复"
+    val bodyText = pending.content?.takeIf { it.isNotBlank() } ?: pending.preview ?: pending.title ?: tr("mobile.hub.awaiting_your_reply")
     val openLink = rememberSummonLinkOpener(store)
     MarkdownMessageContent(
         text = bodyText,
@@ -425,7 +428,7 @@ private fun QuickReply(
                 value = reply.replyText,
                 onValueChange = { reply.replyText = it },
                 singleLine = true,
-                placeholder = { Text("回复到「${sourceRoom.name}」…") },
+                placeholder = { Text(tr("mobile.hub.reply_to_room_placeholder", "name" to sourceRoom.name)) },
                 modifier = Modifier.weight(1f),
             )
             Button(
@@ -443,13 +446,13 @@ private fun QuickReply(
                             )
                             reply.replyText = ""
                             reply.replying = false
-                            reply.feedback = "已回复至「${sourceRoom.name}」"
+                            reply.feedback = tr("mobile.hub.replied_to_room", "name" to sourceRoom.name)
                         } finally {
                             reply.busy = false
                         }
                     }
                 },
-            ) { Text("发送") }
+            ) { Text(tr("mobile.hub.send_short")) }
         }
     } else {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
@@ -464,19 +467,19 @@ private fun QuickReply(
                                 taskId = pending.taskId,
                                 messageId = if (pending.kind == "reply") pending.messageId else null,
                             )
-                            reply.feedback = "已关闭等待 · 「${sourceRoom.name}」"
+                            reply.feedback = tr("mobile.hub.dismissed_wait_in_room", "name" to sourceRoom.name)
                         } finally {
                             reply.busy = false
                         }
                     }
                 },
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-            ) { Text("不用等") }
+            ) { Text(tr("mobile.hub.no_need_wait")) }
             Button(
                 enabled = !reply.busy,
                 onClick = { reply.replying = true },
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
-            ) { Text("回复到原群") }
+            ) { Text(tr("mobile.hub.reply_to_source")) }
         }
     }
 }
@@ -507,9 +510,9 @@ internal fun HubIdeaBubbleRow(
             try {
                 store.actOnFieldIdea(ideaId, action)
                 feedback = when (action) {
-                    "adopt" -> "已采纳建议"
-                    "snooze" -> "已延后 24 小时"
-                    else -> "已忽略"
+                    "adopt" -> tr("mobile.hub.idea_adopted")
+                    "snooze" -> tr("mobile.hub.idea_snoozed")
+                    else -> tr("mobile.hub.idea_dismissed")
                 }
             } finally {
                 busy = false
@@ -550,12 +553,12 @@ internal fun HubIdeaBubbleRow(
                             )
                         }
                         idea["suggested_action"].string?.takeIf { it.isNotBlank() }?.let {
-                            Text("建议：$it", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+                            Text(tr("mobile.hub.idea_hint", "hint" to it), style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)) {
-                            TextButton(enabled = !busy, onClick = { runAction("dismiss") }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) { Text("不用了") }
-                            OutlinedButton(enabled = !busy, onClick = { runAction("snooze") }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)) { Text("稍后") }
-                            Button(enabled = !busy, onClick = { runAction("adopt") }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp)) { Text("采纳") }
+                            TextButton(enabled = !busy, onClick = { runAction("dismiss") }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) { Text(tr("mobile.hub.no_thanks")) }
+                            OutlinedButton(enabled = !busy, onClick = { runAction("snooze") }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)) { Text(tr("mobile.hub.later")) }
+                            Button(enabled = !busy, onClick = { runAction("adopt") }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp)) { Text(tr("mobile.hub.adopt")) }
                         }
                     }
                 }
@@ -572,11 +575,11 @@ private fun IdeaSource(
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(senderName, style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
         Surface(shape = CircleShape, color = palette.ok.copy(alpha = 0.14f)) {
-            Text("建议", style = MaterialTheme.typography.labelSmall, color = palette.ok, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+            Text(tr("chat.idea_fallback"), style = MaterialTheme.typography.labelSmall, color = palette.ok, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
         }
         if (!sourceRoomName.isNullOrBlank()) {
             Text(
-                "关联「$sourceRoomName」" + if (sourceRoomId != null) "↗" else "",
+                tr("mobile.hub.related_room", "name" to sourceRoomName) + if (sourceRoomId != null) "↗" else "",
                 style = MaterialTheme.typography.labelSmall,
                 color = palette.textTertiary,
                 modifier = if (sourceRoomId != null && onJumpRoom != null) {

@@ -1,0 +1,357 @@
+{
+  "format": 1,
+  "catalog": 3,
+  "defaultLocale": "en",
+  "globeSymbol": "🌐",
+  "modes": ["system", "builtin", "personal"],
+  "locales": [
+    {
+      "id": "zh-Hans",
+      "nativeName": "简体中文",
+      "lang": "zh-Hans"
+    },
+    {
+      "id": "en",
+      "nativeName": "English",
+      "lang": "en"
+    },
+    {
+      "id": "ja",
+      "nativeName": "日本語",
+      "lang": "ja"
+    },
+    {
+      "id": "ko",
+      "nativeName": "한국어",
+      "lang": "ko"
+    }
+  ],
+  "matching": {
+    "order": "first_supported_in_preference_list",
+    "fallback": "en",
+    "languageMatches": {
+      "en": "en",
+      "ja": "ja",
+      "ko": "ko"
+    },
+    "chinese": {
+      "language": "zh",
+      "scriptMatches": {
+        "Hans": "zh-Hans"
+      },
+      "skipScripts": ["Hant"],
+      "regionMatchesWithoutScript": {
+        "CN": "zh-Hans",
+        "SG": "zh-Hans",
+        "MY": "zh-Hans"
+      },
+      "skipRegionsWithoutScript": ["TW", "HK", "MO"],
+      "bareLanguageAction": "skip"
+    }
+  },
+  "tables": [
+    {
+      "id": "common",
+      "file": "common.json",
+      "owner": "fullstack",
+      "keyPrefixes": [
+        "common.",
+        "lang.",
+        "time.",
+        "activity.",
+        "work.",
+        "avatar.",
+        "room.",
+        "chat.",
+        "composer.",
+        "prompt.",
+        "speed.",
+        "settings.",
+        "account.",
+        "connection.",
+        "models.",
+        "update.",
+        "error.",
+        "protect."
+      ],
+      "targets": ["web", "desktop", "lite", "ios", "android"]
+    },
+    {
+      "id": "web",
+      "file": "web.json",
+      "owner": "fullstack",
+      "keyPrefixes": ["web."],
+      "targets": ["web", "desktop", "lite"]
+    },
+    {
+      "id": "mobile",
+      "file": "mobile.json",
+      "owner": "native",
+      "keyPrefixes": ["mobile.", "ios.", "android."],
+      "targets": ["ios", "android"]
+    },
+    {
+      "id": "desktop",
+      "file": "desktop.json",
+      "owner": "native",
+      "keyPrefixes": ["desktop."],
+      "targets": ["desktop", "lite"]
+    }
+  ],
+  "protectionPolicy": {
+    "entryField": "protected",
+    "fallbackLocale": "en",
+    "allowPersonalOverride": false,
+    "allowDynamicSubmitLabelOverride": false,
+    "groupMembershipRule": "An entry is protected if and only if it declares a non-empty string field `protected` (its local action group ID) or is listed in `protectedGroups[actionId].keys`. Native tables (`mobile.json`, `desktop.json`) may define platform-owned protected groups directly by tagging every entry in the group with `\"protected\": \"mobile.<group>\"` or `\"protected\": \"desktop.<group>\"` without modifying `meta.json`.",
+    "atomicResolutionRule": "For any protected group `G`, personal language pack entries are never sent by the generator and never adopted by clients. At render time, match the active target locale tag against `matching` without default fallback: if it matches a built-in locale `L` and every entry in group `G` has a non-empty official string for `L`, resolve the entire group `G` in `L`; otherwise resolve the entire group `G` in `en`."
+  },
+  "protectedGroups": {
+    "lang.recovery": {
+      "category": "recovery",
+      "keys": [
+        "protect.lang.title",
+        "protect.lang.follow_system",
+        "protect.lang.follow_system_active",
+        "protect.lang.personal_badge",
+        "protect.lang.personal_active",
+        "protect.lang.remove_pack",
+        "protect.lang.reset_default",
+        "protect.lang.a11y_open"
+      ]
+    },
+    "lang.preview": {
+      "category": "preview",
+      "keys": [
+        "protect.preview.open_action",
+        "protect.preview.title",
+        "protect.preview.sample_notice",
+        "protect.preview.fallback_count",
+        "protect.preview.all_ready",
+        "protect.preview.use_on_device",
+        "protect.preview.cancel",
+        "protect.preview.remove_active",
+        "protect.preview.a11y_dialog"
+      ]
+    },
+    "auth.grant": {
+      "category": "auth",
+      "keys": [
+        "protect.auth.grant.badge_permission",
+        "protect.auth.grant.badge_confirm",
+        "protect.auth.grant.badge_pending",
+        "protect.auth.grant.confirm_permission",
+        "protect.auth.grant.confirm_action",
+        "protect.auth.grant.skip",
+        "protect.auth.grant.cancel",
+        "protect.auth.grant.done_permission",
+        "protect.auth.grant.done_confirm",
+        "protect.auth.grant.skipped",
+        "protect.auth.grant.a11y_region",
+        "protect.auth.grant.reinvite_title",
+        "protect.auth.grant.reinvite_body",
+        "protect.auth.grant.reinvite_question",
+        "protect.auth.grant.reinvite_invite",
+        "protect.auth.grant.reinvite_decline"
+      ]
+    },
+    "auth.exec_approval": {
+      "category": "auth",
+      "keys": [
+        "protect.auth.exec.badge",
+        "protect.auth.exec.confirm",
+        "protect.auth.exec.decline",
+        "protect.auth.exec.skip",
+        "protect.auth.exec.submitted",
+        "protect.auth.exec.a11y_region",
+        "protect.auth.exec.cancel",
+        "protect.auth.exec.codex_command",
+        "protect.auth.exec.codex_files"
+      ]
+    },
+    "auth.secret": {
+      "category": "auth",
+      "keys": [
+        "protect.auth.secret.badge",
+        "protect.auth.secret.zero_ai_notice",
+        "protect.auth.secret.open_fill",
+        "protect.auth.secret.open_safe",
+        "protect.auth.secret.open_login",
+        "protect.auth.secret.submit",
+        "protect.auth.secret.cancel",
+        "protect.auth.secret.done",
+        "protect.auth.secret.cancelled",
+        "protect.auth.secret.cancelled_detail",
+        "protect.auth.secret.a11y_region"
+      ]
+    },
+    "auth.oauth": {
+      "category": "auth",
+      "keys": [
+        "protect.auth.oauth.start",
+        "protect.auth.oauth.reauthorize",
+        "protect.auth.oauth.open_page",
+        "protect.auth.oauth.enter_code",
+        "protect.auth.oauth.cancel",
+        "protect.auth.oauth.workspace_write_label",
+        "connection.readonly",
+        "connection.writable",
+        "connection.workspaces"
+      ]
+    },
+    "billing.speed": {
+      "category": "billing",
+      "keys": [
+        "protect.billing.speed.title",
+        "protect.billing.speed.title_active",
+        "protect.billing.speed.target_chat",
+        "protect.billing.speed.target_engines",
+        "protect.billing.speed.paid_badge",
+        "protect.billing.speed.target_changed",
+        "protect.billing.speed.keep_on",
+        "protect.billing.speed.turn_off",
+        "protect.billing.speed.turn_off_ultra",
+        "protect.billing.speed.view_quota",
+        "protect.billing.speed.close",
+        "protect.billing.speed.a11y_dialog",
+        "protect.billing.speed.cost_notice",
+        "protect.billing.speed.reason_unconfigured",
+        "protect.billing.speed.reason_unsupported",
+        "protect.billing.speed.reason_connection_changed",
+        "protect.billing.speed.reason_billing_changed",
+        "protect.billing.speed.reason_paused"
+      ]
+    },
+    "room.delete": {
+      "category": "delete",
+      "keys": [
+        "protect.room.delete.trigger",
+        "protect.room.delete.title",
+        "protect.room.delete.title_named",
+        "protect.room.delete.body",
+        "protect.room.delete.confirm",
+        "protect.room.delete.cancel",
+        "protect.room.delete.a11y_dialog"
+      ]
+    },
+    "preference.delete": {
+      "category": "delete",
+      "keys": ["protect.preference.delete.trigger"]
+    },
+    "room.archive": {
+      "category": "delete",
+      "keys": [
+        "protect.room.archive.trigger",
+        "protect.room.archive.title",
+        "protect.room.archive.warn_active",
+        "protect.room.archive.warn_tasks_sessions",
+        "protect.room.archive.warn_tasks_only",
+        "protect.room.archive.warn_sessions_only",
+        "protect.room.archive.body",
+        "protect.room.archive.confirm",
+        "protect.room.archive.cancel"
+      ]
+    },
+    "room.stop": {
+      "category": "stop",
+      "keys": [
+        "protect.room.stop.trigger",
+        "protect.room.stop.trigger_all",
+        "protect.room.stop.trigger_end",
+        "protect.room.stop.title",
+        "protect.room.stop.body",
+        "protect.room.stop.pause_wakeups",
+        "protect.room.stop.confirm",
+        "protect.room.stop.cancel"
+      ]
+    },
+    "room.kick_bot": {
+      "category": "delete",
+      "keys": [
+        "protect.room.kick_bot.trigger",
+        "protect.room.kick_bot.title",
+        "protect.room.kick_bot.question",
+        "protect.room.kick_bot.body",
+        "protect.room.kick_bot.confirm",
+        "protect.room.kick_bot.cancel"
+      ]
+    },
+    "folder.delete": {
+      "category": "delete",
+      "keys": [
+        "protect.folder.delete.trigger",
+        "protect.folder.delete.title",
+        "protect.folder.delete.body",
+        "protect.folder.delete.confirm",
+        "protect.folder.delete.cancel"
+      ]
+    },
+    "vault.delete": {
+      "category": "delete",
+      "keys": [
+        "protect.vault.delete.trigger",
+        "protect.vault.delete.title",
+        "protect.vault.delete.body",
+        "protect.vault.delete.confirm",
+        "protect.vault.delete.cancel"
+      ]
+    },
+    "models.remove": {
+      "category": "delete",
+      "keys": [
+        "protect.models.remove.trigger",
+        "protect.models.remove.title",
+        "protect.models.remove.body",
+        "protect.models.remove.confirm",
+        "protect.models.remove.cancel"
+      ]
+    },
+    "webhook.delete": {
+      "category": "delete",
+      "keys": [
+        "protect.webhook.delete.trigger",
+        "protect.webhook.delete.title",
+        "protect.webhook.delete.body",
+        "protect.webhook.delete.confirm",
+        "protect.webhook.delete.cancel"
+      ]
+    },
+    "webhook.rotate_token": {
+      "category": "auth",
+      "keys": [
+        "protect.webhook.rotate.trigger",
+        "protect.webhook.rotate.title",
+        "protect.webhook.rotate.body",
+        "protect.webhook.rotate.confirm",
+        "protect.webhook.rotate.cancel"
+      ]
+    },
+    "wakeup.delete": {
+      "category": "delete",
+      "keys": [
+        "protect.wakeup.delete.trigger",
+        "protect.wakeup.delete.title",
+        "protect.wakeup.delete.body",
+        "protect.wakeup.delete.confirm",
+        "protect.wakeup.delete.cancel"
+      ]
+    },
+    "account.logout": {
+      "category": "auth",
+      "keys": [
+        "protect.account.logout.trigger",
+        "protect.account.logout.title",
+        "protect.account.logout.body",
+        "protect.account.logout.confirm",
+        "protect.account.logout.cancel"
+      ]
+    }
+  },
+  "packSpec": {
+    "format": 1,
+    "attachmentField": "ui_pack",
+    "attachmentHeaderFields": ["format", "version", "locale", "catalog"],
+    "sourceFields": ["accountId", "nodeId", "roomId", "messageId", "fileId", "revision"],
+    "liteWriteHeader": "X-Summon-Lite-Language"
+  }
+}

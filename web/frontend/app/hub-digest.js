@@ -2,6 +2,7 @@ import { api, openModal, render, scheduleRender, toast } from './commands.js';
 import { groupAvatar } from './avatars.js';
 import { $, esc, formatTime, icon } from './dom.js';
 import { collectHubLiveItems, HUB_FILTER_LABELS, isLegacySupersededHubCard } from './hub-feed.js';
+import { i18nStamp, t } from './i18n.js';
 import { renderChatMessage } from './messages.js';
 import { stripMarkdown } from './markdown.js';
 import { reconcileKeyedChildren } from './reconcile.js';
@@ -38,24 +39,49 @@ const mark = `<svg class="digest-mark" width="31" height="31" viewBox="0 0 26 26
   <path class="shine" d="M20 1.1c.85 3.7 1.7 4.52 5.2 5.3-3.5.86-4.35 1.64-5.2 5.36-.88-3.72-1.72-4.5-5.22-5.36C18.28 5.62 19.12 4.8 20 1.1Z"/>
 </svg>`;
 
+function syncDigestShellI18n(d) {
+  const stamp = i18nStamp();
+  if (d.i18nStamp === stamp) return;
+  d.i18nStamp = stamp;
+  d.copy = null;
+  d.meta = null;
+  d.tabHtml = null;
+  const { host } = d;
+  $('.hub-digest', host)?.setAttribute('aria-label', t('web.digest.headline_default'));
+  const clearBtn = $('.digest-clear', host);
+  if (clearBtn) {
+    clearBtn.title = t('web.digest.clear_all_title');
+    clearBtn.textContent = t('web.digest.clear_all');
+  }
+  $('.digest-scroll', host)?.setAttribute('aria-label', t('web.digest.panel_a11y'));
+  const quoteBtn = $('[data-action="digest-quote"]', host);
+  if (quoteBtn) {
+    quoteBtn.title = t('web.digest.quote_title');
+    quoteBtn.textContent = t('web.digest.quote_btn');
+  }
+  const footerToggle = $('.digest-footer [data-action="digest-toggle"]', host);
+  if (footerToggle) footerToggle.textContent = t('common.collapse');
+}
+
 function mount(host, refs) {
-  const d = host._digest = { scope: scope(), host, refs, open: false, filter: 'active', cards: null, history: false };
-  host.innerHTML = `<section class="hub-digest" data-no-press-scale aria-label="Summon 动态">
+  const d = host._digest = { scope: scope(), host, refs, open: false, filter: 'active', cards: null, history: false, i18nStamp: '' };
+  host.innerHTML = `<section class="hub-digest" data-no-press-scale aria-label="${esc(t('web.digest.headline_default'))}">
     <div class="digest-surface">
       <button type="button" class="digest-toggle" data-action="digest-toggle" aria-controls="digest-panel" aria-expanded="false">
         ${mark}<span class="digest-copy" aria-live="polite"></span><span class="digest-meta"></span>
       </button>
-      <button type="button" class="digest-clear" data-action="digest-clear" title="清除本批全部动态，保留历史和原群待办" hidden>全部清除</button>
+      <button type="button" class="digest-clear" data-action="digest-clear" title="${esc(t('web.digest.clear_all_title'))}" hidden>${esc(t('web.digest.clear_all'))}</button>
       <div id="digest-panel" hidden>
         <div class="digest-tabs"></div>
-        <div class="digest-scroll" tabindex="0" role="region" aria-label="动态详情"></div>
+        <div class="digest-scroll" tabindex="0" role="region" aria-label="${esc(t('web.digest.panel_a11y'))}"></div>
         <div class="digest-footer"><span class="digest-credit"></span>
-          <button type="button" data-action="digest-quote" title="引用这版动态">引用</button>
-          <button type="button" data-action="digest-toggle">收起</button>
+          <button type="button" data-action="digest-quote" title="${esc(t('web.digest.quote_title'))}">${esc(t('web.digest.quote_btn'))}</button>
+          <button type="button" data-action="digest-toggle">${esc(t('common.collapse'))}</button>
         </div>
       </div>
     </div>
   </section>`;
+  d.i18nStamp = i18nStamp();
   d.list = $('.digest-scroll', host);
   d.list.addEventListener('scroll', () => scheduleVisibilitySnapshot(), { passive: true });
   d.list.addEventListener('toggle', () => scheduleVisibilitySnapshot(), true);
@@ -185,17 +211,19 @@ function renderGroup({ members, text }, dismissButton) {
   }
   const source = roomById(m.card.source_room_id);
   const names = [...new Set(members.flatMap(item => item._digestParts?.map(p => p.room || p.title || label(item)) || [label(item)]))].join(' · ');
-  const caption = members.length > 1 ? `${members.length} 条原文` : '查看原文';
+  const caption = members.length > 1
+    ? t('web.digest.originals_count', { count: members.length })
+    : t('web.digest.view_original');
   return `<div class="digest-topic">
     <div class="digest-topic-heading">
       ${source ? groupAvatar(source, 26, '') : ''}
       ${source && members.every(item => item.card.source_room_id === source.id)
-        ? `<button type="button" data-action="jump-card-source" data-room="${esc(source.id)}" data-msg-id="${esc(m.card.source_message_id || '')}" title="回到原群"><strong>${esc(names)}</strong></button>`
+        ? `<button type="button" data-action="jump-card-source" data-room="${esc(source.id)}" data-msg-id="${esc(m.card.source_message_id || '')}" title="${esc(t('chat.jump_source'))}"><strong>${esc(names)}</strong></button>`
         : `<strong>${esc(names)}</strong>`}
       <time>${esc(formatTime(itemTime(m), true))}</time>
     </div>
     <div class="digest-topic-text">${esc(text)}</div>
-    <details class="digest-originals"><summary>${caption}${icon('chevronDown', 14)}</summary>
+    <details class="digest-originals"><summary>${esc(caption)}${icon('chevronDown', 14)}</summary>
       ${members.map(raw).join('')}
     </details>
     ${dismissButton}
@@ -214,10 +242,11 @@ function panelGroups(d, items, groups) {
 
 function paintPanel(d, items, groups) {
   const { host, list } = d;
+  const stamp = i18nStamp();
   const { question, idea, relay, reminder } = HUB_FILTER_LABELS;
-  const tabs = { active: '当前', question, idea, relay, reminder, all: '历史' };
+  const tabs = { active: t('web.room_details.tag_current'), question, idea, relay, reminder, all: t('web.digest.tab_history') };
   const tabHtml = Object.entries(tabs).map(([id, title]) =>
-    `<button type="button" data-action="digest-filter" data-filter="${id}" aria-pressed="${d.filter === id}">${title}</button>`).join('');
+    `<button type="button" data-action="digest-filter" data-filter="${id}" aria-pressed="${d.filter === id}">${esc(title)}</button>`).join('');
   const bar = $('.digest-tabs', host);
   if (d.tabHtml !== tabHtml) { d.tabHtml = tabHtml; bar.innerHTML = tabHtml; }
   d.rowTargets = new Map();
@@ -227,25 +256,25 @@ function paintPanel(d, items, groups) {
     const targets = group.members.flatMap(m => visibleUnits(d, m));
     d.rowTargets.set(key, targets);
     const dismissButton = targets.length
-      ? `<button type="button" class="digest-ack" data-action="digest-dismiss" data-group="${esc(key)}" title="仅从主群动态清除，保留原群事项" ${d.busy ? 'disabled' : ''}>知道了</button>`
+      ? `<button type="button" class="digest-ack" data-action="digest-dismiss" data-group="${esc(key)}" title="${esc(t('web.digest.dismiss_one_title'))}" ${d.busy ? 'disabled' : ''}>${esc(t('web.hub_feed.got_it'))}</button>`
       : '';
     const cleared = d.filter === 'all' && !targets.length && d.bySource?.get(itemKey(first))?.some(u => u.dismissed);
-    const html = renderGroup(group, cleared ? '<span class="digest-cleared">已清除</span>' : dismissButton);
-    return { key, sig: html, renderHtml: () => html };
+    const html = renderGroup(group, cleared ? `<span class="digest-cleared">${esc(t('web.digest.cleared_badge'))}</span>` : dismissButton);
+    return { key, sig: `${stamp}:${html}`, renderHtml: () => html };
   });
   const curated = d.filter !== 'all' && d.filter !== 'question';
   const failed = d.error || (curated && d.failed);
   if (!rows.length || failed) {
-    const message = d.error ? '未能同步完整动态' : failed ? '暂时无法整理动态，可在历史中查看原文'
-      : d.loading ? '正在同步动态…' : curated && d.pending ? 'Summon 正在整理动态…'
-      : d.filter === 'active' ? '目前没有需要关注的动态' : '暂无' + tabs[d.filter];
-    const html = `<div class="digest-empty">${message}${failed ? '<button type="button" data-action="digest-retry">重试</button>' : ''}</div>`;
-    rows.push({ key: 'status', sig: html, renderHtml: () => html });
+    const message = d.error ? t('web.digest.err_sync') : failed ? t('web.digest.err_curate')
+      : d.loading ? t('web.digest.loading') : curated && d.pending ? t('web.digest.curating')
+      : d.filter === 'active' ? t('web.digest.empty_active') : t('web.digest.empty_filter', { filter: tabs[d.filter] });
+    const html = `<div class="digest-empty">${esc(message)}${failed ? `<button type="button" data-action="digest-retry">${esc(t('common.retry'))}</button>` : ''}</div>`;
+    rows.push({ key: 'status', sig: `${stamp}:${html}`, renderHtml: () => html });
   }
   reconcileKeyedChildren(list, rows, { preserveDetails: true });
   const space = d.refs.shellWrap.getBoundingClientRect().top - $('.digest-surface', host).getBoundingClientRect().bottom;
   host.style.setProperty('--digest-space', Math.max(120, space - 18) + 'px');
-  $('.digest-credit', host).textContent = !curated ? '动态原文' : d.pending ? 'Summon 正在整理…' : d.answer ? 'Summon 整理' : '';
+  $('.digest-credit', host).textContent = !curated ? t('web.digest.credit_raw') : d.pending ? t('web.digest.credit_curating') : d.answer ? t('web.digest.credit_curated') : '';
   if (d.scrollReset) { list.scrollTop = 0; d.scrollReset = false; }
   if (d.jumpId) {
     const node = $('[data-message-id="' + CSS.escape(d.jumpId) + '"]', list);
@@ -259,6 +288,7 @@ function paintPanel(d, items, groups) {
 }
 
 function paint(d, items, groups) {
+  syncDigestShellI18n(d);
   const { host } = d;
   const lines = d.lines = makeLines(groups);
   d.clearTargets = items.flatMap(m => visibleUnits(d, m));
@@ -270,9 +300,9 @@ function paint(d, items, groups) {
   clear.disabled = Boolean(d.busy);
   const [primary, secondary] = lines;
   const first = groups[0]?.members[0];
-  const headline = primary?.text || (d.filter === 'all' ? '动态历史' : 'Summon 动态');
-  const detail = secondary?.text || (d.filter === 'all' ? '这里保留了以前的通知和提醒'
-    : d.failed || d.error ? '暂时无法更新动态' : d.pending || d.loading ? 'Summon 正在整理动态…' : '目前没有需要关注的新动态');
+  const headline = primary?.text || (d.filter === 'all' ? t('web.digest.headline_history') : t('web.digest.headline_default'));
+  const detail = secondary?.text || (d.filter === 'all' ? t('web.digest.detail_history')
+    : d.failed || d.error ? t('web.digest.detail_error') : d.pending || d.loading ? t('web.digest.curating') : t('web.digest.detail_empty'));
   const copy = $('.digest-copy', host);
   const html = `<strong class="${first && required(first) ? 'needs-action' : ''}">${esc(headline)}</strong><span>${esc(detail)}</span>`;
   if (d.copy !== html) {
@@ -284,7 +314,7 @@ function paint(d, items, groups) {
   toggle.setAttribute('aria-expanded', String(d.open));
   const at = groups.flatMap(group => group.members.map(itemTime)).filter(Boolean).sort().at(-1);
   const showDate = at && new Date(at).toDateString() !== new Date().toDateString();
-  const meta = `<time>${at ? esc(formatTime(at, showDate)) : ''}</time><span>${d.open ? '收起' : '展开'}${icon('chevronDown', 16)}</span>`;
+  const meta = `<time>${at ? esc(formatTime(at, showDate)) : ''}</time><span>${esc(t(d.open ? 'common.collapse' : 'common.expand'))}${icon('chevronDown', 16)}</span>`;
   if (meta !== d.meta) { d.meta = meta; $('.digest-meta', host).innerHTML = meta; }
   const panel = $('#digest-panel', host);
   panel.hidden = !d.open;
@@ -336,7 +366,7 @@ export function patchHubDigest(refs, view) {
     d.answer = null;
   }
   const cards = (d.cards || []).map(m => live(m) && Date.parse(m.card.expires_at) <= now
-    ? { ...m, card: { ...m.card, status: 'expired', status_label: '已过期' } } : m);
+    ? { ...m, card: { ...m.card, status: 'expired', status_label: t('web.digest.expired_badge') } } : m);
   const items = [...virtual, ...cards];
   items.sort((a,b) => Date.parse(itemTime(b)) - Date.parse(itemTime(a)));
   const active = items.filter(m => visibleUnits(d, m).length).sort((a,b) => Number(Boolean(required(b))) - Number(Boolean(required(a))));
@@ -399,10 +429,10 @@ async function dismiss(d, targets, all = false) {
     }
     if (all) { d.open = false; d.filter = 'active'; }
     else d.closeWhenEmpty = true;
-    if (cleared.size !== targets.length) toast('动态已有变化，已保留更新的内容');
-    else if (all) toast('已全部清除，可在动态历史中查看');
+    if (cleared.size !== targets.length) toast(t('web.digest.toast_updated_preserved'));
+    else if (all) toast(t('web.digest.toast_cleared_all'));
   } catch {
-    if (isCurrent(d)) toast('未能清除动态，请重试');
+    if (isCurrent(d)) toast(t('web.digest.toast_clear_failed'));
   } finally {
     d.busy = false;
     if (isCurrent(d)) scheduleRender();
@@ -439,7 +469,7 @@ export const digestActions = {
     const d = digest();
     if (!d || !isCurrent(d) || !d.lines?.length) return;
     const body = d.lines.map(l => l.text).join('\n');
-    const title = 'Summon 动态 · ' + formatTime(new Date().toISOString(), true);
+    const title = t('web.digest.quote_card_title', { time: formatTime(new Date().toISOString(), true) });
     ui.hubCrossReply = null;
     ui.draftIdeaTweak = null;
     ui.draftReplies[composerKey(ui.roomId)] = {

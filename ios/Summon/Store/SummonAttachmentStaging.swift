@@ -1,9 +1,28 @@
 import Foundation
+import ImageIO
+import UIKit
 import UniformTypeIdentifiers
 
 @MainActor
 struct SummonAttachmentStaging {
     let storageDirectory: URL?
+
+    // The picker can transfer a different representation from the asset's declared type.
+    func stagePhoto(data: Data, declaredType: UTType?) throws -> SummonAttachment {
+        let detected = CGImageSourceCreateWithData(data as CFData, nil)
+            .flatMap { CGImageSourceGetType($0) }
+            .flatMap { UTType($0 as String) }
+        var type = detected ?? declaredType ?? .data
+        var bytes = data
+        if ![UTType.jpeg, .png, .gif, .webP].contains(where: { type.conforms(to: $0) }),
+           let jpeg = UIImage(data: data)?.jpegData(compressionQuality: 0.88) {
+            bytes = jpeg
+            type = .jpeg
+        }
+        let suffix = type == .jpeg ? "jpg" : (type.preferredFilenameExtension ?? "bin")
+        return try stageAttachment(data: bytes, name: "photo.\(suffix)",
+                                   mimeType: type.preferredMIMEType ?? "application/octet-stream")
+    }
 
     func stageAttachment(fileURL: URL) async throws -> SummonAttachment {
         let accessing = fileURL.startAccessingSecurityScopedResource()

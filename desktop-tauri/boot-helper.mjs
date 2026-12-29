@@ -27,6 +27,14 @@ function sessionCookie(origin) {
   return { secure, name: secure ? '__Host-summon_session' : localName };
 }
 
+class BootFailure extends Error {
+  constructor(reason, detail = '', exitCode = null) {
+    super(detail);
+    this.reason = reason;
+    this.exitCode = exitCode;
+  }
+}
+
 async function ensureRuntimeDependencies() {
   const archive = join(runtimeRoot, 'node_modules.tar');
   const target = join(runtimeRoot, 'node_modules');
@@ -40,10 +48,10 @@ async function ensureRuntimeDependencies() {
     let stderr = '';
     child.stderr.setEncoding('utf8');
     child.stderr.on('data', chunk => { stderr += chunk; });
-    child.once('error', err => rejectDone(new Error(`解压运行组件失败：${err.message}`)));
+    child.once('error', err => rejectDone(new BootFailure('extract', err.message)));
     child.once('close', code => {
       if (code === 0) resolveDone();
-      else rejectDone(new Error(`解压运行组件失败（exit ${code}）：${stderr.trim().slice(0, 200)}`));
+      else rejectDone(new BootFailure('extract', stderr.trim(), code));
     });
   });
   await rm(target, { recursive: true, force: true }).catch(() => {});
@@ -74,7 +82,12 @@ async function main() {
 
   if (existsSync(join(runtimeRoot, 'node_modules.tar'))) {
     await stopLocalInstance({ dataRoot, releaseRoot: runtimeRoot }).catch(() => {});
-    await ensureRuntimeDependencies();
+    try {
+      await ensureRuntimeDependencies();
+    } catch (error) {
+      if (error instanceof BootFailure) throw error;
+      throw new BootFailure('extract', String(error?.message || error));
+    }
   }
 
   const { config, origin } = await ensureLocalRunning({
@@ -92,8 +105,8 @@ async function main() {
     method: 'POST',
     headers: bearerHeader(token),
   });
-  if (authRes.status === 429) throw new Error('认证尝试过于频繁，请稍后重试。');
-  if (authRes.status === 401) throw new Error('本机服务拒绝了部署配置中的访问令牌。');
+  if (authRes.status === 429) throw new BootFailure('auth_rate_limited');
+  if (authRes.status === 401) throw new BootFailure('auth_rejected');
 
   const { name: cookieName, secure } = sessionCookie(origin);
   const setCookie = authRes.headers.getSetCookie()
@@ -101,7 +114,7 @@ async function main() {
     .find(value => value.startsWith(cookieName + '='));
   const cookieValue = setCookie?.slice(cookieName.length + 1) || '';
   if (!authRes.ok || !/^[A-Za-z0-9._-]{1,160}$/.test(cookieValue)) {
-    throw new Error('本机服务未返回有效的登录会话。');
+    throw new BootFailure('invalid_session');
   }
 
   const bootstrap = await instanceBootstrap(origin, { Cookie: `${cookieName}=${cookieValue}` });
@@ -139,6 +152,10 @@ async function main() {
 }
 
 main().catch(error => {
-  emit({ event: 'error', message: String(error?.message || error || '本机服务启动失败') });
+  if (error instanceof BootFailure) {
+    emit({ event: 'error', reason: error.reason, message: error.message, exitCode: error.exitCode });
+  } else {
+    emit({ event: 'error', reason: 'startup', message: String(error?.message || error || '') });
+  }
   process.stdout.write('', () => process.exit(1));
 });

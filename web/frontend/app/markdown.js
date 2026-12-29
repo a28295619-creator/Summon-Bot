@@ -1,5 +1,6 @@
 import { renderInline } from './markdown-inline.js';
 import { esc } from './dom.js';
+import { i18nStamp, t } from './i18n.js';
 import { parseBlocks } from './markdown-blocks.js';
 
 export { stripMarkdown } from './markdown-preview.js';
@@ -16,7 +17,7 @@ function renderBlocks(blocks) {
     } else if (b.type === 'hr') {
       out += '<hr class="md-hr">';
     } else if (b.type === 'code') {
-      out += `<div class="code-block"><div class="code-head"><span>${esc(b.lang || 'code')}</span><button type="button" class="code-copy" data-action="copy-code">复制</button></div><pre><code>${esc(b.code)}</code></pre></div>`;
+      out += `<div class="code-block"><div class="code-head"><span>${esc(b.lang || 'code')}</span><button type="button" class="code-copy" data-action="copy-code">${esc(t('common.copy'))}</button></div><pre><code>${esc(b.code)}</code></pre></div>`;
     } else if (b.type === 'blockquote') {
       out += `<blockquote class="md-quote">${renderBlocks(b.blocks)}</blockquote>`;
     } else if (b.type === 'table') {
@@ -54,7 +55,8 @@ const richTextCache = new Map();
 export function richText(value) {
   const raw = String(value || '');
   if (!raw) return '';
-  const cached = richTextCache.get(raw);
+  const cacheKey = `${i18nStamp()}:${raw}`;
+  const cached = richTextCache.get(cacheKey);
   if (cached !== undefined) return cached;
 
   const blocks = parseBlocks(raw);
@@ -64,6 +66,6 @@ export function richText(value) {
     const oldest = richTextCache.keys().next().value;
     if (oldest !== undefined) richTextCache.delete(oldest);
   }
-  richTextCache.set(raw, result);
+  richTextCache.set(cacheKey, result);
   return result;
 }

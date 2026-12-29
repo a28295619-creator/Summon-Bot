@@ -9,10 +9,10 @@ use super::{Build, Result, Updater, STORAGE};
 
 const LATEST: &str = "https://api.github.com/repos/buyun00/Summon-Bot/releases/latest";
 const BASE: &str = "https://github.com/buyun00/Summon-Bot/releases/download";
-const NETWORK: &str = "无法连接 GitHub 或请求超时，请检查网络和代理后重试。";
-const RATE: &str = "GitHub 暂时限制访问，请稍后重试或检查代理。";
-const INVALID: &str = "正式发行、Lite 清单与本机平台不匹配，已停止更新。请稍后重新检查。";
-const UNTRUSTED: &str = "GitHub 正式资产缺少可信校验信息或内容已变化，已阻止安装。请重新检查。";
+const NETWORK: &str = "desktop.lite_update.err_network";
+const RATE: &str = "desktop.lite_update.err_rate";
+const INVALID: &str = "desktop.lite_update.err_invalid";
+const UNTRUSTED: &str = "desktop.lite_update.err_untrusted";
 
 #[cfg(all(windows, target_arch = "x86_64"))]
 const TARGET: (&str, &str, &str) = ("windows", "x64-lite", "win-x64.exe");

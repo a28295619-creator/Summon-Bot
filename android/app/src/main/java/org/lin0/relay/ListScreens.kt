@@ -78,12 +78,14 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-enum class ResourceSection(val title: String, val icon: ImageVector, val path: String) {
-    Bots("成员", Icons.Filled.Groups, "/api/bots"),
-    Executions("执行会话", Icons.Filled.Terminal, "/api/executions"),
-    Files("资料", Icons.Filled.Folder, "/api/files"),
-    Wakeups("订阅与提醒", Icons.Filled.Schedule, "/api/wakeups"),
-    Connections("工作引擎与目录", Icons.Filled.Link, "/api/engines"),
+enum class ResourceSection(private val titleKey: String, val icon: ImageVector, val path: String) {
+    Bots("room.tab.members", Icons.Filled.Groups, "/api/bots"),
+    Executions("mobile.work.session_fallback", Icons.Filled.Terminal, "/api/executions"),
+    Files("room.tab.library", Icons.Filled.Folder, "/api/files"),
+    Wakeups("mobile.settings.wakeups_entry", Icons.Filled.Schedule, "/api/wakeups"),
+    Connections("mobile.settings.engines_dirs_entry", Icons.Filled.Link, "/api/engines");
+
+    val title get() = tr(titleKey)
 }
 
 internal sealed interface HomeDetailsTarget {
@@ -237,7 +239,7 @@ private fun BoxScope.HomeHeader(
                         border = BorderStroke(0.8.dp, palette.bubbleStroke),
                         shadowElevation = 2.dp,
                         modifier = Modifier.size(40.dp).clip(CircleShape).clickable { ui.menu = true }.semantics {
-                            contentDescription = "${store.userDisplayName}，菜单，${if (store.isConnected) "已连接" else "正在连接"}"
+                            contentDescription = tr("mobile.home.a11y_profile_menu", "name" to store.userDisplayName, "status" to (if (store.isConnected) tr("mobile.settings.connected_short") else tr("mobile.settings.connecting_short")))
                         },
                     ) {
                         Box(Modifier.fillMaxSize()) {
@@ -279,7 +281,7 @@ private fun BoxScope.HomeHeader(
                     modifier = Modifier.size(40.dp).clip(CircleShape).clickable(enabled = store.protocolReady) { onOpenNewGroup() },
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Filled.Add, "新建群聊", tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(22.dp))
+                        Icon(Icons.Filled.Add, tr("room.new_group"), tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(22.dp))
                     }
                 }
             }
@@ -298,14 +300,14 @@ private fun HomeContext.HomeUpdatePill(updater: SummonAppUpdater) {
     val contentColor = if (downloading) palette.ok else MaterialTheme.colorScheme.onSecondary
     val border = if (downloading) BorderStroke(1.dp, palette.ok.copy(alpha = 0.55f)) else null
     val label = when {
-        ready -> "安装$ver"
-        downloading -> if (updateState.progress > 0) "下载 ${updateState.progress}%" else "下载中…"
-        else -> "更新$ver"
+        ready -> tr("android.update.pill_install", "version" to ver)
+        downloading -> if (updateState.progress > 0) tr("android.update.pill_progress", "percent" to updateState.progress) else tr("android.update.pill_downloading")
+        else -> tr("android.update.pill_update", "version" to ver)
     }
     val actionDesc = when {
-        ready -> "安装新版本$ver"
-        downloading -> "正在下载更新 ${updateState.progress}%，点击查看详情"
-        else -> "下载新版本$ver"
+        ready -> tr("android.update.install_named", "version" to ver)
+        downloading -> tr("android.update.open_progress", "percent" to updateState.progress)
+        else -> tr("android.update.get_named", "version" to ver)
     }
     Surface(
         shape = CircleShape,
@@ -356,21 +358,21 @@ private fun HomeContext.UpdateAction(updater: SummonAppUpdater) {
     val ver = updateState.latest?.version?.takeIf { it.isNotBlank() }?.let { " v$it" }.orEmpty()
     if (updateState.downloaded != null) {
         DropdownMenuItem(
-            text = { Text("安装更新$ver", color = palette.ok) },
+            text = { Text(tr("android.update.install_named", "version" to ver), color = palette.ok) },
             leadingIcon = { Icon(Icons.Filled.Download, null, tint = palette.ok) },
             onClick = { ui.menu = false; updater.install(context) },
         )
         HorizontalDivider(Modifier.padding(vertical = 4.dp), color = palette.hairline)
     } else if (updateState.downloading) {
         DropdownMenuItem(
-            text = { Text("正在下载更新 ${updateState.progress}%", color = palette.textSecondary) },
+            text = { Text(tr("update.downloading", "percent" to updateState.progress), color = palette.textSecondary) },
             leadingIcon = { Icon(Icons.Filled.Download, null, tint = palette.textSecondary) },
             onClick = { ui.menu = false; openSheet(HomeSheet.Settings) },
         )
         HorizontalDivider(Modifier.padding(vertical = 4.dp), color = palette.hairline)
     } else if (updateState.latest != null) {
         DropdownMenuItem(
-            text = { Text("下载更新$ver", color = palette.ok) },
+            text = { Text(tr("android.update.get_named", "version" to ver), color = palette.ok) },
             leadingIcon = { Icon(Icons.Filled.Download, null, tint = palette.ok) },
             onClick = { ui.menu = false; updater.download() },
         )
@@ -418,12 +420,12 @@ private fun HomeContext.QuotaActions(quotaTanks: List<SummonJson>) {
 @Composable
 private fun HomeContext.NavigationActions(hiddenEntries: List<HomeEntry>, onOpenPanel: () -> Unit) {
     HorizontalDivider(Modifier.padding(vertical = 4.dp), color = palette.hairline)
-    DropdownMenuItem(text = { Text("面板") }, leadingIcon = { Icon(Icons.Filled.BarChart, null) }, onClick = { ui.menu = false; onOpenPanel() })
-    DropdownMenuItem(text = { Text("设置") }, leadingIcon = { Icon(Icons.Filled.Settings, null) }, onClick = { ui.menu = false; openSheet(HomeSheet.Settings) })
+    DropdownMenuItem(text = { Text(tr("room.panel")) }, leadingIcon = { Icon(Icons.Filled.BarChart, null) }, onClick = { ui.menu = false; onOpenPanel() })
+    DropdownMenuItem(text = { Text(tr("settings.title")) }, leadingIcon = { Icon(Icons.Filled.Settings, null) }, onClick = { ui.menu = false; openSheet(HomeSheet.Settings) })
     if (hiddenEntries.isNotEmpty()) {
         HorizontalDivider(Modifier.padding(vertical = 4.dp), color = palette.hairline)
         DropdownMenuItem(
-            text = { Text("已隐藏群聊（${hiddenEntries.size}）") },
+            text = { Text(tr("mobile.home.hidden_groups_count", "count" to hiddenEntries.size)) },
             leadingIcon = { Icon(Icons.Filled.VisibilityOff, null) },
             onClick = { ui.menu = false; ui.showHidden = true },
         )
@@ -448,7 +450,7 @@ private fun BoxScope.HomeSearch(home: HomeContext) {
                     modifier = Modifier.size(48.dp).clip(CircleShape).clickable { openSheet(HomeSheet.Settings) },
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Filled.Settings, "设置", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Filled.Settings, tr("settings.title"), tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
                     }
                 }
                 Surface(
@@ -466,7 +468,7 @@ private fun BoxScope.HomeSearch(home: HomeContext) {
                         Icon(Icons.Filled.Search, null, tint = palette.textSecondary, modifier = Modifier.size(19.dp))
                         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                             if (ui.query.isEmpty()) {
-                                Text("搜索群聊", color = palette.textTertiary, style = MaterialTheme.typography.bodyLarge)
+                                Text(tr("room.search_placeholder"), color = palette.textTertiary, style = MaterialTheme.typography.bodyLarge)
                             }
                             BasicTextField(
                                 value = ui.query,
@@ -479,7 +481,7 @@ private fun BoxScope.HomeSearch(home: HomeContext) {
                         }
                         if (ui.query.isNotEmpty()) {
                             IconButton(onClick = { ui.query = "" }, modifier = Modifier.size(30.dp)) {
-                                Icon(Icons.Filled.Close, "清除搜索", tint = palette.textTertiary, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Filled.Close, tr("mobile.home.clear_search"), tint = palette.textTertiary, modifier = Modifier.size(16.dp))
                             }
                         }
                     }

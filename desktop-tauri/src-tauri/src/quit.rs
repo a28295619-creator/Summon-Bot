@@ -6,6 +6,7 @@ use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tokio::sync::oneshot;
 
+use crate::language::LanguageStore;
 use crate::runtime::stop_bundled_runtime_before_update;
 use crate::state::AppState;
 
@@ -37,46 +38,65 @@ impl RuntimeActivityResponse {
             || !self.active_rooms.is_empty()
     }
 
-    fn quit_prompt(&self) -> (MessageDialogKind, String, &'static str) {
+    fn quit_prompt_for(
+        &self,
+        language: &LanguageStore,
+    ) -> (MessageDialogKind, String, String, String, String) {
+        let title = language.t("desktop.quit.title");
+        let cancel_label = language.t("desktop.quit.cancel");
         if self.has_running_work() {
             let mut lines: Vec<String> = self
                 .active_rooms
                 .iter()
                 .take(4)
                 .map(|r| {
-                    if r.detail.trim().is_empty() {
-                        format!("• {}", r.name)
+                    let detail = r.detail.trim();
+                    if detail.is_empty() {
+                        language.t_args("desktop.quit.room_item", &[("name", &r.name)])
                     } else {
-                        format!("• {}（{}）", r.name, r.detail)
+                        language.t_args(
+                            "desktop.quit.room_with_detail",
+                            &[("name", &r.name), ("detail", detail)],
+                        )
                     }
                 })
                 .collect();
             if self.active_rooms.len() > 4 {
-                lines.push(format!(
-                    "• 以及其余 {} 个活跃会话",
-                    self.active_rooms.len() - 4
-                ));
+                let extra = (self.active_rooms.len() - 4).to_string();
+                lines.push(language.t_args("desktop.quit.more_sessions", &[("count", &extra)]));
             }
             if lines.is_empty() {
-                let count = self.active_executions.max(self.active_conversations).max(1);
-                lines.push(format!("• 当前有 {count} 项后台 Bot 执行任务运行中"));
+                let count = self
+                    .active_executions
+                    .max(self.active_conversations)
+                    .max(1)
+                    .to_string();
+                lines.push(language.t_args("desktop.quit.active_tasks", &[("count", &count)]));
             }
+            let joined = lines.join("\n");
             (
                 MessageDialogKind::Warning,
-                format!(
-                    "当前仍有任务正在运行：\n{}\n\n直接退出会中断这些运行中的任务并停止本地服务。\n是否强制停止所有运行中的任务并退出？",
-                    lines.join("\n")
-                ),
-                "强制停止并退出",
+                title,
+                language.t_args("desktop.quit.running_body", &[("items", &joined)]),
+                language.t("desktop.quit.force_confirm"),
+                cancel_label,
             )
         } else {
             (
                 MessageDialogKind::Info,
-                "当前没有正在运行的任务。\n确定要完全退出 Summon Bot 并停止本地服务吗？"
-                    .to_string(),
-                "确定退出",
+                title,
+                language.t("desktop.quit.idle_body"),
+                language.t("desktop.quit.idle_confirm"),
+                cancel_label,
             )
         }
+    }
+
+    #[cfg(test)]
+    fn quit_prompt(&self) -> (MessageDialogKind, String, String) {
+        let lang = LanguageStore::in_memory_builtin("zh-Hans");
+        let (kind, _, body, ok_label, _) = self.quit_prompt_for(&lang);
+        (kind, body, ok_label)
     }
 }
 
@@ -148,16 +168,19 @@ pub(super) fn spawn_confirmed_quit(app: AppHandle) {
     }
     tauri::async_runtime::spawn(async move {
         let activity = fetch_runtime_activity(&app).await;
-        let (kind, body, ok_label) = activity.quit_prompt();
+        let (kind, title, body, ok_label, cancel_label) = {
+            let st = app.state::<AppState>();
+            activity.quit_prompt_for(&st.language)
+        };
 
         let (tx, rx) = oneshot::channel();
         app.dialog()
             .message(body)
-            .title("确认退出 Summon Bot")
+            .title(title)
             .kind(kind)
             .buttons(MessageDialogButtons::OkCancelCustom(
-                ok_label.to_string(),
-                "取消".to_string(),
+                ok_label,
+                cancel_label,
             ))
             .show(move |confirmed| {
                 let _ = tx.send(confirmed);

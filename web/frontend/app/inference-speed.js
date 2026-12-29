@@ -1,5 +1,6 @@
 import { api, render, renderTopbar, scheduleRefresh, toast } from './commands.js';
 import { esc, icon } from './dom.js';
+import { t } from './i18n.js';
 import { activeNodeId, isArchivedRoom, roomById, roomPath, state, ui } from './state.js';
 
 let trackedHistoryEpoch = null;
@@ -104,7 +105,8 @@ function resolveEffectiveTargets(room, nodeId = activeNodeId(), { includeOptimis
     label: chatItem?.label || 'Fast',
     model_id: chatCaps?.model_id || chatItem?.model_id || null,
     requires_explicit_cost_auth: Boolean(chatCaps?.billing?.requires_explicit_cost_auth),
-    reason: !supported && hasCaps ? (fastTier?.reason || (!chatCaps ? '当前群尚未配置主对话模型连接' : '当前模型不支持加速')) : null,
+    reason_ui: fastTier?.reason_ui,
+    reason: !supported && hasCaps ? (fastTier?.reason || (!chatCaps ? t('web.speed.no_chat_model') : t('speed.unsupported_model'))) : null,
   });
   return { ready: false, chat: fallbackChat, engines: [] };
 }
@@ -188,7 +190,7 @@ export function renderComposerSpeedButton(room) {
     boltState.active && boltState.isUltra ? 'is-ultra' : '',
     open ? 'is-open' : '',
   ].filter(Boolean).join(' ');
-  const title = boltState.active ? '加速设置（已开启加速）' : '加速设置';
+  const title = boltState.active ? t('protect.billing.speed.title_active') : t('protect.billing.speed.title');
   return `<button class="${classes}" type="button" data-action="toggle-speed-popover" data-source="composer" data-room-id="${esc(room.id)}" aria-expanded="${open}" aria-haspopup="dialog" title="${esc(title)}" aria-label="${esc(title)}">${icon('bolt', 18)}</button>`;
 }
 
@@ -211,15 +213,17 @@ export function countAcceleratedRooms(entries) {
 export function renderSidebarSpeedBolt(room) {
   if (!isRoomAccelerated(room)) return '';
   const speed = roomSpeedState(room);
-  const label = speed?.badge_label || '加速已开启';
-  const extra = speed?.paused ? '（加速暂停）' : speed?.downgraded ? '（上次按标准速度处理）' : '';
-  return `<span class="speed-sidebar-bolt${speed?.paused ? ' is-paused' : ''}" title="加速模式：${esc(label)}${esc(extra)}" aria-label="已开启加速 ${esc(label)}">${icon('bolt', 13)}</span>`;
+  const label = t('web.speed.badge_enabled');
+  const extra = speed?.paused ? t('web.speed.badge_paused_suffix') : speed?.downgraded ? t('web.speed.badge_downgraded_suffix') : '';
+  const title = t('web.speed.sidebar_bolt_title', { label, extra });
+  return `<span class="speed-sidebar-bolt${speed?.paused ? ' is-paused' : ''}" title="${esc(title)}" aria-label="${esc(title)}">${icon('bolt', 13)}</span>`;
 }
 
 export function renderCollapsedSpeedCount(entries, compact = false) {
   const count = countAcceleratedRooms(entries);
   if (!count) return '';
-  return `<span class="speed-collapsed-badge${compact ? ' is-compact' : ''}" title="${count} 个群已开启加速" aria-label="${count} 个群已开启加速">${icon('bolt', 11)}<span>${count}${compact ? '' : ' 群'}</span></span>`;
+  const fullLabel = t('speed.rooms_count', { count });
+  return `<span class="speed-collapsed-badge${compact ? ' is-compact' : ''}" title="${esc(fullLabel)}" aria-label="${esc(fullLabel)}">${icon('bolt', 11)}<span>${esc(compact ? String(count) : t('web.speed.collapsed_count_short', { count }))}</span></span>`;
 }
 
 function renderSwitchRow({ roomId, title, subtitle = '', paidTag = false, on = false, disabled = false, targetKind, engineId = '' }) {
@@ -233,12 +237,34 @@ function renderSwitchRow({ roomId, title, subtitle = '', paidTag = false, on = f
     <span class="speed-switch-copy">
       <span class="speed-switch-title-line">
         <span class="speed-switch-title">${esc(title)}</span>
-        ${paidTag ? '<span class="speed-source-tag">另行计费</span>' : ''}
+        ${paidTag ? `<span class="speed-source-tag">${esc(t('protect.billing.speed.paid_badge'))}</span>` : ''}
       </span>
       ${subtitle ? `<span class="speed-switch-sub">${esc(subtitle)}</span>` : ''}
+      ${paidTag && !on ? `<span class="speed-switch-sub">${esc(t('protect.billing.speed.cost_notice'))}</span>` : ''}
     </span>
     <span class="speed-switch-track" aria-hidden="true"><span class="speed-switch-thumb"></span></span>
   </button>`;
+}
+
+function speedReason(target) {
+  const hint = target?.reason_ui;
+  switch (hint?.kind) {
+    case 'unconfigured': return t('protect.billing.speed.reason_unconfigured');
+    case 'unsupported':
+    case 'connection_changed':
+      if (typeof hint.target !== 'string' || !hint.target) return target.reason;
+      return t(hint.kind === 'unsupported' ? 'protect.billing.speed.reason_unsupported'
+        : 'protect.billing.speed.reason_connection_changed', { target: hint.target });
+    case 'billing_changed': return t('protect.billing.speed.reason_billing_changed');
+    case 'paused': return t('protect.billing.speed.reason_paused');
+    default: return target?.reason;
+  }
+}
+
+function speedSubtitle(target, supported, on) {
+  if (!supported) return speedReason(target) || t('speed.unsupported_model');
+  if (!on && target?.paused) return speedReason(target) || t('web.speed.paused');
+  return target?.model_id || '';
 }
 
 function renderSpeedPopover(room) {
@@ -246,15 +272,11 @@ function renderSpeedPopover(room) {
   const chatSupported = Boolean(chat?.supported);
   const chatOn = chatSupported && Boolean(chat?.effectiveEnabled);
   const chatSub = !ready && ui.speedPanelLoading
-    ? '正在读取…'
-    : !chatSupported
-      ? (chat?.reason || '当前模型不支持加速')
-      : (!chatOn && chat?.paused && chat?.reason)
-        ? chat.reason
-        : (chat?.model_id || '');
+    ? t('web.speed.loading_target')
+    : speedSubtitle(chat, chatSupported, chatOn);
   const chatRowHtml = renderSwitchRow({
     roomId: room.id,
-    title: '聊天',
+    title: t('protect.billing.speed.target_chat'),
     subtitle: chatSub,
     paidTag: Boolean(chatSupported && chat?.requires_explicit_cost_auth),
     on: chatOn,
@@ -266,8 +288,8 @@ function renderSpeedPopover(room) {
   if (!ready && ui.speedPanelLoading) {
     enginesSectionHtml = renderSwitchRow({
       roomId: room.id,
-      title: '工作引擎',
-      subtitle: '正在读取…',
+      title: t('protect.billing.speed.target_engines'),
+      subtitle: t('web.speed.loading_target'),
       on: false,
       disabled: true,
       targetKind: 'engine',
@@ -276,11 +298,7 @@ function renderSpeedPopover(room) {
     const rows = engines.map(eng => {
       const supported = eng.supported !== false;
       const on = supported && Boolean(eng.effectiveEnabled);
-      const sub = !supported
-        ? (eng.reason || '当前不支持加速')
-        : (!on && eng.paused && eng.reason)
-          ? eng.reason
-          : (eng.model_id || '');
+      const sub = speedSubtitle(eng, supported, on);
       return renderSwitchRow({
         roomId: room.id,
         title: eng.name || eng.engine_id,
@@ -292,12 +310,12 @@ function renderSpeedPopover(room) {
         engineId: eng.engine_id,
       });
     }).join('');
-    enginesSectionHtml = `<div class="speed-switch-group-label">工作引擎</div>${rows}`;
+    enginesSectionHtml = `<div class="speed-switch-group-label">${esc(t('protect.billing.speed.target_engines'))}</div>${rows}`;
   } else {
     enginesSectionHtml = renderSwitchRow({
       roomId: room.id,
-      title: '工作引擎',
-      subtitle: '暂无可设置加速的工作引擎',
+      title: t('protect.billing.speed.target_engines'),
+      subtitle: t('speed.no_engines'),
       on: false,
       disabled: true,
       targetKind: 'engine',
@@ -305,11 +323,11 @@ function renderSpeedPopover(room) {
   }
 
   return `<div class="speed-sheet-backdrop" data-action="close-speed-popover" aria-hidden="true"></div>
-    <div class="speed-popover is-composer-popover" role="dialog" aria-label="加速设置" data-no-drag>
+    <div class="speed-popover is-composer-popover" role="dialog" aria-label="${esc(t('protect.billing.speed.a11y_dialog'))}" data-no-drag>
       <div class="speed-sheet-handle" aria-hidden="true"></div>
       <div class="speed-popover-head">
-        <strong>加速设置</strong>
-        <button type="button" class="speed-icon-btn" data-action="close-speed-popover" title="关闭" aria-label="关闭">${icon('close', 15)}</button>
+        <strong>${esc(t('protect.billing.speed.title'))}</strong>
+        <button type="button" class="speed-icon-btn" data-action="close-speed-popover" title="${esc(t('protect.billing.speed.close'))}" aria-label="${esc(t('protect.billing.speed.close'))}">${icon('close', 15)}</button>
       </div>
       <div class="speed-switch-list">
         ${chatRowHtml}
@@ -326,23 +344,26 @@ export function renderSpeedAdviceBubble(message, _roomId) {
   const status = card.status || 'open';
   const isActed = status !== 'open';
   const bodyText = card.summary || message.content || '';
-  const offLabel = card.speed_label || (card.speed_tier === 'ultrafast' ? '关闭超高速' : '关闭加速');
+  const offLabel = card.speed_tier === 'ultrafast'
+    ? t('protect.billing.speed.turn_off_ultra')
+    : t('protect.billing.speed.turn_off');
   const isViewResets = card.speed_action_kind === 'view_resets';
 
   const footerHtml = isActed
-    ? `<div class="speed-card-settled">${icon('check', 13)}<span>${esc(card.status_label || (status === 'turned_off' ? '已关闭加速' : status === 'kept_on' ? '已保持开启' : '建议已收起'))}</span></div>`
+    ? `<div class="speed-card-settled">${icon('check', 13)}<span>${esc((status === 'turned_off' ? t('web.speed.settled_turned_off') : status === 'kept_on' ? t('web.speed.settled_kept_on') : t('web.speed.settled_dismissed')))}</span></div>`
     : `<div class="speed-card-actions">
-        <button type="button" class="speed-btn-secondary" data-action="hub-card-action" data-id="${esc(message.id)}" data-card-action="speed_keep_on">保持开启</button>
+        <button type="button" class="speed-btn-secondary" data-action="hub-card-action" data-id="${esc(message.id)}" data-card-action="speed_keep_on">${esc(t('protect.billing.speed.keep_on'))}</button>
         ${isViewResets
-          ? `<button type="button" class="speed-btn-warm" data-action="open-settings" data-tab="models">查看额度</button>`
+          ? `<button type="button" class="speed-btn-warm" data-action="open-settings" data-tab="models">${esc(t('protect.billing.speed.view_quota'))}</button>`
           : `<button type="button" class="speed-btn-warm" data-action="hub-card-action" data-id="${esc(message.id)}" data-card-action="speed_turn_off">${esc(offLabel)}</button>`}
       </div>`;
 
+  const cardTitle = t('web.speed.advice_title');
   return `<article data-message-id="${esc(message.id)}" data-motion-key="message:${esc(message.clientId || message.id)}" class="chat-message incoming in-group speed-advice-entry">
-    <div class="speed-advice-card ${isActed ? 'is-settled' : ''}" role="region" aria-label="${esc(card.title || '加速建议')}">
+    <div class="speed-advice-card ${isActed ? 'is-settled' : ''}" role="region" aria-label="${esc(cardTitle)}">
       <div class="speed-advice-card-head">
-        <span class="speed-advice-card-title">${icon('bolt', 14)}<span>${esc(card.title || '加速建议')}</span></span>
-        <span class="speed-advice-card-badge">${esc(card.badge || '仅你可见')}</span>
+        <span class="speed-advice-card-title">${icon('bolt', 14)}<span>${esc(cardTitle)}</span></span>
+        <span class="speed-advice-card-badge">${esc(t('web.speed.advice_only_you'))}</span>
       </div>
       <div class="speed-advice-card-body">${esc(bodyText)}</div>
       ${footerHtml}
@@ -392,7 +413,7 @@ export async function loadRoomSpeedPanel(roomId, { refresh = false, silent = fal
     }
     return data;
   } catch (error) {
-    if (!silent && isCurrentViewRoom()) toast(error?.message || '读取加速设置失败', true);
+    if (!silent && isCurrentViewRoom()) toast(error?.message || t('web.speed.load_failed'), true);
     return null;
   } finally {
     if (startGen === ui.nodeGeneration && (panelReqSeqByRoom.get(rKey) || 0) === reqSeq) {
@@ -487,7 +508,7 @@ function toggleSpeedTarget(roomId, targetKind, engineId = '') {
             || (Boolean(serverTarget.requires_explicit_cost_auth) !== seen.costAuthorized);
           if (connChanged || modelChanged || billingChanged) {
             throw Object.assign(
-              new Error('当前目标或计费方式已变更，已刷新最新加速设置，请确认后再开启'),
+              new Error(t('protect.billing.speed.target_changed')),
               { code: 'target_changed' },
             );
           }
@@ -521,7 +542,7 @@ function toggleSpeedTarget(roomId, targetKind, engineId = '') {
           syncRoomSpeedSummary(roomId, res.room_speed, nodeId);
         }
         if (res?.ok === false) {
-          throw Object.assign(new Error(res.reason || '当前无法修改该加速设置'), { code: res.code });
+          throw Object.assign(new Error(speedReason(res) || t('web.speed.update_rejected')), { code: res.code });
         }
         if (entry.seq === sentSeq) {
           break;
@@ -532,7 +553,7 @@ function toggleSpeedTarget(roomId, targetKind, engineId = '') {
         pendingToggleByKey.delete(fullKey);
       }
       if (startGen === ui.nodeGeneration && nodeId === activeNodeId()) {
-        toast(error?.message || '加速设置保存失败，已恢复原状态', true);
+        toast(error?.message || t('web.speed.save_failed'), true);
         render();
         renderTopbar();
         void loadRoomSpeedPanel(roomId, { silent: true, nodeId });

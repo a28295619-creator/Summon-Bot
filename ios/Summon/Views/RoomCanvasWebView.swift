@@ -171,7 +171,7 @@ struct RoomCanvasWebView: UIViewRepresentable {
                 if case .success = result {
                     self.controller.markPainted(store: self.store, id: id)
                 } else {
-                    self.controller.handleRuntimeError(store: self.store, mountID: id, message: "画布未能完成绘制")
+                    self.controller.handleRuntimeError(store: self.store, mountID: id, message: SummonI18n.active.t("mobile.canvas.err_paint_failed"))
                 }
             }
         }
@@ -267,7 +267,7 @@ struct RoomCanvasWebView: UIViewRepresentable {
                 case "ready" where json["mountId"].string == id:
                     self.controller.markMountReady(store: self.store, mountID: id)
                 case "runtime_error" where json["mountId"].string == id:
-                    self.controller.handleRuntimeError(store: self.store, mountID: id, message: json["message"].string ?? "脚本异常")
+                    self.controller.handleRuntimeError(store: self.store, mountID: id, message: json["message"].string ?? SummonI18n.active.t("mobile.canvas.err_script"))
                 case "rpc":
                     guard let rpcID = json["id"].string, let method = json["method"].string else { return }
                     let response = await self.controller.handleRPC(
@@ -303,10 +303,12 @@ struct RoomCanvasWebView: UIViewRepresentable {
                             self.controller.dataDelivered(self.store, id: id, params: params, ticket: ticket, through: through)
                         }
                     }
-                    _ = await self.deliver(id, .object([
+                    var reply: [String: SummonJSONValue] = [
                         "kind": .string("rpc_result"), "id": .string(rpcID), "ok": .bool(response.ok),
                         "result": result, "error": response.error.map(SummonJSONValue.string) ?? .null,
-                    ]), onReceipt: receipt)
+                    ]
+                    if !response.ok { reply["status"] = .number(Double(response.status)) }
+                    _ = await self.deliver(id, .object(reply), onReceipt: receipt)
                 default: break
                 }
             }
@@ -330,7 +332,7 @@ struct RoomCanvasWebView: UIViewRepresentable {
                 }
             }
             guard !Task.isCancelled, live(id) else { return false }
-            if !delivered { controller.handleRuntimeError(store: store, mountID: id, message: "画布回包失败") }
+            if !delivered { controller.handleRuntimeError(store: store, mountID: id, message: SummonI18n.active.t("mobile.canvas.err_reply_failed")) }
             if delivered, let token { acknowledge(token, id: id) }
             return delivered
         }
@@ -346,7 +348,7 @@ struct RoomCanvasWebView: UIViewRepresentable {
 
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
             guard !loadedMountID.isEmpty else { return }
-            controller.handleRuntimeError(store: store, mountID: loadedMountID, message: "画布渲染进程异常中止")
+            controller.handleRuntimeError(store: store, mountID: loadedMountID, message: SummonI18n.active.t("mobile.canvas.err_process_terminated"))
         }
 
         func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {

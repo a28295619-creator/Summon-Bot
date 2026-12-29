@@ -1,10 +1,12 @@
 import { $, esc, icon } from './dom.js';
+import { currentLocale, languageDisplayName, t } from './i18n.js';
+import { extractUiPackAttachmentMeta } from './language-controls.js';
 
-export function attachmentSize(bytes) { return bytes < 1024 * 1024 ? `${Math.max(1, Math.ceil(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`; }
+export function attachmentSize(bytes) { return bytes < 1024 * 1024 ? `${Math.max(1, Math.ceil(bytes / 1024)).toLocaleString(currentLocale())} KB` : `${(bytes / 1024 / 1024).toLocaleString(currentLocale(), {minimumFractionDigits:1,maximumFractionDigits:1})} MB`; }
 const IMAGE_FILE_EXT_RE = /\.(?:png|jpe?g|webp|gif)(?:[?#]|$)/i;
 function isImageFileName(name) { return typeof name === 'string' && IMAGE_FILE_EXT_RE.test(name.trim()); }
 function isImageAttachment(item) {
-  if (!item || item.unavailable) return false;
+  if (!item || item.unavailable || item.ui_pack) return false;
   if (typeof item.previewUrl === 'string' && item.previewUrl) return true;
   if (typeof item.mimeType === 'string' && item.mimeType.startsWith('image/')) return true;
   return isImageFileName(item.name);
@@ -60,14 +62,14 @@ export function renderMessageImageGallery(images) {
   const galleryPayload = esc(JSON.stringify(images.map(img => ({ src: img.fullSrc, download: img.downloadUrl, name: img.name }))));
   if (images.length === 1) {
     const img = images[0];
-    return `<div class="msg-media-single"><button type="button" class="msg-media-btn" data-action="preview-image" data-gallery="${galleryPayload}" data-index="0" data-src="${esc(img.fullSrc)}" data-download="${esc(img.downloadUrl)}" data-name="${esc(img.name)}" aria-label="查看图片 ${esc(img.name)}"><img src="${esc(img.thumbSrc)}" alt="${esc(img.name)}" loading="lazy" decoding="async"></button></div>`;
+    return `<div class="msg-media-single"><button type="button" class="msg-media-btn" data-action="preview-image" data-gallery="${galleryPayload}" data-index="0" data-src="${esc(img.fullSrc)}" data-download="${esc(img.downloadUrl)}" data-name="${esc(img.name)}" aria-label="${esc(t('web.media.view_image_a11y', { name: img.name }))}"><img src="${esc(img.thumbSrc)}" alt="${esc(img.name)}" loading="lazy" decoding="async"></button></div>`;
   }
   const slides = images.map((img, i) => {
     const eager = i <= 1;
     const imgTag = eager
       ? `<img src="${esc(img.thumbSrc)}" alt="${esc(img.name)}" loading="lazy" decoding="async">`
       : `<img data-lazy-src="${esc(img.thumbSrc)}" alt="${esc(img.name)}" loading="lazy" decoding="async">`;
-    return `<div class="msg-media-slide" data-slide-index="${i}"><button type="button" class="msg-media-btn" data-action="preview-image" data-gallery="${galleryPayload}" data-index="${i}" data-src="${esc(img.fullSrc)}" data-download="${esc(img.downloadUrl)}" data-name="${esc(img.name)}" aria-label="查看第 ${i + 1} 张图片 ${esc(img.name)}">${imgTag}</button></div>`;
+    return `<div class="msg-media-slide" data-slide-index="${i}"><button type="button" class="msg-media-btn" data-action="preview-image" data-gallery="${galleryPayload}" data-index="${i}" data-src="${esc(img.fullSrc)}" data-download="${esc(img.downloadUrl)}" data-name="${esc(img.name)}" aria-label="${esc(t('web.media.view_nth_image_a11y', { index: i + 1, name: img.name }))}">${imgTag}</button></div>`;
   }).join('');
   const dots = images.length <= 8
     ? `<div class="msg-media-dots" aria-hidden="true">${images.map((_, i) => `<span class="msg-media-dot${i === 0 ? ' is-active' : ''}"></span>`).join('')}</div>`
@@ -75,8 +77,8 @@ export function renderMessageImageGallery(images) {
   return `<div class="msg-media-carousel" data-media-carousel data-total="${images.length}" data-index="0">
     <div class="msg-media-track" data-carousel-track>${slides}</div>
     <span class="msg-media-counter" data-carousel-counter>1 / ${images.length}</span>
-    <button type="button" class="msg-media-nav is-prev" data-action="carousel-prev" aria-label="上一张" disabled>${icon('chevronBack', 16)}</button>
-    <button type="button" class="msg-media-nav is-next" data-action="carousel-next" aria-label="下一张">${icon('chevronRight', 16)}</button>
+    <button type="button" class="msg-media-nav is-prev" data-action="carousel-prev" aria-label="${esc(t('web.media.prev_image'))}" disabled>${icon('chevronBack', 16)}</button>
+    <button type="button" class="msg-media-nav is-next" data-action="carousel-next" aria-label="${esc(t('web.media.next_image'))}">${icon('chevronRight', 16)}</button>
     ${dots}
   </div>`;
 }
@@ -120,15 +122,15 @@ function renderImageLightbox() {
   const item = lightboxState.items[idx];
   const counter = total > 1 ? `<span class="lightbox-counter">${idx + 1} / ${total}</span>` : '';
   const nav = total > 1
-    ? `<button type="button" class="lightbox-nav is-prev" data-action="lightbox-prev" aria-label="上一张" ${idx <= 0 ? 'disabled' : ''}>${icon('chevronBack', 20)}</button>
-       <button type="button" class="lightbox-nav is-next" data-action="lightbox-next" aria-label="下一张" ${idx >= total - 1 ? 'disabled' : ''}>${icon('chevronRight', 20)}</button>`
+    ? `<button type="button" class="lightbox-nav is-prev" data-action="lightbox-prev" aria-label="${esc(t('web.media.prev_image'))}" ${idx <= 0 ? 'disabled' : ''}>${icon('chevronBack', 20)}</button>
+       <button type="button" class="lightbox-nav is-next" data-action="lightbox-next" aria-label="${esc(t('web.media.next_image'))}" ${idx >= total - 1 ? 'disabled' : ''}>${icon('chevronRight', 20)}</button>`
     : '';
   lb.innerHTML = `<div class="lightbox-card">
     <div class="lightbox-header">
-      <div class="lightbox-title"><strong>${esc(item.name || '图片预览')}</strong>${counter}</div>
+      <div class="lightbox-title"><strong>${esc(item.name || t('chat.image_preview'))}</strong>${counter}</div>
       <div class="lightbox-actions">
-        <a class="secondary-button" href="${esc(item.download || item.src)}" download="${esc(item.name || '')}">下载原图</a>
-        <button type="button" class="icon-button" data-action="close-lightbox" aria-label="关闭">${icon('close', 18)}</button>
+        <a class="secondary-button" href="${esc(item.download || item.src)}" download="${esc(item.name || '')}">${esc(t('chat.download_original'))}</a>
+        <button type="button" class="icon-button" data-action="close-lightbox" aria-label="${esc(t('common.close'))}">${icon('close', 18)}</button>
       </div>
     </div>
     <div class="lightbox-stage">${nav}<img src="${esc(item.src)}" alt="${esc(item.name || '')}" decoding="async"></div>
@@ -155,12 +157,43 @@ export function closeImageLightbox() {
 }
 const carouselScrollFrames = new WeakMap();
 
-export function renderMessageAttachments(items = []) {
+export function renderMessageAttachments(items = [], context = {}) {
   if (!items.length) return '';
   const cards = items.map(item => {
-    const url = attachmentUrl(item), name = item.name || item.id;
+    const name = item.name || item.id;
+    if (item.unavailable) {
+      return '<span class="message-attachment">' + icon('file', 24) + '<span>' + esc(name) + ' · ' + esc(t('chat.attachment_unavailable')) + '</span></span>';
+    }
+    const uiPackMeta = extractUiPackAttachmentMeta(item);
+    if (uiPackMeta) {
+      const langName = languageDisplayName(uiPackMeta.locale);
+      const sizePart = item.size == null ? '' : ` · ${attachmentSize(item.size)}`;
+      return '<div class="message-attachment-row message-ui-pack-card">' +
+        '<div class="message-attachment message-ui-pack-info">' +
+          '<span class="ui-pack-globe" aria-hidden="true">🌐</span>' +
+          '<span><strong>' + esc(langName) + '</strong>' +
+            '<small>' + esc(t('web.lang.pack_attachment_badge')) + ' · ' + esc(t('web.lang.pack_revision_meta', { revision: uiPackMeta.revision })) + esc(sizePart) + '</small>' +
+          '</span>' +
+        '</div>' +
+        '<button type="button" class="primary-button small-button ui-pack-preview-btn" data-action="preview-language-pack"' +
+          ' data-room-id="' + esc(context.roomId || '') + '"' +
+          ' data-message-id="' + esc(context.messageId || '') + '"' +
+          ' data-account-id="' + esc(context.accountId || '') + '"' +
+          ' data-node-id="' + esc(context.nodeId || '') + '"' +
+          ' data-file-id="' + esc(uiPackMeta.fileId) + '"' +
+          ' data-revision="' + esc(String(uiPackMeta.revision)) + '"' +
+          ' data-pack-version="' + esc(uiPackMeta.version) + '"' +
+          ' data-pack-locale="' + esc(uiPackMeta.locale) + '"' +
+          ' data-pack-catalog="' + esc(String(uiPackMeta.catalog)) + '">' +
+          esc(t('protect.preview.open_action')) +
+        '</button>' +
+      '</div>';
+    }
+    if (item.ui_pack) {
+      return `<span class="message-attachment">${icon('file', 24)}<span>${esc(name)} · ${esc(t('web.lang.error_invalid_source'))}</span></span>`;
+    }
+    const url = attachmentUrl(item);
     const title = '<span><strong>' + esc(name) + '</strong><small>' + (item.size == null ? '' : attachmentSize(item.size)) + '</small></span>';
-    if (item.unavailable) return '<span class="message-attachment">' + icon('file', 24) + '<span>' + esc(name) + ' · 文件不可用</span></span>';
     if (!url) return '<button type="button" class="message-attachment" data-action="open-file" data-id="' + esc(item.id) + '">' + icon('file', 24) + title + '</button>';
     const rawView = typeof item.openUrl === 'string' && /^\/api\/attachments\/[a-z0-9-]+\/view$/i.test(item.openUrl) ? item.openUrl : '';
     const view = rawView ? (window.SummonHub?.apiPath?.(rawView) || rawView) : '';
@@ -172,10 +205,10 @@ export function renderMessageAttachments(items = []) {
         (view ? ' data-view="' + esc(view) + '"' : '') +
         (fileId ? ' data-file-id="' + esc(fileId) + '"' : '') +
         ' data-name="' + esc(name) + '"' +
-        ' title="使用默认程序打开">' +
+        ' title="' + esc(t('web.media.open_default_app')) + '">' +
         icon('file', 24) + title +
       '</button>' +
-      '<a class="message-attachment-download" href="' + esc(url) + '" download="' + esc(name) + '" title="下载文件" aria-label="下载 ' + esc(name) + '">' +
+      '<a class="message-attachment-download" href="' + esc(url) + '" download="' + esc(name) + '" title="' + esc(t('chat.download_file')) + '" aria-label="' + esc(t('web.media.download_named_a11y', { name })) + '">' +
         icon('install', 16) +
       '</a>' +
     '</div>';

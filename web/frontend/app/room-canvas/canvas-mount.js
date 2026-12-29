@@ -1,6 +1,6 @@
 import { buildCanvasSdkScript, CANVAS_CSP_CONTENT } from './sdk.js';
 import {
-  cacheKeyOf, activeMounts, collectThemeSnapshot, clearPendingCanvasSend, pendingCanvasSendByRoom,
+  builtinWorkbenchHtml, cacheKeyOf, activeMounts, collectThemeSnapshot, clearPendingCanvasSend, pendingCanvasSendByRoom,
   viewModeByRoom,
 } from './canvas-state.js';
 import { roomById, activeNodeId, ui, isSummonHubRoom, isArchivedRoom, newClientId } from '../state.js';
@@ -9,7 +9,8 @@ import {
   cachedPages, canvasScope, sameCanvasVersion, probeRoomCanvas,
 } from './catalog.js';
 import { render } from '../commands.js';
-import { $ } from '../dom.js';
+import { $, esc } from '../dom.js';
+import { currentLocale, t } from '../i18n.js';
 import { face, botAvatar } from '../identity.js';
 import { roomWorkspaceIdOf, fetchWorkspaceRaw } from './canvas-files.js';
 import { handleCanvasRpc, resolveCanvasDesignLeadId } from './canvas-rpc.js';
@@ -25,7 +26,7 @@ function showCanvasLoader(stageEl, room, mountId) {
   const head = face(appearance, 76, { key: `canvas-loading:${mountId}`, state: 'think' });
   stageEl.innerHTML = `<div class="room-canvas-loading" role="status">
     <span class="canvas-loading-bot" aria-hidden="true">${head}</span>
-    <span data-canvas-progress>正在读取画布…</span>
+    <span data-canvas-progress>${esc(t('web.canvas.loading_canvas'))}</span>
   </div>`;
   window.SummonAvatars?.hydrate?.(stageEl);
   return $('[data-canvas-progress]', stageEl);
@@ -51,7 +52,7 @@ async function downloadCanvas(workspace, mount, progress, onProgress) {
       return await fetchWorkspaceRaw(workspace, `canvas/${file}`, nodeId, { signal, onProgress });
     } catch (error) {
       if (signal.aborted || ![502, 503, 504].includes(error?.status)) throw error;
-      if (progress) progress.textContent = '正在等待主机恢复…';
+      if (progress) progress.textContent = t('web.canvas.waiting_host_recovery');
       await waitForReconnect(signal, delay);
       delay = Math.min(delay * 2, 5000);
     }
@@ -84,7 +85,7 @@ function transferMountPort(mount) {
   } catch (err) {
     mount.failed = true;
     const liveRoom = roomById(mount.roomId);
-    if (liveRoom) handleCanvasFailure(liveRoom, mount.nodeId, mount.file, err?.message || '通道初始化失败', mount.gen);
+    if (liveRoom) handleCanvasFailure(liveRoom, mount.nodeId, mount.file, err?.message || t('web.canvas.err_channel_init'), mount.gen);
   }
 }
 
@@ -105,7 +106,7 @@ function installCanvasWindowMessageBridgeOnce() {
         } catch (err) {
           mount.failed = true;
           const liveRoom = roomById(mount.roomId);
-          if (liveRoom) handleCanvasFailure(liveRoom, mount.nodeId, mount.file, err?.message || '画布写入失败', mount.gen);
+          if (liveRoom) handleCanvasFailure(liveRoom, mount.nodeId, mount.file, err?.message || t('web.canvas.err_canvas_write'), mount.gen);
         }
         return;
       }
@@ -119,7 +120,7 @@ function installCanvasWindowMessageBridgeOnce() {
 
 export function disposeRoomCanvas(roomId, nodeId = activeNodeId()) {
   const key = cacheKeyOf(roomId, nodeId);
-  clearPendingCanvasSend(key, '画布已关闭');
+  clearPendingCanvasSend(key, t('web.canvas.err_canvas_closed'));
   const mount = activeMounts.get(key);
   if (mount) {
     clearTimeout(mount.timer);
@@ -138,7 +139,7 @@ export function disposeAllCanvasesExcept(keepRoomId = null, keepNodeId = activeN
     if (key !== keepKey) disposeRoomCanvas(mount.roomId, mount.nodeId);
   }
   for (const [key] of [...pendingCanvasSendByRoom.entries()]) {
-    if (key !== keepKey) clearPendingCanvasSend(key, '已切换会话');
+    if (key !== keepKey) clearPendingCanvasSend(key, t('web.canvas.err_room_switched'));
   }
 }
 
@@ -151,7 +152,7 @@ function handleCanvasFailure(room, nodeId, file, reason, gen = null) {
   viewModeByRoom.set(key, {
     mode: 'chat',
     file,
-    crashNotice: `画布未能打开（${reason}），已退回群聊。底层任务仍在继续。`,
+    crashNotice: t('web.canvas.open_failed_notice', { reason }),
   });
   if (ui.roomId === room.id && activeNodeId() === nodeId) render();
 }
@@ -175,11 +176,11 @@ export async function mountRoomCanvas(stageEl, room, { file = 'index.html', node
   const scope = canvasScope(room, nodeId);
   const mount = {
     gen, nodeGen, stageEl, iframe: null, port: null, port2: null, portTransferred: false, pendingHtml: null,
-    mountId, file, roomId: room.id, nodeId, loading: true, ready: false, failed: false, timer: null, controller,
+    dataQueues: new Map(), mountId, file, roomId: room.id, nodeId, loading: true, ready: false, failed: false, timer: null, controller,
   };
   mount.scope = scope;
   mount.invalidate = () => {
-    if (activeMounts.get(key) === mount) handleCanvasFailure(room, nodeId, file, '文件已移除或访问权限已变更', gen);
+    if (activeMounts.get(key) === mount) handleCanvasFailure(room, nodeId, file, t('web.canvas.err_file_removed_or_denied'), gen);
   };
   activeMounts.set(key, mount);
   const progress = showCanvasLoader(stageEl, room, mountId);
@@ -191,11 +192,11 @@ export async function mountRoomCanvas(stageEl, room, { file = 'index.html', node
     mount.timer = setTimeout(() => {
       if (activeMounts.get(key) !== mount) return;
       const reason = received
-        ? `下载停滞，已收到 ${received.toLocaleString()} 字节，连续 ${FILE_IDLE_MS / 1000} 秒没有新数据`
-        : `读取超时，${FILE_IDLE_MS / 1000} 秒内未收到文件数据`;
+        ? t('web.canvas.err_download_stalled', { bytes: received.toLocaleString(currentLocale()), seconds: FILE_IDLE_MS / 1000 })
+        : t('web.canvas.err_read_timeout', { seconds: FILE_IDLE_MS / 1000 });
       handleCanvasFailure(room, nodeId, file, reason, gen);
     }, FILE_IDLE_MS);
-    if (progress && received) progress.textContent = `正在下载画布，已收到 ${received.toLocaleString()} 字节`;
+    if (progress && received) progress.textContent = t('web.canvas.downloading_bytes', { bytes: received.toLocaleString(currentLocale()) });
   };
 
   const roomWsId = roomWorkspaceIdOf(room);
@@ -215,7 +216,7 @@ export async function mountRoomCanvas(stageEl, room, { file = 'index.html', node
       trackDownload(0);
       const res = await downloadCanvas(roomWsId, mount, progress, trackDownload);
       clearTimeout(mount.timer);
-      rawHtml = new TextDecoder().decode(res.bytes);
+      rawHtml = new TextDecoder('utf-8', { ignoreBOM: true }).decode(res.bytes);
       if (scope && res.revision != null) {
         mount.version = { mtime: Math.round(res.revision / 1000), size: res.size };
         // Store only the original source after a successful handshake. SDK, theme,
@@ -228,12 +229,12 @@ export async function mountRoomCanvas(stageEl, room, { file = 'index.html', node
         };
       }
     }
-    if (progress) progress.textContent = '正在启动画布…';
+    if (progress) progress.textContent = t('web.canvas.starting_canvas');
   } catch (error) {
     if (controller.signal.aborted || activeMounts.get(key) !== mount || mount.gen !== gen) return;
     if ([401, 403, 404].includes(error?.status)) void window.SummonCache?.removeCanvas?.(room.id);
     mount.failed = true;
-    handleCanvasFailure(room, nodeId, file, error?.message || '文件无法读取', gen);
+    handleCanvasFailure(room, nodeId, file, error?.message || t('web.canvas.err_file_unreadable'), gen);
     return;
   }
 
@@ -253,7 +254,7 @@ export async function mountRoomCanvas(stageEl, room, { file = 'index.html', node
 
   if (!String(rawHtml || '').trim()) {
     mount.failed = true;
-    handleCanvasFailure(room, nodeId, file, '画布文件为空白内容', gen);
+    handleCanvasFailure(room, nodeId, file, t('web.canvas.err_empty_html'), gen);
     return;
   }
 
@@ -261,7 +262,7 @@ export async function mountRoomCanvas(stageEl, room, { file = 'index.html', node
     attachCanvasFrame(stageEl, room, mount, key, rawHtml);
   } catch (error) {
     if (activeMounts.get(key) === mount) {
-      handleCanvasFailure(room, nodeId, file, error?.message || '画布初始化失败', gen);
+      handleCanvasFailure(room, nodeId, file, error?.message || t('web.canvas.err_init_failed'), gen);
     }
   }
 }
@@ -272,21 +273,40 @@ function attachCanvasFrame(stageEl, room, mount, key, rawHtml) {
   const port = channel.port1;
   const iframe = document.createElement('iframe');
   iframe.className = 'room-canvas-frame';
-  iframe.title = `${room.name || '群聊'} · 画布`;
+  iframe.title = `${room.name || t('room.groups')} · ${t('room.canvas')}`;
   iframe.setAttribute('sandbox', 'allow-scripts');
   iframe.setAttribute('referrerpolicy', 'no-referrer');
 
+  mount.builtinWorkbench = rawHtml === builtinWorkbenchHtml();
   const injectedHtml = injectCanvasCspAndSdk(rawHtml, mountId, collectThemeSnapshot());
   mount.iframe = iframe;
   mount.port = port;
   mount.port2 = channel.port2;
   mount.loading = false;
 
+  const isCurrent = () => activeMounts.get(key) === mount && ui.nodeGeneration === mount.nodeGen
+    && activeNodeId() === nodeId && canvasScope(roomById(room.id) || room, nodeId) === mount.scope;
+  async function reply(msg) {
+    if (!isCurrent()) return;
+    try {
+      const { result, transfer, dataRevision } = await handleCanvasRpc(room.id, nodeId, mount, msg.method, msg.params);
+      if (isCurrent()) {
+        port.postMessage({
+          kind: 'rpc_result', id: msg.id, ok: true, result,
+          ...(dataRevision !== undefined ? { dataRevision } : {}),
+        }, transfer || []);
+      }
+    } catch (err) {
+      if (isCurrent()) {
+        port.postMessage({ kind: 'rpc_result', id: msg.id, ok: false, status: Number.isInteger(err?.status) ? err.status : 0, error: err?.message || t('error.generic') });
+      }
+    }
+  }
+
   port.onmessage = async event => {
     const msg = event?.data;
     if (!msg || typeof msg !== 'object') return;
-    if (activeMounts.get(key) !== mount || ui.nodeGeneration !== mount.nodeGen || activeNodeId() !== nodeId
-      || canvasScope(roomById(room.id) || room, nodeId) !== mount.scope) return;
+    if (!isCurrent()) return;
     if (msg.kind === 'ready' && msg.mountId === mountId) {
       mount.ready = true;
       clearTimeout(mount.timer);
@@ -299,20 +319,20 @@ function attachCanvasFrame(stageEl, room, mount, key, rawHtml) {
     }
     if (msg.kind === 'runtime_error' && msg.mountId === mountId) {
       mount.failed = true;
-      handleCanvasFailure(room, nodeId, file, msg.message || '脚本异常', gen);
+      handleCanvasFailure(room, nodeId, file, msg.message || t('web.canvas.err_script_exception'), gen);
       return;
     }
-    if (msg.kind === 'rpc' && msg.id) {
-      try {
-        const { result, transfer } = await handleCanvasRpc(room.id, nodeId, mount, msg.method, msg.params);
-        if (activeMounts.get(key) === mount && ui.nodeGeneration === mount.nodeGen) {
-          port.postMessage({ kind: 'rpc_result', id: msg.id, ok: true, result }, transfer || []);
-        }
-      } catch (err) {
-        if (activeMounts.get(key) === mount && ui.nodeGeneration === mount.nodeGen) {
-          port.postMessage({ kind: 'rpc_result', id: msg.id, ok: false, error: err?.message || '操作失败' });
-        }
-      }
+    if (msg.kind !== 'rpc' || !msg.id) return;
+    if (msg.method !== 'readData' && msg.method !== 'writeData') return reply(msg);
+    // Preserve request and response order per file, including writes and 404 reads.
+    // The SDK froze the caller's revision before queuing, never at dispatch.
+    const name = String(msg.params?.name || '').trim();
+    const prior = mount.dataQueues.get(name) || Promise.resolve();
+    const send = () => reply(msg);
+    const task = prior.then(send, send);
+    mount.dataQueues.set(name, task);
+    try { await task; } finally {
+      if (mount.dataQueues.get(name) === task) mount.dataQueues.delete(name);
     }
   };
 
@@ -328,8 +348,8 @@ function attachCanvasFrame(stageEl, room, mount, key, rawHtml) {
   // The frame's startup budget begins only after the complete file has arrived.
   mount.timer = setTimeout(() => {
     if (mount.ready || activeMounts.get(key) !== mount) return;
-    const reason = mount.pendingHtml != null ? '画布沙盒启动超时'
-      : mount.portTransferred ? '画布通信通道连接超时' : '画布脚本启动超时';
+    const reason = mount.pendingHtml != null ? t('web.canvas.err_sandbox_timeout')
+      : mount.portTransferred ? t('web.canvas.err_port_timeout') : t('web.canvas.err_script_timeout');
     handleCanvasFailure(room, nodeId, file, reason, gen);
   }, READY_TIMEOUT_MS);
   stageEl.append(iframe);

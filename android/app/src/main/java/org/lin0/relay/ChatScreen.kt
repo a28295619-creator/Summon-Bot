@@ -133,7 +133,7 @@ internal class ChatRoomContext(
     val isHub = room?.isHub == true
     val roomBots = room?.members?.mapNotNull { store.bot(it) }.orEmpty()
     val directBot = room?.takeIf { !it.isGroup }?.members?.firstNotNullOfOrNull { store.bot(it) }
-    val title = room?.name ?: "聊天"
+    val title get() = room?.name ?: tr("chat.title")
     val messages = store.messagesForRoom(roomID)
     val roomWorkState = if (room?.isCompanion == true) null else store.workStateForRoom(roomID)
     val roomTasks = if (room?.isCompanion == true) emptyList() else store.tasksForRoom(roomID)
@@ -226,7 +226,7 @@ fun ChatScreen(
     LaunchedEffect(canvas, store.activeRoomID, ui.showDetails) {
         canvas.setDetailsVisible(store, ui.showDetails)
     }
-    LaunchedEffect(canvas, palette.isDark) {
+    LaunchedEffect(canvas, palette.isDark, activeStrings) {
         canvas.updateTheme(palette.isDark)
     }
     val canvasEventSeq = store.roomCanvasEvents[roomID] ?: 0
@@ -287,7 +287,8 @@ fun ChatScreen(
             else -> (maxWidth * 0.42f).coerceIn(260.dp, 340.dp)
         }
         val showSplit = showingCanvas && splitWidth > 0.dp
-        val covered = ui.showDetails || (showingCanvas && !showSplit) || (returning && !canSplit)
+        val language = LocalSummonLanguage.current
+        val covered = language.preview != null || ui.showDetails || (showingCanvas && !showSplit) || (returning && !canSplit)
         val slide = canvas.slide
         val moving = hasCanvas && slide != null && !canSplit && !ui.showDetails
         val target = if (showingCanvas) 1f else 0f
@@ -303,11 +304,11 @@ fun ChatScreen(
             } else position.snapTo(target)
             if (slide != null) canvas.finishSlide(slide)
         }
-        val isCovered = remember(canvas, canSplit, ui) {
-            { ui.showDetails || (canvas.returning && !canSplit) || (canvas.isCanvasActive && (!canSplit || canvas.splitChatCollapsed)) }
+        val isCovered = remember(canvas, canSplit, ui, language) {
+            { language.preview != null || ui.showDetails || (canvas.returning && !canSplit) || (canvas.isCanvasActive && (!canSplit || canvas.splitChatCollapsed)) }
         }
         LaunchedEffect(covered) {
-            if (covered) focusManager.clearFocus(force = true)
+            if (covered && language.preview == null) focusManager.clearFocus(force = true)
         }
 
         // One chat list and composer serve both full-width and split layouts.
@@ -391,7 +392,7 @@ private fun ChatRoomContext.ScrollToBottom(listState: LazyListState) {
             },
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.ExpandMore, "回到最新消息", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
+                Icon(Icons.Filled.ExpandMore, tr("mobile.chat.scroll_latest_a11y"), tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
             }
         }
     }
@@ -425,16 +426,14 @@ private fun BoxScope.ChatHeader(
 
     val density = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.35f))) {
-        Layout(
-            modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 14.dp, vertical = 4.dp),
-            content = {
+        RoomHeaderLayout(Modifier.statusBarsPadding()) {
                 Box {
                     if (!hasCanvas) {
                         HeaderPill(onBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", modifier = Modifier.size(20.dp))
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("common.back"), modifier = Modifier.size(20.dp))
                         }
                     } else {
-                        HeaderSide(true, progress, if (active || leaving) "返回群聊" else "返回",
+                        HeaderSide(true, progress, if (active || leaving) tr("mobile.chat.back_to_group") else tr("common.back"),
                             if (leaving) null else ({
                                 if (canvas.isCanvasActive) canvas.switchToChat(store)
                                 else if (!active && !canvas.returning && canvas.current(store)) onBack()
@@ -443,10 +442,10 @@ private fun BoxScope.ChatHeader(
                 }
                 Box {
                     if (isHub) HeaderPill({ ui.hubSheet = "history" }) {
-                        HeaderActionLabel(Icons.Filled.History, "动态历史", "动态历史")
+                        HeaderActionLabel(Icons.Filled.History, tr("mobile.chat.feed_history"), tr("mobile.chat.feed_history"))
                     }
                     else if (hasCanvas) {
-                        HeaderSide(false, progress, if (active) "画布选项" else "打开画布",
+                        HeaderSide(false, progress, if (active) tr("mobile.canvas.options_a11y") else tr("mobile.canvas.open_a11y"),
                             when {
                                 menuAvailable -> ({ if (canvas.isCanvasActive && canvas.slide == null) menuOpen = true })
                                 active -> null
@@ -460,27 +459,13 @@ private fun BoxScope.ChatHeader(
                 HeaderTitle(workingBotIDs, progress, !active && !leaving) {
                     if (!canvas.isCanvasActive && !canvas.returning) ui.showDetails = true
                 }
-            },
-        ) { children, bounds ->
-            val width = bounds.maxWidth
-            val h = 48.dp.roundToPx()
-            val side = Constraints(maxWidth = maxOf(h, width * 3 / 10), maxHeight = h)
-            val start = children[0].measure(side)
-            val end = children[1].measure(side)
-            // The side slots report their expanded endpoint, independent of progress.
-            val margin = maxOf(start.width, end.width) + 6.dp.roundToPx()
-            val center = children[2].measure(side.copy(maxWidth = (width - 2 * margin).coerceAtLeast(0)))
-            layout(width, h) {
-                start.placeRelative(0, (h - start.height) / 2)
-                end.placeRelative(width - end.width, (h - end.height) / 2)
-                center.placeRelative((width - center.width) / 2, (h - center.height) / 2)
-            }
         }
     }
 }
 
 @Composable
-private fun ChatRoomContext.MovingPill(description: String, onClick: (() -> Unit)?, isTitle: Boolean = false) {
+private fun MovingPill(description: String, onClick: (() -> Unit)?, isTitle: Boolean = false) {
+    val palette = LocalSummonPalette.current
     val touch = if (onClick == null) Modifier else Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = onClick)
     Box(
         Modifier.fillMaxWidth().height(48.dp).then(touch).semantics {
@@ -497,14 +482,14 @@ private fun ChatRoomContext.MovingPill(description: String, onClick: (() -> Unit
 }
 
 @Composable
-private fun ChatRoomContext.HeaderSide(
+internal fun HeaderSide(
     leading: Boolean, progress: () -> Float, description: String, onClick: (() -> Unit)?,
 ) {
     Layout(content = {
         MovingPill(description, onClick)
         Icon(if (leading) Icons.AutoMirrored.Filled.ArrowBack else Icons.Filled.Dashboard,
             contentDescription = null, modifier = Modifier.size(20.dp))
-        Text(if (leading) "群聊" else "画布", style = MaterialTheme.typography.labelLarge,
+        Text(LocalSummonStrings.current.t(if (leading) "room.groups" else "room.canvas"), style = MaterialTheme.typography.labelLarge,
             maxLines = 1, softWrap = false, modifier = Modifier.clearAndSetSemantics { }.drawWithContent {
                 val fraction = if (leading) progress() else 1f - progress()
                 clipRect(right = size.width * fraction) { this@drawWithContent.drawContent() }
@@ -549,20 +534,29 @@ private fun ChatRoomContext.HeaderSide(
 private fun ChatRoomContext.HeaderTitle(
     workingBotIDs: Set<String>, progress: () -> Float, interactive: Boolean, onClick: () -> Unit,
 ) {
-    val focus = room?.isFocus == true && !room.isArchived
-    val hasAvatar = directBot != null || room != null
-    Layout(content = {
-        MovingPill(if (interactive) "$title，会话设置" else title, if (interactive) onClick else null, isTitle = true)
-        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clearAndSetSemantics { },
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold, lineHeight = 17.sp))
-        Box(Modifier.clearAndSetSemantics { }) {
+    RoomHeaderTitle(title, room?.isFocus == true && !room.isArchived, directBot != null || room != null, progress, interactive, onClick) {
             if (directBot != null) {
                 MemberAvatar(directBot, 24.dp, motion = workMotion(directBot.id), animated = true)
             } else if (room != null) {
                 RoomAvatar(room, store.bots, 24.dp, showOutline = false, workingBotIDs = workingBotIDs, animated = !room.isArchived)
             }
+    }
+}
+
+@Composable
+internal fun RoomHeaderTitle(
+    title: String, focus: Boolean, hasAvatar: Boolean, progress: () -> Float,
+    interactive: Boolean, onClick: () -> Unit, avatarContent: @Composable () -> Unit,
+) {
+    val palette = LocalSummonPalette.current
+    Layout(content = {
+        MovingPill(if (interactive) tr("mobile.chat.header_settings_a11y", "title" to title) else title, if (interactive) onClick else null, isTitle = true)
+        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clearAndSetSemantics { },
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold, lineHeight = 17.sp))
+        Box(Modifier.clearAndSetSemantics { }) {
+            avatarContent()
         }
-        if (focus) Text("轻量关注", maxLines = 1, color = palette.textTertiary, modifier = Modifier.clearAndSetSemantics { },
+        if (focus) Text(tr("room.focus_subtitle"), maxLines = 1, color = palette.textTertiary, modifier = Modifier.clearAndSetSemantics { },
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp))
     }) { children, bounds ->
         val p = progress()
@@ -601,6 +595,7 @@ private fun ChatRoomContext.HeaderTitle(
 
 @Composable
 internal fun ChatRoomContext.HeaderPill(onClick: (() -> Unit)?, content: @Composable () -> Unit) {
+    val palette = LocalSummonPalette.current
     val touch = if (onClick != null) Modifier.clip(CircleShape).clickable(onClick = onClick) else Modifier
     Box(Modifier.height(48.dp).widthIn(min = 48.dp).then(touch), contentAlignment = Alignment.Center) {
         Surface(
@@ -660,11 +655,11 @@ private fun ChatRoomContext.ChatDialogs(references: List<SummonReference>, canva
         val isIdleWaiting = isAndroidIdleWaitingTask(taskToStop)
         AlertDialog(
             onDismissRequest = { ui.confirmStopTask = null },
-            title = { Text(if (isIdleWaiting) "关闭此项任务？" else "取消此项任务？") },
+            title = { Text(if (isIdleWaiting) tr("mobile.protect.task_stop.close_title") else tr("mobile.protect.task_stop.cancel_title")) },
             text = {
                 Text(
-                    if (isIdleWaiting) "将从任务面板移除搁置任务「${taskToStop.title}」，不影响群内其他对话。"
-                    else "将取消「${taskToStop.title}」并立即结束关联的工作进程。"
+                    if (isIdleWaiting) tr("mobile.protect.task_stop.close_body", "title" to taskToStop.title)
+                    else tr("mobile.protect.task_stop.cancel_body", "title" to taskToStop.title)
                 )
             },
             confirmButton = {
@@ -675,10 +670,10 @@ private fun ChatRoomContext.ChatDialogs(references: List<SummonReference>, canva
                         runCatching { store.stopRoomTask(roomID, target.id) }
                             .onFailure { ui.localError = it.localizedMessage }
                     }
-                }) { Text(if (isIdleWaiting) "关闭" else "取消此项", color = Color(0xFFE53935)) }
+                }) { Text(if (isIdleWaiting) tr("mobile.protect.task_stop.close_short") else tr("mobile.protect.task_stop.cancel_item"), color = Color(0xFFE53935)) }
             },
             dismissButton = {
-                TextButton(onClick = { ui.confirmStopTask = null }) { Text("返回") }
+                TextButton(onClick = { ui.confirmStopTask = null }) { Text(tr("mobile.protect.task_stop.back")) }
             },
         )
     }
@@ -689,10 +684,10 @@ private fun ChatRoomContext.StopRoomDialog() {
     val hasWakeups = roomWorkState?.activeWakeups?.isNotEmpty() == true
     AlertDialog(
         onDismissRequest = { ui.confirmStopRoom = false },
-        title = { Text("停止本群全部工作？") },
+        title = { Text(tr("protect.room.stop.title")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("在途任务和工作进程会立即结束。")
+                Text(tr("mobile.protect.task_stop.room_body"))
                 if (hasWakeups) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -706,7 +701,7 @@ private fun ChatRoomContext.StopRoomDialog() {
                             checked = ui.stopRoomPauseWakeups,
                             onCheckedChange = { ui.stopRoomPauseWakeups = it },
                         )
-                        Text("同时暂停本群定时提醒", style = MaterialTheme.typography.bodySmall)
+                        Text(tr("mobile.protect.task_stop.also_pause_reminders"), style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -720,10 +715,29 @@ private fun ChatRoomContext.StopRoomDialog() {
                     runCatching { store.stopRoom(roomID, pauseWakeups = pause) }
                         .onFailure { ui.localError = it.localizedMessage }
                 }
-            }) { Text("停止全部", color = Color(0xFFE53935)) }
+            }) { Text(tr("protect.room.stop.trigger_all"), color = Color(0xFFE53935)) }
         },
         dismissButton = {
-            TextButton(onClick = { ui.confirmStopRoom = false }) { Text("取消") }
+            TextButton(onClick = { ui.confirmStopRoom = false }) { Text(tr("protect.room.stop.cancel")) }
         },
     )
+}
+
+@Composable
+internal fun RoomHeaderLayout(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Layout(content = content, modifier = modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) { children, bounds ->
+            val width = bounds.maxWidth
+            val h = 48.dp.roundToPx()
+            val side = Constraints(maxWidth = maxOf(h, width * 3 / 10), maxHeight = h)
+            val start = children[0].measure(side)
+            val end = children[1].measure(side)
+            // The side slots report their expanded endpoint, independent of progress.
+            val margin = maxOf(start.width, end.width) + 6.dp.roundToPx()
+            val center = children[2].measure(side.copy(maxWidth = (width - 2 * margin).coerceAtLeast(0)))
+            layout(width, h) {
+                start.placeRelative(0, (h - start.height) / 2)
+                end.placeRelative(width - end.width, (h - end.height) / 2)
+                center.placeRelative((width - center.width) / 2, (h - center.height) / 2)
+            }
+        }
 }

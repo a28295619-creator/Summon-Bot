@@ -67,7 +67,9 @@ export async function page({ reply = {}, enabled = true, transport = false } = {
     SummonWebhooks: undefined, SummonClients: undefined, SummonOpenSettings: undefined, SummonPageNav: undefined,
     fetch() { throw new Error('Unexpected network request'); },
     localStorage: { getItem: k => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v), removeItem: k => storage.delete(k) },
-    location: { origin: 'https://app.invalid', hash: '' }, navigator: {},
+    location: { origin: 'https://app.invalid', hash: '' },
+    // Existing Web contracts assert Simplified Chinese strings throughout the page.
+    navigator: { language: 'zh-CN', languages: ['zh-CN'] },
     getComputedStyle: element => element.style,
     document: {
       hidden: true, addEventListener: listen, querySelectorAll: () => [],

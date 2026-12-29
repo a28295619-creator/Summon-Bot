@@ -2,6 +2,7 @@ import SwiftUI
 
 struct HubCardRow: View {
     @Environment(SummonStore.self) private var store
+    @Environment(\.summonI18n) private var i18n
     let message: SummonMessage
     let card: SummonJSONValue
     let roomID: String
@@ -26,11 +27,11 @@ struct HubCardRow: View {
             if let leadID = hubRoom?.lead_bot_id, let bot = store.bot(id: leadID) { return bot.name }
             return "Summon"
         }
-        return card["source_room_name"].string ?? card["title"].string ?? "动态"
+        return card["source_room_name"].string ?? card["title"].string ?? i18n.t("chat.feed_fallback")
     }
     private var bodyText: String {
         let s = (card["summary"].string ?? message.content).trimmingCharacters(in: .whitespacesAndNewlines)
-        return s.isEmpty ? message.previewText : s
+        return s.isEmpty ? message.previewText(using: i18n) : s
     }
     private var foldedItems: [SummonJSONValue] {
         let list = card["items"].array ?? []
@@ -72,9 +73,11 @@ struct HubCardRow: View {
         if kind == "focus_handoff" {
             let targetID = card["target_room_id"].string
             let targetRoom = targetID.flatMap { store.room(id: $0) }
-            let label = targetRoom?.name ?? card["title"].string ?? "轻量主题"
+            let label = targetRoom?.name ?? card["title"].string ?? i18n.t("mobile.hub.focus_topic_fallback")
             let enabled = targetRoom != nil && onJumpRoom != nil
-            let pillText = targetRoom == nil ? "已展开「\(label)」· 已删除" : "已单独展开「\(label)」"
+            let pillText = targetRoom == nil
+                ? i18n.t("mobile.hub.focus_expanded_deleted", ["name": label])
+                : i18n.t("mobile.hub.focus_expanded", ["name": label])
             HStack {
                 Spacer(minLength: 0)
                 Button {
@@ -124,25 +127,25 @@ struct HubCardRow: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
             if kind == "reminder" {
-                Text("提醒")
+                Text(i18n.t("chat.reminder_fallback"))
                     .font(.system(size: 10.5, weight: .semibold))
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .background(Color(red: 0.71, green: 0.49, blue: 0.18).opacity(0.15), in: Capsule())
                     .foregroundStyle(Color(red: 0.71, green: 0.49, blue: 0.18))
             } else if kind == "mandate" {
-                Text("委托草案")
+                Text(i18n.t("mobile.hub.badge_mandate_draft"))
                     .font(.system(size: 10.5, weight: .semibold))
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .background(Color.accentColor.opacity(0.14), in: Capsule())
                     .foregroundStyle(Color.accentColor)
             } else if isUrgent {
-                Text(card["badge"].string ?? "告警")
+                Text(card["badge"].string ?? i18n.t("mobile.hub.badge_alert"))
                     .font(.system(size: 10.5, weight: .semibold))
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .background(Color(red: 0.85, green: 0.42, blue: 0.22).opacity(0.16), in: Capsule())
                     .foregroundStyle(Color(red: 0.85, green: 0.42, blue: 0.22))
             }
-            let timeText = SummonFormat.time(message.createdAt)
+            let timeText = SummonFormat.time(message.createdAt, i18n: i18n)
             if !timeText.isEmpty {
                 Text(timeText)
                     .summonFont(.caption2)
@@ -150,12 +153,12 @@ struct HubCardRow: View {
             }
             Spacer(minLength: 4)
             Menu {
-                Button("引用回复", systemImage: "arrowshape.turn.up.left") { onReply() }
+                Button(i18n.t("mobile.hub.quote_reply"), systemImage: "arrowshape.turn.up.left") { onReply() }
                 if kind == "relay" && !isActed {
-                    Button("少推这类", systemImage: "bell.slash") { runAction("less_like_this") }
+                    Button(i18n.t("mobile.hub.less_like_this"), systemImage: "bell.slash") { runAction("less_like_this") }
                 }
                 if let targetID = sourceRoom?.id {
-                    Button("去原群", systemImage: "arrow.up.right.square") { onJumpRoom?(targetID) }
+                    Button(i18n.t("chat.jump_source"), systemImage: "arrow.up.right.square") { onJumpRoom?(targetID) }
                 }
             } label: {
                 Image(systemName: "ellipsis")
@@ -177,11 +180,11 @@ struct HubCardRow: View {
             }
             MessageContentView(text: bodyText, isOwn: false).equatable()
             if !foldedItems.isEmpty {
-                DisclosureGroup("已合并近 20 分钟内 \(foldedItems.count) 条同类动态", isExpanded: $foldExpanded) {
+                DisclosureGroup(i18n.t("mobile.hub.folded_recent", ["count": "\(foldedItems.count)"]), isExpanded: $foldExpanded) {
                     VStack(alignment: .leading, spacing: 4) {
                         ForEach(Array(foldedItems.enumerated()), id: \.offset) { _, it in
                             HStack(alignment: .top, spacing: 6) {
-                                Text(SummonFormat.time(it["at"].string))
+                                Text(SummonFormat.time(it["at"].string, i18n: i18n))
                                     .summonFont(.caption2).foregroundStyle(.tertiary)
                                 Text(SummonMarkdown.stripMarkdown(it["summary"].string ?? "", singleLine: true))
                                     .summonFont(.caption).foregroundStyle(.secondary)
@@ -202,12 +205,12 @@ struct HubCardRow: View {
             bubbleShape.stroke(isUrgent ? Color(red: 0.85, green: 0.42, blue: 0.22).opacity(0.42) : SummonTheme.bubbleStroke, lineWidth: 0.7)
         }
         .contextMenu {
-            Button("引用回复", systemImage: "arrowshape.turn.up.left") { onReply() }
+            Button(i18n.t("mobile.hub.quote_reply"), systemImage: "arrowshape.turn.up.left") { onReply() }
             if kind == "relay" && !isActed {
-                Button("少推这类", systemImage: "bell.slash") { runAction("less_like_this") }
+                Button(i18n.t("mobile.hub.less_like_this"), systemImage: "bell.slash") { runAction("less_like_this") }
             }
             if let targetID = sourceRoom?.id {
-                Button("去原群", systemImage: "arrow.up.right.square") { onJumpRoom?(targetID) }
+                Button(i18n.t("chat.jump_source"), systemImage: "arrow.up.right.square") { onJumpRoom?(targetID) }
             }
         }
     }
@@ -227,7 +230,7 @@ struct HubCardRow: View {
             HStack {
                 Spacer()
                 Button { onJumpRoom?(sourceRoom.id) } label: {
-                    Text("去「\(sourceRoom.name)」↗")
+                    Text(i18n.t("mobile.hub.go_to_room", ["name": sourceRoom.name]))
                         .summonFont(.caption, weight: .medium)
                         .foregroundStyle(.secondary)
                 }
@@ -237,13 +240,13 @@ struct HubCardRow: View {
             if !isActed {
                 HStack(spacing: 8) {
                     Spacer()
-                    Button("1 小时后") { runAction("snooze_reminder") }
+                    Button(i18n.t("mobile.hub.snooze_1h")) { runAction("snooze_reminder") }
                         .summonFont(.caption, weight: .medium)
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                         .disabled(busy)
                     if !inDigest {
-                        Button("知道了") { runAction("ack") }
+                        Button(i18n.t("mobile.hub.got_it")) { runAction("ack") }
                             .summonFont(.caption, weight: .medium)
                             .buttonStyle(.borderedProminent)
                             .controlSize(.small)
@@ -260,16 +263,16 @@ struct HubCardRow: View {
             if !isActed {
                 HStack(spacing: 8) {
                     Spacer()
-                    Button("撤销") { runAction("revoke_mandate") }
+                    Button(i18n.t("mobile.protect.mandate.revoke")) { runAction("revoke_mandate") }
                         .summonFont(.caption)
                         .foregroundStyle(.secondary)
                         .disabled(busy)
-                    Button("暂停") { runAction("pause_mandate") }
+                    Button(i18n.t("mobile.protect.mandate.pause")) { runAction("pause_mandate") }
                         .summonFont(.caption, weight: .medium)
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                         .disabled(busy)
-                    Button("确认授权") { runAction("confirm_mandate") }
+                    Button(i18n.t("mobile.protect.mandate.confirm")) { runAction("confirm_mandate") }
                         .summonFont(.caption, weight: .medium)
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
@@ -284,17 +287,18 @@ struct HubCardRow: View {
         } else if kind == "speed_advice" {
             if !isActed {
                 let isViewResets = card["speed_action_kind"].string == "view_resets"
-                let offLabel = (card["speed_label"].string?.isEmpty == false ? card["speed_label"].string : nil)
-                    ?? (card["speed_tier"].string == "ultrafast" ? "关闭超高速" : "关闭加速")
+                let offLabel = card["speed_tier"].string == "ultrafast"
+                    ? i18n.t("protect.billing.speed.turn_off_ultra")
+                    : i18n.t("protect.billing.speed.turn_off")
                 HStack(spacing: 8) {
                     Spacer()
-                    Button("保持开启") { runAction("speed_keep_on") }
+                    Button(i18n.t("protect.billing.speed.keep_on")) { runAction("speed_keep_on") }
                         .summonFont(.caption, weight: .medium)
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                         .disabled(busy)
                     if isViewResets && !inDigest {
-                        Button("知道了") { runAction("speed_dismiss") }
+                        Button(i18n.t("mobile.hub.got_it")) { runAction("speed_dismiss") }
                             .summonFont(.caption, weight: .medium)
                             .buttonStyle(.borderedProminent)
                             .controlSize(.small)
@@ -319,6 +323,7 @@ struct HubCardRow: View {
 
 struct HubQuestionBubbleRow: View {
     @Environment(SummonStore.self) private var store
+    @Environment(\.summonI18n) private var i18n
     let sourceRoom: SummonRoom
     let pending: SummonPendingPrompt
     var onJumpRoom: ((String) -> Void)? = nil
@@ -355,7 +360,7 @@ struct HubQuestionBubbleRow: View {
                 )
                 replyText = ""
                 replying = false
-                feedbackText = "已回复至「\(sourceRoom.name)」"
+                feedbackText = i18n.t("mobile.hub.replied_to_room", ["name": sourceRoom.name])
             } catch {
                 onError?(error.localizedDescription)
             }
@@ -373,7 +378,7 @@ struct HubQuestionBubbleRow: View {
                     taskID: pending.task_id,
                     messageID: pending.kind == "reply" ? pending.message_id : nil
                 )
-                feedbackText = "已关闭等待 · 「\(sourceRoom.name)」"
+                feedbackText = i18n.t("mobile.hub.dismissed_wait_in_room", ["name": sourceRoom.name])
             } catch {
                 onError?(error.localizedDescription)
             }
@@ -403,12 +408,12 @@ struct HubQuestionBubbleRow: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
             Button { onJumpRoom?(sourceRoom.id) } label: {
-                Text("来自「\(sourceRoom.name)」↗")
+                Text(i18n.t("mobile.hub.from_room", ["name": sourceRoom.name]))
                     .summonFont(.caption2)
                     .foregroundStyle(.tertiary)
             }
             .buttonStyle(.plain)
-            let timeText = SummonFormat.time(pending.created_at)
+            let timeText = SummonFormat.time(pending.created_at, i18n: i18n)
             if !timeText.isEmpty {
                 Text(timeText).summonFont(.caption2).foregroundStyle(.tertiary)
             }
@@ -431,20 +436,22 @@ struct HubQuestionBubbleRow: View {
                     createdAt: pending.created_at,
                     prompt: prompt
                 )
-                if let ctx = pending.content, !ctx.isEmpty, ctx != prompt["title"].string {
+                if let labels = prompt.reinviteLabels(i18n) {
+                    Text(verbatim: labels.body).summonFont(.body)
+                } else if let ctx = pending.content, !ctx.isEmpty, ctx != prompt["title"].string {
                     MessageContentView(text: ctx, isOwn: false).equatable()
                 }
                 MessagePromptCardView(message: virtualMsg, roomID: sourceRoom.id, prompt: prompt)
             } else {
-                let text = (pending.content ?? pending.preview ?? pending.title ?? "等待你的回复")
+                let text = (pending.content ?? pending.preview ?? pending.title ?? i18n.t("mobile.hub.awaiting_your_reply"))
                 MessageContentView(text: text, isOwn: false).equatable()
                 if replying {
                     HStack(spacing: 8) {
-                        TextField("直接回复到「\(sourceRoom.name)」…", text: $replyText)
+                        TextField(i18n.t("mobile.hub.reply_to_room_placeholder", ["name": sourceRoom.name]), text: $replyText)
                             .textFieldStyle(.roundedBorder)
                             .summonFont(.footnote)
                             .onSubmit { sendReply() }
-                        Button("发送") { sendReply() }
+                        Button(i18n.t("mobile.hub.send_short")) { sendReply() }
                             .buttonStyle(.borderedProminent)
                             .controlSize(.small)
                             .disabled(busy || replyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -452,12 +459,12 @@ struct HubQuestionBubbleRow: View {
                 } else {
                     HStack(spacing: 8) {
                         Spacer()
-                        Button("不用等") { dismissWaiting() }
+                        Button(i18n.t("mobile.hub.no_need_wait")) { dismissWaiting() }
                             .summonFont(.caption, weight: .medium)
                             .buttonStyle(.bordered)
                             .controlSize(.small)
                             .disabled(busy)
-                        Button("回复到原群") { replying = true }
+                        Button(i18n.t("mobile.hub.reply_to_source")) { replying = true }
                             .summonFont(.caption, weight: .medium)
                             .buttonStyle(.borderedProminent)
                             .controlSize(.small)
@@ -477,6 +484,7 @@ struct HubQuestionBubbleRow: View {
 
 struct HubIdeaBubbleRow: View {
     @Environment(SummonStore.self) private var store
+    @Environment(\.summonI18n) private var i18n
     let idea: SummonJSONValue
     var onJumpRoom: ((String) -> Void)? = nil
     var onError: ((String) -> Void)? = nil
@@ -507,7 +515,11 @@ struct HubIdeaBubbleRow: View {
             defer { busy = false }
             do {
                 _ = try await store.actOnFieldIdea(id: ideaID, action: action)
-                feedbackText = action == "adopt" ? "已采纳建议" : action == "snooze" ? "已延后 24 小时" : "已忽略"
+                feedbackText = action == "adopt"
+                    ? i18n.t("mobile.hub.idea_adopted")
+                    : action == "snooze"
+                        ? i18n.t("mobile.hub.idea_snoozed")
+                        : i18n.t("mobile.hub.idea_dismissed")
             } catch {
                 onError?(error.localizedDescription)
             }
@@ -526,7 +538,7 @@ struct HubIdeaBubbleRow: View {
                     Text(senderName)
                         .summonFont(.caption, weight: .medium)
                         .foregroundStyle(.secondary)
-                    Text("建议")
+                    Text(i18n.t("chat.idea_fallback"))
                         .font(.system(size: 10.5, weight: .semibold))
                         .padding(.horizontal, 6).padding(.vertical, 2)
                         .background(SummonTheme.ok.opacity(0.14), in: Capsule())
@@ -534,12 +546,12 @@ struct HubIdeaBubbleRow: View {
                     if let sourceRoomName {
                         if let sourceRoomID {
                             Button { onJumpRoom?(sourceRoomID) } label: {
-                                Text("关联「\(sourceRoomName)」↗")
+                                Text(i18n.t("mobile.hub.related_room_link", ["name": sourceRoomName]))
                                     .summonFont(.caption2).foregroundStyle(.tertiary)
                             }
                             .buttonStyle(.plain)
                         } else {
-                            Text("关联「\(sourceRoomName)」").summonFont(.caption2).foregroundStyle(.tertiary)
+                            Text(i18n.t("mobile.hub.related_room", ["name": sourceRoomName])).summonFont(.caption2).foregroundStyle(.tertiary)
                         }
                     }
                 }
@@ -557,18 +569,18 @@ struct HubIdeaBubbleRow: View {
                             MessageContentView(text: summary, isOwn: false).equatable()
                         }
                         if let actionHint = idea["suggested_action"].string, !actionHint.isEmpty {
-                            Text("建议：\(actionHint)").summonFont(.caption).foregroundStyle(.secondary)
+                            Text(i18n.t("mobile.hub.idea_hint", ["hint": actionHint])).summonFont(.caption).foregroundStyle(.secondary)
                         }
                         HStack(spacing: 8) {
                             Spacer()
-                            Button("不用了") { runAction("dismiss") }
+                            Button(i18n.t("mobile.hub.no_thanks")) { runAction("dismiss") }
                                 .summonFont(.caption).foregroundStyle(.secondary)
                                 .disabled(busy)
-                            Button("稍后") { runAction("snooze") }
+                            Button(i18n.t("mobile.hub.later")) { runAction("snooze") }
                                 .summonFont(.caption, weight: .medium)
                                 .buttonStyle(.bordered).controlSize(.small)
                                 .disabled(busy)
-                            Button("采纳") { runAction("adopt") }
+                            Button(i18n.t("mobile.hub.adopt")) { runAction("adopt") }
                                 .summonFont(.caption, weight: .medium)
                                 .buttonStyle(.borderedProminent).controlSize(.small)
                                 .disabled(busy)

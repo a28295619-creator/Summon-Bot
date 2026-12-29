@@ -2850,7 +2850,7 @@
     padding-inline: 10px;
   }
   .learn-active[data-guide-page='story'] .learn-tabs button[aria-pressed='true']::before {
-    content: '示例';
+    content: attr(data-badge);
     font-size: 11px;
     opacity: 0.75;
   }
@@ -2940,4 +2940,23 @@
   .we-deck-text p {
     margin-top: 10px;
   }
+}
+.learn-hint, .we-deck-text, .story-advice, .story-service {
+  overflow-wrap: anywhere;
+}
+.learn-hint :is(button, h2), .we-slide-actions button, .learn-actions button, .learn-tabs button {
+  white-space: normal;
+  height: auto;
+  min-height: 32px;
+}
+.learn-top .learn-tabs {
+  min-width: 0;
+  overflow: auto;
+}
+.learn-top .learn-tabs button {
+  flex: 0 0 auto;
+}
+.we-deck-text {
+  min-height: 0;
+  overflow-y: auto;
 }

@@ -40,9 +40,9 @@ internal fun formatModelTestNotice(res: SummonJson): Pair<String, Boolean> {
     val model = res["model"].stringValue
     val suffix = if (model.isNotBlank()) " ($model)" else ""
     return when (res["vision"]["status"].stringValue) {
-        "unsupported" -> "连通 ${ms}ms · 实测不支持看图，仅可用于快读/观察$suffix" to true
-        "supported" -> "连通 ${ms}ms · 支持看图$suffix" to false
-        else -> "连通正常（${ms}ms）$suffix" to false
+        "unsupported" -> tr("mobile.models.test_no_vision", "ms" to ms, "suffix" to suffix) to true
+        "supported" -> tr("mobile.models.test_with_vision", "ms" to ms, "suffix" to suffix) to false
+        else -> tr("mobile.models.test_ok", "ms" to ms, "suffix" to suffix) to false
     }
 }
 
@@ -182,7 +182,7 @@ internal class ModelEditor(
             if (entry["kind"].stringValue != "api" && entry["configured"].bool != true) {
                 login = store.request("/api/model-settings/connections/${SummonApiClient.component(id)}/login", "POST", SummonJson.obj())
             } else {
-                notice = "已保存"
+                notice = tr("common.saved")
             }
             store.refreshModelUsage(true)
         }
@@ -191,7 +191,7 @@ internal class ModelEditor(
     suspend fun quickStartOAuth(kind: String) {
         with(form) {
             val existingCount = data["connections"].array.orEmpty().count { it["kind"].stringValue == kind }
-            val baseName = if (kind == "codex") "Codex 订阅" else "Grok 订阅"
+            val baseName = if (kind == "codex") tr("mobile.models.codex_sub") else tr("mobile.models.grok_sub")
             val name = if (existingCount > 0) "$baseName ${existingCount + 1}" else baseName
             val defaultModel = if (kind == "codex") "gpt-6.1-terra" else "grok-4.7"
             saveConnection(SummonJson.obj(
@@ -254,7 +254,7 @@ private fun ModelEditor.ObserveSettings() {
                         if (result["status"].stringValue !in listOf("starting", "waiting")) {
                             if (result["status"].stringValue == "completed") {
                                 reload()
-                                notice = "订阅已连接"
+                                notice = tr("mobile.models.sub_connected_notice")
                             }
                             break
                         }
@@ -308,13 +308,13 @@ private fun ModelEditor.LocalTools() {
         Surface(shape = RoundedCornerShape(18.dp), color = palette.surface) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("本机工具与全局经验", style = MaterialTheme.typography.titleMedium)
-                    TextButton(enabled = !busy, onClick = { perform { reload(); notice = "已重新检测本机工具" } }) { Text("重新检测") }
+                    Text(tr("android.models.tools"), style = MaterialTheme.typography.titleMedium)
+                    TextButton(enabled = !busy, onClick = { perform { reload(); notice = tr("mobile.models.redetected_notice") } }) { Text(tr("android.models.redetect")) }
                 }
-                Text("所有已启用的本机工具平等协作（不设固定主引擎），Summon 根据实时余量、能力与下方全局经验自然选工具与续接会话。", color = palette.textSecondary, style = MaterialTheme.typography.bodySmall)
+                Text(tr("mobile.models.tools_desc"), color = palette.textSecondary, style = MaterialTheme.typography.bodySmall)
                 val sortedEngines = sortAndroidEngines(engines)
                 if (sortedEngines.isEmpty()) {
-                    Text("暂未检测到本机工具", color = palette.textSecondary, style = MaterialTheme.typography.bodySmall)
+                    Text(tr("mobile.models.no_tools_detected"), color = palette.textSecondary, style = MaterialTheme.typography.bodySmall)
                 }
                 sortedEngines.forEach { eng ->
                     EngineRow(eng)
@@ -322,7 +322,7 @@ private fun ModelEditor.LocalTools() {
                 if (discoveredTools.isNotEmpty()) {
                     val names = discoveredTools.take(12).mapNotNull { it["name"].string?.takeIf { s -> s.isNotBlank() } ?: it["id"].string }.joinToString(" · ")
                     if (names.isNotBlank()) {
-                        Text("本机轻感知入口：$names", color = palette.textSecondary, style = MaterialTheme.typography.bodySmall)
+                        Text(tr("android.models.sensors", "names" to names), color = palette.textSecondary, style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 HorizontalDivider(color = palette.hairline)
@@ -340,12 +340,11 @@ private fun ModelEditor.EngineRow(eng: SummonJson) {
         val isEnabled = eng["enabled"].bool == true
         val isAvailable = eng["available"].bool == true
         val runtimeError = eng["runtime_error"].stringValue
-        val staminaText = eng["stamina"]["text"].stringValue
         val statusText = when {
-            isAvailable -> if (staminaText.isNotBlank() && staminaText != "ready") staminaText.removePrefix("ready · ") else "已就绪"
-            !isEnabled -> "已停用"
-            runtimeError.isNotBlank() -> "需重新认证"
-            else -> "未检测到 CLI"
+            isAvailable -> eng.staminaLabel()
+            !isEnabled -> tr("common.disabled")
+            runtimeError.isNotBlank() -> tr("mobile.models.tool_reauth")
+            else -> tr("mobile.models.tool_no_cli")
         }
         Surface(
             shape = RoundedCornerShape(14.dp),
@@ -362,9 +361,9 @@ private fun ModelEditor.EngineRow(eng: SummonJson) {
                         perform {
                             store.request("/api/engines/${SummonApiClient.component(engId)}", "PATCH", SummonJson.obj("enabled" to SummonJson.Bool(!isEnabled)))
                             reload()
-                            notice = if (isEnabled) "已停用 $engName" else "已启用 $engName"
+                            notice = if (isEnabled) tr("android.models.disabled", "name" to engName) else tr("android.models.enabled", "name" to engName)
                         }
-                    }) { Text(if (isEnabled) "停用" else "启用") }
+                    }) { Text(if (isEnabled) tr("common.disable") else tr("common.enable")) }
                 }
                 if (runtimeError.isNotBlank()) {
                     Text(runtimeError, color = palette.warn, style = MaterialTheme.typography.bodySmall)
@@ -374,10 +373,10 @@ private fun ModelEditor.EngineRow(eng: SummonJson) {
                         perform {
                             val result = store.request("/api/engines/${SummonApiClient.component(engId)}/check", "POST", SummonJson.obj("wake" to SummonJson.Bool(true)))
                             notice = if (result["background"].bool == true) {
-                                "已开始后台自检 $engName，需要你处理时会在 Summon 主群提示"
-                            } else "已完成 $engName 本机探测，未启动后台自检"
+                                tr("mobile.models.self_check_started", "name" to engName)
+                            } else tr("mobile.models.self_check_probed", "name" to engName)
                         }
-                    }) { Text("自检", fontSize = 12.sp) }
+                    }) { Text(tr("mobile.models.self_check"), fontSize = 12.sp) }
                 }
             }
         }
@@ -387,20 +386,20 @@ private fun ModelEditor.EngineRow(eng: SummonJson) {
 @Composable
 private fun ModelEditor.HostExperience() {
     with(form) {
-        Text("全局活经验（host-experience.md）", style = MaterialTheme.typography.titleSmall)
-        Text("跨项目生效的全局规则（工具取向、套餐原则、本机环境避坑）；单个项目的细节请记在对应群聊详情的「项目活规矩」里。", color = palette.textSecondary, style = MaterialTheme.typography.bodySmall)
+        Text(tr("mobile.models.host_exp_title"), style = MaterialTheme.typography.titleSmall)
+        Text(tr("mobile.models.host_exp_desc"), color = palette.textSecondary, style = MaterialTheme.typography.bodySmall)
         OutlinedTextField(
             value = hostExperienceText,
             onValueChange = { hostExperienceText = it },
             enabled = !busy && hostExperienceLoaded,
             minLines = 4,
             maxLines = 10,
-            placeholder = { Text("例如：\n## 用户取向与资源原则\n- [work-engine-policy] Codex 优先写代码与排障\n\n## 工具实操与避坑经验\n- [powershell-syntax] PowerShell 5.1 用分号不认 &&") },
+            placeholder = { Text(tr("android.models.experience_sample")) },
             modifier = Modifier.fillMaxWidth(),
         )
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Text(
-                "${hostExperienceText.length} / 6000 字",
+                tr("mobile.playbook.char_limit", "count" to hostExperienceText.length, "max" to 6000),
                 style = MaterialTheme.typography.labelSmall,
                 color = if (hostExperienceText.length > 6000) palette.warn else palette.textTertiary,
             )
@@ -418,10 +417,10 @@ private fun ModelEditor.HostExperience() {
                         hostExperienceSavedText = content
                         hostExperienceMtimeMs = saved["mtime_ms"].double ?: 0.0
                         hostExperienceLoaded = true
-                        notice = if (content.isBlank()) "全局活经验已清空" else "全局活经验已保存（Bot 与工作工具同步生效）"
+                        notice = if (content.isBlank()) tr("mobile.models.host_exp_cleared") else tr("mobile.models.host_exp_saved")
                     }
                 },
-            ) { Text("保存全局经验") }
+            ) { Text(tr("mobile.models.save_host_exp")) }
         }
     }
 }
@@ -430,9 +429,9 @@ private fun ModelEditor.HostExperience() {
 private fun ModelEditor.SettingsHeader(onBack: () -> Unit, modifier: Modifier) {
     with(form) {
         Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onBack) { Text("返回") }
-            Text("模型与本机工具", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            TextButton(enabled = !busy && store.protocolReady, onClick = { perform { store.refreshModelUsage(true); reload() } }) { Text("刷新") }
+            TextButton(onClick = onBack) { Text(tr("common.back")) }
+            Text(tr("mobile.models.title"), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            TextButton(enabled = !busy && store.protocolReady, onClick = { perform { store.refreshModelUsage(true); reload() } }) { Text(tr("common.refresh")) }
         }
     }
 }

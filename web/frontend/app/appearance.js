@@ -1,5 +1,6 @@
 import { api, refreshOpenSettingsBody } from './commands.js';
 import { $, $$ } from './dom.js';
+import { t } from './i18n.js';
 import { resizeComposer } from './input-size.js';
 import { captureChatScroll, restoreChatScroll } from './scroll.js';
 import { UI_BUILD, ui } from './state.js';
@@ -165,9 +166,9 @@ export function syncDisplaySettingsControls() {
     if (output) output.textContent = `${settings[key]}%`;
   }
   const deviceEl = $('#display-device');
-  if (deviceEl) deviceEl.textContent = displayMode() === 'desktop' ? '电脑显示' : '手机显示';
+  if (deviceEl) deviceEl.textContent = displayMode() === 'desktop' ? t('web.appearance.desktop_display') : t('web.appearance.mobile_display');
   const statusEl = $('#display-save-status');
-  if (statusEl) statusEl.textContent = displaySaved ? '即时生效并自动保存到本机（电脑和手机分别保存）' : '当前页面已生效；浏览器暂不允许保存，刷新后会恢复默认';
+  if (statusEl) statusEl.textContent = displaySaved ? t('web.appearance.saved_status') : t('web.appearance.unsaved_status');
   for (const button of $$('[data-action="display-preset"]')) {
     const active = Number(button.dataset.zoom) === settings.zoom;
     button.classList.toggle('active', active);

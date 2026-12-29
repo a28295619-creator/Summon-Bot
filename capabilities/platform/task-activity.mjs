@@ -142,6 +142,7 @@ export function taskLiveness(platform, task, roomActivities, activeTasks, liveSe
   const activeBotActivities = dialogueActivities(task, roomActivities, activeTasks);
   let { sessionSummaries, bestSilentMs, bestActivityText, bestActorId, bestSessionCreatedAt } = sessionActivity(platform, liveSessions, nowMs);
   const hasLiveBot = activeBotActivities.length > 0;
+  let activityHint;
   if (hasLiveBot) {
     const preferredAct = activeBotActivities[0];
     if (!Number.isFinite(bestSilentMs) || bestSilentMs >= WORK_QUIET_THRESHOLD_MS) {
@@ -149,6 +150,7 @@ export function taskLiveness(platform, task, roomActivities, activeTasks, liveSe
       const actText = cleanDisplayText(preferredAct?.text || '', 90);
       if (actText) {
         bestActivityText = actText;
+        activityHint = preferredAct.ui_hint;
         bestActorId = preferredAct?.bot_id || null;
       }
     } else {
@@ -178,6 +180,7 @@ export function taskLiveness(platform, task, roomActivities, activeTasks, liveSe
     live_session_count: liveSessions.length,
     silent_ms: quantizeSilentMs(silentMs),
     activity_text: bestActivityText || '',
+    ...(activityHint ? { ui_hint: activityHint } : {}),
     active_bot_id: bestActorId,
     latest_session_started_ms: bestSessionCreatedAt,
     live_sessions: sessionSummaries,

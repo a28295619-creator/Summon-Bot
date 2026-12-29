@@ -189,7 +189,7 @@ extension SummonStore {
                         if connChanged || modelChanged || billingChanged {
                             throw SummonAPIError.http(
                                 0,
-                                "当前目标或计费方式已变更，已刷新最新加速设置，请确认后再开启",
+                                SummonI18n.active.t("protect.billing.speed.target_changed"),
                                 code: "target_changed"
                             )
                         }
@@ -231,7 +231,7 @@ extension SummonStore {
                         self.applyRoomSpeedSnapshot(parsed, for: roomID)
                     }
                     if res["ok"].bool == false {
-                        let reason = res["reason"].string ?? "当前无法修改该加速设置"
+                        let reason = res["reason"].string ?? SummonI18n.active.t("mobile.error.speed_update_failed")
                         throw SummonAPIError.http(0, reason, code: res["code"].string)
                     }
                     if (self.speedToggleIntents[mapKey]?.seq ?? 0) == sentSeq {

@@ -8,7 +8,15 @@ data class SummonOpenPrompt(
     val taskId: String? = null,
     val senderId: String? = null,
     val senderName: String? = null,
+    val uiHint: SummonJson? = null,
 ) {
+    val reinviteName: String?
+        get() {
+            val hint = uiHint ?: return null
+            if (kind != "confirm" || hint["kind"].string != "reinvite") return null
+            return hint["name"].string?.takeIf(String::isNotBlank)
+        }
+
     companion object {
         fun parse(json: SummonJson): SummonOpenPrompt? {
             val messageId = json["message_id"].string ?: return null
@@ -20,6 +28,7 @@ data class SummonOpenPrompt(
                 taskId = json["task_id"].string,
                 senderId = json["sender_id"].string,
                 senderName = json["sender_name"].string,
+                uiHint = json["ui_hint"].takeIf { it.obj != null },
             )
         }
     }
@@ -63,6 +72,7 @@ data class SummonRoomWorkSummary(
     val startedAt: Long? = null,
     val silentMs: Long? = null,
     val railPct: Double? = null,
+    val uiHint: SummonJson? = null,
 ) {
     val isWarn: Boolean get() = tone == "warn"
 
@@ -79,6 +89,7 @@ data class SummonRoomWorkSummary(
                 startedAt = json["started_at"].long,
                 silentMs = json["silent_ms"].long,
                 railPct = json["rail_pct"].double,
+                uiHint = json["ui_hint"].takeIf { it.obj != null },
             )
         }
     }
@@ -325,7 +336,7 @@ data class SummonRoom(
             shelfPolicy = json["shelf_policy"].string,
             attention = SummonRoomAttention.parse(json["attention"]),
             id = json["id"].string ?: throw SummonApiException.invalidResponse,
-            name = json["name"].string ?: "会话",
+            name = json["name"].string ?: tr("mobile.usage.dim_rooms"),
             members = json["members"].array.orEmpty().mapNotNull { it.string },
             pins = json["pins"].array.orEmpty().mapNotNull(SummonReference::parse),
             revision = json["revision"].int,
@@ -370,6 +381,7 @@ data class SummonSpeedTarget(
     val billingShortLabel: String? = null,
     val requiresExplicitCostAuth: Boolean = false,
     val reason: String? = null,
+    val reasonUi: SummonJson? = null,
 ) {
     val targetKey: String
         get() = if (scope == "room_chat") "chat" else "engine:${engineId.orEmpty()}"
@@ -401,6 +413,7 @@ data class SummonSpeedTarget(
                 billingShortLabel = json["billing_short_label"].string,
                 requiresExplicitCostAuth = json["requires_explicit_cost_auth"].bool == true,
                 reason = json["reason"].string,
+                reasonUi = json["reason_ui"].takeIf { it.obj != null },
             )
         }
     }
@@ -453,6 +466,7 @@ data class SummonRoomActivity(
     val speedState: SummonJson? = null,
     val startedAt: String? = null,
     val updatedAt: String? = null,
+    val uiHint: SummonJson? = null,
 ) {
     val isWorking: Boolean get() = phase != "waiting_input" && phase != "planned"
 
@@ -467,6 +481,7 @@ data class SummonRoomActivity(
                 detail = it["detail"].string,
                 engine = it["engine"].string,
                 workSummary = it["work_summary"].string,
+                uiHint = it["ui_hint"].takeIf { hint -> hint.obj != null },
                 executionRef = SummonReference.parse(it["execution_ref"]),
                 speedScope = it["speed_scope"].takeUnless { value -> value == SummonJson.Null },
                 speedState = it["speed_state"].takeUnless { value -> value == SummonJson.Null },

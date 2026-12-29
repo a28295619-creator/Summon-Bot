@@ -9,7 +9,9 @@ use url::Url;
 
 use crate::runtime::{is_fresh_install_sync, profile_root, run_boot_helper};
 use crate::session::inject_session_cookie;
-use crate::state::{stage_progress, AppState, BootState, LocalConnection, RectPx};
+#[cfg(test)]
+use crate::state::stage_progress;
+use crate::state::{stage_progress_for, AppState, BootState, LocalConnection, RectPx};
 use crate::windows::{
     compute_stage_bounds_logical, create_main_window, create_or_show_intro_window,
     monitor_work_area, target_monitor_for_main,
@@ -74,9 +76,9 @@ fn start_splash(
 ) -> ArcFlag {
     let init_percent = if from_installer_param { 54 } else { 14 };
     let init_stage = if state.from_installer {
-        stage_progress("extract").1
+        stage_progress_for(&state.language, "extract").1
     } else {
-        stage_progress("prepare").1
+        stage_progress_for(&state.language, "prepare").1
     };
     broadcast_boot_state(
         app,
@@ -84,7 +86,7 @@ fn start_splash(
         BootState {
             status: "booting".into(),
             percent: init_percent,
-            stage: init_stage.into(),
+            stage: init_stage,
             error: String::new(),
         },
     );
@@ -113,16 +115,16 @@ fn start_splash(
 }
 
 fn report_stage(app: &AppHandle, stage: &str) {
-    let (pct, text) = stage_progress(stage);
     if app.get_webview_window("intro").is_some() {
         let st = app.state::<AppState>();
+        let (pct, text) = stage_progress_for(&st.language, stage);
         broadcast_boot_state(
             app,
             &st,
             BootState {
                 status: "booting".into(),
                 percent: pct,
-                stage: text.into(),
+                stage: text,
                 error: String::new(),
             },
         );
@@ -140,7 +142,7 @@ pub(super) async fn play_unboxing(
     {
         let mut pending = state.intro_done_tx.lock().unwrap();
         if pending.is_some() {
-            return Err("开场动画正在播放".into());
+            return Err(state.language.t("desktop.boot.unboxing_busy"));
         }
         *pending = Some(tx);
     }
@@ -152,7 +154,7 @@ pub(super) async fn play_unboxing(
         BootState {
             status: "ready_to_unbox".into(),
             percent: 100,
-            stage: "准备就绪，开箱！".into(),
+            stage: state.language.t("desktop.boot.ready_unbox"),
             error: String::new(),
         },
     );
@@ -257,7 +259,9 @@ fn report_window_error(app: &AppHandle, state: &AppState, win_err: String) {
         BootState {
             status: "error".into(),
             percent: 90,
-            stage: format!("无法打开工作台窗口：{win_err}"),
+            stage: state
+                .language
+                .t_args("desktop.boot.window_error", &[("detail", &win_err)]),
             error: String::new(),
         },
     );
@@ -280,7 +284,7 @@ fn report_helper_error(
             BootState {
                 status: "booting".into(),
                 percent: cur_pct,
-                stage: "核心服务启动较慢，正在自动重试…".into(),
+                stage: state.language.t("desktop.boot.retrying"),
                 error: String::new(),
             },
         );
@@ -292,8 +296,10 @@ fn report_helper_error(
             BootState {
                 status: "error".into(),
                 percent: 70,
-                stage: format!("本机服务暂时未能就绪：{err_msg}"),
-                error: String::new(),
+                stage: state
+                    .language
+                    .t_args("desktop.boot.service_error", &[("detail", &err_msg)]),
+                error: err_msg,
             },
         );
         false

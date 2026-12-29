@@ -4,16 +4,30 @@ export const SUMMON_AVATAR = Object.freeze({
   shape: DEFAULT_AVATAR_SHAPE, color: '#68BBEB', secondary: '#E1E5E9', ink: '#414955', paper: '#F7F8FA',
 });
 const shapes = [
-  ['cercle', '圆形'], ['galet', '卵石'], ['squircle', '圆角方形'], ['capsule', '胶囊'],
-  ['triangle', '三角形'], ['hexagone', '六边形'], ['nuage', '云朵'], ['goutte', '水滴'],
-].map(([id, label]) => ({ id, label }));
+  ['cercle', 'Circle'], ['galet', 'Pebble'], ['squircle', 'Squircle'], ['capsule', 'Capsule'],
+  ['triangle', 'Triangle'], ['hexagone', 'Hexagon'], ['nuage', 'Cloud'], ['goutte', 'Drop'],
+].map(([id, fallback]) => ({
+  id,
+  get label() {
+    return globalThis.SummonI18n?.t?.(`avatar.shape.${id}`) || fallback;
+  },
+}));
 
 const templates = [
-  ['olive', '橄榄绿', '#7D824B'], ['sage', '鼠尾草', '#648468'], ['clay', '陶土红', '#B2634F'],
-  ['apricot', '杏褐色', '#BC8053'], ['ochre', '赭石黄', '#A87932'], ['mist', '雾蓝', '#597C91'],
-  ['violet', '灰紫', '#867399'], ['rose', '豆沙粉', '#AF7286'], ['graphite', '石墨蓝', '#4D5C69'],
-  ['kraft', '牛皮棕', '#927057'], ['stone', '暖石灰', '#898B80'], ['natural', '原色纸', '#DED1B2'],
-].map(([id, name, color]) => ({ id, name, color, secondary: '#E6DDC8', ink: '#414A3C', paper: '#FFFBF0' }));
+  ['olive', 'Olive', '#7D824B'], ['sage', 'Sage', '#648468'], ['clay', 'Clay', '#B2634F'],
+  ['apricot', 'Apricot', '#BC8053'], ['ochre', 'Ochre', '#A87932'], ['mist', 'Mist', '#597C91'],
+  ['violet', 'Violet', '#867399'], ['rose', 'Rose', '#AF7286'], ['graphite', 'Graphite', '#4D5C69'],
+  ['kraft', 'Kraft', '#927057'], ['stone', 'Stone', '#898B80'], ['natural', 'Natural', '#DED1B2'],
+].map(([id, fallback, color]) => ({
+  id,
+  get name() {
+    return globalThis.SummonI18n?.t?.(`avatar.color.${id}`) || fallback;
+  },
+  color,
+  secondary: '#E6DDC8',
+  ink: '#414A3C',
+  paper: '#FFFBF0',
+}));
 
 const DARK_GLASS_PRESETS = new Map([
   ['#867399', { top: '#9a80c6', bottom: '#604b88', edge: 'rgba(220, 202, 252, 0.58)', arc: 'rgba(196, 174, 242, 0.88)' }],

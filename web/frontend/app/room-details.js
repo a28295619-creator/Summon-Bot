@@ -1,7 +1,8 @@
 import { avatar, groupAvatar } from './avatars.js';
 import { executionLabel, renderBotControls } from './bot-editor.js';
 import { esc, formatTime, icon } from './dom.js';
-import { botActivity, botAvatar, face, nameOf } from './identity.js';
+import { t } from './i18n.js';
+import { avatarSlotKey, botActivity, botAvatar, face, nameOf } from './identity.js';
 import { renderReference } from './message-parts.js';
 import { field, selectField } from './modals.js';
 import {
@@ -11,6 +12,7 @@ import {
   roomInitiativePolicy, roomPath, roomPresentation, roomRef, roomShelfPolicy, sameRef,
   state, ui,
 } from './state.js';
+import { reinviteSummary } from './ui-hints.js';
 import { renderWakeupRow } from './wakeups.js';
 import { currentRoomWorkState, formatLivePrimaryText, roomLiveActivities, roomWorkingBotIds } from './work-state.js';
 
@@ -25,63 +27,68 @@ function renderSummonHubDetailPanel(room) {
   const quiet = ps.quiet_hours || { enabled: true, start: '23:00', end: '08:00' };
   const workingIds = roomWorkingBotIds(room);
 
+  const remindersHeading = reminders.length
+    ? t('web.room_details.upcoming_reminders_count', { count: reminders.length })
+    : t('web.room_details.upcoming_reminders');
   const remindersHtml = `<section class="hub-detail-section">
     <div class="profile-section-heading">
-      <span>待触发提醒${reminders.length ? `（${reminders.length}）` : ''}</span>
-      <button type="button" class="icon-button" data-action="add-wakeup" data-room="${esc(room.id)}" aria-label="新增提醒" title="新增提醒">${icon('plus', 18)}</button>
+      <span>${esc(remindersHeading)}</span>
+      <button type="button" class="icon-button" data-action="add-wakeup" data-room="${esc(room.id)}" aria-label="${esc(t('web.room_details.add_reminder'))}" title="${esc(t('web.room_details.add_reminder'))}">${icon('plus', 18)}</button>
     </div>
     ${reminders.length ? `<div class="hub-detail-list">${reminders.map(item => `<div class="hub-reminder-item">
       <div class="hub-reminder-copy">
-        <strong>${esc(item.note || '定时提醒')}</strong>
-        <small>${esc(item.at ? formatTime(item.at, true) : '待定')}${item.interval_ms ? ` · 每 ${Math.round(item.interval_ms / 60000)} 分钟` : ''}${item.room_id && item.room_id !== room.id ? ` · ${esc(item.room_name || item.room_id)}` : ''}</small>
+        <strong>${esc(item.note || t('web.exec_drawer.scheduled_reminder'))}</strong>
+        <small>${esc(item.at ? formatTime(item.at, true) : t('web.room_details.tbd'))}${item.interval_ms ? ` · ${esc(t('web.room_details.every_minutes', { minutes: Math.round(item.interval_ms / 60000) }))}` : ''}${item.room_id && item.room_id !== room.id ? ` · ${esc(item.room_name || item.room_id)}` : ''}</small>
       </div>
-      <button type="button" class="text-button danger-text" data-action="delete-wakeup" data-id="${esc(item.id)}">删除</button>
-    </div>`).join('')}</div>` : '<p class="panel-empty">暂无待触发提醒。平时直接说“周四上午 10 点提醒我…”即可。</p>'}
+      <button type="button" class="text-button danger-text" data-action="delete-wakeup" data-id="${esc(item.id)}">${esc(t('protect.wakeup.delete.trigger'))}</button>
+    </div>`).join('')}</div>` : `<p class="panel-empty">${esc(t('web.room_details.no_reminders_hint'))}</p>`}
   </section>`;
 
   const membersHtml = `<section class="hub-detail-section">
-    <div class="profile-section-heading"><span>常驻伙伴</span></div>
+    <div class="profile-section-heading"><span>${esc(t('web.room_details.resident_partners'))}</span></div>
     <div class="profile-members">${room.members.filter(id => id !== 'user').map(id => {
       const memberBot = botById(id);
-      const badge = room.lead_bot_id === id || memberBot?.role_id === 'group-lead' ? '默认兜底'
-        : memberBot?.role_id === 'eggbot' ? '慢孵化' : '专职';
+      const badge = room.lead_bot_id === id || memberBot?.role_id === 'group-lead' ? t('web.room_details.role_default_lead')
+        : memberBot?.role_id === 'eggbot' ? t('web.room_details.role_slow_hatch') : t('web.room_details.role_specialist');
       const isWorking = workingIds.has(id);
-      const memberKey = `detail-member:${room.id}:${id}`;
+      const memberKey = avatarSlotKey(room, id, 'detail-member');
       const liveKey = memberBot && (isWorking || window.SummonAvatars?.has?.(memberKey)) ? memberKey : '';
       return `<button data-action="open-bot-details" data-id="${esc(id)}">${avatar(id, 40, liveKey, isWorking ? 'work' : 'idle')}<span>${esc(nameOf(id))} <em class="member-role-badge">${esc(badge)}</em></span></button>`;
     }).join('')}</div>
   </section>`;
 
   const prefsHtml = `<section class="hub-detail-section">
-    <div class="profile-section-heading"><span>已记住的上浮偏好</span></div>
+    <div class="profile-section-heading"><span>${esc(t('web.room_details.surface_prefs'))}</span></div>
     ${prefs.length ? `<div class="hub-detail-list">${prefs.map(rule => `<div class="hub-pref-item">
       <span>${esc(rule)}</span>
-      <button type="button" class="icon-button hub-pref-remove" data-action="remove-surface-pref" data-rule="${esc(rule)}" title="移除此条偏好" aria-label="移除此条偏好">${icon('close', 14)}</button>
-    </div>`).join('')}</div>` : '<p class="panel-empty">暂无记录。对任意通知卡点「少推这类」或在对话里随口交代，系统会自动记住。</p>'}
+      <button type="button" class="icon-button hub-pref-remove" data-action="remove-surface-pref" data-rule="${esc(rule)}" title="${esc(t('protect.preference.delete.trigger'))}" aria-label="${esc(t('protect.preference.delete.trigger'))}">${icon('close', 14)}</button>
+    </div>`).join('')}</div>` : `<p class="panel-empty">${esc(t('web.room_details.no_prefs_hint'))}</p>`}
   </section>`;
 
   const webhooksBody = ui.hubShowWebhooks ? `<div class="hub-webhooks-drawer">
-    <div class="profile-section-heading"><span>直连入站 Webhook</span><button type="button" class="icon-button" data-action="add-webhook" data-room="${esc(room.id)}" aria-label="新建入站 Webhook">${icon('plus', 18)}</button></div>
-    ${webhookControls.cards(room.id, ui.roomWebhooks, { hub: true }) || '<p class="panel-empty">尚未绑定直连 Webhook。</p>'}
+    <div class="profile-section-heading"><span>${esc(t('web.room_details.direct_webhooks'))}</span><button type="button" class="icon-button" data-action="add-webhook" data-room="${esc(room.id)}" aria-label="${esc(t('web.room_details.new_inbound_webhook'))}">${icon('plus', 18)}</button></div>
+    ${webhookControls.cards(room.id, ui.roomWebhooks, { hub: true }) || `<p class="panel-empty">${esc(t('web.room_details.no_direct_webhooks'))}</p>`}
   </div>` : '';
 
-  const quietSummary = quiet.enabled !== false ? `勿扰 ${quiet.start || '23:00'}–${quiet.end || '08:00'}` : '勿扰已关闭';
+  const quietSummary = quiet.enabled !== false
+    ? t('web.room_details.quiet_range', { start: quiet.start || '23:00', end: quiet.end || '08:00' })
+    : t('web.room_details.quiet_off');
   const controlsHtml = `<section class="hub-detail-section hub-detail-links">
-    <button type="button" class="hub-detail-link-row" data-action="room-execution-history"><span>执行历史</span></button>
+    <button type="button" class="hub-detail-link-row" data-action="room-execution-history"><span>${esc(t('web.room_details.exec_history'))}</span></button>
     <button type="button" class="hub-detail-link-row" data-action="open-settings" data-tab="wakeups">
-      <span>勿扰与主动设置</span>
+      <span>${esc(t('web.menus.quiet_proactive_settings'))}</span>
       <small>${esc(quietSummary)} →</small>
     </button>
     <button type="button" class="hub-detail-link-row" data-action="toggle-hub-webhooks">
-      <span>直连入站 Webhook</span>
-      <small>${ui.hubShowWebhooks ? '收起' : '展开'}</small>
+      <span>${esc(t('web.room_details.direct_webhooks'))}</span>
+      <small>${esc(t(ui.hubShowWebhooks ? 'common.collapse' : 'common.expand'))}</small>
     </button>
     ${webhooksBody}
   </section>`;
 
   return `<aside class="detail-panel is-hub-detail" data-section="hub:${esc(room.id)}"><div class="detail-panel-inner">
-    <div class="detail-panel-toolbar"><span class="subtle" style="font-size:var(--text-caption)">Summon · 日常与偏好</span><button class="round-button" data-action="close-details" aria-label="关闭详情">${icon('close', 20)}</button></div>
-    <div class="profile-identity">${groupAvatar(room, 84)}<h2>${esc(room.name)}</h2><small class="subtle">日常问答 · 动态卡片 · 定时提醒</small></div>
+    <div class="detail-panel-toolbar"><span class="subtle" style="font-size:var(--text-caption)">${esc(t('web.room_details.hub_toolbar_title'))}</span><button class="round-button" data-action="close-details" aria-label="${esc(t('web.room_details.close_details'))}">${icon('close', 20)}</button></div>
+    <div class="profile-identity">${groupAvatar(room, 84)}<h2>${esc(room.name)}</h2><small class="subtle">${esc(t('web.room_details.hub_identity_sub'))}</small></div>
     <div class="detail-panel-body hub-detail-body">${remindersHtml}${membersHtml}${prefsHtml}${controlsHtml}</div>
   </div></aside>`;
 }
@@ -90,9 +97,9 @@ function renderExecutionHistory(room) {
   const page = ui.roomHistoryPage?.id === room.id ? ui.roomHistoryPage : null;
   let body = (page?.items || []).map(item => `<button class="profile-record record-button" data-action="open-execution" data-kind="${esc(item.kind)}" data-id="${esc(item.id)}">
       <strong>${esc(item.work_summary || executionLabel(item))}</strong><small>${esc(labels[item.status] || item.status)} · ${esc(nameOf(item.bot_id || item.execution_actor?.id))}</small></button>`).join('');
-  if (page?.error) body += `<p class="panel-empty">${esc(page.error)}</p><button class="text-button" data-action="room-execution-history">重新读取</button>`;
-  if (page?.cursor) body += `<button class="text-button" data-action="more-room-executions" ${page.loading ? 'disabled' : ''}>加载更多执行记录</button>`;
-  if (!body) body = `<p class="panel-empty">${page && !page.loading ? '暂无执行记录' : '正在读取执行记录…'}</p>`;
+  if (page?.error) body += `<p class="panel-empty">${esc(page.error)}</p><button class="text-button" data-action="room-execution-history">${esc(t('web.room_details.reload'))}</button>`;
+  if (page?.cursor) body += `<button class="text-button" data-action="more-room-executions" ${page.loading ? 'disabled' : ''}>${esc(t('web.room_details.load_more_execs'))}</button>`;
+  if (!body) body = `<p class="panel-empty">${esc(t(page && !page.loading ? 'web.room_details.no_exec_records' : 'web.room_details.loading_exec_records'))}</p>`;
   return body;
 }
 
@@ -102,17 +109,17 @@ function renderFocusLifecycleCard(room) {
   const suggested = Boolean(room.attention?.promote_suggested);
   const noteHtml = suggested
     ? `<div class="focus-detail-note-row">
-        <span>该轻量主题已显露长期项目特征，可按需原地升级为正式群聊（保留全部历史、会话与工作区）。</span>
-        <button type="button" class="icon-button" data-action="dismiss-promote" data-id="${esc(room.id)}" title="暂不提示" aria-label="暂不提示">${icon('close', 14)}</button>
+        <span>${esc(t('web.room_details.focus_promote_suggested'))}</span>
+        <button type="button" class="icon-button" data-action="dismiss-promote" data-id="${esc(room.id)}" title="${esc(t('web.room_details.dismiss_for_now'))}" aria-label="${esc(t('web.room_details.dismiss_for_now'))}">${icon('close', 14)}</button>
       </div>`
-    : `<div class="focus-detail-note-row"><span>轻量关注主题（从 Summon 主群展开）· 冷却后自动热收纳进群助手，随时可续聊或原地升级。</span></div>`;
+    : `<div class="focus-detail-note-row"><span>${esc(t('web.room_details.focus_default_note'))}</span></div>`;
   return `<div class="focus-detail-card ${suggested ? 'is-promote-suggested' : ''}">
     ${noteHtml}
     <div class="focus-detail-actions">
-      <button type="button" class="primary-button small-button" data-action="promote-room" data-id="${esc(room.id)}">升级为正式群聊</button>
+      <button type="button" class="primary-button small-button" data-action="promote-room" data-id="${esc(room.id)}">${esc(t('room.promote'))}</button>
       ${shelved
-        ? `<button type="button" class="secondary-button small-button" data-action="unshelve-room" data-id="${esc(room.id)}">拉回轻量对话</button>`
-        : `<button type="button" class="secondary-button small-button" data-action="shelve-room" data-id="${esc(room.id)}">收下并归入群助手</button>`}
+        ? `<button type="button" class="secondary-button small-button" data-action="unshelve-room" data-id="${esc(room.id)}">${esc(t('room.unshelve_focus'))}</button>`
+        : `<button type="button" class="secondary-button small-button" data-action="shelve-room" data-id="${esc(room.id)}">${esc(t('web.room_details.shelve_focus_short'))}</button>`}
     </div>
   </div>`;
 }
@@ -121,16 +128,16 @@ function renderShelfPolicyCard(room) {
   if (!room || isArchivedRoom(room) || isSummonHubRoom(room) || isFocusRoom(room) || directRoom(room)) return '';
   const policy = roomShelfPolicy(room);
   const hints = {
-    auto: '长期无新消息、待确认或进行中任务时，自动热收纳进底部「群助手」（发消息或外部事件即自动重浮）。',
-    pinned: '永久置顶锚定在侧栏顶部，免疫自动收纳。',
-    quiet_background: '适合纯 Webhook 监控群：事件照收、摘要照上浮，但不会因外部推送反复把该群顶回主侧栏。',
+    auto: t('web.room_details.shelf_hint_auto'),
+    pinned: t('web.room_details.shelf_hint_pinned'),
+    quiet_background: t('web.room_details.shelf_hint_quiet'),
   };
   return `<div class="shelf-policy-card">
-    <div class="profile-section-heading" style="margin:0"><span>侧栏收纳策略</span><small class="subtle">${esc(ROOM_SHELF_POLICY_LABELS[policy] || '自动收纳')}</small></div>
-    <div class="shelf-policy-segment" role="group" aria-label="侧栏收纳策略">
-      <button type="button" class="shelf-policy-btn ${policy === 'auto' ? 'is-active' : ''}" data-action="set-shelf-policy" data-id="${esc(room.id)}" data-policy="auto">自动收纳</button>
-      <button type="button" class="shelf-policy-btn ${policy === 'pinned' ? 'is-active' : ''}" data-action="set-shelf-policy" data-id="${esc(room.id)}" data-policy="pinned">置顶常驻</button>
-      <button type="button" class="shelf-policy-btn ${policy === 'quiet_background' ? 'is-active' : ''}" data-action="set-shelf-policy" data-id="${esc(room.id)}" data-policy="quiet_background">后台静默</button>
+    <div class="profile-section-heading" style="margin:0"><span>${esc(t('web.room_edit.shelf_label'))}</span><small class="subtle">${esc(ROOM_SHELF_POLICY_LABELS[policy] || ROOM_SHELF_POLICY_LABELS.auto)}</small></div>
+    <div class="shelf-policy-segment" role="group" aria-label="${esc(t('web.room_edit.shelf_label'))}">
+      <button type="button" class="shelf-policy-btn ${policy === 'auto' ? 'is-active' : ''}" data-action="set-shelf-policy" data-id="${esc(room.id)}" data-policy="auto">${esc(ROOM_SHELF_POLICY_LABELS.auto)}</button>
+      <button type="button" class="shelf-policy-btn ${policy === 'pinned' ? 'is-active' : ''}" data-action="set-shelf-policy" data-id="${esc(room.id)}" data-policy="pinned">${esc(ROOM_SHELF_POLICY_LABELS.pinned)}</button>
+      <button type="button" class="shelf-policy-btn ${policy === 'quiet_background' ? 'is-active' : ''}" data-action="set-shelf-policy" data-id="${esc(room.id)}" data-policy="quiet_background">${esc(ROOM_SHELF_POLICY_LABELS.quiet_background)}</button>
     </div>
     <p class="shelf-policy-hint">${esc(hints[policy] || hints.auto)}</p>
   </div>`;
@@ -141,53 +148,53 @@ function renderRoomMembers(room) {
   const mem = ui.roomMemory?.roomId === room.id ? ui.roomMemory : null;
   const draftValue = ui.roomMemoryDraft?.roomId === room.id ? ui.roomMemoryDraft.content : (mem?.content || '');
   const memMeta = mem?.loaded
-    ? (mem.updated_at ? `最近更新：${formatTime(mem.updated_at, true)}` : '尚未记录（群内成员调用 record_memory 或后台沉淀会自动写入）')
-    : '正在读取…';
+    ? (mem.updated_at ? t('web.room_details.playbook_updated_at', { time: formatTime(mem.updated_at, true) }) : t('web.room_details.playbook_not_recorded'))
+    : t('common.loading');
   const archived = isArchivedRoom(room);
   const playbookHtml = isProjectPlaybookRoom(room) ? `<details class="room-playbook-details" data-room-memory-details="1" ${ui.roomMemoryOpen ? 'open' : ''}>
       <summary class="room-playbook-summary">
-        <span>项目活规矩</span>
-        <small>${mem?.loaded ? (mem.entry_count ? `${mem.entry_count} 条` : '未记录') : '读取中…'}</small>
+        <span>${esc(t('web.room_details.playbook_title'))}</span>
+        <small>${esc(mem?.loaded ? (mem.entry_count ? t('web.room_details.playbook_count', { count: mem.entry_count }) : t('web.room_details.playbook_empty_badge')) : t('common.loading'))}</small>
       </summary>
-      <p class="room-playbook-hint">${archived ? '该群聊已停用封存，当前仅支持只读查看；移出停用后可继续编辑。' : '仅本群与工作引擎共读（线上基线、生效口径、探针避坑），随时可手改，后台做梦不会覆盖你的最新手改。'}</p>
+      <p class="room-playbook-hint">${esc(t(archived ? 'web.room_details.playbook_hint_archived' : 'web.room_details.playbook_hint_active'))}</p>
       <form id="room-memory-form" class="settings-host-profile-form" data-room-id="${esc(room.id)}">
-        <textarea name="content" rows="7" maxlength="8000" placeholder="## 项目基线与现状&#10;- [topic] 线上版本、部署路径或架构锚点&#10;&#10;## 实操避坑与探针口径&#10;- [topic] 节点真名、固定探针号或避坑要点" ${archived || !mem?.loaded || ui.roomMemorySaving ? 'disabled' : ''}>${esc(draftValue)}</textarea>
+        <textarea name="content" rows="7" maxlength="8000" placeholder="${esc(t('web.room_details.playbook_placeholder'))}" ${archived || !mem?.loaded || ui.roomMemorySaving ? 'disabled' : ''}>${esc(draftValue)}</textarea>
         <div class="settings-host-profile-foot">
           <span class="settings-host-profile-meta">${esc(memMeta)}</span>
-          ${archived ? '' : `<button type="submit" class="primary-button small-button" ${!ui.protocolReady || !mem?.loaded || ui.roomMemorySaving ? 'disabled' : ''}>${ui.roomMemorySaving ? '保存中…' : '保存活规矩'}</button>`}
+          ${archived ? '' : `<button type="submit" class="primary-button small-button" ${!ui.protocolReady || !mem?.loaded || ui.roomMemorySaving ? 'disabled' : ''}>${esc(t(ui.roomMemorySaving ? 'common.saving' : 'web.room_details.save_playbook'))}</button>`}
         </div>
       </form>
     </details>` : '';
   const attachedList = Array.isArray(room.attached_workspaces) ? room.attached_workspaces : [];
   const workspacesHtml = (room.room_workspace?.path || room.mode === 'group') ? `<div class="room-workspaces-card" style="margin:12px 0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column;gap:8px">
-      <div class="profile-section-heading" style="margin:0"><span>双工作区</span>${room.mode === 'group' && !isArchivedRoom(room) ? '<button type="button" class="text-button" data-action="edit-room">配置</button>' : ''}</div>
-      ${room.room_workspace?.path ? `<div style="display:flex;flex-direction:column;gap:2px"><small class="subtle">群默认工作区（文档/参考/产出）</small><code style="font-size:12px;word-break:break-all">${esc(room.room_workspace.path)}</code></div>` : ''}
-      ${room.mode === 'group' ? `<div style="display:flex;flex-direction:column;gap:4px"><small class="subtle">附属项目工作区（代码/工程）</small>${attachedList.length
+      <div class="profile-section-heading" style="margin:0"><span>${esc(t('web.room_details.dual_workspaces'))}</span>${room.mode === 'group' && !isArchivedRoom(room) ? `<button type="button" class="text-button" data-action="edit-room">${esc(t('web.room_details.configure'))}</button>` : ''}</div>
+      ${room.room_workspace?.path ? `<div style="display:flex;flex-direction:column;gap:2px"><small class="subtle">${esc(t('web.room_details.default_ws_sub'))}</small><code style="font-size:12px;word-break:break-all">${esc(room.room_workspace.path)}</code></div>` : ''}
+      ${room.mode === 'group' ? `<div style="display:flex;flex-direction:column;gap:4px"><small class="subtle">${esc(t('web.room_details.attached_ws_sub'))}</small>${attachedList.length
         ? attachedList.map(ws => `<div style="display:flex;flex-direction:column;gap:1px"><strong style="font-size:12px">${esc(ws.name)}</strong><code style="font-size:11px;word-break:break-all;opacity:.85">${esc(ws.path)}</code></div>`).join('')
-        : '<span class="subtle" style="font-size:12px">未挂载（当前仅使用群默认工作区）</span>'}</div>` : ''}
+        : `<span class="subtle" style="font-size:12px">${esc(t('web.room_details.attached_ws_none'))}</span>`}</div>` : ''}
     </div>` : '';
   return `${renderFocusLifecycleCard(room)}<div class="profile-members">${room.members.map(id => {
     const memberBot = botById(id);
-    const badge = room.lead_bot_id === id || memberBot?.role_id === 'group-lead' ? '主控'
-      : memberBot?.role_id === 'eggbot' ? '孵化' : '';
+    const badge = room.lead_bot_id === id || memberBot?.role_id === 'group-lead' ? t('web.room_edit.role_lead')
+      : memberBot?.role_id === 'eggbot' ? t('web.room_details.role_hatch_short') : '';
     const isWorking = workingIds.has(id);
-    const memberKey = `detail-member:${room.id}:${id}`;
+    const memberKey = avatarSlotKey(room, id, 'detail-member');
     const liveKey = memberBot && (isWorking || window.SummonAvatars?.has?.(memberKey)) ? memberKey : '';
     return `<button ${id === 'user' ? 'disabled' : 'data-action="open-bot-details"'} data-id="${esc(id)}">${avatar(id,44,liveKey,isWorking ? 'work' : 'idle')}<span>${esc(nameOf(id))}${badge ? ` <em class="member-role-badge">${esc(badge)}</em>` : ''}</span></button>`;
   }).join('')}
-      ${isArchivedRoom(room) ? '' : `<button data-action="edit-room" class="add-member">${icon('edit',22)}<span>编辑成员</span></button>`}</div>${workspacesHtml}${playbookHtml}`;
+      ${isArchivedRoom(room) ? '' : `<button data-action="edit-room" class="add-member">${icon('edit',22)}<span>${esc(t('web.room_details.edit_members'))}</span></button>`}</div>${workspacesHtml}${playbookHtml}`;
 }
 
 function renderRoomLibrary(room) {
   const space = roomRef(room.id);
   const filesList = (ui.roomFiles && ui.roomFiles.length) ? ui.roomFiles : (room.room_files || []);
-  const addBtn = isArchivedRoom(room) ? '' : `<button class="icon-button" data-action="add-file" data-kind="${space.kind}" data-space="${esc(space.id)}" aria-label="新增资料">${icon('plus',20)}</button>`;
-  return `<div class="profile-section-heading"><span>本群共享资料与约定</span>${addBtn}</div>
+  const addBtn = isArchivedRoom(room) ? '' : `<button class="icon-button" data-action="add-file" data-kind="${space.kind}" data-space="${esc(space.id)}" aria-label="${esc(t('web.bot_edit.add_doc_title'))}">${icon('plus',20)}</button>`;
+  return `<div class="profile-section-heading"><span>${esc(t('web.room_details.shared_docs_heading'))}</span>${addBtn}</div>
       ${filesList.map(file => {
         const pinned = room.pins.some(ref => sameRef(ref,file.ref));
         return `<div class="pin-row"><button class="profile-record record-button" data-action="open-file" data-id="${esc(file.id)}"><strong>${esc(file.name || file.path)}</strong><small>v${esc(file.revision ?? 1)}</small></button>
-          <button class="text-button" data-action="${pinned ? 'unpin' : 'pin'}" data-kind="file" data-id="${esc(file.id)}">${pinned ? '取消置顶' : '置顶'}</button></div>`;
-      }).join('') || '<p class="panel-empty">没有资料</p>'}`;
+          <button class="text-button" data-action="${pinned ? 'unpin' : 'pin'}" data-kind="file" data-id="${esc(file.id)}">${esc(t(pinned ? 'room.unpin' : 'room.pinned'))}</button></div>`;
+      }).join('') || `<p class="panel-empty">${esc(t('web.room_details.no_docs'))}</p>`}`;
 }
 
 function renderRoomSubscriptions(room) {
@@ -198,41 +205,49 @@ function renderRoomSubscriptions(room) {
     (item.rule.kind === 'room_base' || item.rule.kind === 'event' && item.rule.type === 'message'));
   const allMessages = runnable.some(({ rule }) => rule.mode === 'all' || rule.kind === 'event' && !rule.author && !rule.ref);
   const webhookRows = webhookControls.cards(room.id, ui.roomWebhooks);
-  return `${renderShelfPolicyCard(room)}<div class="profile-section-heading"><span>入站 Webhook（外部推送）</span><button class="icon-button" data-action="add-webhook" data-room="${esc(room.id)}" aria-label="新建入站 Webhook">${icon('plus',20)}</button></div>
-      ${webhookRows || '<p class="panel-empty">暂无外部入站 Webhook</p>'}
-      <div class="profile-section-heading"><span>基础关注</span><button class="text-button" data-action="edit-room">编辑会话</button></div>
-      ${base.map(renderWakeupRow).join('') || '<p class="panel-empty">没有成员关注</p>'}
-      <div class="profile-section-heading"><span>自定义订阅</span><button class="icon-button" data-action="add-wakeup" data-room="${esc(room.id)}" aria-label="添加订阅">${icon('plus',20)}</button></div>
-      ${extra.map(renderWakeupRow).join('') || '<p class="panel-empty">没有自定义订阅</p>'}
-      ${wakeups.length && !runnable.length ? '<p class="panel-empty">当前没有启用的消息关注可唤醒 Bot。</p>'
-        : runnable.length && !allMessages && !runnable.some(item => item.rule.message_count) ? '<p class="panel-empty">本群消息仅按上方定向关注和筛选条件唤醒。</p>' : ''}`;
+  return `${renderShelfPolicyCard(room)}<div class="profile-section-heading"><span>${esc(t('web.room_details.inbound_webhooks_heading'))}</span><button class="icon-button" data-action="add-webhook" data-room="${esc(room.id)}" aria-label="${esc(t('web.room_details.new_inbound_webhook'))}">${icon('plus',20)}</button></div>
+      ${webhookRows || `<p class="panel-empty">${esc(t('web.room_details.no_inbound_webhooks'))}</p>`}
+      <div class="profile-section-heading"><span>${esc(t('web.room_details.base_watch_heading'))}</span><button class="text-button" data-action="edit-room">${esc(t('room.edit_session'))}</button></div>
+      ${base.map(renderWakeupRow).join('') || `<p class="panel-empty">${esc(t('web.room_details.no_base_watch'))}</p>`}
+      <div class="profile-section-heading"><span>${esc(t('web.room_details.custom_subs_heading'))}</span><button class="icon-button" data-action="add-wakeup" data-room="${esc(room.id)}" aria-label="${esc(t('web.room_details.add_subscription'))}">${icon('plus',20)}</button></div>
+      ${extra.map(renderWakeupRow).join('') || `<p class="panel-empty">${esc(t('web.room_details.no_custom_subs'))}</p>`}
+      ${wakeups.length && !runnable.length ? `<p class="panel-empty">${esc(t('web.room_details.no_active_wakeups_note'))}</p>`
+        : runnable.length && !allMessages && !runnable.some(item => item.rule.message_count) ? `<p class="panel-empty">${esc(t('web.room_details.targeted_wakeups_note'))}</p>` : ''}`;
 }
 
 function botRoomStatus(room, botId) {
-  if (!ui.streamConnected || ui.connectionNotice) return { kind: 'offline', label: '未连接' };
-  const prompts = room.pending_prompts?.length ? room.pending_prompts : (room.pending_prompt ? [room.pending_prompt] : []);
+  if (!ui.streamConnected || ui.connectionNotice) return { kind: 'offline', label: t('web.room_details.status_disconnected') };
+  const workState = currentRoomWorkState(room);
+  const open = Array.isArray(workState?.open_prompts) ? workState.open_prompts : [];
+  const prompts = room.pending_prompts?.length ? room.pending_prompts : (room.pending_prompt ? [room.pending_prompt] : open);
   const prompt = prompts.find(item => item.sender_id === botId) || prompts[0];
   if (prompt) {
     const confirm = ['confirm', 'permission', 'secret', 'task_waiting'].includes(prompt.kind);
     const sender = prompt.sender_name || (prompt.sender_id && nameOf(prompt.sender_id));
+    const compact = prompt.message_id && open.find(item => item.message_id === prompt.message_id);
+    const invite = reinviteSummary(prompt) || (prompt.kind === 'confirm' && reinviteSummary(compact));
+    if (invite) return {
+      kind: 'waiting', label: t('protect.auth.grant.badge_pending'),
+      detail: [sender, invite.question].filter(Boolean).join(' · '),
+    };
     const topic = prompt.kind === 'reply' ? prompt.preview : prompt.title;
-    return { kind: 'waiting', label: confirm ? '等你确认' : '等你回复', detail: [sender, topic].filter(Boolean).join(' · ') };
+    return { kind: 'waiting', label: t(confirm ? 'room.pending_confirm' : 'activity.awaiting_reply'), detail: [sender, topic].filter(Boolean).join(' · ') };
   }
   const items = roomLiveActivities(room);
   const own = items.find(item => item.botId === botId);
   const item = items.find(item => item.phase === 'waiting_input') || own || items[0];
   if (item) {
     const waiting = item.phase === 'waiting_input';
-    const text = item.phase === 'fast_read' ? '正在快读消息' : formatLivePrimaryText(item);
+    const text = item.phase === 'fast_read' ? t('web.room_details.fast_reading') : formatLivePrimaryText(item);
     return {
       kind: waiting ? 'waiting' : 'working',
-      label: waiting ? '等你回复' : '工作中',
+      label: t(waiting ? 'activity.awaiting_reply' : 'activity.working'),
       detail: item.botId || item.ref ? [item.name, text].filter(Boolean).join(' · ') : text,
     };
   }
-  const summary = currentRoomWorkState(room)?.summary;
-  if (summary?.live) return { kind: 'working', label: '工作中', detail: summary.detail || summary.progress || summary.title };
-  return { kind: 'idle', label: '空闲' };
+  const summary = workState?.summary;
+  if (summary?.live) return { kind: 'working', label: t('activity.working'), detail: summary.detail || summary.progress || summary.title };
+  return { kind: 'idle', label: t('web.room_details.status_idle') };
 }
 
 function renderBotRoomRows(rooms, bot, currentId) {
@@ -243,15 +258,15 @@ function renderBotRoomRows(rooms, bot, currentId) {
     return { room, status, current, priority: current ? -1 : rank[status.kind] };
   }).sort((a, b) => a.priority - b.priority);
   return rows.map(({ room, current, status }) => {
-    const tag = current ? '当前' : isFocusRoom(room) ? '轻量' : '';
+    const tag = current ? t('web.room_details.tag_current') : isFocusRoom(room) ? t('room.focus_badge') : '';
     const title = [room.name, status.label, status.detail].filter(Boolean).join(' · ');
     return `<button type="button" class="bot-room-row" data-action="${current ? 'close-details' : 'select-room'}" data-id="${esc(room.id)}" ${current ? 'aria-current="true"' : ''} title="${esc(title)}">
       ${groupAvatar(room, 38)}
       <span class="bot-room-copy">
-        <span class="bot-room-name"><strong>${esc(room.name)}</strong>${tag ? `<small>${tag}</small>` : ''}</span>
+        <span class="bot-room-name"><strong>${esc(room.name)}</strong>${tag ? `<small>${esc(tag)}</small>` : ''}</span>
         ${status.detail ? `<span class="bot-room-detail">${esc(status.detail)}</span>` : ''}
       </span>
-      <span class="bot-room-status is-${status.kind}">${status.label}</span>
+      <span class="bot-room-status is-${status.kind}">${esc(status.label)}</span>
     </button>`;
   }).join('');
 }
@@ -266,14 +281,15 @@ export function renderBotRooms(bot, currentId = null) {
     seen.add(room.id);
     (isShelvedRoom(room) ? shelved : active).push(room);
   }
-  return `<section class="bot-rooms" aria-label="参与的群聊">
-    <div class="bot-rooms-heading">参与的群聊${active.length ? ` <span>${active.length}</span>` : ''}</div>
+  const headingLabel = esc(t('web.room_details.joined_groups'));
+  return `<section class="bot-rooms" aria-label="${headingLabel}">
+    <div class="bot-rooms-heading">${headingLabel}${active.length ? ` <span>${active.length}</span>` : ''}</div>
     ${renderBotRoomRows(active, bot, currentId)}
     ${shelved.length ? `<details class="bot-rooms-shelved" data-bot-id="${esc(bot.id)}">
-      <summary>已收纳（${shelved.length}）${icon('chevronDown', 16)}</summary>
+      <summary>${esc(t('web.room_details.shelved_count', { count: shelved.length }))}${icon('chevronDown', 16)}</summary>
       ${renderBotRoomRows(shelved, bot, currentId)}
     </details>` : ''}
-    ${seen.size ? '' : '<p class="panel-empty">还没有加入群聊</p>'}
+    ${seen.size ? '' : `<p class="panel-empty">${esc(t('web.room_details.no_joined_groups'))}</p>`}
   </section>`;
 }
 
@@ -286,7 +302,7 @@ function detailPanelBody(room, bot, tab) {
   if (tab === 'library') return renderRoomLibrary(room);
   if (tab === 'executions') return renderExecutionHistory(room);
   if (tab === 'pins') {
-    return room.pins.map(ref => `<div class="pin-row">${renderReference(ref)}<button class="text-button" data-action="unpin" data-kind="${esc(ref.kind)}" data-id="${esc(ref.id)}">取消置顶</button></div>`).join('') || '<p class="panel-empty">没有置顶</p>';
+    return room.pins.map(ref => `<div class="pin-row">${renderReference(ref)}<button class="text-button" data-action="unpin" data-kind="${esc(ref.kind)}" data-id="${esc(ref.id)}">${esc(t('room.unpin'))}</button></div>`).join('') || `<p class="panel-empty">${esc(t('web.room_details.no_pins'))}</p>`;
   }
   return renderRoomSubscriptions(room);
 }
@@ -296,34 +312,40 @@ export function renderDetailPanel(room, bot) {
     if (ui.detailTab !== 'executions') return renderSummonHubDetailPanel(room);
     const body = renderExecutionHistory(room);
     return `<aside class="detail-panel is-hub-detail" data-section="hub:${esc(room.id)}:executions"><div class="detail-panel-inner">
-      <div class="detail-panel-toolbar"><button class="text-button" data-action="detail-tab" data-tab="details">← 返回</button><button class="round-button" data-action="close-details" aria-label="关闭详情">${icon('close', 20)}</button></div>
+      <div class="detail-panel-toolbar"><button class="text-button" data-action="detail-tab" data-tab="details">← ${esc(t('common.back'))}</button><button class="round-button" data-action="close-details" aria-label="${esc(t('web.room_details.close_details'))}">${icon('close', 20)}</button></div>
       <div class="detail-panel-body">${body}</div>
     </div></aside>`;
   }
   const tab = ui.detailTab;
-  const tabs = bot ? [] :
-    [{ id:'members', label:'成员' }, { id:'library', label:'资料' }, { id:'pins', label:'置顶' }, { id:'executions', label:'执行' }, { id:'details', label:'订阅' }];
+  const tabs = bot ? [] : [
+    { id:'members', label:t('room.tab.members') },
+    { id:'library', label:t('room.tab.library') },
+    { id:'pins', label:t('room.tab.pins') },
+    { id:'executions', label:t('room.tab.executions') },
+    { id:'details', label:t('room.tab.subscriptions') },
+  ];
   const body = detailPanelBody(room, bot, tab);
   const showBackToRoom = Boolean(bot && !directRoom(room));
   const toolbarLeft = showBackToRoom
-    ? `<button type="button" class="text-button" data-action="back-to-room-details">${icon('back', 15)} 返回群聊</button>`
-    : `<span class="subtle" style="font-size:var(--text-caption)">${bot ? '伙伴资料' : '会话详情'}</span>`;
+    ? `<button type="button" class="text-button" data-action="back-to-room-details">${icon('back', 15)} ${esc(t('web.room_details.back_to_group'))}</button>`
+    : `<span class="subtle" style="font-size:var(--text-caption)">${esc(t(bot ? 'room.partner_profile' : 'room.details_title'))}</span>`;
   const archived = isArchivedRoom(room);
   const shelved = isShelvedRoom(room);
+  const deleteGroupBtn = room.deletable ? `<button type="button" class="text-button" data-action="delete-group">${esc(t('protect.room.delete.trigger'))}</button>` : '';
   const footer = bot
     ? `<div class="detail-panel-footer">${renderBotControls(bot, room)}</div>`
     : archived
-      ? `<div class="detail-panel-footer"><button type="button" class="primary-button" data-action="restore-room" data-id="${esc(room.id)}">移出停用</button><button type="button" class="secondary-button" data-action="copy-conversation">复制文字</button>${room.deletable ? '<button type="button" class="text-button" data-action="delete-group">删除群聊</button>' : ''}</div>`
-      : `<div class="detail-panel-footer">${shelved ? `<button type="button" class="primary-button" data-action="unshelve-room" data-id="${esc(room.id)}">拉回主列表</button>` : ''}<button type="button" class="secondary-button" data-action="edit-room">编辑会话</button><button type="button" class="secondary-button" data-action="copy-conversation">复制文字</button>${room.deletable ? '<button type="button" class="text-button" data-action="delete-group">删除群聊</button>' : ''}</div>`;
+      ? `<div class="detail-panel-footer"><button type="button" class="primary-button" data-action="restore-room" data-id="${esc(room.id)}">${esc(t('room.restore'))}</button><button type="button" class="secondary-button" data-action="copy-conversation">${esc(t('room.copy_text'))}</button>${deleteGroupBtn}</div>`
+      : `<div class="detail-panel-footer">${shelved ? `<button type="button" class="primary-button" data-action="unshelve-room" data-id="${esc(room.id)}">${esc(t('room.unshelve'))}</button>` : ''}<button type="button" class="secondary-button" data-action="edit-room">${esc(t('room.edit_session'))}</button><button type="button" class="secondary-button" data-action="copy-conversation">${esc(t('room.copy_text'))}</button>${deleteGroupBtn}</div>`;
   const roomPolicy = roomInitiativePolicy(room);
   const roomPres = roomPresentation(room);
   const tierBadge = !bot
-    ? `<button type="button" class="proactivity-tier-pill is-${esc(roomPolicy)}" data-action="edit-room" title="点击编辑会话并切换探索策略与展示方式">${esc(ROOM_INITIATIVE_LABELS[roomPolicy] || '重要变化')} · ${esc(ROOM_PRESENTATION_LABELS[roomPres] || '工作模式')}</button>`
+    ? `<button type="button" class="proactivity-tier-pill is-${esc(roomPolicy)}" data-action="edit-room" title="${esc(t('web.room_details.tier_badge_title'))}">${esc(ROOM_INITIATIVE_LABELS[roomPolicy] || t('web.state.init_important_only'))} · ${esc(ROOM_PRESENTATION_LABELS[roomPres] || t('web.state.pres_work'))}</button>`
     : '';
   return `<aside class="detail-panel" data-section="${esc(tab + ':' + (bot?.id || room.id))}"><div class="detail-panel-inner">
-    <div class="detail-panel-toolbar">${toolbarLeft}<button class="round-button" data-action="close-details" aria-label="关闭详情">${icon('close',20)}</button></div>
-    <div class="profile-identity">${bot ? `<button class="profile-avatar" data-action="edit-bot" data-id="${esc(bot.id)}" aria-label="编辑 Bot 名称和样式" title="编辑名称和样式">${face(botAvatar(bot),104,{ key:`slot:profile:${bot.id}`, identity:`bot:${bot.id}`, state:botActivity(bot).motion || 'idle', preview:true, followPointer:true })}</button>` : groupAvatar(room,92,`slot:detail-group:${room.id}`)}
-      <h2>${esc(bot?.name || room.name)}</h2>${tierBadge}</div>${bot ? '' : `<nav class="profile-tabs" aria-label="详情分类">${tabs.map(item => `<button class="${tab === item.id ? 'active' : ''}" data-action="detail-tab" data-tab="${item.id}">${item.label}</button>`).join('')}</nav>`}
+    <div class="detail-panel-toolbar">${toolbarLeft}<button class="round-button" data-action="close-details" aria-label="${esc(t('web.room_details.close_details'))}">${icon('close',20)}</button></div>
+    <div class="profile-identity">${bot ? `<button class="profile-avatar" data-action="edit-bot" data-id="${esc(bot.id)}" aria-label="${esc(t('web.room_details.edit_bot_a11y'))}" title="${esc(t('web.room_details.edit_bot_title'))}">${face(botAvatar(bot),104,{ key:avatarSlotKey(room, bot.id, 'slot:profile'), identity:`bot:${bot.id}`, state:botActivity(bot).motion || 'idle', preview:true, followPointer:true })}</button>` : groupAvatar(room,92,`slot:detail-group:${room.id}`)}
+      <h2>${esc(bot?.name || room.name)}</h2>${tierBadge}</div>${bot ? '' : `<nav class="profile-tabs" aria-label="${esc(t('web.room_details.tabs_a11y'))}">${tabs.map(item => `<button class="${tab === item.id ? 'active' : ''}" data-action="detail-tab" data-tab="${item.id}">${esc(item.label)}</button>`).join('')}</nav>`}
     <div class="detail-panel-body">${body}</div>${footer}</div></aside>`;
 }
 

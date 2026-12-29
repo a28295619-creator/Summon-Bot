@@ -1,9 +1,10 @@
-use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder};
+use tauri::menu::{MenuBuilder, MenuItem, MenuItemBuilder, Submenu, SubmenuBuilder};
 use tauri::tray::TrayIconBuilder;
 #[cfg(not(target_os = "macos"))]
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager, Wry};
 
+use crate::language::LanguageStore;
 use crate::quit::spawn_confirmed_quit;
 use crate::state::{AppState, ReleaseMeta};
 use crate::updates::{
@@ -11,10 +12,35 @@ use crate::updates::{
 };
 use crate::windows::show_main_window;
 
-pub(super) fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
-    let show_item = MenuItemBuilder::with_id("tray-show", "显示主窗口").build(app)?;
-    let check_item = MenuItemBuilder::with_id("check-update", "检查更新").build(app)?;
-    let quit_item = MenuItemBuilder::with_id("tray-quit", "退出 Summon Bot").build(app)?;
+pub(super) struct TrayHandles {
+    show_item: MenuItem<Wry>,
+    check_item: MenuItem<Wry>,
+    quit_item: MenuItem<Wry>,
+}
+
+pub(super) struct AppMenuHandles {
+    check_item: MenuItem<Wry>,
+    install_item: MenuItem<Wry>,
+    quit_item: MenuItem<Wry>,
+    edit_submenu: Submenu<Wry>,
+    window_submenu: Submenu<Wry>,
+}
+
+fn install_label_key(release: &ReleaseMeta) -> &'static str {
+    if release.update_mode == "manual" {
+        "update.download"
+    } else {
+        "update.restart_to_update"
+    }
+}
+
+pub(super) fn setup_tray(app: &AppHandle, language: &LanguageStore) -> tauri::Result<TrayHandles> {
+    let show_item =
+        MenuItemBuilder::with_id("tray-show", language.t("desktop.menu.show_main")).build(app)?;
+    let check_item =
+        MenuItemBuilder::with_id("check-update", language.t("update.check")).build(app)?;
+    let quit_item =
+        MenuItemBuilder::with_id("tray-quit", language.t("desktop.menu.quit_app")).build(app)?;
 
     let tray_menu = MenuBuilder::new(app)
         .item(&show_item)
@@ -53,18 +79,24 @@ pub(super) fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     }
 
     let _tray = builder.build(app)?;
-    Ok(())
+    Ok(TrayHandles {
+        show_item,
+        check_item,
+        quit_item,
+    })
 }
 
-pub(super) fn setup_menu(app: &AppHandle, release: &ReleaseMeta) -> tauri::Result<()> {
-    let check_item = MenuItemBuilder::with_id("check-update", "检查更新").build(app)?;
-    let install_label = if release.update_mode == "manual" {
-        "下载更新"
-    } else {
-        "重启并更新"
-    };
-    let install_item = MenuItemBuilder::with_id("install-update", install_label).build(app)?;
-    let quit_item = MenuItemBuilder::with_id("tray-quit", "退出 Summon Bot")
+pub(super) fn setup_menu(
+    app: &AppHandle,
+    release: &ReleaseMeta,
+    language: &LanguageStore,
+) -> tauri::Result<AppMenuHandles> {
+    let check_item =
+        MenuItemBuilder::with_id("check-update", language.t("update.check")).build(app)?;
+    let install_item =
+        MenuItemBuilder::with_id("install-update", language.t(install_label_key(release)))
+            .build(app)?;
+    let quit_item = MenuItemBuilder::with_id("tray-quit", language.t("desktop.menu.quit_app"))
         .accelerator("CmdOrCtrl+Q")
         .build(app)?;
 
@@ -75,7 +107,7 @@ pub(super) fn setup_menu(app: &AppHandle, release: &ReleaseMeta) -> tauri::Resul
         .item(&quit_item)
         .build()?;
 
-    let edit_submenu = SubmenuBuilder::new(app, "编辑")
+    let edit_submenu = SubmenuBuilder::new(app, language.t("desktop.menu.edit"))
         .undo()
         .redo()
         .separator()
@@ -85,7 +117,7 @@ pub(super) fn setup_menu(app: &AppHandle, release: &ReleaseMeta) -> tauri::Resul
         .select_all()
         .build()?;
 
-    let window_submenu = SubmenuBuilder::new(app, "窗口")
+    let window_submenu = SubmenuBuilder::new(app, language.t("desktop.menu.window"))
         .minimize()
         .maximize()
         .separator()
@@ -107,7 +139,35 @@ pub(super) fn setup_menu(app: &AppHandle, release: &ReleaseMeta) -> tauri::Resul
         let _ = menu;
     }
     app.on_menu_event(|app, event| handle_menu_event(app, event.id().as_ref()));
-    Ok(())
+    Ok(AppMenuHandles {
+        check_item,
+        install_item,
+        quit_item,
+        edit_submenu,
+        window_submenu,
+    })
+}
+
+pub(super) fn refresh_menus(state: &AppState) {
+    let show_text = state.language.t("desktop.menu.show_main");
+    let check_text = state.language.t("update.check");
+    let install_text = state.language.t(install_label_key(&state.release));
+    let quit_text = state.language.t("desktop.menu.quit_app");
+    let edit_text = state.language.t("desktop.menu.edit");
+    let window_text = state.language.t("desktop.menu.window");
+
+    if let Some(ref tray) = *state.tray_handles.lock().unwrap() {
+        let _ = tray.show_item.set_text(&show_text);
+        let _ = tray.check_item.set_text(&check_text);
+        let _ = tray.quit_item.set_text(&quit_text);
+    }
+    if let Some(ref app_menu) = *state.menu_handles.lock().unwrap() {
+        let _ = app_menu.check_item.set_text(&check_text);
+        let _ = app_menu.install_item.set_text(&install_text);
+        let _ = app_menu.quit_item.set_text(&quit_text);
+        let _ = app_menu.edit_submenu.set_text(&edit_text);
+        let _ = app_menu.window_submenu.set_text(&window_text);
+    }
 }
 
 fn handle_menu_event(app: &AppHandle, id: &str) {

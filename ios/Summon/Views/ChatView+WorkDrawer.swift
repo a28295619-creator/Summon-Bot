@@ -43,6 +43,7 @@ private struct WorkDrawerListLayout: Layout {
 
 // Keep the drawer's layout out of the composer's type, even while it is collapsed.
 private struct ChatWorkDrawer: View {
+    @Environment(\.summonI18n) private var i18n
     let store: SummonStore
     let roomID: String
     let reduceMotion: Bool
@@ -53,18 +54,20 @@ private struct ChatWorkDrawer: View {
     let onStop: (SummonRoomTask) -> Void
     let onPrompt: (SummonOpenPrompt) -> Void
 
-    private static func formatCompactNextDue(_ ms: Double?) -> String {
+    private static func formatCompactNextDue(_ ms: Double?, i18n: SummonI18n = .active) -> String {
         guard let ms, ms > 0 else { return "" }
         let diffSec = max(0, (ms - Date().timeIntervalSince1970 * 1000) / 1000)
-        if diffSec < 60 { return "即将执行" }
+        if diffSec < 60 { return i18n.t("time.soon") }
         let min = Int((diffSec / 60).rounded())
-        if min < 60 { return "\(min)m 后" }
+        if min < 60 { return i18n.t("time.in_minutes", ["count": "\(min)"]) }
         let h = min / 60
         let rem = min % 60
-        return rem > 0 ? "\(h)h \(rem)m 后" : "\(h)h 后"
+        return rem > 0
+            ? i18n.t("time.in_hours_minutes", ["hours": "\(h)", "minutes": "\(rem)"])
+            : i18n.t("time.in_hours", ["count": "\(h)"])
     }
 
-    private static func formatGoalProgress(_ task: SummonRoomTask) -> String {
+    private static func formatGoalProgress(_ task: SummonRoomTask, i18n: SummonI18n = .active) -> String {
         if let total = task.gate?.total, total > 0 {
             return "\(min(total, task.gate?.current ?? 0))/\(total)"
         }
@@ -72,21 +75,25 @@ private struct ChatWorkDrawer: View {
             if task.status == "completed" {
                 let doneOnly = task.steps.filter { $0.status == "done" }.count
                 let skippedOnly = task.steps.filter { $0.status == "skipped" }.count
-                if doneOnly == task.steps.count { return "\(task.steps.count)/\(task.steps.count) 阶段" }
+                if doneOnly == task.steps.count {
+                    return i18n.t("mobile.work.stages_all_done", ["done": "\(task.steps.count)", "total": "\(task.steps.count)"])
+                }
                 return skippedOnly > 0
-                    ? "已结案 · 完成 \(doneOnly)/\(task.steps.count)（跳过 \(skippedOnly)）"
-                    : "已结案 · 完成 \(doneOnly)/\(task.steps.count)"
+                    ? i18n.t("mobile.work.closed_with_skipped", ["done": "\(doneOnly)", "total": "\(task.steps.count)", "skipped": "\(skippedOnly)"])
+                    : i18n.t("mobile.work.closed_progress", ["done": "\(doneOnly)", "total": "\(task.steps.count)"])
             }
             let activeIdx = task.progress?.current_step_index ?? min(task.steps.count, task.doneCount + 1)
-            return "阶段 \(activeIdx)/\(task.steps.count)"
+            return i18n.t("work.stage_progress", ["current": "\(activeIdx)", "total": "\(task.steps.count)"])
         }
         if let total = task.progress?.total, total > 1 {
             if task.status == "completed" {
                 let done = task.progress?.done ?? total
-                return done >= total ? "\(total)/\(total) 阶段" : "已结案 · 完成 \(done)/\(total)"
+                return done >= total
+                    ? i18n.t("mobile.work.stages_all_done", ["done": "\(total)", "total": "\(total)"])
+                    : i18n.t("mobile.work.closed_progress", ["done": "\(done)", "total": "\(total)"])
             }
             let activeIdx = task.progress?.current_step_index ?? min(total, (task.progress?.done ?? 0) + 1)
-            return "阶段 \(activeIdx)/\(total)"
+            return i18n.t("work.stage_progress", ["current": "\(activeIdx)", "total": "\(total)"])
         }
         return ""
     }
@@ -135,19 +142,26 @@ private struct ChatWorkDrawer: View {
 
     @ViewBuilder
     private func workPromptButton(_ prompt: SummonOpenPrompt) -> some View {
+        let reinvite = prompt.reinviteName.map { SummonReinviteLabels(name: $0, i18n: i18n) }
+        let banner = reinvite.map { "\($0.title) · \($0.question)" } ?? {
+            let label = [prompt.title, prompt.preview].compactMap { $0 }.first { !$0.isEmpty }
+                ?? i18n.t("mobile.work.tap_to_view")
+            return i18n.t("mobile.work.confirm_banner", ["label": label])
+        }()
         Button {
             onPrompt(prompt)
         } label: {
             HStack(spacing: 6) {
                 WorkStatusDot(isWarn: true, isLive: false, reduceMotion: reduceMotion)
-                Text("待你确认 · \(prompt.title?.isEmpty == false ? prompt.title! : (prompt.preview?.isEmpty == false ? prompt.preview! : "点击查看"))")
+                Text(verbatim: banner)
                     .summonFont(.caption, weight: .medium)
                     .foregroundStyle(SummonTheme.warn)
-                    .lineLimit(1)
+                    .lineLimit(reinvite == nil ? 1 : 2)
                 Spacer(minLength: 4)
-                Text("查看 ›")
+                Text(reinvite == nil ? i18n.t("mobile.work.view_arrow") : "›")
                     .summonFont(.caption2, weight: .medium)
                     .foregroundStyle(SummonTheme.warn.opacity(0.85))
+                    .accessibilityHidden(reinvite != nil)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 7)
@@ -182,7 +196,7 @@ private struct ChatWorkDrawer: View {
             if !data.goals.isEmpty { Divider().opacity(0.5) }
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
-                    Text(data.goals.isEmpty ? "正在执行" : "其他活进程")
+                    Text(data.goals.isEmpty ? i18n.t("mobile.work.running_header") : i18n.t("mobile.work.other_processes"))
                         .summonFont(.caption, weight: .semibold)
                         .foregroundStyle(.secondary)
                     Spacer(minLength: 4)
@@ -231,15 +245,19 @@ private struct ChatWorkDrawer: View {
             Divider()
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(wakeups) { w in
-                    let label = (w.note?.isEmpty == false ? w.note! : "\(w.bot_name ?? "") 定时提醒")
-                    let due = Self.formatCompactNextDue(w.next_due)
+                    let botName = (w.bot_name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                    let fallbackLabel = botName.isEmpty
+                        ? i18n.t("mobile.work.scheduled_reminder_plain")
+                        : i18n.t("mobile.work.scheduled_reminder", ["name": botName])
+                    let label = (w.note?.isEmpty == false ? w.note! : fallbackLabel)
+                    let due = Self.formatCompactNextDue(w.next_due, i18n: i18n)
                     HStack(spacing: 8) {
                         Text(due.isEmpty ? "⏰ \(label)" : "⏰ \(label) · \(due)")
                             .summonFont(.caption2)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                         Spacer(minLength: 4)
-                        Button("关闭") {
+                        Button(i18n.t("common.close")) {
                             Task {
                                 do { try await store.pauseRoomWakeup(roomID, wakeup: w); localError = nil }
                                 catch { localError = error.localizedDescription }
@@ -273,7 +291,7 @@ private struct ChatWorkDrawer: View {
                     catch { localError = error.localizedDescription }
                 }
             } label: {
-                Text("继续下一阶段")
+                Text(i18n.t("work.continue_next_stage"))
                     .summonFont(.caption, weight: .semibold)
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
@@ -296,7 +314,7 @@ private struct ChatWorkDrawer: View {
                     catch { localError = error.localizedDescription }
                 }
             } label: {
-                Text("继续")
+                Text(i18n.t("mobile.work.continue_short"))
                     .summonFont(.caption, weight: .semibold)
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
@@ -311,12 +329,21 @@ private struct ChatWorkDrawer: View {
     private func workOverflowMenu(singleGoal: SummonRoomTask?, singleGoalIdle: Bool, hasMoreThanOne: Bool, isGateLocked: Bool) -> some View {
         Menu {
             if let singleGoal, singleGoalIdle || hasMoreThanOne {
-                Button(singleGoalIdle ? (hasMoreThanOne ? "关闭此项" : "关闭任务") : "取消当前项", role: .destructive) {
+                Button(
+                    singleGoalIdle
+                        ? (hasMoreThanOne ? i18n.t("mobile.protect.task_stop.close_item") : i18n.t("mobile.protect.task_stop.close_task"))
+                        : i18n.t("mobile.protect.task_stop.cancel_current"),
+                    role: .destructive
+                ) {
                     onStop(singleGoal)
                 }
             }
             Button(
-                isGateLocked ? "结束任务" : (singleGoalIdle ? (hasMoreThanOne ? "停止全部" : "停止本群") : (hasMoreThanOne ? "停止全部" : "停止任务")),
+                isGateLocked
+                    ? i18n.t("protect.room.stop.trigger_end")
+                    : (singleGoalIdle
+                        ? (hasMoreThanOne ? i18n.t("protect.room.stop.trigger_all") : i18n.t("mobile.protect.task_stop.stop_room_short"))
+                        : (hasMoreThanOne ? i18n.t("protect.room.stop.trigger_all") : i18n.t("protect.room.stop.trigger"))),
                 role: .destructive
             ) {
                 confirmStopRoom = true
@@ -328,7 +355,7 @@ private struct ChatWorkDrawer: View {
                 .frame(width: 26, height: 24)
                 .contentShape(Rectangle())
         }
-        .accessibilityLabel("更多操作")
+        .accessibilityLabel(i18n.t("common.more_actions"))
     }
 
     @ViewBuilder
@@ -345,7 +372,7 @@ private struct ChatWorkDrawer: View {
         let livenessState = task.liveness?.state ?? (!model.displayExecs.isEmpty ? "working" : (task.status == "waiting" ? "waiting" : "idle"))
         let isGoalLive = livenessState == "working" && !task.isGateLocked && task.status != "completed"
         let isGoalWarn = task.status != "completed" && !isGoalLive
-        let progText = Self.formatGoalProgress(task)
+        let progText = Self.formatGoalProgress(task, i18n: i18n)
         let isIdleWaiting = task.status == "waiting" && !task.isGateLocked && model.matchedCount == 0
 
         VStack(alignment: .leading, spacing: 6) {
@@ -363,7 +390,7 @@ private struct ChatWorkDrawer: View {
                 }
                 Spacer(minLength: 4)
                 if isMultiGoal {
-                    Button(isIdleWaiting ? "关闭" : "取消") {
+                    Button(isIdleWaiting ? i18n.t("mobile.protect.task_stop.close_short") : i18n.t("mobile.protect.task_stop.cancel_short")) {
                         onStop(task)
                     }
                     .summonFont(.caption2, weight: .medium)
@@ -412,6 +439,7 @@ private struct WorkLiveExecRow: View {
 }
 
 private struct WorkGoalDetails: View {
+    @Environment(\.summonI18n) private var i18n
     let store: SummonStore
     let model: WorkGoalModel
     let isGoalWarn: Bool
@@ -424,7 +452,7 @@ private struct WorkGoalDetails: View {
         let completed = task.status == "completed"
         let showStages = completed ? task.steps.contains { $0.status != "done" } : task.steps.count > 1
         if completed {
-            Text(showStages ? "✓ 已结案（保留未完成/跳过阶段真实状态）" : "✓ 已完成交付")
+            Text(showStages ? i18n.t("mobile.work.closed_preserve_note") : i18n.t("mobile.work.completed_check"))
                 .summonFont(.caption)
                 .foregroundStyle(SummonTheme.ok)
                 .padding(.leading, 13)
@@ -486,7 +514,7 @@ private struct WorkGoalDetails: View {
                         HStack(spacing: 5) {
                             Text("⊘")
                                 .foregroundStyle(.tertiary)
-                            Text("\(st.title)（已跳过）")
+                            Text(i18n.t("mobile.work.stage_skipped", ["title": st.title]))
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                         }
@@ -520,7 +548,7 @@ private struct WorkGoalDetails: View {
                     } label: {
                         HStack(spacing: 5) {
                             Text("✓").foregroundStyle(SummonTheme.ok)
-                            Text("已完成 \(doneStages.count) 个阶段")
+                            Text(i18n.t("work.done_stages", ["count": "\(doneStages.count)"]))
                                 .foregroundStyle(.secondary)
                             Text(doneExpanded ? "▾" : "▸")
                                 .foregroundStyle(.tertiary)
@@ -603,19 +631,19 @@ private struct WorkGoalDetails: View {
                 }
             }
         } else if task.isGateLocked {
-            Text("● \(task.gate?.reason?.isEmpty == false ? task.gate!.reason! : "已完成当前阶段，等你确认")")
+            Text("● \(task.gate?.reason?.isEmpty == false ? task.gate!.reason! : i18n.t("mobile.work.gate_default_reason"))")
                 .summonFont(.caption)
                 .foregroundStyle(SummonTheme.warn)
                 .lineLimit(2)
                 .padding(.leading, 12)
         } else if task.isStalled || livenessState == "stalled" || livenessState == "quiet" {
             let mins = max(1, Int((task.liveness?.silent_ms ?? 120_000) / 60_000))
-            Text("无运行进程 · \(mins) 分钟没动静")
+            Text(i18n.t("work.no_process_quiet", ["minutes": "\(mins)"]))
                 .summonFont(.caption)
                 .foregroundStyle(SummonTheme.warn)
                 .padding(.leading, 12)
         } else if task.status == "waiting" {
-            Text(task.waiting_reason?.isEmpty == false ? task.waiting_reason! : "等待中")
+            Text(task.waiting_reason?.isEmpty == false ? task.waiting_reason! : i18n.t("work.waiting"))
                 .summonFont(.caption)
                 .foregroundStyle(SummonTheme.warn)
                 .lineLimit(2)

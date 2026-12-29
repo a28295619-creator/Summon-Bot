@@ -78,10 +78,14 @@ async function lite(t, commit) {
   }
   // Start a fresh ES module graph per login. A new entry alone would reuse the previous session.
   const base = new URL('../../desktop-lite/frontend/', import.meta.url);
+  // Lite overlays its modules onto the Web frontend. Resolve the same shared
+  // language module when loading directly from the two source directories.
+  const language = new URL('../../web/frontend/app/i18n.js', import.meta.url);
   const hooks = registerHooks({
     resolve(specifier, context, next) {
-      const resolved = next(specifier, context);
-      if (!resolved.url.startsWith(base.href)) return resolved;
+      const shared = context.parentURL?.startsWith(base.href) && specifier === './app/i18n.js';
+      const resolved = next(shared ? language.href : specifier, context);
+      if (!shared && !resolved.url.startsWith(base.href)) return resolved;
       const url = new URL(resolved.url);
       url.searchParams.set('fixture', t.name);
       return { ...resolved, url: url.href };

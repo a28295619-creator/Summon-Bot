@@ -32,6 +32,7 @@ private struct HubPanel: Decodable, Sendable {
 
 struct ChatHubDigest: View {
     @Environment(SummonStore.self) private var store
+    @Environment(\.summonI18n) private var i18n
     @Environment(\.colorScheme) private var scheme
     let roomID: String
     @Binding var tab: String
@@ -43,8 +44,16 @@ struct ChatHubDigest: View {
     @State private var busy = false
     @State private var retry = 0
     @State private var error: String?
-    private let tabs = [("current", "当前"), ("question", "待处理"), ("idea", "建议"),
-                        ("relay", "通知"), ("reminder", "提醒"), ("history", "历史")]
+    private var tabs: [(String, String)] {
+        [
+            ("current", i18n.t("mobile.hub.tab_current")),
+            ("question", i18n.t("mobile.hub.tab_question")),
+            ("idea", i18n.t("mobile.hub.tab_idea")),
+            ("relay", i18n.t("mobile.hub.tab_relay")),
+            ("reminder", i18n.t("mobile.hub.tab_reminder")),
+            ("history", i18n.t("mobile.hub.tab_history")),
+        ]
+    }
 
     private var revision: String {
         "\(store.hubDigestRevision)-\(store.protocolReady)-\(store.isConnected)-\(retry)"
@@ -62,8 +71,9 @@ struct ChatHubDigest: View {
     }
     private var lines: [String] {
         guard let first = current.first else { return [] }
-        let second = current.dropFirst().first?.text ?? first.detail ?? first.title ?? "Summon 动态"
-        return [first.text ?? first.title ?? "Summon 动态", second]
+        let fallback = i18n.t("mobile.hub.summon_feed")
+        let second = current.dropFirst().first?.text ?? first.detail ?? first.title ?? fallback
+        return [first.text ?? first.title ?? fallback, second]
     }
     private var jump: ((String) -> Void)? {
         guard let onJumpRoom else { return nil }
@@ -84,9 +94,9 @@ struct ChatHubDigest: View {
                             }.frame(maxWidth: .infinity, alignment: .leading)
                             Image(systemName: "chevron.down").font(.caption2).foregroundStyle(.secondary)
                         }.contentShape(Rectangle())
-                    }.buttonStyle(.plain).accessibilityHint("展开动态")
+                    }.buttonStyle(.plain).accessibilityHint(i18n.t("mobile.hub.expand_feed_a11y"))
                     Divider().frame(height: 22)
-                    Button("全部清除") { dismiss(panel.targets ?? [], all: true) }
+                    Button(i18n.t("mobile.hub.clear_all")) { dismiss(panel.targets ?? [], all: true) }
                         .font(.caption.weight(.medium)).buttonStyle(.plain).disabled(busy).fixedSize()
                 }
                 .padding(.horizontal, 12).padding(.vertical, 9)
@@ -113,8 +123,8 @@ struct ChatHubDigest: View {
                 }
             } catch { if !Task.isCancelled { panel.failed = true } }
         }
-        .alert("动态", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
-            Button("好") { error = nil }
+        .alert(i18n.t("chat.feed_fallback"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+            Button(i18n.t("mobile.hub.ok")) { error = nil }
         } message: { Text(error ?? "") }
     }
 
@@ -133,13 +143,13 @@ struct ChatHubDigest: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 14) {
                     if let error {
-                        Button(error + " · 重试") { self.error = nil; retry += 1 }
+                        Button("\(error) · \(i18n.t("common.retry"))") { self.error = nil; retry += 1 }
                     } else if tab != "history" && panel.failed == true {
-                        Button("暂时无法整理动态，点此重试") { retry += 1 }
+                        Button(i18n.t("mobile.hub.digest_retry")) { retry += 1 }
                     } else if tab == "history" ? history == nil : panel.current == nil {
                         ProgressView().frame(maxWidth: .infinity)
                     } else if rows.isEmpty {
-                        Text("目前没有需要关注的动态").foregroundStyle(.secondary)
+                        Text(i18n.t("mobile.hub.empty_digest")).foregroundStyle(.secondary)
                     }
                     ForEach(rows) { row in
                         topic(row)
@@ -149,17 +159,17 @@ struct ChatHubDigest: View {
             }.id(tab)
             Divider()
             HStack {
-                Text("Summon 整理").foregroundStyle(.secondary)
+                Text(i18n.t("mobile.hub.organized_by_summon")).foregroundStyle(.secondary)
                 Spacer()
                 if !current.isEmpty && !current.prefix(2).contains(where: { $0.privateItem == true }) {
-                    Button("引用") {
+                    Button(i18n.t("mobile.hub.quote")) {
                         let draft = store.draft(for: roomID)
                         let quote = lines.map { "> " + $0 }.joined(separator: "\n")
                         store.setDraft(quote + "\n\n" + draft, for: roomID)
                         tab = ""
                     }
                 }
-                Button("收起") { tab = "" }.padding(.leading)
+                Button(i18n.t("common.collapse")) { tab = "" }.padding(.leading)
             }.font(.subheadline).padding()
         }
         .background(SummonTheme.background)
@@ -169,7 +179,7 @@ struct ChatHubDigest: View {
                 let response = try await load(history: true)
                 try Task.checkCancellation()
                 history = response.history
-            } catch { if !Task.isCancelled { self.error = "无法加载动态历史" } }
+            } catch { if !Task.isCancelled { self.error = i18n.t("mobile.hub.error_load_history") } }
         }
     }
 
@@ -181,13 +191,13 @@ struct ChatHubDigest: View {
         } else if tab != "history" && row.category == "relay" && row.privateItem != true {
             Text(row.title ?? "Summon").font(.subheadline.bold())
             Text(row.text ?? "").textSelection(.enabled)
-            DisclosureGroup("查看原文") { originals(row) }.font(.subheadline)
+            DisclosureGroup(i18n.t("mobile.hub.view_original")) { originals(row) }.font(.subheadline)
         } else {
             originals(row)
         }
         let targets = row.targets.filter { !cleared.contains($0) }
         if !targets.isEmpty {
-            Button("知道了") { dismiss(targets) }.buttonStyle(.bordered).controlSize(.small)
+            Button(i18n.t("mobile.hub.got_it")) { dismiss(targets) }.buttonStyle(.bordered).controlSize(.small)
                 .disabled(busy).frame(maxWidth: .infinity, alignment: .trailing)
         }
     }
@@ -219,7 +229,7 @@ struct ChatHubDigest: View {
                 cleared.formUnion(result.hidden)
                 if all || (tab == "current" && current.isEmpty) { tab = "" }
                 retry += 1
-            } catch { self.error = "清除失败，请重试" }
+            } catch { self.error = i18n.t("mobile.hub.error_clear_failed") }
         }
     }
 }

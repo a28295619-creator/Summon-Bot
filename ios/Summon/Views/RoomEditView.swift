@@ -2,6 +2,7 @@ import SwiftUI
 
 struct RoomEditView: View {
     @Environment(SummonStore.self) private var store
+    @Environment(\.summonI18n) private var i18n
     @Environment(\.dismiss) private var dismiss
     let room: SummonRoom
     @State private var name = ""
@@ -30,9 +31,9 @@ struct RoomEditView: View {
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)
             } header: {
-                Text("群默认工作区（自动分配）")
+                Text(i18n.t("mobile.details.default_ws_auto"))
             } footer: {
-                Text("存放本群 Summon 协作文档（docs/）、参考资料（refs/）与临时产出（artifacts/），自动向 Pi 与工作引擎挂载开放。")
+                Text(i18n.t("mobile.details.default_ws_desc"))
             }
         }
         if room.isGroup {
@@ -40,7 +41,7 @@ struct RoomEditView: View {
                 if !workspacesLoaded {
                     ProgressView()
                 } else if selectableWorkspaces.isEmpty {
-                    Text("暂无可选宿主机目录，可先在工作区设置中添加项目目录。")
+                    Text(i18n.t("mobile.details.no_host_workspaces"))
                         .summonFont(.caption)
                         .foregroundStyle(.secondary)
                 } else {
@@ -63,9 +64,9 @@ struct RoomEditView: View {
                     }
                 }
             } header: {
-                Text("附属项目工作区（代码/工程目录，可多选）")
+                Text(i18n.t("mobile.details.attached_ws_multi"))
             } footer: {
-                Text("仅放干净的项目源码与工程资产，与群默认工作区同时挂载开放。")
+                Text(i18n.t("mobile.details.attached_ws_desc"))
             }
         }
     }
@@ -73,22 +74,22 @@ struct RoomEditView: View {
     var body: some View {
         NavigationStack {
             Form {
-                TextField("名称", text: $name)
+                TextField(i18n.t("common.name"), text: $name)
                 workspaceSections
-                Section("主动探索与提醒策略") {
-                    Picker("探索策略", selection: $initiativePolicy) {
-                        Text("重要变化（默认）").tag("important_only")
-                        Text("自然间隙提醒").tag("ambient")
-                        Text("关闭探索与提醒").tag("off")
+                Section(i18n.t("mobile.details.initiative_section")) {
+                    Picker(i18n.t("mobile.details.initiative_picker"), selection: $initiativePolicy) {
+                        Text(i18n.t("mobile.details.initiative_important")).tag("important_only")
+                        Text(i18n.t("mobile.details.initiative_ambient")).tag("ambient")
+                        Text(i18n.t("mobile.details.initiative_off")).tag("off")
                     }
                 }
-                Section("界面展示方式") {
-                    Picker("展示方式", selection: $roomPresentation) {
-                        Text("工作模式（显示任务栏）").tag("work")
-                        Text("随身陪伴（折叠任务栏）").tag("companion")
+                Section(i18n.t("mobile.details.presentation_section")) {
+                    Picker(i18n.t("mobile.details.presentation_picker"), selection: $roomPresentation) {
+                        Text(i18n.t("mobile.details.presentation_work")).tag("work")
+                        Text(i18n.t("mobile.details.presentation_companion")).tag("companion")
                     }
                 }
-                Section("成员") {
+                Section(i18n.t("room.tab.members")) {
                     ForEach(store.bots.filter { $0.id != SummonBot.summonLeadID || !room.members.contains($0.id) }) { bot in
                         Toggle(isOn: Binding(get: { members.contains(bot.id) }, set: {
                             if $0 { members.insert(bot.id) } else { members.remove(bot.id) }
@@ -99,12 +100,12 @@ struct RoomEditView: View {
                 }
                 if let error { InlineError(message: error) }
             }
-            .navigationTitle("编辑会话")
+            .navigationTitle(i18n.t("room.edit_session"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(i18n.t("common.cancel")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") {
+                    Button(i18n.t("common.save")) {
                         busy = true
                         Task {
                             defer { busy = false }

@@ -75,7 +75,7 @@ extension SummonStore {
             try saveLocal(composer, to: folder.appending(path: "composer.json"))
             return true
         } catch {
-            errorMessage = "无法保存本机草稿和发送记录：\(error.localizedDescription)"
+            errorMessage = SummonI18n.active.t("mobile.error.composer_persist_failed", ["detail": error.localizedDescription])
             return false
         }
     }
@@ -96,7 +96,7 @@ extension SummonStore {
         do {
             try saveLocal(saved, to: url)
         } catch {
-            errorMessage = "无法更新本机聊天缓存：\(error.localizedDescription)"
+            errorMessage = SummonI18n.active.t("mobile.error.cache_persist_failed", ["detail": error.localizedDescription])
         }
     }
 

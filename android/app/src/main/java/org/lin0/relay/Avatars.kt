@@ -36,6 +36,7 @@ fun MemberAvatar(
     motion: String? = null,
     animated: Boolean = false,
     groupOutline: Color? = null,
+    onIdleSettled: (() -> Unit)? = null,
 ) {
     val store = LocalSummonStore.current
     val a = bot?.resolvedAvatar ?: SummonAvatar()
@@ -48,6 +49,7 @@ fun MemberAvatar(
         animated = animated,
         groupOutline = groupOutline,
         identity = bot?.id.orEmpty(),
+        onIdleSettled = onIdleSettled,
     )
 }
 
@@ -107,7 +109,7 @@ fun RoomAvatar(
     val store = LocalSummonStore.current
     val resolvedWorking = workingBotIDs ?: if (room.isArchived) emptySet() else store?.workingBotIDsForRoom(room.id).orEmpty()
     val botsOnly = room.members.filter { id -> bots.any { it.id == id } }
-    val members = run {
+    val projected = run {
         if (room.isHub) {
             val specialists = botsOnly.filter { id -> bots.firstOrNull { it.id == id }?.roleId != "eggbot" }
             if (specialists.size == 1) return@run specialists
@@ -128,6 +130,39 @@ fun RoomAvatar(
             room.members.filter { it == "user" }.take(1)
         }
     }
+    // Keep only the visible workers and their unfinished transitions, keyed by Bot.
+    var shown by remember(room.id, store?.nodeGeneration, botsOnly) { mutableStateOf(emptyMap<String, Int>()) }
+    val slots = mutableMapOf<String, Int>()
+    val members = projected.toMutableList()
+    if (!room.isArchived && projected.size == 4 && botsOnly.size > 4 && paperAnimationEnabled()) {
+        val front = botsOnly.take(4)
+        fun paused(id: String) = bots.any { it.id == id && it.isPaused }
+        // Keep the projection's working set. Pin continuing overflow workers unless
+        // the slot belongs to a paused Bot or a working member of the front four.
+        for (id in projected) {
+            val old = shown[id] ?: continue
+            if (id in front || id !in resolvedWorking) continue
+            val occupant = members[old]
+            if (occupant == id || paused(occupant) || (occupant in front && occupant in resolvedWorking)) continue
+            members[members.indexOf(id)] = occupant
+            members[old] = id
+        }
+        val free = members.indices.filter { index ->
+            val id = members[index]
+            id !in resolvedWorking && id !in shown && !paused(id)
+        }.toMutableList()
+        val displaced = mutableListOf<String>()
+        for ((id, old) in shown) {
+            if (id in members || id in resolvedWorking || paused(id)) continue
+            if (free.remove(old)) members[old] = id else displaced.add(id)
+        }
+        // Reserve everyone's old position before borrowing another idle slot.
+        for ((id, index) in displaced.zip(free.asReversed())) members[index] = id
+        members.forEachIndexed { index, id ->
+            if (id in resolvedWorking || (id in shown && !paused(id))) slots[id] = index
+        }
+    }
+    SideEffect { if (shown != slots) shown = slots }
     val allowIdleMotion = animated && !room.isArchived
     Box(Modifier.size(size), contentAlignment = androidx.compose.ui.Alignment.Center) {
         if (members.isEmpty()) {
@@ -146,29 +181,34 @@ fun RoomAvatar(
                     2 -> size * (if (index == 0) -0.17f else 0.17f)
                     else -> size * (if (index < (if (members.size == 4) 2 else 1)) -0.21f else 0.21f)
                 }
-                Box(Modifier.offset(x, y).size(child), contentAlignment = androidx.compose.ui.Alignment.Center) {
-                    if (id == "user") {
-                        OwnerAvatar(
-                            name = store?.userAvatarFallbackName.orEmpty(),
-                            signedIn = store?.hasOwnerIdentity == true,
-                            size = child * 0.86f,
-                            modifier = if (showOutline) Modifier.border(outlineWidth, background, CircleShape) else Modifier,
-                            avatarPath = store?.userProfile?.normalizedAvatarPath,
-                        )
-                    } else {
-                        val memberBot = bots.first { it.id == id }
-                        val memberMotion = when {
-                            id in resolvedWorking -> "work"
-                            memberBot.isPaused -> "asleep"
-                            else -> "idle"
+                key(room.id, store?.nodeGeneration, id) {
+                    Box(Modifier.offset(x, y).size(child), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                        if (id == "user") {
+                            OwnerAvatar(
+                                name = store?.userAvatarFallbackName.orEmpty(),
+                                signedIn = store?.hasOwnerIdentity == true,
+                                size = child * 0.86f,
+                                modifier = if (showOutline) Modifier.border(outlineWidth, background, CircleShape) else Modifier,
+                                avatarPath = store?.userProfile?.normalizedAvatarPath,
+                            )
+                        } else {
+                            val memberBot = bots.first { it.id == id }
+                            val memberMotion = when {
+                                id in resolvedWorking -> "work"
+                                memberBot.isPaused -> "asleep"
+                                else -> "idle"
+                            }
+                            MemberAvatar(
+                                memberBot,
+                                child,
+                                motion = memberMotion,
+                                animated = allowIdleMotion,
+                                groupOutline = if (showOutline) background else null,
+                                onIdleSettled = if (memberMotion == "idle" && id in slots) {
+                                    { shown = shown - id }
+                                } else null,
+                            )
                         }
-                        MemberAvatar(
-                            memberBot,
-                            child,
-                            motion = memberMotion,
-                            animated = allowIdleMotion,
-                            groupOutline = if (showOutline) background else null,
-                        )
                     }
                 }
             }

@@ -6,7 +6,23 @@ extension SummonStore {
     }
 
     func attachmentFileURL(_ attachment: SummonAttachment) async throws -> URL {
-        guard attachment.unavailable != true else { throw SummonAPIError.http(404, "附件不可用。") }
+        guard attachment.unavailable != true else {
+            throw SummonAPIError.http(404, SummonI18n.active.t("chat.attachment_unavailable"))
+        }
+        if attachment.uiPack != nil {
+            let account = languageScope
+            let node = activeNodeID
+            let generation = nodeGeneration
+            guard let revision = attachment.revision, revision > 0, !attachment.id.isEmpty,
+                  !account.isEmpty, attachment.staged != true,
+                  settings.hubUsername == nil || node?.isEmpty == false else {
+                throw SummonLanguagePackError.invalidSource
+            }
+            let path = "/api/files/\(SummonAPIClient.component(attachment.id))/download?revision=\(revision)"
+            let file = try await apiClient().forNode(node).download(path: path, name: attachment.name)
+            guard account == languageScope, node == activeNodeID, generation == nodeGeneration else { throw CancellationError() }
+            return file
+        }
         return try await apiClient().download(path: attachment.downloadPath, name: attachment.name)
     }
 
@@ -29,6 +45,44 @@ extension SummonStore {
 
     func downloadMedia(path: String, name: String) async throws -> URL {
         try await apiClient().download(path: path, name: name.isEmpty ? "image.png" : name)
+    }
+
+    var languageScope: String {
+        settings.languageAccountScope
+    }
+
+    func fetchUIPackData(source: SummonLanguagePackSource) async throws -> Data {
+        guard source.isStructurallyValid, source.revision >= 1 else {
+            throw SummonLanguagePackError.invalidSource
+        }
+        guard !languageScope.isEmpty, languageScope == source.accountId, (activeNodeID ?? "") == source.nodeId else {
+            throw SummonLanguagePackError.staleContext
+        }
+        if settings.hubUsername != nil && source.nodeId.isEmpty {
+            throw SummonLanguagePackError.invalidSource
+        }
+        guard let baseClient = client else {
+            throw SummonAPIError.noConnection
+        }
+        let expectedConnection = connectionGeneration
+        let expectedNodeGen = nodeGeneration
+        let nodeClient = baseClient.forNode(source.nodeId.isEmpty ? nil : source.nodeId)
+        let path = "/api/files/\(SummonAPIClient.component(source.fileId))/download?revision=\(source.revision)"
+            + "&ui_pack_room_id=\(SummonAPIClient.component(source.roomId))"
+            + "&ui_pack_message_id=\(SummonAPIClient.component(source.messageId))"
+        let response = try await nodeClient.rawData(path: path)
+        guard expectedConnection == connectionGeneration,
+              expectedNodeGen == nodeGeneration,
+              languageScope == source.accountId else {
+            throw CancellationError()
+        }
+        if let headerRevision = response.revision, headerRevision != Int64(source.revision) {
+            throw SummonLanguagePackError.headerMismatch
+        }
+        guard !response.data.isEmpty else {
+            throw SummonLanguagePackError.invalidJSON
+        }
+        return response.data
     }
 
     func downloadFile(id: String, name: String, revision: Int? = nil) async throws -> URL {
@@ -74,7 +128,9 @@ extension SummonStore {
 
     func apiClient() throws -> SummonAPIClient {
         guard let client else { throw SummonAPIError.noConnection }
-        guard protocolReady else { throw SummonAPIError.protocolUnavailable(protocolNotice ?? "正在连接实例。") }
+        guard protocolReady else {
+            throw SummonAPIError.protocolUnavailable(protocolNotice ?? SummonI18n.active.t("mobile.error.connecting_instance"))
+        }
         return client
     }
 

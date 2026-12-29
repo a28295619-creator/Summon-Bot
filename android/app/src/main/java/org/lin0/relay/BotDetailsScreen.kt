@@ -64,19 +64,19 @@ fun BotDetailsScreen(store: SummonStore, botID: String, roomID: String? = null, 
     }
     val bot = current
     val enabled = !busy && store.protocolReady && bot?.revision != null
-    SummonDetailsPage("编辑 Bot", onBack) {
+    SummonDetailsPage(tr("mobile.bot.edit_title"), onBack) {
         if (bot != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 MemberAvatar(bot.copy(avatar = avatar), 80.dp, motion = store.botMotion(botID), animated = true)
-                SummonTextField("名称", name, { name = it }, enabled = enabled)
+                SummonTextField(tr("common.name"), name, { name = it }, enabled = enabled)
             }
             AvatarPicker(avatar, showSummonPreset = isLead) { if (enabled) avatar = it }
-            TextButton(enabled = enabled, onClick = { avatar = SummonAvatar.defaultFor(botID) }) { Text("恢复默认样式") }
+            TextButton(enabled = enabled, onClick = { avatar = SummonAvatar.defaultFor(botID) }) { Text(tr("mobile.bot.reset_avatar")) }
             if (!isLead) {
-                TextButton(onClick = { advanced = !advanced }) { Text(if (advanced) "高级 ▴" else "高级 ▾") }
+                TextButton(onClick = { advanced = !advanced }) { Text(if (advanced) tr("mobile.bot.advanced") + " ▴" else tr("mobile.bot.advanced") + " ▾") }
                 if (advanced) {
-                    SummonTextField("团队公开职责", duty, { duty = it }, multiline = true, enabled = enabled)
-                    SummonTextField("行为指令", instructions, { instructions = it }, multiline = true, enabled = enabled)
+                    SummonTextField(tr("mobile.bot.public_duty"), duty, { duty = it }, multiline = true, enabled = enabled)
+                    SummonTextField(tr("mobile.bot.instructions"), instructions, { instructions = it }, multiline = true, enabled = enabled)
                 }
             }
             Button(enabled = enabled && name.isNotBlank(), onClick = {
@@ -92,10 +92,10 @@ fun BotDetailsScreen(store: SummonStore, botID: String, roomID: String? = null, 
                     if (changes.isNotEmpty()) current = store.updateBot(bot, *changes.toList().toTypedArray())
                     onBack()
                 }
-            }) { Text("保存") }
+            }) { Text(tr("common.save")) }
             if (group != null) {
                 TextButton(enabled = enabled && group.revision != null, onClick = { confirmingKick = true }) {
-                    Text("踢出群聊", color = LocalSummonPalette.current.warn)
+                    Text(tr("protect.room.kick_bot.trigger"), color = LocalSummonPalette.current.warn)
                 }
             }
         }
@@ -105,9 +105,9 @@ fun BotDetailsScreen(store: SummonStore, botID: String, roomID: String? = null, 
     if (confirmingKick && group != null && bot != null) {
         AlertDialog(
             onDismissRequest = { confirmingKick = false },
-            title = { Text("将「${bot.name}」移出「${group.name}」？") },
-            text = { Text("其他群不受影响。以后 Summon 想邀请它回来，会先征求你的同意。") },
-            dismissButton = { TextButton(onClick = { confirmingKick = false }) { Text("取消") } },
+            title = { Text(tr("protect.room.kick_bot.question", "bot" to bot.name, "room" to group.name)) },
+            text = { Text(tr("protect.room.kick_bot.body")) },
+            dismissButton = { TextButton(onClick = { confirmingKick = false }) { Text(tr("protect.room.kick_bot.cancel")) } },
             confirmButton = {
                 TextButton(onClick = {
                     confirmingKick = false
@@ -115,7 +115,7 @@ fun BotDetailsScreen(store: SummonStore, botID: String, roomID: String? = null, 
                         store.kickBot(group, botID)
                         onBack()
                     }
-                }) { Text("踢出群聊", color = LocalSummonPalette.current.warn) }
+                }) { Text(tr("protect.room.kick_bot.confirm"), color = LocalSummonPalette.current.warn) }
             },
         )
     }

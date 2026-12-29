@@ -9,6 +9,7 @@ import { taskActions } from './actions/task.js';
 import { handleAvatarAction } from './avatars.js';
 import { api, loadCurrent, openModal, refresh, render, toast } from './commands.js';
 import { speedActions } from './inference-speed.js';
+import { languageActions } from './language-preview.js';
 import { canvasActions } from './room-canvas/sandbox-host.js';
 import { webhookControls } from './room-details.js';
 import { renderModelsView } from './settings.js';
@@ -28,6 +29,7 @@ const commands = new Map(Object.entries({
   ...resourcesActions,
   ...promptActions,
   ...speedActions,
+  ...languageActions,
   ...canvasActions,
 }));
 

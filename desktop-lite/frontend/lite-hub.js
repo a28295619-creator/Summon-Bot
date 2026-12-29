@@ -1,3 +1,4 @@
+import { t as tr } from './app/i18n.js';
 import {
   retry, hub, isCurrentSseClosed, clearSseReconnectTimer, sseClosedConstant, hubRequest,
   handleUnauthorized, teardown,
@@ -129,7 +130,7 @@ async function refreshNodes() {
       await applyNodes(data.nodes || [], true);
     } catch (error) {
       if (window.SummonLiteScope?.isFreezing?.()) return;
-      hub.hubError = error?.message || '无法刷新节点状态';
+      hub.hubError = error?.message || tr('web.hub.couldnt_refresh_computers');
       hub.callbacks?.onNodesUpdated?.();
     } finally {
       refreshNodesInFlight = null;
@@ -171,7 +172,7 @@ async function retryHubSessionIfNeeded() {
     }
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const me = await res.json();
-    if (!me?.user?.id) throw new Error('无效的账号响应');
+    if (!me?.user?.id) throw new Error(tr('web.hub.invalid_account_response'));
     const boot = window.SummonLiteScope?.getScope?.() || { userId: null, nodeId: null };
     if (boot.userId && boot.userId !== me.user.id) {
       const nextNode = window.SummonLiteScope?.getActiveNodeForUser?.(me.user.id) || null;
@@ -220,7 +221,7 @@ async function init(callbacks) {
       throw new Error(errData.error || `HTTP ${res.status}`);
     }
     const me = await res.json();
-    if (!me?.user?.id) throw new Error('中枢未返回有效的用户信息');
+    if (!me?.user?.id) throw new Error(tr('web.hub.the_hub_returned_invalid_user_details'));
 
     // If synchronous module boot ran under a different account (or empty userId when previous storage existed),
     // reload once with the authoritative userId so top-level module state (e.g. homeOrg) is 100% isolated.
@@ -256,7 +257,7 @@ async function init(callbacks) {
   } catch (error) {
     // Never fall back to 'local' mode in Lite.
     hub.mode = 'hub';
-    hub.hubError = error?.message || '无法连接中枢服务器';
+    hub.hubError = error?.message || tr('web.hub.couldnt_connect_to_the_hub');
     hub.initialized = true;
     if (boot.userId) {
       // Keep cached workspace & drafts accessible offline while waiting for Hub network recovery.
@@ -284,7 +285,7 @@ document.addEventListener('click', async event => {
       retry.sseRetryDelay = 0;
       connectEvents({ fromReconnect: true });
     }
-    hub.callbacks?.toast?.('节点状态已刷新');
+    hub.callbacks?.toast?.(tr('web.hub.computer_status_refreshed'));
     return;
   }
   if (action === 'dismiss-logout-error') {
@@ -298,41 +299,41 @@ document.addEventListener('click', async event => {
   if (action === 'rename-node') {
     const id = btn.dataset.nodeId;
     const current = nodeById(id);
-    const nextName = prompt('输入新的电脑名称：', current?.name || '');
+    const nextName = prompt(tr('web.hub.enter_a_new_computer_name'), current?.name || '');
     if (!nextName || !nextName.trim()) return;
     try {
       await hubRequest(`/hub/nodes/${encodeURIComponent(id)}`, 'PATCH', { name: nextName.trim() });
       await refreshNodes();
-      hub.callbacks?.toast?.('电脑名称已更新');
+      hub.callbacks?.toast?.(tr('web.hub.computer_name_updated'));
     } catch (e) { hub.callbacks?.toast?.(e.message, true); }
     return;
   }
   if (action === 'delete-node') {
     const id = btn.dataset.nodeId;
     const current = nodeById(id);
-    if (!confirm(`确定解绑电脑「${current?.name || id}」吗？该电脑本地聊天记录不会被删除，只是从云端中枢移除。`)) return;
+    if (!confirm(tr('web.hub.unlink_from_the_hub_its_local', { value: current?.name || id }))) return;
     try {
       await hubRequest(`/hub/nodes/${encodeURIComponent(id)}`, 'DELETE');
       await refreshNodes();
-      hub.callbacks?.toast?.('已解绑节点');
+      hub.callbacks?.toast?.(tr('web.hub.computer_unlinked'));
     } catch (e) { hub.callbacks?.toast?.(e.message, true); }
     return;
   }
   if (action === 'create-invite') {
-    const note = prompt('邀请码备注（可选，例如：朋友试用）：', '') ?? '';
+    const note = prompt(tr('web.hub.invite_note_optional_e_g_a'), '') ?? '';
     try {
       const res = await hubRequest('/hub/admin/invites', 'POST', { maxUses: 1, days: 30, note });
       await loadInvites();
       if (res.invite?.code) {
-        try { await navigator.clipboard.writeText(res.invite.code); hub.callbacks?.toast?.(`已生成并复制邀请码：${res.invite.code}`); }
-        catch { hub.callbacks?.toast?.(`已生成邀请码：${res.invite.code}`); }
+        try { await navigator.clipboard.writeText(res.invite.code); hub.callbacks?.toast?.(tr('web.hub.invite_code_created_and_copied', { value: res.invite.code })); }
+        catch { hub.callbacks?.toast?.(tr('web.hub.invite_code_created', { value: res.invite.code })); }
       }
     } catch (e) { hub.callbacks?.toast?.(e.message, true); }
     return;
   }
   if (action === 'copy-invite') {
     const code = btn.dataset.code;
-    try { await navigator.clipboard.writeText(code); hub.callbacks?.toast?.(`已复制：${code}`); }
+    try { await navigator.clipboard.writeText(code); hub.callbacks?.toast?.(tr('web.hub.copied', { value: code })); }
     catch { hub.callbacks?.toast?.(code); }
     return;
   }
@@ -341,7 +342,7 @@ document.addEventListener('click', async event => {
     try {
       await hubRequest(`/hub/admin/invites/${encodeURIComponent(code)}`, 'DELETE');
       await loadInvites();
-      hub.callbacks?.toast?.('邀请码已作废');
+      hub.callbacks?.toast?.(tr('web.hub.invite_code_revoked'));
     } catch (e) { hub.callbacks?.toast?.(e.message, true); }
   }
 });
@@ -379,6 +380,7 @@ window.SummonHub = Object.freeze({
   syncActiveSnapshot,
   mixedRooms,
   botsForNode,
+  refreshLanguage: () => document.getElementById('summon-hub-auth-overlay')?.refreshLanguage?.(),
   openAuthOverlay,
   closeAuthOverlay,
   applyAuthResult,

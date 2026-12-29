@@ -2,6 +2,7 @@ import SwiftUI
 
 struct MessagePromptCardView: View {
     @Environment(SummonStore.self) private var store
+    @Environment(\.summonI18n) private var i18n
     let message: SummonMessage
     let roomID: String
     let prompt: SummonJSONValue
@@ -23,6 +24,25 @@ struct MessagePromptCardView: View {
 
     private var submitting: Bool { localSubmitting || store.submittingSecrets.contains([store.activeNodeID, message.id]) }
 
+    private func promptText(_ key: String) -> String {
+        let group: String
+        switch kind {
+        case "secret": group = "secret"
+        case "permission", "confirm": group = "grant"
+        default: return i18n.t(key)
+        }
+        let suffix = key.split(separator: ".").last.map(String.init) ?? key
+        return i18n.t("mobile.protect.\(group).\(suffix)")
+    }
+
+    private var submittingLabel: String {
+        switch kind {
+        case "secret": i18n.t("mobile.protect.secret.busy")
+        case "permission", "confirm": i18n.t("mobile.protect.grant.busy")
+        default: i18n.t("common.submitting")
+        }
+    }
+    private var reinvite: SummonReinviteLabels? { prompt.reinviteLabels(i18n) }
     private var kind: String { prompt["kind"].string ?? "question" }
     private var questions: [SummonJSONValue] { prompt["questions"].array ?? [] }
 
@@ -31,7 +51,7 @@ struct MessagePromptCardView: View {
     }
 
     private var closedReason: String {
-        message.promptAnswer?["reason"].string ?? "已随对话推进"
+        message.promptAnswer?["reason"].string ?? i18n.t("prompt.closed_default_reason")
     }
 
     private var isSkipped: Bool {
@@ -86,8 +106,8 @@ struct MessagePromptCardView: View {
                 if kind == "secret" {
                     let target = prompt["secret_target"]["kind"].string ?? "vault"
                     if !["hub_login", "hub_register", "hub_password", "model_api_key"].contains(target) {
-                        Toggle("保存到凭据保险箱", isOn: $saveToVault).disabled(target == "vault" || target == "env" || submitting)
-                        if saveToVault { TextField("保险箱条目名称", text: $vaultName).textFieldStyle(.roundedBorder) }
+                        Toggle(i18n.t("mobile.prompt.save_to_vault"), isOn: $saveToVault).disabled(target == "vault" || target == "env" || submitting)
+                        if saveToVault { TextField(i18n.t("mobile.prompt.vault_entry_name"), text: $vaultName).textFieldStyle(.roundedBorder) }
                     }
                     if let deliveryError { InlineError(message: deliveryError) }
                 }
@@ -100,6 +120,14 @@ struct MessagePromptCardView: View {
             RoundedRectangle(cornerRadius: 16)
                 .stroke(answeredItems != nil ? SummonTheme.ok.opacity(0.28) : (kind == "permission" ? SummonTheme.warn.opacity(0.42) : SummonTheme.bubbleStroke), lineWidth: 0.9)
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(
+            kind == "secret"
+                ? i18n.t("protect.auth.secret.a11y_region")
+                : (kind == "permission" || kind == "confirm")
+                    ? i18n.t("protect.auth.grant.a11y_region")
+                    : i18n.t("prompt.pending_choice")
+        )
         .onAppear {
             if kind == "secret", answeredItems == nil {
                 for q in questions where customByQuestion[q["id"].stringValue] == nil {
@@ -119,7 +147,7 @@ struct MessagePromptCardView: View {
         HStack(spacing: 8) {
             if answeredItems != nil {
                 if isClosed {
-                    Text("已翻篇")
+                    Text(i18n.t("prompt.closed"))
                         .summonFont(.caption2, weight: .semibold)
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 8).padding(.vertical, 3)
@@ -128,30 +156,47 @@ struct MessagePromptCardView: View {
                         .summonFont(.caption2)
                         .foregroundStyle(.tertiary)
                 } else if isSkipped {
-                    Text("已跳过")
+                    let skippedLabel = (kind == "permission" || kind == "confirm")
+                        ? i18n.t("protect.auth.grant.skipped")
+                        : kind == "secret"
+                            ? i18n.t("protect.auth.secret.cancelled")
+                            : i18n.t("prompt.skipped")
+                    Text(skippedLabel)
                         .summonFont(.caption2, weight: .semibold)
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 8).padding(.vertical, 3)
                         .background(Color.secondary.opacity(0.14), in: Capsule())
                 } else {
                     let label = switch kind {
-                    case "secret": "已安全提交"
-                    case "permission": "已确认权限"
-                    case "confirm": "已确认"
-                    default: "已提交选择"
+                    case "secret": i18n.t("protect.auth.secret.done")
+                    case "permission": i18n.t("protect.auth.grant.done_permission")
+                    case "confirm": i18n.t("protect.auth.grant.done_confirm")
+                    default: i18n.t("prompt.submitted_choice")
                     }
                     Label(label, systemImage: "checkmark.circle.fill")
                         .summonFont(.caption2, weight: .semibold)
                         .foregroundStyle(SummonTheme.ok)
                 }
             } else {
-                Text(kind == "secret" ? "隐私输入" : kind == "permission" ? "权限确认" : kind == "confirm" ? "操作确认" : "待你选择")
+                let badge = kind == "secret"
+                    ? i18n.t("protect.auth.secret.badge")
+                    : kind == "permission"
+                        ? i18n.t("protect.auth.grant.badge_permission")
+                        : kind == "confirm"
+                            ? i18n.t("protect.auth.grant.badge_confirm")
+                            : i18n.t("prompt.pending_choice")
+                Text(badge)
                     .summonFont(.caption2, weight: .semibold)
                     .foregroundStyle(kind == "permission" ? SummonTheme.warn : .secondary)
                     .padding(.horizontal, 8).padding(.vertical, 3)
                     .background((kind == "permission" ? SummonTheme.warn : Color.secondary).opacity(0.14), in: Capsule())
+                if kind == "secret" {
+                    Text(i18n.t("protect.auth.secret.zero_ai_notice"))
+                        .summonFont(.caption2)
+                        .foregroundStyle(.secondary)
+                }
             }
-            if !isClosed, let title = prompt["title"].string, !title.isEmpty {
+            if !isClosed, let title = reinvite?.title ?? prompt["title"].string, !title.isEmpty {
                 Text(title).summonFont(.caption, weight: .semibold).foregroundStyle(.primary)
             }
         }
@@ -162,17 +207,24 @@ struct MessagePromptCardView: View {
         if isClosed {
             EmptyView()
         } else if isSkipped {
-            Text("已跳过本次选择，由 Bot 自行处理").summonFont(.caption).foregroundStyle(.secondary)
+            Text(kind == "secret" ? i18n.t("protect.auth.secret.cancelled_detail") : i18n.t("prompt.skipped_choice_note"))
+                .summonFont(.caption)
+                .foregroundStyle(.secondary)
         } else {
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(Array(answeredItems.enumerated()), id: \.offset) { _, ans in
-                    let labels = (ans["selected_labels"].array ?? []).compactMap(\.string)
+                    let display = ans["question_id"].string == "reinvite" ? reinvite : nil
+                    let original = (ans["selected_labels"].array ?? []).compactMap(\.string)
+                    let ids = ans["selected_ids"].array ?? []
+                    let labels = display != nil && !ids.isEmpty ? ids.enumerated().map { index, id in
+                        display?.option(id.stringValue) ?? (original.indices.contains(index) ? original[index] : id.stringValue)
+                    } : original
                     let custom = ans["custom_text"].string ?? ""
                     let summary = (labels + (custom.isEmpty ? [] : [custom])).joined(separator: " · ")
                     HStack(alignment: .top, spacing: 6) {
-                        Text(ans["label"].string ?? ans["question_id"].stringValue)
+                        Text(display?.question ?? ans["label"].string ?? ans["question_id"].stringValue)
                             .summonFont(.caption).foregroundStyle(.secondary)
-                        Text(ans["redacted"].bool == true ? "已提交" : (summary.isEmpty ? "—" : summary))
+                        Text(ans["redacted"].bool == true ? i18n.t("protect.auth.secret.done") : (summary.isEmpty ? "—" : summary))
                             .summonFont(.caption, weight: .medium).foregroundStyle(.primary)
                     }
                 }
@@ -186,12 +238,19 @@ struct MessagePromptCardView: View {
         let mode = q["mode"].string ?? "single"
         let allowCustom = q["allow_custom"].bool ?? (mode != "text" && kind != "permission")
         let options = q["options"].array ?? []
+        let modeLabel = mode == "secret"
+            ? i18n.t("protect.auth.secret.badge")
+            : mode == "multi"
+                ? promptText("prompt.mode_multi")
+                : mode == "text"
+                    ? promptText("prompt.mode_text")
+                    : promptText("prompt.mode_single")
         VStack(alignment: .leading, spacing: 7) {
             HStack {
-                Text((questions.count > 1 ? "\(idx + 1). " : "") + q["label"].stringValue)
+                Text((questions.count > 1 ? "\(idx + 1). " : "") + (reinvite?.question ?? q["label"].stringValue))
                     .summonFont(.footnote, weight: .semibold).foregroundStyle(.primary)
                 Spacer(minLength: 4)
-                Text((mode == "secret" ? "隐私输入" : mode == "multi" ? "多选" : mode == "text" ? "填写" : "单选") + (q["required"].bool == false ? " · 选填" : ""))
+                Text(modeLabel + (q["required"].bool == false ? " · \(promptText("common.optional"))" : ""))
                     .summonFont(.caption2).foregroundStyle(.tertiary)
             }
             if mode != "text" {
@@ -206,7 +265,11 @@ struct MessagePromptCardView: View {
                     .disabled(submitting).privacySensitive()
             } else if mode == "text" || allowCustom {
                 let placeholder = q["custom_placeholder"].string
-                    ?? (mode == "text" ? "请输入回答…" : mode == "multi" ? "补充说明或自填其他选项（选填）" : "或自定义填写其他想法…")
+                    ?? (mode == "text"
+                        ? promptText("mobile.prompt.placeholder_text")
+                        : mode == "multi"
+                            ? promptText("mobile.prompt.placeholder_multi")
+                            : promptText("mobile.prompt.placeholder_single"))
                 TextField(placeholder, text: Binding(
                     get: { customByQuestion[qid] ?? "" },
                     set: { newVal in
@@ -250,17 +313,17 @@ struct MessagePromptCardView: View {
                     .foregroundStyle(selected ? accentColor : .secondary)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
-                        Text(opt["label"].stringValue)
+                        Text(reinvite?.option(oid) ?? opt["label"].stringValue)
                             .summonFont(.footnote, weight: selected ? .semibold : .regular)
                             .foregroundStyle(.primary)
                         if submitting && selected && isInstantSingle {
-                            Text("提交中…")
+                            Text(submittingLabel)
                                 .summonFont(.caption2, weight: .semibold)
                                 .foregroundStyle(SummonTheme.ok)
                                 .padding(.horizontal, 6).padding(.vertical, 1)
                                 .background(SummonTheme.ok.opacity(0.14), in: Capsule())
                         } else if opt["recommended"].bool == true {
-                            Text("推荐")
+                            Text(promptText("prompt.recommended"))
                                 .summonFont(.caption2, weight: .semibold)
                                 .foregroundStyle(SummonTheme.ok)
                                 .padding(.horizontal, 6).padding(.vertical, 1)
@@ -284,11 +347,38 @@ struct MessagePromptCardView: View {
         .disabled(submitting || (isInstantSingle && !store.protocolReady))
     }
 
+    private var resolvedSubmitLabel: String {
+        switch kind {
+        case "permission":
+            return i18n.t("protect.auth.grant.confirm_permission")
+        case "confirm":
+            return i18n.t("protect.auth.grant.confirm_action")
+        case "secret":
+            return i18n.t("protect.auth.secret.submit")
+        default:
+            if let custom = prompt["submit_label"].string?.trimmingCharacters(in: .whitespacesAndNewlines), !custom.isEmpty {
+                return custom
+            }
+            return i18n.t("prompt.submit_choice")
+        }
+    }
+
+    private var resolvedSkipLabel: String {
+        switch kind {
+        case "permission", "confirm":
+            return i18n.t("protect.auth.grant.skip")
+        case "secret":
+            return i18n.t("protect.auth.secret.cancel")
+        default:
+            return i18n.t("prompt.skip")
+        }
+    }
+
     @ViewBuilder
     private var promptActions: some View {
         HStack(spacing: 8) {
             Spacer()
-            Button("跳过") {
+            Button(resolvedSkipLabel) {
                 Task { await skip() }
             }
             .summonFont(.footnote, weight: .medium)
@@ -298,7 +388,7 @@ struct MessagePromptCardView: View {
                 Button {
                     Task { await submit() }
                 } label: {
-                    Text(submitting ? "提交中…" : (prompt["submit_label"].string ?? (kind == "permission" ? "确认授权" : kind == "confirm" ? "确认" : "提交选择")))
+                    Text(submitting ? submittingLabel : resolvedSubmitLabel)
                         .summonFont(.footnote, weight: .semibold)
                         .padding(.horizontal, 14).padding(.vertical, 7)
                 }

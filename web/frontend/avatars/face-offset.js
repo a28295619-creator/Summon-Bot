@@ -1,4 +1,4 @@
-import { TAU } from './appearance.js';
+import { TAU, lerp } from './appearance.js';
 import { deg2rad, expressionsMap, projectEyes } from './expressions.js';
 import { posesMap } from './poses.js';
 import { sampleRadius, silPoints } from './shapes.js';
@@ -9,17 +9,32 @@ const offsetMemo = new WeakMap();
 function eyeFootprints(face, sil, radii) {
   const out = [];
   const proj = projectEyes(face.gaze, UNIT, face.split);
+  const sx = sil.sx ?? 1, sy = sil.sy ?? 1;
   for (let i = 0; i < 2; i++) {
     const o = proj[i];
     if (o.depth <= 0.02) continue;
     const eye = face.eyes[i];
+    const planar = eye.planar ?? 0;
+    const oa = lerp(o.a, 1, planar), ob = lerp(o.b, 0, planar);
+    const oc = lerp(o.c, 0, planar), od = lerp(o.d, 1, planar);
     const rad = deg2rad(eye.tilt ?? 0), ct = Math.cos(rad), st = Math.sin(rad);
-    const a = o.a * ct + o.c * st, b = o.b * ct + o.d * st;
-    const c = -o.a * st + o.c * ct, d = -o.b * st + o.d * ct;
+    const a = (oa * ct + oc * st) * sx, b = (ob * ct + od * st) * sy;
+    const c = (-oa * st + oc * ct) * sx, d = (-ob * st + od * ct) * sy;
     const hw = Math.max(eye.w * UNIT, 0.01) / 2, hh = Math.max(eye.h * UNIT, 0.01) / 2;
     const r = Math.min(hw, hh), tall = hh > hw, seg = tall ? hh - r : hw - r;
-    const radScale = sampleRadius(radii, Math.atan2(o.y, o.x) - sil.rot);
-    out.push({ x: o.x * radScale, y: o.y * radScale, ax: (tall ? c : a) * seg, ay: (tall ? d : b) * seg, r, m: [a, b, c, d] });
+    const radScale = lerp(sampleRadius(radii, Math.atan2(o.y, o.x) - sil.rot), 1, planar);
+    out.push({
+      x: (o.x * radScale + (eye.dx ?? 0) * UNIT) * sx,
+      y: (o.y * radScale + (eye.dy ?? 0) * UNIT) * sy,
+      ax: (tall ? c : a) * seg, ay: (tall ? d : b) * seg, r, m: [a, b, c, d],
+    });
+  }
+  for (const dot of face.faceDots || []) {
+    out.push({
+      x: dot.x * UNIT * sx,
+      y: dot.y * UNIT * sy,
+      ax: 0, ay: 0, r: dot.r * UNIT * Math.max(sx, sy), m: [1, 0, 0, 1],
+    });
   }
   return out;
 }
@@ -60,9 +75,14 @@ function computeFaceOffset(poseDef, radii, expr) {
     const p = poseDef.pose(t);
     const contour = silPoints({ ...p.sil, radii }, UNIT);
     const calContour = silPoints(p.sil, UNIT);
-    const face = poseDef.baseFace && expr ? { gaze: expr.gaze, split: expr.split, eyes: expr.eyes } : { gaze: p.gaze, split: p.split, eyes: p.eyes };
-    for (const dy of [-WANDER_YAW, WANDER_YAW]) {
-      for (const dp of [-WANDER_PITCH, WANDER_PITCH]) {
+    const face = poseDef.baseFace && expr
+      ? { gaze: expr.gaze, split: expr.split, eyes: expr.eyes, faceDots: p.faceDots }
+      : { gaze: p.gaze, split: p.split, eyes: p.eyes, faceDots: p.faceDots };
+    const wanderScale = p.blinkMix ?? 1;
+    const yaws = wanderScale > 0.01 ? [-WANDER_YAW * wanderScale, WANDER_YAW * wanderScale] : [0];
+    const pitches = wanderScale > 0.01 ? [-WANDER_PITCH * wanderScale, WANDER_PITCH * wanderScale] : [0];
+    for (const dy of yaws) {
+      for (const dp of pitches) {
         const f = { ...face, gaze: { yaw: face.gaze.yaw + dy, pitch: face.gaze.pitch + dp, roll: face.gaze.roll } };
         cases.push({ prints: eyeFootprints(f, p.sil, radii), ref: eyeFootprints(f, p.sil, p.sil.radii), contour, calContour });
       }

@@ -129,7 +129,7 @@ internal data class ChatMediaItem(
 internal fun extractChatMediaItems(message: SummonMessage): List<ChatMediaItem> {
     val result = mutableListOf<ChatMediaItem>()
     for (att in message.attachments) {
-        if (!att.isImage) continue
+        if (att.uiPack.obj != null || !att.isImage) continue
         val preview = att.resolvedPreviewPath ?: continue
         val thumb = preview + (if (preview.contains("?")) "&" else "?") + "thumb=1"
         result += ChatMediaItem(
@@ -199,7 +199,7 @@ internal fun StagedImageThumb(store: SummonStore, item: SummonAttachment, onRemo
                 .clickable(onClick = onRemove),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Filled.Close, "移除图片", tint = Color.White, modifier = Modifier.size(12.dp))
+            Icon(Icons.Filled.Close, tr("android.chat.remove_image"), tint = Color.White, modifier = Modifier.size(12.dp))
         }
     }
 }
@@ -404,11 +404,11 @@ private suspend fun saveImageToGallery(context: Context, source: File, requested
                 put(MediaStore.Images.Media.IS_PENDING, 1)
             }
             val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                ?: throw IllegalStateException("无法创建系统相册记录。")
+                ?: throw IllegalStateException(tr("android.chat.gallery_record"))
             try {
                 resolver.openOutputStream(uri)?.use { output ->
                     source.inputStream().use { input -> input.copyTo(output) }
-                } ?: throw IllegalStateException("无法写入系统相册。")
+                } ?: throw IllegalStateException(tr("mobile.error.photos_write_failed"))
                 values.clear()
                 values.put(MediaStore.Images.Media.IS_PENDING, 0)
                 resolver.update(uri, values, null, null)
@@ -419,14 +419,14 @@ private suspend fun saveImageToGallery(context: Context, source: File, requested
         } else {
             saveImageToLegacyPictures(context, source, finalName, mimeType)
         }
-        "已保存到相册（Pictures/Summon Bot）"
+        tr("android.chat.saved_picture")
     }
 
 @Suppress("DEPRECATION")
 private fun saveImageToLegacyPictures(context: Context, source: File, finalName: String, mimeType: String) {
     val picturesDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "Summon Bot")
     if (!picturesDir.exists() && !picturesDir.mkdirs()) {
-        throw IllegalStateException("无法创建相册目录 Pictures/Summon Bot。")
+        throw IllegalStateException(tr("android.chat.album_directory"))
     }
     val stem = finalName.substringBeforeLast('.', finalName)
     val ext = finalName.substringAfterLast('.', "")
@@ -715,7 +715,7 @@ private fun ChatImageLightboxDialog(
                 savedIds[item.id] = true
                 notice = LightboxNotice(message, isError = false)
             } catch (e: Exception) {
-                notice = LightboxNotice(e.localizedMessage ?: "保存到相册失败。", isError = true)
+                notice = LightboxNotice(e.localizedMessage ?: tr("android.chat.gallery_save"), isError = true)
             } finally {
                 savingToGallery = false
             }
@@ -728,7 +728,7 @@ private fun ChatImageLightboxDialog(
         if (granted && item != null) {
             performSave(item)
         } else {
-            notice = LightboxNotice("未开启存储权限，无法保存到系统相册。", isError = true)
+            notice = LightboxNotice(tr("android.chat.storage_permission"), isError = true)
         }
     }
 
@@ -763,7 +763,7 @@ private fun ChatImageLightboxDialog(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = onDismiss) {
-                    Icon(Icons.Filled.Close, "关闭", tint = Color.White)
+                    Icon(Icons.Filled.Close, tr("common.close"), tint = Color.White)
                 }
                 Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
                     Text(
@@ -851,16 +851,16 @@ private fun ChatImageLightboxDialog(
                             } else {
                                 Icon(
                                     if (alreadySaved) Icons.Filled.CheckCircle else Icons.Filled.Download,
-                                    contentDescription = "保存到相册",
+                                    contentDescription = tr("mobile.chat.save_to_photos"),
                                     tint = Color.White,
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
                             Text(
                                 text = when {
-                                    savingToGallery -> "保存中..."
-                                    alreadySaved -> "已保存到相册"
-                                    else -> "保存到相册"
+                                    savingToGallery -> tr("mobile.chat.saving_to_photos")
+                                    alreadySaved -> tr("mobile.chat.saved_to_photos")
+                                    else -> tr("mobile.chat.save_to_photos")
                                 },
                                 color = Color.White,
                                 style = MaterialTheme.typography.labelLarge,
@@ -884,7 +884,7 @@ private fun ChatImageLightboxDialog(
                                         }
                                         shareFile(context, file, mimeType)
                                     } catch (e: Exception) {
-                                        notice = LightboxNotice(e.localizedMessage ?: "分享图片失败。", isError = true)
+                                        notice = LightboxNotice(e.localizedMessage ?: tr("android.chat.share_failed"), isError = true)
                                     } finally {
                                         preparingShare = false
                                     }
@@ -901,13 +901,13 @@ private fun ChatImageLightboxDialog(
                             } else {
                                 Icon(
                                     Icons.Filled.Share,
-                                    contentDescription = "分享图片",
+                                    contentDescription = tr("mobile.chat.share_image"),
                                     tint = Color.White,
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
                             Text(
-                                text = if (preparingShare) "准备中..." else "分享",
+                                text = if (preparingShare) tr("mobile.chat.preparing_share") else tr("mobile.chat.share"),
                                 color = Color.White,
                                 style = MaterialTheme.typography.labelLarge,
                             )
@@ -976,9 +976,9 @@ internal fun AttachmentRow(store: SummonStore, attachment: SummonAttachment) {
                     tint = palette.textSecondary,
                 )
                 Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                    Text(attachment.name, maxLines = 2)
+                    Text(attachment.name.ifBlank { tr("mobile.chat.attachment_default_name") }, maxLines = 2)
                     Text(
-                        if (attachment.unavailable) "附件不可用" else formatBytes(attachment.size),
+                        if (attachment.unavailable) tr("chat.attachment_unavailable") else formatBytes(attachment.size),
                         color = palette.textSecondary,
                         style = MaterialTheme.typography.labelSmall,
                     )
@@ -988,7 +988,7 @@ internal fun AttachmentRow(store: SummonStore, attachment: SummonAttachment) {
         }
         file?.let { saved ->
             TextButton(onClick = { shareFile(context, saved, attachment.mimeType) }) {
-                Icon(Icons.Filled.Share, null); Spacer(Modifier.width(6.dp)); Text("分享文件")
+                Icon(Icons.Filled.Share, null); Spacer(Modifier.width(6.dp)); Text(tr("mobile.chat.share_file"))
             }
         }
         error?.let { Text(it, color = palette.warn, style = MaterialTheme.typography.bodySmall) }

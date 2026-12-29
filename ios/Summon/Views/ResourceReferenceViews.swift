@@ -4,6 +4,7 @@ import QuickLook
 
 struct SummonReferencePicker: View {
     @Environment(SummonStore.self) private var store
+    @Environment(\.summonI18n) private var i18n
     @Environment(\.dismiss) private var dismiss
     let roomID: String
     let onSelect: (SummonReference) -> Void
@@ -15,22 +16,22 @@ struct SummonReferencePicker: View {
         NavigationStack {
             List {
                 if let error { InlineError(message: error) }
-                if files.isEmpty && error == nil { Text("暂无可引用的群资料").foregroundStyle(.secondary) }
+                if files.isEmpty && error == nil { Text(i18n.t("mobile.resources.no_quotable_files")).foregroundStyle(.secondary) }
                 ForEach(files, id: \.prettyPrinted) { file in
                     if let ref = SummonReference(file["ref"]) {
-                        Button(file["path"].string ?? store.label(ref)) { onSelect(ref); dismiss() }
+                        Button(file["path"].string ?? store.label(ref, using: i18n)) { onSelect(ref); dismiss() }
                     }
                 }
-                Section("按文件 ID 引用") {
-                    TextField("文件 ID", text: $fileID).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    Button("加入消息") {
+                Section(i18n.t("mobile.resources.quote_by_id")) {
+                    TextField(i18n.t("mobile.resources.file_id_label"), text: $fileID).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    Button(i18n.t("mobile.resources.attach_to_message")) {
                         onSelect(SummonReference(kind: "file", id: fileID.trimmingCharacters(in: .whitespacesAndNewlines)))
                         dismiss()
                     }.disabled(fileID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
-            .navigationTitle("引用资料")
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
+            .navigationTitle(i18n.t("mobile.resources.quote_file_title"))
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(i18n.t("common.cancel")) { dismiss() } } }
             .task {
                 do { files = try await store.list("/api/files?room=" + SummonAPIClient.component(roomID)) }
                 catch { if !Task.isCancelled { self.error = error.localizedDescription } }
@@ -41,6 +42,7 @@ struct SummonReferencePicker: View {
 
 struct SummonReferenceView: View {
     @Environment(SummonStore.self) private var store
+    @Environment(\.summonI18n) private var i18n
     let ref: SummonReference
     @State private var value = SummonJSONValue.null
     @State private var preview: URL?
@@ -55,9 +57,9 @@ struct SummonReferenceView: View {
         case "workspace_file":
             List {
                 if let error { InlineError(message: error) }
-                if let fp = ref.filePath { LabeledContent("工作区路径", value: fp) }
+                if let fp = ref.filePath { LabeledContent(i18n.t("mobile.resources.workspace_path"), value: fp) }
                 if let ws = ref.workspaceId, let fp = ref.filePath {
-                    Button("下载 / 预览最新内容", systemImage: "arrow.down.circle") {
+                    Button(i18n.t("mobile.resources.download_latest"), systemImage: "arrow.down.circle") {
                         Task {
                             busy = true; defer { busy = false }
                             do { preview = try await store.downloadWorkspaceFile(workspaceID: ws, path: fp); error = nil }
@@ -66,20 +68,20 @@ struct SummonReferenceView: View {
                     }.disabled(busy || !store.protocolReady)
                 }
             }
-            .navigationTitle(store.label(ref))
+            .navigationTitle(store.label(ref, using: i18n))
             .quickLookPreview($preview)
         default:
             List {
                 if let error { InlineError(message: error) }
                 else if value == .null { ProgressView() }
                 else if ref.kind == "session" || ref.kind == "conversation" {
-                    let summary = executionReadableSummary(value)
-                    LabeledContent("执行", value: executionTitle(value, store: store))
+                    let summary = executionReadableSummary(value, i18n: i18n)
+                    LabeledContent(i18n.t("mobile.work.execution_short"), value: executionTitle(value, store: store, i18n: i18n))
                     if let status = value["status"].string {
-                        LabeledContent("状态", value: SummonFormat.status(status))
+                        LabeledContent(i18n.t("mobile.resources.status_label"), value: SummonFormat.status(status, i18n: i18n))
                     }
                     if !summary.isEmpty {
-                        Section("摘要") {
+                        Section(i18n.t("mobile.resources.summary_section")) {
                             Text(summary).summonFont(.body).textSelection(.enabled)
                         }
                     }
@@ -96,27 +98,27 @@ struct SummonReferenceView: View {
                     let errCode = value["result"]["code"].string ?? value["result"]["output"]["code"].string
                     let errText = value["result"]["error"].string ?? value["result"]["output"]["error"].string
                     let outText = value["result"]["output"].string ?? value["result"]["output"]["text"].string ?? value["result"]["output"]["message"].string
-                    LabeledContent("工具", value: value["tool"].string ?? "—")
-                    LabeledContent("状态", value: SummonFormat.status(execStatus))
-                    if let httpStatus { LabeledContent("HTTP 状态", value: String(httpStatus)) }
-                    if let exitCode { LabeledContent("退出码", value: String(exitCode)) }
-                    if let submitter = value["submitted_by"]["id"].string { LabeledContent("发起者", value: store.name(for: submitter)) }
-                    if let targetRef = SummonReference(value["target"]) { LabeledContent("目标", value: store.label(targetRef)) }
+                    LabeledContent(i18n.t("mobile.resources.tool_label"), value: value["tool"].string ?? "—")
+                    LabeledContent(i18n.t("mobile.resources.status_label"), value: SummonFormat.status(execStatus, i18n: i18n))
+                    if let httpStatus { LabeledContent(i18n.t("mobile.resources.http_status"), value: String(httpStatus)) }
+                    if let exitCode { LabeledContent(i18n.t("mobile.resources.exit_code"), value: String(exitCode)) }
+                    if let submitter = value["submitted_by"]["id"].string { LabeledContent(i18n.t("mobile.resources.submitted_by"), value: store.name(for: submitter)) }
+                    if let targetRef = SummonReference(value["target"]) { LabeledContent(i18n.t("mobile.resources.target_label"), value: store.label(targetRef, using: i18n)) }
                     if errCode != nil || errText != nil {
-                        LabeledContent("错误信息", value: [errCode, errText].compactMap { $0 }.joined(separator: " · "))
+                        LabeledContent(i18n.t("mobile.resources.error_info"), value: [errCode, errText].compactMap { $0 }.joined(separator: " · "))
                             .foregroundStyle(SummonTheme.warn)
                     }
                     if let outText, !outText.isEmpty {
-                        Section("结果摘要") {
+                        Section(i18n.t("mobile.resources.result_summary")) {
                             Text(String(outText.prefix(2000))).font(.system(.footnote, design: .monospaced)).textSelection(.enabled)
                         }
                     }
-                    DisclosureGroup("查看原始数据") {
+                    DisclosureGroup(i18n.t("mobile.resources.view_raw_json")) {
                         Text(value.prettyPrinted).font(.system(.footnote, design: .monospaced)).textSelection(.enabled)
                     }
                 } else { Text(value.prettyPrinted).font(.system(.footnote, design: .monospaced)).textSelection(.enabled) }
             }
-            .navigationTitle(store.label(ref))
+            .navigationTitle(store.label(ref, using: i18n))
             .task(id: store.protocolReady) {
                 guard store.protocolReady else { return }
                 do { value = try await store.read(ref); error = nil }
@@ -128,6 +130,7 @@ struct SummonReferenceView: View {
 
 struct SummonFileView: View {
     @Environment(SummonStore.self) private var store
+    @Environment(\.summonI18n) private var i18n
     let ref: SummonReference
     var room: SummonReference? = nil
     @State private var value = SummonJSONValue.null
@@ -142,21 +145,27 @@ struct SummonFileView: View {
     var body: some View {
         List {
             if let error { InlineError(message: error) }
-            if let path = value["path"].string { LabeledContent("文件", value: path) }
+            if let path = value["path"].string { LabeledContent(i18n.t("composer.attach_file"), value: path) }
             if let revision = value["revision"].int {
                 let latest = value["latest_revision"].int ?? revision
-                LabeledContent("版本", value: revision == latest ? "v\(revision)" : "v\(revision)（历史版本 · 最新 v\(latest)）")
+                LabeledContent(
+                    i18n.t("mobile.resources.revision_label"),
+                    value: revision == latest ? "v\(revision)" : i18n.t("mobile.resources.revision_historical", ["rev": String(revision), "latest": String(latest)])
+                )
             }
             if let spaceKind = value["space"]["kind"].string {
-                LabeledContent("适用范围", value: spaceKind == "bot" ? "私有记忆/资料" : (spaceKind == "room" ? "本群共享资料" : spaceKind))
+                LabeledContent(
+                    i18n.t("mobile.resources.scope_label"),
+                    value: spaceKind == "bot" ? i18n.t("mobile.resources.scope_private") : (spaceKind == "room" ? i18n.t("mobile.resources.scope_room_shared") : spaceKind)
+                )
             }
             let revisions = value["revisions"].array ?? []
             if revisions.count > 1 {
-                Section("版本历史") {
+                Section(i18n.t("mobile.resources.revision_history")) {
                     ForEach(revisions, id: \.prettyPrinted) { rev in
                         if let r = rev["revision"].int {
                             let latest = value["latest_revision"].int ?? value["revision"].int ?? r
-                            Button(r == latest ? "v\(r)（当前正式版）" : "v\(r)（历史版本）") {
+                            Button(i18n.t(r == latest ? "mobile.resources.revision_current_btn" : "mobile.resources.revision_hist_btn", ["rev": String(r)])) {
                                 selectedRevision = (r == latest) ? nil : r
                                 Task { await load() }
                             }.disabled(busy || r == value["revision"].int)
@@ -166,39 +175,39 @@ struct SummonFileView: View {
             }
             let rawSources = value["sources"].array ?? []
             if !rawSources.isEmpty {
-                Section("来源") {
+                Section(i18n.t("mobile.resources.sources_section")) {
                     ForEach(rawSources, id: \.prettyPrinted) { src in
                         if src["access"].string == "redacted" {
-                            Text("受限来源（\(String(src["id"].stringValue.prefix(8)))）").foregroundStyle(.secondary)
+                            Text(i18n.t("mobile.resources.restricted_source", ["id": String(src["id"].stringValue.prefix(8))])).foregroundStyle(.secondary)
                         } else if let sref = SummonReference(src) {
-                            NavigationLink(store.label(sref)) { SummonReferenceView(ref: sref) }
+                            NavigationLink(store.label(sref, using: i18n)) { SummonReferenceView(ref: sref) }
                         }
                     }
                 }
             }
             if !text.isEmpty { Text(text).textSelection(.enabled) }
-            if value["content_status"].string == "unavailable" { Text("正文不可用").foregroundStyle(.secondary) }
-            if cursor != nil { Button("读取后续正文") { Task { await load(append: true) } }.disabled(busy) }
+            if value["content_status"].string == "unavailable" { Text(i18n.t("mobile.resources.content_unavailable")).foregroundStyle(.secondary) }
+            if cursor != nil { Button(i18n.t("mobile.resources.read_more_content")) { Task { await load(append: true) } }.disabled(busy) }
             if value["url"].string != nil {
-                Button("下载文件", systemImage: "arrow.down.circle") {
+                Button(i18n.t("chat.download_file"), systemImage: "arrow.down.circle") {
                     Task {
                         busy = true; defer { busy = false }
                         do {
                             if value["url"].string?.hasPrefix("/api/attachments/") == true {
-                                let attachment = SummonAttachment(id: ref.id, name: value["name"].string ?? "附件",
+                                let attachment = SummonAttachment(id: ref.id, name: value["name"].string ?? i18n.t("mobile.chat.attachment_default_name"),
                                                                   mimeType: value["mimeType"].string)
                                 preview = try await store.attachmentFileURL(attachment)
-                            } else { preview = try await store.downloadFile(id: ref.id, name: value["name"].string ?? "资料", revision: selectedRevision) }
+                            } else { preview = try await store.downloadFile(id: ref.id, name: value["name"].string ?? i18n.t("room.tab.library"), revision: selectedRevision) }
                         } catch { self.error = error.localizedDescription }
                     }
                 }.disabled(busy || !store.protocolReady)
             }
             if cursor == nil && value["path"].string != nil && value["content"].string != nil {
-                Button("编辑资料", systemImage: "pencil") { editor = true }.disabled(busy || !store.protocolReady)
+                Button(i18n.t("mobile.resources.edit_file"), systemImage: "pencil") { editor = true }.disabled(busy || !store.protocolReady)
             }
             if let room, let record = store.room(id: room.id) {
                 let pinned = record.pins?.contains(ref) == true
-                Button(pinned ? "取消置顶" : "在群里置顶", systemImage: "pin") {
+                Button(i18n.t(pinned ? "room.unpin" : "mobile.resources.pin_in_group"), systemImage: "pin") {
                     Task {
                         do { try await store.setPin(ref, in: record, remove: pinned) }
                         catch { self.error = error.localizedDescription }
@@ -206,7 +215,7 @@ struct SummonFileView: View {
                 }.disabled(busy || !store.protocolReady)
             }
         }
-        .navigationTitle(value["name"].string ?? "资料")
+        .navigationTitle(value["name"].string ?? i18n.t("room.tab.library"))
         .quickLookPreview($preview)
         .task(id: store.protocolReady) { if store.protocolReady { await load() } }
         .refreshable { await load() }
@@ -227,7 +236,7 @@ struct SummonFileView: View {
             let base = ref.path ?? "/api/files/\(SummonAPIClient.component(ref.id))"
             let page = try await store.request(path: queryItems.isEmpty ? base : base + "?" + queryItems.joined(separator: "&"))
             if append && page["revision"].int != previousRevision {
-                throw SummonAPIError.http(409, "资料已修订，请刷新后读取。")
+                throw SummonAPIError.http(409, i18n.t("mobile.resources.err_file_revised"))
             }
             value = page; cursor = page["next_cursor"].string
             text = (append ? text : "") + (page["content"].string ?? "")

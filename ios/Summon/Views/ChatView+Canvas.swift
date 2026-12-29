@@ -53,7 +53,7 @@ extension ChatView {
             } label: {
                 Color.clear.contentShape(Capsule())
             }
-            .accessibilityLabel("打开画布")
+            .accessibilityLabel(i18n.t("mobile.canvas.open_a11y"))
         }
     }
 
@@ -61,9 +61,9 @@ extension ChatView {
     var canvasSettings: some View {
         if supportsRoomCanvas {
             VStack(alignment: .leading, spacing: 12) {
-                Text("画布").summonFont(.subheadline, weight: .semibold)
+                Text(i18n.t("room.canvas")).summonFont(.subheadline, weight: .semibold)
                 if !canvasController.catalogChecked || canvasController.catalogError != nil {
-                    Button(canvasController.catalogLoading ? "正在检查画布…" : "重新检查画布") {
+                    Button(canvasController.catalogLoading ? i18n.t("mobile.canvas.checking") : i18n.t("mobile.canvas.recheck")) {
                         canvasController.probe(store: store, force: true)
                     }
                     .disabled(canvasController.catalogLoading || !store.protocolReady)
@@ -72,7 +72,7 @@ extension ChatView {
                     showDetails = false
                     beginCanvasDesignFromHost()
                 } label: {
-                    Label(canvasController.hasCanvasFiles ? "改页面" : "让 AI 定制画布", systemImage: "pencil")
+                    Label(canvasController.hasCanvasFiles ? i18n.t("mobile.canvas.edit_page") : i18n.t("mobile.canvas.customize_ai"), systemImage: "pencil")
                 }
                 .disabled(!canvasController.canDesign(store))
                 if canvasController.confirmedEmpty {
@@ -80,7 +80,7 @@ extension ChatView {
                         showDetails = false
                         canvasController.applyWorkbenchTemplate(store: store)
                     } label: {
-                        Label("套用工作台模板", systemImage: "square.stack.3d.up")
+                        Label(i18n.t("mobile.canvas.apply_workbench"), systemImage: "square.stack.3d.up")
                     }
                     .disabled(!canvasController.canDesign(store) || canvasController.catalogLoading || room?.room_workspace?.write == false)
                 }
@@ -102,25 +102,25 @@ extension ChatView {
                 guard canAct() else { return }
                 canvasController.reloadCanvas(store: store)
             } label: {
-                Label("重新加载", systemImage: "arrow.clockwise")
+                Label(i18n.t("update.reload_web"), systemImage: "arrow.clockwise")
             }
             .disabled(canvasController.reloadPending || canvasController.mountLoading)
             Button {
                 guard canAct() else { return }
                 showDetails = true
             } label: {
-                Label("群聊设置", systemImage: "slider.horizontal.3")
+                Label(i18n.t("mobile.canvas.group_settings"), systemImage: "slider.horizontal.3")
             }
             Button {
                 guard canAct() else { return }
                 canvasController.toggleHomePreference(store: store)
             } label: {
-                Label(isHome ? "取消设为首页" : "设置成首页", systemImage: isHome ? "pin.slash" : "pin")
+                Label(isHome ? i18n.t("mobile.canvas.unset_home") : i18n.t("mobile.canvas.set_home"), systemImage: isHome ? "pin.slash" : "pin")
             }
         } label: {
             Color.clear.contentShape(Capsule())
         }
-        .accessibilityLabel("画布选项")
+        .accessibilityLabel(i18n.t("mobile.canvas.options_a11y"))
     }
 
     @ViewBuilder
@@ -179,24 +179,24 @@ extension ChatView {
                         .padding(4)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("关闭提示")
+                .accessibilityLabel(i18n.t("mobile.canvas.dismiss_notice_a11y"))
             }
             HStack(spacing: 8) {
-                Button("重试") {
+                Button(i18n.t("common.retry")) {
                     canvasController.openCanvas(store: store, file: canvasController.activeFile, fresh: true, isDark: canvasIsDark, navigate: true)
                 }
                 .summonFont(.caption, weight: .medium)
                 .buttonStyle(.bordered)
 
                 if !fileHist.isEmpty {
-                    Button("回滚上一版") {
+                    Button(i18n.t("mobile.canvas.rollback_prev")) {
                         canvasController.rollbackLatest(store: store)
                     }
                     .summonFont(.caption, weight: .medium)
                     .buttonStyle(.bordered)
                 }
 
-                Button("改页面") {
+                Button(i18n.t("mobile.canvas.edit_page")) {
                     beginCanvasDesignFromHost()
                 }
                 .summonFont(.caption, weight: .medium)
@@ -214,11 +214,11 @@ extension ChatView {
             Image(systemName: "sparkles")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(SummonTheme.ok)
-            Text("画布已有新版本")
+            Text(i18n.t("mobile.canvas.new_version_ready"))
                 .summonFont(.caption, weight: .medium)
                 .foregroundStyle(.primary)
             Spacer(minLength: 4)
-            Button("重新加载") {
+            Button(i18n.t("update.reload_web")) {
                 canvasController.reloadCanvas(store: store)
             }
             .disabled(canvasController.reloadPending || canvasController.mountLoading)
@@ -235,7 +235,7 @@ extension ChatView {
                     .padding(4)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("忽略更新")
+            .accessibilityLabel(i18n.t("mobile.canvas.ignore_update_a11y"))
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -248,7 +248,7 @@ extension ChatView {
         let trimmedText = pending.text.trimmingCharacters(in: .whitespacesAndNewlines)
         let isLong = trimmedText.count > 120 || trimmedText.components(separatedBy: "\n").count > 3
         VStack(alignment: .leading, spacing: 8) {
-            Text("画布请求定向发给 @\(pending.targetName)")
+            Text(i18n.t("mobile.protect.canvas_send.heading", ["name": pending.targetName]))
                 .summonFont(.caption, weight: .semibold)
                 .foregroundStyle(.primary)
             if isLong {
@@ -269,7 +269,7 @@ extension ChatView {
                             .lineLimit(3)
                             .truncationMode(.tail)
                     }
-                    Button(canvasSendExpanded ? "收起全文" : "展开全文") {
+                    Button(canvasSendExpanded ? i18n.t("mobile.canvas.collapse_full_text") : i18n.t("mobile.canvas.expand_full_text")) {
                         canvasSendExpanded.toggle()
                     }
                     .summonFont(.caption2, weight: .medium)
@@ -282,7 +282,7 @@ extension ChatView {
                     .foregroundStyle(.secondary)
             }
             HStack(spacing: 8) {
-                Button("确认发送") {
+                Button(i18n.t("mobile.protect.canvas_send.confirm")) {
                     canvasSendExpanded = false
                     canvasController.confirmPendingSend(store: store, pending: pending)
                 }
@@ -290,7 +290,7 @@ extension ChatView {
                 .buttonStyle(.borderedProminent)
                 .tint(SummonTheme.ok)
 
-                Button("填到输入框") {
+                Button(i18n.t("mobile.protect.canvas_send.prefill")) {
                     canvasSendExpanded = false
                     canvasController.prefillPendingSend(store: store, pending: pending) {
                         revealChatFromCanvas()
@@ -299,9 +299,9 @@ extension ChatView {
                 .summonFont(.caption, weight: .medium)
                 .buttonStyle(.bordered)
 
-                Button("取消") {
+                Button(i18n.t("mobile.protect.canvas_send.cancel")) {
                     canvasSendExpanded = false
-                    if canvasController.pendingSend === pending { canvasController.clearPendingSend(reason: "用户已取消发送") }
+                    if canvasController.pendingSend === pending { canvasController.clearPendingSend(reason: i18n.t("mobile.canvas.rpc_cancelled_user")) }
                 }
                 .summonFont(.caption, weight: .medium)
                 .buttonStyle(.bordered)
@@ -315,14 +315,14 @@ extension ChatView {
 
     var canvasSplitChatHeader: some View {
         HStack(spacing: 8) {
-            Text("群聊")
+            Text(i18n.t("room.groups"))
                 .summonFont(.caption, weight: .semibold)
                 .foregroundStyle(.secondary)
             Spacer()
             Button {
                 canvasController.setSplitCollapsed(true, store: store)
             } label: {
-                Label("收起", systemImage: "arrow.right.to.line")
+                Label(i18n.t("common.collapse"), systemImage: "arrow.right.to.line")
                     .summonFont(.caption, weight: .medium)
             }
             .buttonStyle(.plain)
@@ -371,7 +371,7 @@ extension ChatView {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("展开群聊栏")
+                .accessibilityLabel(i18n.t("mobile.canvas.expand_chat_pane_a11y"))
             }
         }
         .background(SummonTheme.background)
@@ -488,19 +488,20 @@ extension ChatView {
 
 struct CanvasComposerContextChips: View {
     @Environment(SummonStore.self) private var store
+    @Environment(\.summonI18n) private var i18n
     let roomID: String
 
     var body: some View {
         if let design = store.canvasDesignModes[roomID] {
-            let recipient = design.leadID.map { "@\(store.name(for: $0))" } ?? "主对话"
+            let recipient = design.leadID.map { "@\(store.name(for: $0))" } ?? i18n.t("mobile.canvas.lead_fallback")
             HStack(spacing: 6) {
-                Text("改页面")
+                Text(i18n.t("mobile.canvas.edit_page"))
                     .summonFont(.caption2, weight: .semibold)
                     .foregroundStyle(SummonTheme.ok)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
                     .background(SummonTheme.ok.opacity(0.14), in: Capsule())
-                Text("调整 canvas/\(design.file) · 定向交给 \(recipient)")
+                Text(i18n.t("mobile.canvas.design_target", ["file": design.file, "recipient": recipient]))
                     .summonFont(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -513,7 +514,7 @@ struct CanvasComposerContextChips: View {
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("退出改页面模式")
+                .accessibilityLabel(i18n.t("mobile.canvas.exit_design_a11y"))
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
@@ -522,13 +523,13 @@ struct CanvasComposerContextChips: View {
             .padding(.horizontal, 3)
         } else if let prefill = store.canvasPrefills[roomID] {
             HStack(spacing: 6) {
-                Text("画布指令")
+                Text(i18n.t("mobile.canvas.prefill_badge"))
                     .summonFont(.caption2, weight: .semibold)
                     .foregroundStyle(SummonTheme.ok)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
                     .background(SummonTheme.ok.opacity(0.14), in: Capsule())
-                Text("定向发给 @\(prefill.targetName)（不串用原草稿）")
+                Text(i18n.t("mobile.canvas.prefill_target", ["name": prefill.targetName]))
                     .summonFont(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -541,7 +542,7 @@ struct CanvasComposerContextChips: View {
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("取消画布预填并恢复原草稿")
+                .accessibilityLabel(i18n.t("mobile.canvas.cancel_prefill_a11y"))
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 6)

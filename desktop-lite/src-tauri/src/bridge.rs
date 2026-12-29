@@ -7,7 +7,7 @@ use std::{
 };
 
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
-use http_body_util::{combinators::UnsyncBoxBody, BodyExt, Full};
+use http_body_util::{combinators::UnsyncBoxBody, BodyExt, Full, Limited};
 use hyper::{
     body::{Bytes, Incoming},
     header::{self, HeaderValue},
@@ -20,8 +20,15 @@ use percent_encoding::percent_decode_str;
 use socket2::{Domain, Socket, Type};
 use subtle::ConstantTimeEq;
 use tauri::{Assets, Url, Wry};
+use tokio::time::timeout;
 
-use crate::{hub, updates::Updater};
+use crate::{
+    hub,
+    language::{
+        ensure_no_duplicate_json_keys, LanguageError, LanguageStore, SaveLanguageRequest,
+    },
+    updates::Updater,
+};
 
 const ADDRESS: &str = "127.0.0.1:43871";
 pub const ORIGIN: &str = "http://127.0.0.1:43871";
@@ -33,7 +40,7 @@ pub type Reply = Response<Body>;
 
 pub fn random_key() -> Result<String, &'static str> {
     let mut bytes = [0; 32];
-    getrandom::fill(&mut bytes).map_err(|_| "无法创建 Lite 窗口授权。")?;
+    getrandom::fill(&mut bytes).map_err(|_| "desktop.lite.window_auth_error")?;
     Ok(URL_SAFE_NO_PAD.encode(bytes))
 }
 
@@ -103,19 +110,27 @@ pub struct Bridge {
     secret: String,
     hub: hub::Hub,
     updater: Arc<Updater>,
+    language: Arc<LanguageStore>,
 }
 
 impl Bridge {
-    pub fn new(assets: Box<dyn Assets<Wry>>, bootstrap: String, updater: Arc<Updater>) -> Result<Self, &'static str> {
+    pub fn new(
+        assets: Box<dyn Assets<Wry>>,
+        bootstrap: String,
+        updater: Arc<Updater>,
+        language: Arc<LanguageStore>,
+    ) -> Result<Self, &'static str> {
         if !assets.iter().any(|(name, _)| name == "/index.html") {
-            return Err("安装包缺少 Lite 前端。");
+            return Err("desktop.lite.missing_frontend");
         }
+        let hub = hub::Hub::new(language.clone())?;
         Ok(Self {
             assets,
             bootstrap: Mutex::new(Some(bootstrap)),
             secret: random_key()?,
-            hub: hub::Hub::new()?,
+            hub,
             updater,
+            language,
         })
     }
 
@@ -190,11 +205,21 @@ impl Bridge {
         let mut reply = if is_canvas_frame_request(&request) {
             self.canvas_frame()
         } else if !self.authorized(&request) {
-            error(StatusCode::FORBIDDEN, "forbidden", "仅允许 Lite 窗口访问")
+            error(
+                StatusCode::FORBIDDEN,
+                "forbidden",
+                &self.language.t("desktop.lite.forbidden_window"),
+            )
         } else if !valid_path(path) {
-            error(StatusCode::BAD_REQUEST, "invalid_path", "路径无效")
+            error(
+                StatusCode::BAD_REQUEST,
+                "invalid_path",
+                &self.language.t("desktop.lite.invalid_path"),
+            )
         } else if path == "/lite/open-link" {
-            open_message_link(&request).await
+            open_message_link(&self.language, &request).await
+        } else if path == "/lite/language" {
+            self.handle_language(request).await
         } else if path.starts_with("/lite/update/") {
             // All operations, including status, require the exchanged window session,
             // an explicit same-origin fetch, and an empty body. Never proxy this namespace.
@@ -208,17 +233,30 @@ impl Bridge {
                 || headers.contains_key(header::TRANSFER_ENCODING)
                 || !hyper::body::Body::is_end_stream(request.body())
             {
-                error(StatusCode::FORBIDDEN, "forbidden", "仅允许 Lite 窗口直接操作本机更新")
+                error(
+                    StatusCode::FORBIDDEN,
+                    "forbidden",
+                    &self.language.t("desktop.lite.forbidden_update"),
+                )
             } else {
                 self.updater.handle(path)
             }
         } else if path.starts_with("/hub/") || path.starts_with("/nodes/") {
             self.hub.forward(request).await
         } else if matches!(*request.method(), Method::GET | Method::HEAD) {
-            self.asset(path)
-                .unwrap_or_else(|| error(StatusCode::NOT_FOUND, "not_found", "资源不存在"))
+            self.asset(path).unwrap_or_else(|| {
+                error(
+                    StatusCode::NOT_FOUND,
+                    "not_found",
+                    &self.language.t("desktop.lite.asset_not_found"),
+                )
+            })
         } else {
-            error(StatusCode::NOT_FOUND, "not_found", "路径不存在")
+            error(
+                StatusCode::NOT_FOUND,
+                "not_found",
+                &self.language.t("desktop.lite.route_not_found"),
+            )
         };
         let headers = reply.headers_mut();
         headers.insert(
@@ -275,16 +313,27 @@ impl Bridge {
         if path.starts_with("/api/") || path.contains('%') {
             return None;
         }
-        let mime = match path.rsplit_once('.')?.1 {
-            "js" | "mjs" => "text/javascript; charset=utf-8",
-            "css" => "text/css; charset=utf-8",
-            "png" => "image/png",
-            "jpg" | "jpeg" => "image/jpeg",
-            "webp" => "image/webp",
-            "svg" => "image/svg+xml",
-            "woff2" => "font/woff2",
-            "txt" => "text/plain; charset=utf-8",
-            _ => return None,
+        let mime = if matches!(
+            path,
+            "/i18n/meta.json"
+                | "/i18n/common.json"
+                | "/i18n/web.json"
+                | "/i18n/desktop.json"
+                | "/i18n/mobile.json"
+        ) {
+            "application/json; charset=utf-8"
+        } else {
+            match path.rsplit_once('.')?.1 {
+                "js" | "mjs" => "text/javascript; charset=utf-8",
+                "css" => "text/css; charset=utf-8",
+                "png" => "image/png",
+                "jpg" | "jpeg" => "image/jpeg",
+                "webp" => "image/webp",
+                "svg" => "image/svg+xml",
+                "woff2" => "font/woff2",
+                "txt" => "text/plain; charset=utf-8",
+                _ => return None,
+            }
         };
         let bytes = self.assets.get(&path.into())?;
         Response::builder()
@@ -316,6 +365,139 @@ form-action 'none'; frame-ancestors 'self'";
             .body(full(CANVAS_FRAME_HTML))
             .unwrap()
     }
+
+    async fn handle_language(&self, request: Request<Incoming>) -> Reply {
+        let headers = request.headers();
+        if headers.get("sec-fetch-site").is_some_and(|v| v != "same-origin")
+            || headers.get("sec-fetch-dest").is_some_and(|v| v != "empty")
+        {
+            return error(
+                StatusCode::FORBIDDEN,
+                "forbidden",
+                &self.language.t("desktop.lite.forbidden_language"),
+            );
+        }
+        match *request.method() {
+            Method::GET => {
+                if headers.contains_key(header::TRANSFER_ENCODING)
+                    || !hyper::body::Body::is_end_stream(request.body())
+                {
+                    return error(
+                        StatusCode::BAD_REQUEST,
+                        "invalid_request",
+                        &self.language.t("desktop.lite.invalid_query"),
+                    );
+                }
+                let Ok(scope) = parse_language_scope_query(request.uri().query()) else {
+                    return error(
+                        StatusCode::BAD_REQUEST,
+                        "invalid_query",
+                        &self.language.t("desktop.lite.invalid_query"),
+                    );
+                };
+                match self.language.read_language(scope.as_deref(), true) {
+                    Ok(snapshot) => json_reply(StatusCode::OK, &snapshot),
+                    Err(err) => language_error_reply(&self.language, err),
+                }
+            }
+            Method::POST => {
+                if request.uri().query().is_some()
+                    || headers.get_all(header::ORIGIN).iter().count() != 1
+                    || headers[header::ORIGIN] != ORIGIN
+                    || headers.get_all("x-summon-lite-language").iter().count() != 1
+                    || headers["x-summon-lite-language"] != "1"
+                {
+                    return error(
+                        StatusCode::FORBIDDEN,
+                        "forbidden",
+                        &self.language.t("desktop.lite.forbidden_language"),
+                    );
+                }
+                let read = Limited::new(request.into_body(), 4 * 1024 * 1024).collect();
+                let Ok(Ok(collected)) = timeout(Duration::from_secs(10), read).await else {
+                    return error(
+                        StatusCode::PAYLOAD_TOO_LARGE,
+                        "request_too_large",
+                        &self.language.t("desktop.lite.request_too_large"),
+                    );
+                };
+                let bytes = collected.to_bytes();
+                let Ok(raw_json) = std::str::from_utf8(&bytes) else {
+                    return error(
+                        StatusCode::BAD_REQUEST,
+                        "invalid_utf8",
+                        &self.language.t("desktop.lite.invalid_json"),
+                    );
+                };
+                if ensure_no_duplicate_json_keys(raw_json).is_err() {
+                    return error(
+                        StatusCode::BAD_REQUEST,
+                        "invalid_json",
+                        &self.language.t("desktop.lang_invalid"),
+                    );
+                }
+                let Ok(payload) = serde_json::from_str::<SaveLanguageRequest>(raw_json) else {
+                    return error(
+                        StatusCode::BAD_REQUEST,
+                        "invalid_json",
+                        &self.language.t("desktop.lite.invalid_json"),
+                    );
+                };
+                match self.language.save_language(payload) {
+                    Ok(snapshot) => json_reply(StatusCode::OK, &snapshot),
+                    Err(err) => language_error_reply(&self.language, err),
+                }
+            }
+            _ => error(
+                StatusCode::METHOD_NOT_ALLOWED,
+                "method_not_allowed",
+                &self.language.t("desktop.lite.method_not_allowed"),
+            ),
+        }
+    }
+}
+
+fn json_reply(status: StatusCode, value: &impl serde::Serialize) -> Reply {
+    let body = serde_json::to_string(value).unwrap_or_else(|_| "{}".to_string());
+    Response::builder()
+        .status(status)
+        .header(header::CONTENT_TYPE, "application/json; charset=utf-8")
+        .body(full(body))
+        .unwrap()
+}
+
+fn language_error_reply(language: &LanguageStore, err: LanguageError) -> Reply {
+    let status = match err {
+        LanguageError::EpochConflict => StatusCode::CONFLICT,
+        LanguageError::Storage => StatusCode::INTERNAL_SERVER_ERROR,
+        LanguageError::InvalidScope
+        | LanguageError::UnauthenticatedPersonalPack
+        | LanguageError::InvalidMode
+        | LanguageError::InvalidLocale
+        | LanguageError::InvalidPack => StatusCode::BAD_REQUEST,
+    };
+    error(status, err.code(), &language.t(err.message_key()))
+}
+
+fn parse_language_scope_query(query: Option<&str>) -> Result<Option<String>, ()> {
+    let Some(query) = query else {
+        return Ok(None);
+    };
+    if query.is_empty() {
+        return Ok(None);
+    }
+    let mut scope: Option<String> = None;
+    for pair in query.split('&') {
+        let Some((key, val)) = pair.split_once('=') else {
+            return Err(());
+        };
+        if key != "scope" || scope.is_some() {
+            return Err(());
+        }
+        let decoded = percent_decode_str(val).decode_utf8().map_err(|_| ())?;
+        scope = Some(decoded.into_owned());
+    }
+    Ok(scope)
 }
 
 // Sandboxed iframes without allow-same-origin have an opaque origin, so WebView2 / WKWebView
@@ -341,7 +523,7 @@ fn is_canvas_frame_request(request: &Request<Incoming>) -> bool {
             .map_or(true, |v| v == "navigate")
 }
 
-async fn open_message_link(request: &Request<Incoming>) -> Reply {
+async fn open_message_link(language: &LanguageStore, request: &Request<Incoming>) -> Reply {
     // authorized() already requires the window cookie and matching Origin.
     // No proxy, WebView navigation, arbitrary scheme or file path is involved.
     let headers = request.headers();
@@ -353,7 +535,11 @@ async fn open_message_link(request: &Request<Incoming>) -> Reply {
         || headers.contains_key(header::TRANSFER_ENCODING)
         || !hyper::body::Body::is_end_stream(request.body())
     {
-        return error(StatusCode::FORBIDDEN, "forbidden", "仅允许 Lite 窗口打开链接");
+        return error(
+            StatusCode::FORBIDDEN,
+            "forbidden",
+            &language.t("desktop.lite.forbidden_link"),
+        );
     }
     let url = headers["x-summon-lite-link"]
         .to_str()
@@ -368,11 +554,22 @@ async fn open_message_link(request: &Request<Incoming>) -> Reply {
                 })
         });
     let Some(url) = url else {
-        return error(StatusCode::BAD_REQUEST, "invalid_link", "无法打开此链接");
+        return error(
+            StatusCode::BAD_REQUEST,
+            "invalid_link",
+            &language.t("desktop.lite.invalid_link"),
+        );
     };
     match tokio::task::spawn_blocking(move || open::that_detached(url.as_str())).await {
-        Ok(Ok(())) => Response::builder().status(StatusCode::NO_CONTENT).body(full("")).unwrap(),
-        _ => error(StatusCode::BAD_GATEWAY, "open_failed", "无法启动系统浏览器"),
+        Ok(Ok(())) => Response::builder()
+            .status(StatusCode::NO_CONTENT)
+            .body(full(""))
+            .unwrap(),
+        _ => error(
+            StatusCode::BAD_GATEWAY,
+            "open_failed",
+            &language.t("desktop.lite.browser_open_failed"),
+        ),
     }
 }
 

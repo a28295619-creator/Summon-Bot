@@ -260,7 +260,7 @@ internal object SummonMarkdown {
                     val dest = parseLinkDestination(text, closeBracket + 1)
                     if (dest != null) {
                         val alt = text.substring(i + 2, closeBracket).trim()
-                        out.append(alt.ifEmpty { "[图片]" })
+                        out.append(alt.ifEmpty { tr("mobile.chat.image_bracket") })
                         i = dest.endIdx + 1
                         continue
                     }

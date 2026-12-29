@@ -2,6 +2,7 @@ import { activeNodeId, roomById, isSummonHubRoom, isArchivedRoom, ui } from '../
 import { cacheKeyOf, catalogCache, viewModeByRoom, activeMounts } from './canvas-state.js';
 import { roomWorkspaceIdOf, listAllWorkspaceDir } from './canvas-files.js';
 import { render } from '../commands.js';
+import { t } from '../i18n.js';
 
 const HOME_PREF_PREFIX = 'summon:canvas-home:v1:';
 const SESSION_VIEW_PREFIX = 'summon:canvas-session-view:v1:';
@@ -133,7 +134,7 @@ export function getRoomCanvasViewState(roomId, nodeId = activeNodeId()) {
       if (sentinel && sentinel.state === 'mounting' && sentinel.file === targetFile) {
         writeBootSentinel(roomId, null, nodeId);
         writeSessionView(roomId, { mode: 'chat', file: targetFile }, nodeId);
-        current = { mode: 'chat', file: targetFile, crashNotice: `上次加载画布「${targetFile}」时异常中断，已自动安全打开群聊。` };
+        current = { mode: 'chat', file: targetFile, crashNotice: t('web.canvas.boot_crash_notice', { file: targetFile }) };
       } else {
         current = { mode: 'canvas', file: targetFile };
       }
@@ -278,7 +279,7 @@ export async function probeRoomCanvas(room, { force = false, nodeId = activeNode
     } else {
       // Transient failure (e.g. runtime restart / 502 / 503 / timeout): preserve any known files
       // and do not mark checkedAt healthy; retry automatically while the room stays active.
-      entry.error = error?.message || '探测画布失败';
+      entry.error = error?.message || t('web.canvas.err_probe_failed');
       entry.failedAt = Date.now();
       if (ui.roomId === room.id && activeNodeId() === nodeId && !retryTimers.has(key)) {
         const timer = setTimeout(() => {

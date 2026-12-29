@@ -1,5 +1,6 @@
 import { render } from './commands.js';
 import { esc, formatTime, icon } from './dom.js';
+import { t } from './i18n.js';
 import { botAvatar, face, nameOf } from './identity.js';
 import { richText } from './message-parts.js';
 import { ui } from './state.js';
@@ -95,7 +96,7 @@ export function resolveMessageAcks(message, timeline, ctx = null) {
   for (const item of message.acks || []) {
     if (!item?.botId || seen.has(item.botId)) continue;
     seen.add(item.botId);
-    candidates.push({ botId: item.botId, label: item.label || '收到', at: parseTimestampMs(item.at) });
+    candidates.push({ botId: item.botId, label: item.label || t('web.timeline.ack_received'), at: parseTimestampMs(item.at) });
   }
   const mentions = message.mentions || [];
   if (mentions.length && !message._delivery) {
@@ -110,7 +111,7 @@ export function resolveMessageAcks(message, timeline, ctx = null) {
         : ([...timeline].reverse().find(m => !m._delivery && (m.mentions || []).includes(botId))?.id === message.id);
       if (isLatest) {
         seen.add(botId);
-        candidates.push({ botId, label: '收到', at: 0 });
+        candidates.push({ botId, label: t('web.timeline.ack_received'), at: 0 });
       }
     }
   }
@@ -134,7 +135,7 @@ export function resolveMessageAcks(message, timeline, ctx = null) {
 export function renderMessageAcks(message, timeline, ctx = null) {
   const acks = resolveMessageAcks(message, timeline, ctx);
   if (!acks.length) return '';
-  return `<div class="message-acks" aria-label="快捷确认">${acks.map(ack => {
+  return `<div class="message-acks" aria-label="${esc(t('web.timeline.acks_a11y'))}">${acks.map(ack => {
     const appearance = botAvatar(ack.botId);
     return `<span class="message-ack-pill ${ack.fresh ? 'is-fresh' : ''}" style="--ack-color:${esc(appearance.color || 'var(--ok)')}">
       <span class="message-ack-badge">${icon('check', 11)}<span>${esc(ack.label)}</span></span>

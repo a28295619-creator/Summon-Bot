@@ -21,10 +21,10 @@ internal fun ModelThinkingField(
 ) {
     val levels = suggestions?.mapNotNull { it.string } ?: listOf("minimal", "low", "medium", "high", "xhigh", "max")
     val choices = listOf("" to defaultLabel) + (listOf("off") + levels).filter { it.isNotEmpty() }.distinct()
-        .map { it to if (it == "off") "关闭思考" else it }
+        .map { it to if (it == "off") tr("mobile.models.thinking_off") else it }
     OutlinedTextField(value = value, onValueChange = onChange, label = { Text(label) }, placeholder = { Text(defaultLabel) },
         singleLine = true, enabled = enabled, modifier = Modifier.fillMaxWidth())
-    ModelChoice("选择档位", value, choices, enabled = enabled, onSelect = onChange)
+    ModelChoice(tr("android.models.tier"), value, choices, enabled = enabled, onSelect = onChange)
 }
 
 private class ApiFields(entry: SummonJson) {
@@ -66,20 +66,20 @@ private class ApiFields(entry: SummonJson) {
                 payload["thinkingLevel"] = fields["thinkingLevel"]?.stringValue?.trim()?.takeIf { it.isNotEmpty() }
                     ?.let { SummonJson.Str(it) } ?: SummonJson.Null
                 onSave(SummonJson.Obj(payload))
-            }) { Text(if (busy) "正在保存…" else if (selected is SummonJson.Obj) "保存" else "保存 API") }
+            }) { Text(if (busy) tr("common.saving") else if (selected is SummonJson.Obj) tr("common.save") else tr("mobile.models.save_api")) }
 
             val id = selected["id"].string
             if (id != null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (selected["configured"].bool == true) {
-                        OutlinedButton(enabled = !busy, onClick = onTest) { Text("测试连通") }
+                        OutlinedButton(enabled = !busy, onClick = onTest) { Text(tr("models.test_connection")) }
                     }
                     val isDefault = selected["active"].bool == true
                     OutlinedButton(enabled = !busy, onClick = { onSetDefault(if (isDefault) SummonJson.Null else SummonJson.Str(id)) }) {
-                        Text(if (isDefault) "取消默认" else "设为默认")
+                        Text(if (isDefault) tr("mobile.models.unset_default") else tr("mobile.models.set_default"))
                     }
                     if (!isDefault) {
-                        TextButton(enabled = !busy, onClick = onRemove) { Text("移除", color = palette.warn) }
+                        TextButton(enabled = !busy, onClick = onRemove) { Text(tr("protect.models.remove.trigger"), color = palette.warn) }
                     }
                 }
             }
@@ -103,7 +103,7 @@ private fun ApiFields.Field(title: String, key: String, busy: Boolean, secret: B
 @Composable
 private fun ApiFields.Basics(presets: List<SummonJson>, selected: SummonJson, busy: Boolean) {
     if (presets.isNotEmpty()) {
-        ModelChoice("快速填入预设", fields["provider"]?.stringValue.orEmpty(), presets.map { it["id"].stringValue to if (it["id"].stringValue == "openai-compatible") "自定义" else it["name"].stringValue }, enabled = !busy) { id ->
+        ModelChoice(tr("mobile.models.provider_preset"), fields["provider"]?.stringValue.orEmpty(), presets.map { it["id"].stringValue to if (it["id"].stringValue == "openai-compatible") tr("common.custom") else it["name"].stringValue }, enabled = !busy) { id ->
             val preset = presets.first { it["id"].stringValue == id }
             val next = fields.toMutableMap()
             next["provider"] = preset["id"]
@@ -115,14 +115,14 @@ private fun ApiFields.Basics(presets: List<SummonJson>, selected: SummonJson, bu
             choices = emptyList()
         }
     }
-    Field("名称", "name", busy)
-    ModelChoice("API 格式", fields["api"]?.stringValue.orEmpty(), listOf(
+    Field(tr("common.name"), "name", busy)
+    ModelChoice(tr("mobile.models.api_format"), fields["api"]?.stringValue.orEmpty(), listOf(
         "openai-completions" to "OpenAI Chat Completions",
         "openai-responses" to "OpenAI Responses",
         "anthropic-messages" to "Anthropic Messages",
     ), enabled = !busy) { set("api", SummonJson.Str(it)) }
-    Field("API 地址", "baseUrl", busy)
-    Field(if (selected["configured"].bool == true) "API Key（留空保留）" else "API Key", "apiKey", busy, true)
+    Field(tr("mobile.models.api_base_url"), "baseUrl", busy)
+    Field(if (selected["configured"].bool == true) tr("mobile.models.api_key_keep") else "API Key", "apiKey", busy, true)
 }
 
 @Composable
@@ -131,36 +131,36 @@ private fun ApiFields.Advanced(
     onDiscover: suspend () -> List<SummonJson>,
 ) {
     TextButton(onClick = { advancedOpen = !advancedOpen }) {
-        Text(if (advancedOpen) "收起更多设置" else "更多设置（默认模型、思考深度、免 Key 与余额）")
+        Text(if (advancedOpen) tr("mobile.models.hide_more_settings") else tr("android.models.more"))
     }
     if (advancedOpen) {
-        Field("默认模型 ID（留空自动探测）", "model", busy)
+        Field(tr("mobile.models.default_model_auto"), "model", busy)
         if (selected is SummonJson.Obj) {
             TextButton(enabled = !busy, onClick = { scope.launch { try { choices = onDiscover() } catch (e: Exception) { localError = e.localizedMessage } } }) {
-                Text("拉取模型目录")
+                Text(tr("mobile.models.fetch_catalog"))
             }
         }
         val preset = presets.firstOrNull { it["id"].string == fields["provider"]?.string }
         val modelChoices = (choices + preset?.get("models")?.array.orEmpty()).distinctBy { it["id"].stringValue }
         val model = fields["model"]?.stringValue.orEmpty()
         if (modelChoices.isNotEmpty()) {
-            ModelChoice("选择模型", model, modelChoices.map { it["id"].stringValue to it["name"].stringValue.ifBlank { it["id"].stringValue } }, enabled = !busy) { set("model", SummonJson.Str(it)) }
+            ModelChoice(tr("mobile.models.choose_model"), model, modelChoices.map { it["id"].stringValue to it["name"].stringValue.ifBlank { it["id"].stringValue } }, enabled = !busy) { set("model", SummonJson.Str(it)) }
         }
         val levels = modelChoices.firstOrNull { it["id"].stringValue == model }?.get("thinkingLevels")?.array
             ?: selected["thinkingLevels"].array.takeIf { selected["model"].stringValue == model }
-        ModelThinkingField("默认思考深度", "默认", fields["thinkingLevel"]?.stringValue.orEmpty(), levels, !busy) {
+        ModelThinkingField(tr("android.models.default_thinking"), tr("common.default"), fields["thinkingLevel"]?.stringValue.orEmpty(), levels, !busy) {
             set("thinkingLevel", SummonJson.Str(it))
         }
-        Field("服务商 ID", "provider", busy)
+        Field(tr("mobile.models.provider_id"), "provider", busy)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(checked = fields["allowNoKey"]?.bool == true, onCheckedChange = { set("allowNoKey", SummonJson.Bool(it)) })
-            Text("无需 API Key（本机 Ollama 等）")
+            Text(tr("mobile.models.allow_no_key"))
         }
-        Field("上下文上限（留空默认）", "contextWindow", busy)
-        Field("输出上限（留空默认）", "maxTokens", busy)
-        Field("余额查询路径（可选）", "balancePath", busy)
-        Field("余额 JSON 字段（可选）", "balanceField", busy)
-        Field("余额币种（默认 USD）", "balanceCurrency", busy)
+        Field(tr("android.models.context_limit"), "contextWindow", busy)
+        Field(tr("android.models.output_limit"), "maxTokens", busy)
+        Field(tr("mobile.models.balance_path"), "balancePath", busy)
+        Field(tr("mobile.models.balance_field"), "balanceField", busy)
+        Field(tr("mobile.models.balance_currency"), "balanceCurrency", busy)
     }
 }
 

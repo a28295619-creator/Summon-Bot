@@ -1,6 +1,7 @@
 import { unreadRoomBadge } from '../conversation-list.js';
-import { $, icon } from '../dom.js';
+import { $, esc, icon } from '../dom.js';
 import { collectRoomPendingActions } from '../execution-prompts.js';
+import { t } from '../i18n.js';
 import { activeNodeId } from '../state.js';
 
 const SPLIT_WIDTH_KEY = 'summon:canvas-chat-width:v1';
@@ -67,15 +68,15 @@ export function renderCanvasChatFab(room) {
   const unreadHtml = unreadRoomBadge(room);
   const pendingCount = collectRoomPendingActions(room).length;
   const badgeHtml = unreadHtml || (pendingCount
-    ? `<span class="canvas-fab-pending-dot" title="有 ${pendingCount} 项待决定" aria-label="有待决定"></span>`
+    ? `<span class="canvas-fab-pending-dot" title="${esc(t('web.canvas.fab_pending_count', { count: pendingCount }))}" aria-label="${esc(t('web.canvas.fab_pending_a11y'))}"></span>`
     : '');
-  return `<div class="canvas-chat-fab" role="region" aria-label="画布对话快捷栏">
-    <button type="button" class="canvas-chat-fab-main" data-action="canvas-chat-expand" title="展开右侧群聊与指令栏">
-      ${icon('chat', 15)}<span>展开对话</span>${badgeHtml}
+  return `<div class="canvas-chat-fab" role="region" aria-label="${esc(t('web.canvas.fab_region_a11y'))}">
+    <button type="button" class="canvas-chat-fab-main" data-action="canvas-chat-expand" title="${esc(t('web.canvas.fab_expand_title'))}">
+      ${icon('chat', 15)}<span>${esc(t('web.canvas.fab_expand'))}</span>${badgeHtml}
     </button>
     <span class="canvas-chat-fab-sep" aria-hidden="true"></span>
-    <button type="button" class="canvas-chat-fab-edit" data-action="canvas-design-start" title="让 AI 改页面">
-      ${icon('edit', 14)}<span>改页面</span>
+    <button type="button" class="canvas-chat-fab-edit" data-action="canvas-design-start" title="${esc(t('web.canvas.menu_ai_edit_page'))}">
+      ${icon('edit', 14)}<span>${esc(t('web.canvas.edit_page_short'))}</span>
     </button>
   </div>`;
 }

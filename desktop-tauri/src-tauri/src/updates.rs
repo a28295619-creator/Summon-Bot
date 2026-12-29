@@ -8,6 +8,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_opener::OpenerExt;
 use url::Url;
 
+use crate::language::LanguageStore;
 use crate::state::{AppState, ReleaseMeta, UpdateState};
 
 mod download;
@@ -84,6 +85,7 @@ enum ManifestFetchError {
 }
 
 async fn fetch_release_manifest(
+    language: &LanguageStore,
     client: &reqwest::Client,
     url: &str,
     timeout: Duration,
@@ -102,9 +104,10 @@ async fn fetch_release_manifest(
         return Err(ManifestFetchError::NotFound);
     }
     if !resp.status().is_success() {
-        return Err(ManifestFetchError::Other(format!(
-            "Update unavailable (HTTP {})",
-            resp.status().as_u16()
+        let code = resp.status().as_u16().to_string();
+        return Err(ManifestFetchError::Other(language.t_args(
+            "desktop.update.unavailable_http",
+            &[("status", &code)],
         )));
     }
     let manifest = resp
@@ -113,7 +116,7 @@ async fn fetch_release_manifest(
         .map_err(|e| ManifestFetchError::Other(e.to_string()))?;
     if manifest.platform != platform || manifest.arch != arch {
         return Err(ManifestFetchError::Other(
-            "Update package is for another platform".into(),
+            language.t("desktop.update.platform_mismatch"),
         ));
     }
     Ok(manifest)
@@ -201,7 +204,8 @@ fn failure(release: &ReleaseMeta, message: String) -> UpdateState {
     }
 }
 
-fn plan_update(
+fn plan_update_for(
+    language: Option<&LanguageStore>,
     release: &ReleaseMeta,
     local_feed: String,
     local_result: Result<LatestReleaseManifest, ManifestFetchError>,
@@ -257,7 +261,10 @@ fn plan_update(
     }
 
     let Some(package) = primary.package() else {
-        return UpdatePlan::Finished(failure(release, "Invalid client download URL".into()));
+        let msg = language
+            .map(|l| l.t("desktop.update.invalid_url"))
+            .unwrap_or_else(|| "Invalid client download URL".into());
+        return UpdatePlan::Finished(failure(release, msg));
     };
     if release.update_mode == "manual" {
         return UpdatePlan::Finished(UpdateState {
@@ -270,6 +277,24 @@ fn plan_update(
         });
     }
     UpdatePlan::Download(package, fallback)
+}
+
+#[cfg(test)]
+fn plan_update(
+    release: &ReleaseMeta,
+    local_feed: String,
+    local_result: Result<LatestReleaseManifest, ManifestFetchError>,
+    remote_feed: String,
+    remote_result: Result<LatestReleaseManifest, ManifestFetchError>,
+) -> UpdatePlan {
+    plan_update_for(
+        None,
+        release,
+        local_feed,
+        local_result,
+        remote_feed,
+        remote_result,
+    )
 }
 
 async fn transfer_package(
@@ -356,6 +381,7 @@ pub(super) async fn perform_check_update(app: &AppHandle, force: bool) -> Update
 
     let (local_res, remote_res) = tokio::join!(
         fetch_release_manifest(
+            &state.language,
             &client,
             &local_manifest,
             Duration::from_millis(1200),
@@ -363,6 +389,7 @@ pub(super) async fn perform_check_update(app: &AppHandle, force: bool) -> Update
             arch,
         ),
         fetch_release_manifest(
+            &state.language,
             &client,
             &remote_manifest,
             Duration::from_secs(15),
@@ -370,7 +397,8 @@ pub(super) async fn perform_check_update(app: &AppHandle, force: bool) -> Update
             arch,
         ),
     );
-    let plan = plan_update(
+    let plan = plan_update_for(
+        Some(&state.language),
         &state.release,
         local_feed,
         local_res,

@@ -1,3 +1,4 @@
+import { currentLocale, t as tr } from '../app/i18n.js';
 const view = {
   data: null,
   engines: [],
@@ -27,47 +28,47 @@ const view = {
   quotaId: null,
 };
 
-const kinds = { codex: 'Codex 订阅', grok: 'Grok 订阅', api: '通用 API' };
+const kinds = { get codex() { return tr('web.model.codex_subscription'); }, get grok() { return tr('web.model.grok_subscription'); }, get api() { return tr('web.model.generic_api'); } };
 const roleMeta = [
-  { key: 'fast_read', title: '快读' },
-  { key: 'task_observer', title: '任务监督', optionalFollowFast: true, managedThinking: true },
-  { key: 'room_dream', title: '后台记忆整理', optionalFollowFast: true },
-  { key: 'conversation', title: '主对话' },
-  { key: 'pi_session', title: '独立 Pi' },
+  { key: 'fast_read', get title() { return tr('web.model.quick_read'); } },
+  { key: 'task_observer', get title() { return tr('web.model.task_monitor'); }, optionalFollowFast: true, managedThinking: true },
+  { key: 'room_dream', get title() { return tr('web.model.background_memory_organization'); }, optionalFollowFast: true },
+  { key: 'conversation', get title() { return tr('web.model.main_chat'); } },
+  { key: 'pi_session', get title() { return tr('web.model.independent_pi'); } },
 ];
 const workStyleMeta = [
-  { key: 'balanced', title: '标准均衡', badge: '推荐', desc: '主对话平衡档（如 medium/high），独立 Pi 标准工作档（high）' },
-  { key: 'economy', title: '省流', badge: '', desc: '主对话轻度思考（low），独立 Pi 降至平衡档，减少日常消耗' },
-  { key: 'deep', title: '深度攻坚', badge: '', desc: '主对话深度推理（high），独立 Pi 维持标准上限（high）' },
+  { key: 'balanced', get title() { return tr('web.model.balanced'); }, get badge() { return tr('web.model.recommended'); }, get desc() { return tr('web.model.balanced_main_chat_medium_high_standard'); } },
+  { key: 'economy', get title() { return tr('web.model.economy'); }, badge: '', get desc() { return tr('web.model.light_chat_reasoning_low_and_balanced'); } },
+  { key: 'deep', get title() { return tr('web.model.deep_work'); }, badge: '', get desc() { return tr('web.model.deep_chat_reasoning_high_pi_stays'); } },
 ];
 const tierMeta = [
-  { key: 'standard', title: '常规', required: true },
-  { key: 'deep', title: '深度', required: false },
-  { key: 'fast', title: '轻量', required: false },
+  { key: 'standard', get title() { return tr('web.model.standard'); }, required: true },
+  { key: 'deep', get title() { return tr('web.model.deep'); }, required: false },
+  { key: 'fast', get title() { return tr('web.model.light'); }, required: false },
 ];
 const ENGINE_ORDER = ['agy', 'codex', 'opencode', 'claude-code', 'grok-build'];
 const ACP_PRESETS = [
-  { id: 'gemini', name: 'Gemini CLI (ACP)', command: 'gemini', args: '--acp', env_slots: 'GEMINI_API_KEY', summary: 'Google Gemini CLI（ACP 标准协议）：多文件开发、排障与调研' },
-  { id: 'goose', name: 'Goose (ACP)', command: 'goose', args: 'acp', env_slots: '', summary: 'Block Goose CLI（ACP 标准协议）：通用工程开发与工具执行' },
-  { id: 'kiro', name: 'Kiro (ACP)', command: 'kiro-cli', args: 'acp', env_slots: '', summary: 'Kiro CLI（ACP 标准协议）：工程实现与代码重构' },
+  { id: 'gemini', name: 'Gemini CLI (ACP)', command: 'gemini', args: '--acp', env_slots: 'GEMINI_API_KEY', get summary() { return tr('web.model.google_gemini_cli_acp_for_multi'); } },
+  { id: 'goose', name: 'Goose (ACP)', command: 'goose', args: 'acp', env_slots: '', get summary() { return tr('web.model.block_goose_cli_acp_for_development'); } },
+  { id: 'kiro', name: 'Kiro (ACP)', command: 'kiro-cli', args: 'acp', env_slots: '', get summary() { return tr('web.model.kiro_cli_acp_for_implementation_and'); } },
   { id: 'custom', name: '', command: '', args: 'acp', env_slots: '', summary: '' },
 ];
 const commonThinkingLevels = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 const effortOptions = ['', 'low', 'medium', 'high', 'xhigh', 'max'];
 const thinkingChoices = (levels, current) => [...new Set(['off', ...(levels ?? commonThinkingLevels), current].filter(Boolean))];
-const thinkingLabel = level => level === 'off' ? '关闭' : level === '' ? '默认' : level;
+const thinkingLabel = level => level === 'off' ? tr('web.model.thinking_off') : level === '' ? tr('web.model.default') : level;
 const formatMoney = balance => {
   if (!balance || !Number.isFinite(balance.amount)) return '';
-  try { return new Intl.NumberFormat('zh-CN', { style: 'currency', currency: balance.currency || 'USD', maximumFractionDigits: 2 }).format(balance.amount); }
+  try { return new Intl.NumberFormat(currentLocale(), { style: 'currency', currency: balance.currency || 'USD', maximumFractionDigits: 2 }).format(balance.amount); }
   catch { return `${balance.amount.toFixed(2)} ${balance.currency || ''}`; }
 };
 const resetTime = value => {
   const ms = Date.parse(value); if (!Number.isFinite(ms)) return '';
   const minutes = Math.ceil((ms - Date.now()) / 60000);
-  if (minutes <= 0) return '等待更新';
-  if (minutes < 60) return `${minutes} 分钟后重置`;
-  if (minutes < 1440) return `${Math.ceil(minutes / 60)} 小时后重置`;
-  return `${Math.ceil(minutes / 1440)} 天后重置`;
+  if (minutes <= 0) return tr('web.model.awaiting_update');
+  if (minutes < 60) return tr('web.model.minutes', { value: minutes });
+  if (minutes < 1440) return tr('web.model.hours', { value: Math.ceil(minutes / 60) });
+  return tr('web.model.days', { value: Math.ceil(minutes / 1440) });
 };
 const balances = usage => [...(usage?.balances || []), ...(usage?.balance ? [usage.balance] : [])];
 const percents = usage => (usage?.windows || []).filter(item => typeof item.remainingPercent === 'number' && Number.isFinite(item.remainingPercent));

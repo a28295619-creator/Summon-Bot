@@ -7,6 +7,7 @@ struct ConversationDirectory {
     let store: SummonStore
     let query: String
     let org: HomeOrganization
+    var i18n: SummonI18n = .active
 
     private struct LivePhaseItem {
         let botID: String?
@@ -51,18 +52,18 @@ struct ConversationDirectory {
         let suffix = ellipsis ? "…" : ""
         switch phase {
         case "waiting_input":
-            return "等你回复\(suffix)"
+            return i18n.t("activity.awaiting_reply") + suffix
         case "session":
             let normalized = engine?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
-            if normalized == "exec" { return "正在执行命令\(suffix)" }
+            if normalized == "exec" { return i18n.t("activity.running_command") + suffix }
             let name = engineShortName(engine)
-            return name.isEmpty ? "等待工作引擎返回\(suffix)" : "等待 \(name) 返回\(suffix)"
+            return (name.isEmpty ? i18n.t("activity.waiting_engine_generic") : i18n.t("activity.waiting_engine", ["engine": name])) + suffix
         case "tool":
-            return "正在执行工具\(suffix)"
+            return i18n.t("activity.running_tool") + suffix
         case "waiting_return":
-            return "等待任务返回\(suffix)"
+            return i18n.t("activity.waiting_task") + suffix
         default:
-            return "正在思考\(suffix)"
+            return i18n.t("activity.thinking") + suffix
         }
     }
 
@@ -99,7 +100,7 @@ struct ConversationDirectory {
             let botName = store.bot(id: act.bot_id)?.name ?? act.bot_id
             let refID = act.execution_ref?.id
             let engine = act.engine ?? (refID.flatMap { engineByRefID[$0] })
-            let detail = cleanDetail(act.detail) ?? cleanDetail(act.work_summary)
+            let detail = act.ui_hint?.packProgress(i18n) ?? cleanDetail(act.detail) ?? cleanDetail(act.work_summary)
             items.append(LivePhaseItem(botID: act.bot_id, name: botName, phase: phase, engine: engine, detail: detail))
         }
         for exec in rawExecs {
@@ -117,24 +118,24 @@ struct ConversationDirectory {
                 phase = "waiting_input"
                 engine = exec["engine"].string
                 let q = cleanDetail(exec["pending_requests"].array?.first?["question"].string)
-                detail = q.map { "等待输入：\($0)" }
+                detail = exec.pendingApprovalText(i18n) ?? q.map { i18n.t("activity.waiting_input_detail", ["detail": $0]) }
             } else if isConv {
                 phase = status == "waiting" ? "waiting_return" : "thinking"
                 engine = nil
-                detail = cleanDetail(exec["live_progress"].string)
+                detail = exec["ui_hint"].packProgress(i18n) ?? cleanDetail(exec["live_progress"].string)
             } else {
                 phase = "session"
                 engine = exec["engine"].string
-                detail = cleanDetail(exec["live_progress"].string) ?? cleanDetail(exec["work_summary"].string)
+                detail = exec["ui_hint"].packProgress(i18n) ?? cleanDetail(exec["live_progress"].string) ?? cleanDetail(exec["work_summary"].string)
             }
             let bot = rawBotID.isEmpty ? nil : store.bot(id: rawBotID)
-            let actorName = bot?.name ?? exec["execution_actor"]["name"].string ?? (engineShortName(engine).isEmpty ? "工作引擎" : engineShortName(engine))
+            let actorName = bot?.name ?? exec["execution_actor"]["name"].string ?? (engineShortName(engine).isEmpty ? i18n.t("protect.billing.speed.target_engines") : engineShortName(engine))
             items.append(LivePhaseItem(botID: bot?.id, name: actorName, phase: phase, engine: engine, detail: detail))
         }
         if items.isEmpty, room.work_state?.summary?.live == true {
             let summary = room.work_state?.summary
-            let detail = cleanDetail(summary?.detail) ?? cleanDetail(summary?.progress) ?? cleanDetail(summary?.title)
-            items.append(LivePhaseItem(botID: nil, name: summary?.title ?? "工作中", phase: "session", engine: nil, detail: detail))
+            let detail = summary?.ui_hint?.packProgress(i18n) ?? cleanDetail(summary?.detail) ?? cleanDetail(summary?.progress) ?? cleanDetail(summary?.title)
+            items.append(LivePhaseItem(botID: nil, name: summary?.title ?? i18n.t("activity.working"), phase: "session", engine: nil, detail: detail))
         }
         if items.isEmpty, sameNode, let opt = store.optimisticWorkForRoom(room.id),
            store.bot(id: opt.botID)?.isPaused != true {
@@ -154,7 +155,7 @@ struct ConversationDirectory {
             if hasWaitingInput {
                 text = isLead ? primaryLiveText(primary, ellipsis: true) : "\(primary.name) · \(primaryLiveText(primary, ellipsis: false))"
             } else if display.count > 1 {
-                text = "\(display.count) 位伙伴工作中…"
+                text = i18n.t("activity.members_working", ["count": display.count]) + "…"
             } else if isLead {
                 text = primaryLiveText(primary, ellipsis: true)
             } else {
@@ -164,7 +165,7 @@ struct ConversationDirectory {
             if hasWaitingInput {
                 text = primary.botID != nil ? "\(primary.name) · \(primaryLiveText(primary, ellipsis: false))" : primaryLiveText(primary, ellipsis: true)
             } else if display.count > 1 {
-                text = "\(display.count) 位伙伴工作中"
+                text = i18n.t("activity.members_working", ["count": display.count])
             } else if primary.botID != nil {
                 text = "\(primary.name) · \(primaryLiveText(primary, ellipsis: false))"
             } else {
@@ -191,27 +192,31 @@ struct ConversationDirectory {
                 let raw = SummonMarkdown.stripMarkdown(last?.content ?? "", singleLine: false)
                 fullText = raw.isEmpty ? singleLine : raw
             } else if let last {
-                let body = last.previewText
+                let body = last.previewText(using: i18n)
                 if let card = last.card {
-                    let source = card["source_room_name"].string ?? card["title"].string ?? (card["kind"].string == "reminder" ? "提醒" : card["kind"].string == "idea" ? "建议" : "动态")
-                    singleLine = "\(source)：\(body)"
+                    let source = card["source_room_name"].string ?? card["title"].string ?? (
+                        card["kind"].string == "reminder" ? i18n.t("chat.reminder_fallback")
+                            : card["kind"].string == "idea" ? i18n.t("chat.idea_fallback")
+                            : i18n.t("chat.feed_fallback")
+                    )
+                    singleLine = "\(source): \(body)"
                 } else if room.isFocus {
                     if last.senderId == "user" {
-                        singleLine = "我：\(body)"
+                        singleLine = i18n.t("chat.me_prefix", ["text": body])
                     } else if last.senderId == room.lead_bot_id || store.name(for: last) == "Summon" {
                         singleLine = body
                     } else {
-                        singleLine = "\(store.name(for: last))：\(body)"
+                        singleLine = "\(store.name(for: last)): \(body)"
                     }
                 } else {
                     let sender = store.name(for: last)
-                    singleLine = "\(sender)：\(body)"
+                    singleLine = "\(sender): \(body)"
                 }
                 let raw = SummonMarkdown.stripMarkdown(last.content, singleLine: false)
                 fullText = raw.isEmpty ? singleLine : raw
             } else {
-                singleLine = room.isHub ? "随手问 · 通知与提醒" : (room.isFocus ? "随时继续这个话题" : "开始聊天")
-                fullText = room.isHub ? "随手问点什么、搜动态，或说“几天后提醒我…”" : "还没有消息，点按开始对话。"
+                singleLine = room.isHub ? i18n.t("mobile.home.hub_preview_idle") : (room.isFocus ? i18n.t("mobile.home.focus_preview_idle") : i18n.t("room.start_chat"))
+                fullText = room.isHub ? i18n.t("composer.placeholder_hub") : i18n.t("mobile.home.room_empty_full")
             }
             let date = last?.createdAt ?? room.updatedAt ?? room.createdAt ?? ""
             let entryKey = multiOnline && !nodeID.isEmpty ? "room:\(nodeID):\(room.id)" : "room:\(room.id)"
@@ -223,7 +228,7 @@ struct ConversationDirectory {
                 title: room.name,
                 preview: singleLine,
                 fullPreview: fullText,
-                timestamp: SummonFormat.time(last?.createdAt),
+                timestamp: SummonFormat.time(last?.createdAt, i18n: i18n),
                 sortDate: date,
                 isHub: room.id == summonHubRoomID,
                 isFocus: room.isFocus,
@@ -270,7 +275,7 @@ struct ConversationDirectory {
         }.map(\.roomID))
         let extraAssistant = assistantRooms.filter { !existingIDs.contains($0.id) }.map { room -> HomeEntry in
             let last = room.lastMessage
-            let summary = last.map { "\(store.name(for: $0))：\($0.previewText)" } ?? (room.isArchived ? "已停用" : "已收纳")
+            let summary = last.map { "\(store.name(for: $0)): \($0.previewText(using: i18n))" } ?? i18n.t(room.isArchived ? "room.archived_badge" : "mobile.home.shelved_badge")
             let date = last?.createdAt ?? room.updatedAt ?? room.shelved_at ?? room.archived_at ?? room.createdAt ?? ""
             let cleanFull = SummonMarkdown.stripMarkdown(last?.content ?? "", singleLine: false)
             return HomeEntry(
@@ -281,7 +286,7 @@ struct ConversationDirectory {
                 title: room.name,
                 preview: summary,
                 fullPreview: cleanFull.isEmpty ? summary : cleanFull,
-                timestamp: SummonFormat.time(last?.createdAt),
+                timestamp: SummonFormat.time(last?.createdAt, i18n: i18n),
                 sortDate: date,
                 isHub: false,
                 isFocus: room.isFocus,

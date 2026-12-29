@@ -49,7 +49,10 @@ test('route edits preserve merge semantics and the split between connection and 
 
 test('mobile removes execution detail page and keeps pending prompt refresh in chat dock', () => {
   assert.doesNotMatch(source, /ExecutionDetailScreen/);
-  assert.match(source, /待处理确认正在同步，点击刷新查看/);
+  const dock = readFileSync(new URL('ChatDock.kt', directory), 'utf8');
+  const mobile = JSON.parse(readFileSync(new URL('../../web/frontend/i18n/mobile.json', import.meta.url), 'utf8'));
+  assert.ok(dock.includes('Text(tr("mobile.prompt.syncing_banner"),'));
+  assert.equal(mobile['mobile.prompt.syncing_banner']['zh-Hans'], '待处理确认正在同步，点击刷新查看');
   assert.match(source, /store\.errorMessage\?\.takeIf\(String::isNotBlank\)/);
   assert.match(source, /effectiveDeliveryMetas/);
 });

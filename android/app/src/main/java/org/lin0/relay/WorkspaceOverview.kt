@@ -70,11 +70,11 @@ fun WorkspacePanelScreen(
                     Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") }
-                    Text("面板", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("common.back")) }
+                    Text(tr("room.panel"), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                     if (selectedTab == 0) {
                         IconButton(enabled = store.protocolReady, onClick = { showCreateBot = true }) {
-                            Icon(Icons.Filled.Add, "创建 Bot")
+                            Icon(Icons.Filled.Add, tr("mobile.bot.create_short"))
                         }
                     }
                 }
@@ -87,7 +87,7 @@ fun WorkspacePanelScreen(
                         .padding(3.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    listOf("工作总览", "Token 用量").forEachIndexed { idx, label ->
+                    listOf(tr("mobile.panel.overview_tab"), tr("mobile.usage.title")).forEachIndexed { idx, label ->
                         val active = selectedTab == idx
                         Surface(
                             shape = RoundedCornerShape(9.dp),
@@ -215,9 +215,9 @@ private class WorkspaceIndex(
     }
 
     fun roleBadge(bot: SummonBot, room: SummonRoom): String? = when {
-        room.leadBotId == bot.id || bot.roleId == "group-lead" -> "主控"
-        bot.roleId == "eggbot" -> "孵化"
-        bot.roleId == "tool-onboarding" -> "接口"
+        room.leadBotId == bot.id || bot.roleId == "group-lead" -> tr("mobile.role.lead")
+        bot.roleId == "eggbot" -> tr("mobile.role.eggbot")
+        bot.roleId == "tool-onboarding" -> tr("mobile.role.onboarding")
         else -> null
     }
 }
@@ -284,8 +284,8 @@ private fun WorkspaceOverview.WorkspaceRows(
         ) {
             item(key = "header") {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("群聊（点击逐层展开）", style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
-                    TextButton(enabled = !loading && store.protocolReady, onClick = { scope.launch { reload() } }) { Text("刷新") }
+                    Text(tr("mobile.panel.groups_expand_hint"), style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
+                    TextButton(enabled = !loading && store.protocolReady, onClick = { scope.launch { reload() } }) { Text(tr("common.refresh")) }
                 }
             }
             if (loading && executions.isEmpty() && files.isEmpty()) {
@@ -293,14 +293,14 @@ private fun WorkspaceOverview.WorkspaceRows(
             }
             if (nextCursor != null) {
                 item(key = "more-executions") {
-                    TextButton(enabled = !loading, onClick = { scope.launch { reload(more = true) } }) { Text("加载更多执行记录") }
+                    TextButton(enabled = !loading, onClick = { scope.launch { reload(more = true) } }) { Text(tr("mobile.panel.load_more_executions")) }
                 }
             }
             error?.let { message ->
                 item(key = "error") { SummonError(message) }
             }
             if (activeGroups.isEmpty() && !loading) {
-                item(key = "empty") { Text("暂无活跃群聊", color = palette.textSecondary, style = MaterialTheme.typography.bodyMedium) }
+                item(key = "empty") { Text(tr("mobile.panel.no_active_groups"), color = palette.textSecondary, style = MaterialTheme.typography.bodyMedium) }
             }
 
             items(activeGroups, key = { "active:${it.id}" }) { room ->
@@ -311,7 +311,7 @@ private fun WorkspaceOverview.WorkspaceRows(
                 item(key = "archived-header") {
                     Column {
                         Spacer(Modifier.height(6.dp))
-                        Text("归档与未分组", style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
+                        Text(tr("mobile.panel.archived_and_unassigned"), style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
                     }
                 }
                 items(store.archivedRooms, key = { "archived:${it.id}" }) { room ->
@@ -328,7 +328,7 @@ private fun WorkspaceOverview.WorkspaceRows(
                             MemberAvatar(bot, 32.dp)
                             Column {
                                 Text(bot.name, style = MaterialTheme.typography.bodyMedium)
-                                Text("未加入活跃群聊", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+                                Text(tr("mobile.panel.not_in_active_group"), style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
                             }
                         }
                     }
@@ -388,13 +388,13 @@ private fun OverviewRoomCard(
     val filesForRoom = index.filesForRoom(room.id)
     val liveCount = execsForRoom.count { it["status"].stringValue in overviewLiveStatuses }
     val meta = listOfNotNull(
-        "${members.size} 位伙伴",
+        tr("room.partner_count", "count" to members.size),
         when {
-            liveCount > 0 -> "$liveCount 进行中"
-            execsForRoom.isNotEmpty() -> "${execsForRoom.size} 条执行"
+            liveCount > 0 -> tr("mobile.panel.live_count", "count" to liveCount)
+            execsForRoom.isNotEmpty() -> tr("mobile.panel.exec_count", "count" to execsForRoom.size)
             else -> null
         },
-        filesForRoom.takeIf { it.isNotEmpty() }?.let { "${it.size} 份资料" },
+        filesForRoom.takeIf { it.isNotEmpty() }?.let { tr("mobile.panel.file_count", "count" to it.size) },
     ).joinToString(" · ")
 
     Surface(
@@ -409,14 +409,14 @@ private fun OverviewRoomCard(
             if (isOpen) {
                 HorizontalDivider(color = palette.hairline)
                 Column(Modifier.padding(start = 16.dp, end = 14.dp, top = 8.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = onOpenRoom) { Text("进入群聊 →") }
+                    TextButton(onClick = onOpenRoom) { Text(tr("android.resources.open_chat")) }
 
                     members.forEach { bot ->
                         OverviewBot(store, room, bot, expandedBots, index, onToggleBot, onOpenDetail)
                     }
 
                     if (filesForRoom.isNotEmpty()) {
-                        Text("群共享资料（${filesForRoom.size}）", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary, modifier = Modifier.padding(top = 4.dp))
+                        Text(tr("mobile.panel.shared_files_count", "count" to filesForRoom.size), style = MaterialTheme.typography.labelSmall, color = palette.textSecondary, modifier = Modifier.padding(top = 4.dp))
                         filesForRoom.forEach { file ->
                             val ref = SummonReference.parse(file["ref"]) ?: return@forEach
                             SummonRecordRow(file["name"].string ?: file["path"].string ?: store.label(ref), "v${file["revision"].int ?: 1}") {
@@ -452,7 +452,7 @@ private fun OverviewRoomTitle(
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(room.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (room.isArchived) Text("归档", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+                if (room.isArchived) Text(tr("mobile.panel.archived_short"), style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
                 if (liveCount > 0) Box(Modifier.size(7.dp).clip(CircleShape).background(palette.ok))
             }
             Text(meta, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
@@ -480,10 +480,10 @@ private fun OverviewBot(
     val botLive = execs.count { it["status"].stringValue in overviewLiveStatuses }
     val badge = index.roleBadge(bot, room)
     val bits = listOfNotNull(
-        execs.takeIf { it.isNotEmpty() }?.let { "${it.size} 执行" },
-        mems.takeIf { it.isNotEmpty() }?.let { "${it.size} 记忆" },
-        bFiles.takeIf { it.isNotEmpty() }?.let { "${it.size} 资料" },
-    ).joinToString(" · ").ifEmpty { "空闲" }
+        execs.takeIf { it.isNotEmpty() }?.let { tr("android.resources.executions", "count" to it.size) },
+        mems.takeIf { it.isNotEmpty() }?.let { tr("mobile.panel.memory_count", "count" to it.size) },
+        bFiles.takeIf { it.isNotEmpty() }?.let { tr("android.resources.files", "count" to it.size) },
+    ).joinToString(" · ").ifEmpty { tr("mobile.status.idle") }
 
     Surface(
         shape = RoundedCornerShape(12.dp),
@@ -515,11 +515,11 @@ private fun OverviewBot(
             if (botOpen) {
                 HorizontalDivider(color = palette.hairline)
                 Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = { onOpenDetail(SummonReference("bot", bot.id), null) }) { Text("查看 / 编辑 Bot") }
+                    TextButton(onClick = { onOpenDetail(SummonReference("bot", bot.id), null) }) { Text(tr("mobile.bot.view_edit")) }
                     BotExecutions(execs)
                     BotResources(store, mems, bFiles, onOpenDetail)
                     if (execs.isEmpty() && mems.isEmpty() && bFiles.isEmpty()) {
-                        Text("暂无执行对话或沉淀记忆", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+                        Text(tr("mobile.panel.no_exec_or_memory"), style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
                     }
                 }
             }
@@ -533,7 +533,7 @@ private fun BotExecutions(
 ) {
     val palette = LocalSummonPalette.current
     if (execs.isNotEmpty()) {
-        Text("执行对话（${execs.size}）", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+        Text(tr("mobile.panel.exec_sessions_count", "count" to execs.size), style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
         execs.take(8).forEach { ex ->
             val status = ex["status"].stringValue
             Column(
@@ -555,7 +555,7 @@ private fun BotExecutions(
                         },
                     )
                     Text(
-                        if (ex["kind"].string == "conversation") "内部对话" else ex["engine"].string ?: "执行",
+                        if (ex["kind"].string == "conversation") tr("mobile.work.internal_chat") else ex["engine"].string ?: tr("room.tab.executions"),
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.textSecondary,
                     )
@@ -580,7 +580,7 @@ private fun BotResources(
 ) {
     val palette = LocalSummonPalette.current
     if (mems.isNotEmpty()) {
-        Text("沉淀记忆（${mems.size}）", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+        Text(tr("mobile.panel.memories_count", "count" to mems.size), style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
         mems.take(8).forEach { mem ->
             Column(
                 Modifier
@@ -597,7 +597,7 @@ private fun BotResources(
     }
 
     if (bFiles.isNotEmpty()) {
-        Text("私有资料（${bFiles.size}）", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+        Text(tr("mobile.panel.private_files_count", "count" to bFiles.size), style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
         bFiles.forEach { file ->
             val ref = SummonReference.parse(file["ref"]) ?: return@forEach
             SummonRecordRow(file["name"].string ?: file["path"].string ?: store.label(ref), "v${file["revision"].int ?: 1}") {

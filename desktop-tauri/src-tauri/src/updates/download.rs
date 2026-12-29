@@ -21,7 +21,11 @@ pub(super) async fn download_update_installer(
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
-        return Err(format!("下载更新失败（HTTP {}）", resp.status().as_u16()));
+        let code = resp.status().as_u16().to_string();
+        let st = app.state::<AppState>();
+        return Err(st
+            .language
+            .t_args("desktop.update.download_http", &[("status", &code)]));
     }
     let dir = std::env::temp_dir().join("summon-tauri-update");
     tokio::fs::create_dir_all(&dir)

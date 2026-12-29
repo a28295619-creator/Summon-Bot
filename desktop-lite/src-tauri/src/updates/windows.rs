@@ -33,7 +33,7 @@ use winreg::{enums::*, RegKey};
 use super::{handoff, Build, Release, Result, FAILED, STORAGE, VERSION};
 
 pub(super) const PACKAGE: &str = "installer.exe";
-pub(super) const LOCATION: &str = "请从当前用户已安装的 Summon Bot Lite 目录启动，并确认目录可写。";
+pub(super) const LOCATION: &str = "desktop.lite_update.err_location_win";
 const EXE: &str = "summon-bot-lite.exe";
 const HELPER: &str = "handoff.exe";
 const KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Summon Bot Lite";

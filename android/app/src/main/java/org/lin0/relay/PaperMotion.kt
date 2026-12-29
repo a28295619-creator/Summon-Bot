@@ -4,7 +4,7 @@ import kotlin.math.*
 import kotlin.random.Random
 
 internal class PaperMotion(private val model: PaperLibrary.Model, private val identity: String) {
-    private data class Gesture(val clip: PaperLibrary.Clip, val started: Double, val endsAt: Double)
+    private data class Gesture(val clip: PaperLibrary.Clip, val started: Double, val endsAt: Double, val name: String = "")
     private data class Completion(val clip: PaperLibrary.Clip, val started: Double, val from: PaperLibrary.Frame)
 
     companion object {
@@ -23,6 +23,7 @@ internal class PaperMotion(private val model: PaperLibrary.Model, private val id
     private var lastSampleAmbient = false
     private var current = "idle"
     private var previous: PaperLibrary.Frame? = null
+    private var enteringFrom: PaperLibrary.Frame? = null
     private var workStarted = 0.0
     private var phase = 0.0
     private var workRound = 0
@@ -41,6 +42,7 @@ internal class PaperMotion(private val model: PaperLibrary.Model, private val id
         lastSampleState = ""
         lastSampleAmbient = false
         previous = null
+        enteringFrom = null
         gesture = null
         completion = null
         ambientGesture = null
@@ -99,7 +101,10 @@ internal class PaperMotion(private val model: PaperLibrary.Model, private val id
                     val blend = min(1.0, elapsed / work.completionMorph)
                     frame = morph(finishing.from, target, blend)
                 } else {
-                    reset("idle")
+                    previous = finishing.clip.frameAt(finishing.clip.duration, work.fps, playOnce = true)
+                    frame = requireNotNull(previous)
+                    completion = null
+                    age = 0.0
                 }
                 return
             }
@@ -131,6 +136,7 @@ internal class PaperMotion(private val model: PaperLibrary.Model, private val id
         ambientGesture = null
         nextAmbientAt = 0.0
         if (current != "work") {
+            enteringFrom = frame
             current = "work"
             previous = null
             completion = null
@@ -148,22 +154,107 @@ internal class PaperMotion(private val model: PaperLibrary.Model, private val id
             if (Random.nextDouble() < work.gestureChance) {
                 val name = work.gestures.filter { it != lastGesture }.randomOrNull()
                 val clip = name?.let(model.clips::get)
-                if (clip != null) {
+                if (clip != null && name != null) {
                     lastGesture = name
-                    gesture = Gesture(clip, now, now + clip.duration + 2 * work.morph)
+                    gesture = Gesture(clip, now, now + clip.duration + 2 * work.morph, name)
                 }
             }
         }
         val baseFrame = base.frameAt(elapsed, work.fps)
         val playing = gesture
-        frame = if (playing != null && now < playing.endsAt) {
+        val composed = if (playing != null && now < playing.endsAt) {
             val t = now - playing.started
-            val target = playing.clip.frameAt(t - work.morph, work.fps, playOnce = true)
+            val local = (t - work.morph).coerceIn(0.0, playing.clip.duration)
+            val clipFrame = playing.clip.frameAt(local, work.fps, playOnce = true)
+            val target = composeGesture(playing.name, baseFrame, clipFrame, local, playing.clip.duration)
             val blend = minOf(1.0, t / work.morph, (playing.endsAt - now) / work.morph)
             morph(baseFrame, target, blend)
         } else {
             gesture = null
             baseFrame
+        }
+        val from = enteringFrom
+        frame = if (from != null && now - workStarted < work.morph) {
+            morph(from, composed, (now - workStarted) / work.morph)
+        } else {
+            enteringFrom = null
+            composed
+        }
+    }
+
+    // The three shared clips carry a different character's outline. Keep this role's
+    // transform, eye slots and material and borrow only the timed effects.
+    private fun composeGesture(name: String, base: PaperLibrary.Frame, shared: PaperLibrary.Frame,
+        time: Double, duration: Double): PaperLibrary.Frame {
+        fun ramp(v: Double): Float {
+            val x = v.coerceIn(0.0, 1.0)
+            return (x * x * (3 - 2 * x)).toFloat()
+        }
+        val body = base.body
+        val face = base.copy(outline = null, outlinePath = null, notification = null, notificationAlpha = 0f,
+            dots = emptyList(), arcs = emptyList(), dotsBehind = false)
+        return when (name) {
+            "orbit" -> {
+                // The leading arc traverses its front and back layers in 2.2 seconds.
+                val phase = 3.5 - 2 * PI * time / 2.2
+                val weight = ramp(time / .35) * ramp((duration - time) / .65)
+                val dx = cos(phase).toFloat() * weight * (if (model.role in listOf("goutte", "triangle")) 10f else 15f)
+                val dy = sin(phase).toFloat() * weight * (if (model.role == "capsule") 5f else 8f)
+                face.copy(arcs = shared.arcs, eyes = base.eyes.map { eye ->
+                    eye.copyOf().apply { this[8] += dx; this[9] += dy }
+                })
+            }
+            "thinking" -> {
+                val (y, gap, radius, lift) = when (model.role) {
+                    "triangle" -> floatArrayOf(22f, 27.5f, 8f, 10f)
+                    "goutte" -> floatArrayOf(26f, 22.5f, 7.4f, 9.5f)
+                    "nuage" -> floatArrayOf(12f, 27.5f, 8.2f, 9.8f)
+                    "capsule" -> floatArrayOf(4f, 31f, 8.2f, 8.6f)
+                    else -> floatArrayOf(4f, 30.5f, 8.6f, 11.2f)
+                }
+                fun point(index: Int, opacity: Float = 1f): FloatArray {
+                    val phase = (time - .12 - index * .20) % 1.24
+                    val pulse = if (phase in 0.0..0.67) sin(PI * phase / .67).pow(2).toFloat() else 0f
+                    val x = (index - 1) * gap
+                    val h = y - lift * pulse
+                    val r = radius * (1 + .28f * pulse)
+                    return floatArrayOf(-r, -r, 2*r, 2*r, 1f, 0f, 0f, 1f,
+                        body[0]*x + body[2]*h + body[4], body[1]*x + body[3]*h + body[5],
+                        opacity * (.58f + .42f * pulse))
+                }
+                val middle = ramp((time - .08) / .20) * ramp((duration - .08 - time) / .22)
+                face.copy(eyes = listOf(point(0), point(2), point(1, middle)))
+            }
+            "burst" -> {
+                val gather = ramp(time / .44) * (1 - ramp((time - .44) / .34))
+                val pop = sin(PI * ((time - .44) / .46).coerceIn(0.0, 1.0)).toFloat()
+                val scale = 1f - .14f * gather + .055f * pop
+                val matrix = body.copyOf().apply { for (j in 0..3) this[j] *= scale }
+                val eyes = base.eyes.map { eye ->
+                    eye.copyOf().apply {
+                        this[8] = body[4] + (this[8] - body[4]) * scale
+                        this[9] = body[5] + (this[9] - body[5]) * scale - 4.5f * pop
+                        this[3] *= 1f - .22f * gather + .14f * pop
+                        this[1] = -this[3] / 2
+                    }
+                }
+                val dots = shared.dots.mapIndexed { index, particle ->
+                    val dist = hypot(particle.x, particle.y)
+                    val angle = if (dist > .001f) atan2(particle.y, particle.x) else index * 2.094395f
+                    val x = cos(angle)
+                    val y = sin(angle)
+                    // Support of the original Bézier control hull along the particle ray.
+                    var rim = 0f
+                    val points = model.outline
+                    for (j in 0 until points.lastIndex step 2) {
+                        rim = max(rim, (matrix[0]*x + matrix[1]*y)*points[j] + (matrix[2]*x + matrix[3]*y)*points[j+1])
+                    }
+                    val radial = rim + particle.radius + 4f + min(26f, dist * .38f)
+                    particle.copy(x = body[4] + x * radial, y = body[5] + y * radial)
+                }
+                face.copy(body = matrix, eyes = eyes, arcs = shared.arcs, dotsBehind = shared.dotsBehind, dots = dots)
+            }
+            else -> shared
         }
     }
 

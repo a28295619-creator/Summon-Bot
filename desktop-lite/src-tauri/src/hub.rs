@@ -1,4 +1,7 @@
-use std::{sync::Mutex, time::Duration};
+use std::{
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
 use futures_util::{StreamExt, TryStreamExt};
 use http_body_util::{BodyExt, Limited, StreamBody};
@@ -18,6 +21,7 @@ use tokio::time::timeout;
 
 use crate::{
     bridge::{error, full, Body, Reply},
+    language::LanguageStore,
     session::{Session, Ticket},
 };
 
@@ -107,41 +111,14 @@ fn select_headers(input: &HeaderMap, names: &[&'static str]) -> HeaderMap {
     headers
 }
 
-fn unreachable() -> Reply {
-    error(
-        StatusCode::BAD_GATEWAY,
-        "hub_unreachable",
-        "无法连接 Summon Bot 中枢",
-    )
-}
-
-fn expired() -> Reply {
-    error(StatusCode::CONFLICT, "session_changed", "账号会话已切换")
-}
-
-fn storage_error() -> Reply {
-    error(
-        StatusCode::INTERNAL_SERVER_ERROR,
-        "credential_store_error",
-        "无法更新系统凭据，请检查系统凭据存储权限",
-    )
-}
-
-fn clear_error() -> Reply {
-    error(
-        StatusCode::INTERNAL_SERVER_ERROR,
-        "credential_store_error",
-        "未能删除本机登录凭据，本机退出未完成。请检查系统凭据存储权限后重试。",
-    )
-}
-
 pub struct Hub {
     client: Client<HttpsConnector<HttpConnector>, Body>,
     session: Mutex<Session>,
+    language: Arc<LanguageStore>,
 }
 
 impl Hub {
-    pub fn new() -> Result<Self, &'static str> {
+    pub fn new(language: Arc<LanguageStore>) -> Result<Self, &'static str> {
         let https = HttpsConnectorBuilder::new()
             .with_webpki_roots()
             .https_only()
@@ -152,17 +129,56 @@ impl Hub {
             .pool_idle_timeout(Duration::from_secs(30))
             .retry_canceled_requests(false)
             .build(https);
-        let session = Session::restore().map_err(|_| "无法读取 Lite 的系统凭据。")?;
+        let session = Session::restore().map_err(|_| "desktop.lite.credential_read_error")?;
+        let restored = session.request();
+        language.bind_session(restored.credential.as_ref().map(|c| c.id.as_str()), None);
         Ok(Self {
             client,
             session: Mutex::new(session),
+            language,
         })
+    }
+
+    fn unreachable(&self) -> Reply {
+        error(
+            StatusCode::BAD_GATEWAY,
+            "hub_unreachable",
+            &self.language.t("desktop.lite.hub_unreachable"),
+        )
+    }
+
+    fn expired(&self) -> Reply {
+        error(
+            StatusCode::CONFLICT,
+            "session_changed",
+            &self.language.t("desktop.lite.session_changed"),
+        )
+    }
+
+    fn storage_error(&self) -> Reply {
+        error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "credential_store_error",
+            &self.language.t("desktop.lite.credential_write_error"),
+        )
+    }
+
+    fn clear_error(&self) -> Reply {
+        error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "credential_store_error",
+            &self.language.t("desktop.lite.credential_clear_error"),
+        )
     }
 
     pub async fn forward(&self, request: Request<Incoming>) -> Reply {
         let path = request.uri().path();
         if !allowed(path, request.method()) {
-            return error(StatusCode::NOT_FOUND, "not_found", "路径不存在");
+            return error(
+                StatusCode::NOT_FOUND,
+                "not_found",
+                &self.language.t("desktop.lite.route_not_found"),
+            );
         }
         let method = request.method();
         if !matches!(
@@ -177,7 +193,7 @@ impl Hub {
             return error(
                 StatusCode::METHOD_NOT_ALLOWED,
                 "method_not_allowed",
-                "请求方法不支持",
+                &self.language.t("desktop.lite.method_not_allowed"),
             );
         }
         let dest = request
@@ -191,7 +207,11 @@ impl Hub {
                 None | Some("empty" | "image" | "video" | "audio" | "track")
             )
         {
-            return error(StatusCode::FORBIDDEN, "forbidden", "不支持此资源类型");
+            return error(
+                StatusCode::FORBIDDEN,
+                "forbidden",
+                &self.language.t("desktop.lite.unsupported_dest"),
+            );
         }
 
         // Reserve the login generation before reading a single byte from the page.
@@ -204,8 +224,11 @@ impl Hub {
                 state.begin_login()
             } else if logout {
                 match state.logout() {
-                    Ok(ticket) => ticket,
-                    Err(()) => return clear_error(),
+                    Ok(ticket) => {
+                        self.language.bind_session(None, None);
+                        ticket
+                    },
+                    Err(()) => return self.clear_error(),
                 }
             } else {
                 state.request()
@@ -215,7 +238,7 @@ impl Hub {
             return error(
                 StatusCode::UNAUTHORIZED,
                 "unauthorized",
-                "请先登录 Summon Bot 账号",
+                &self.language.t("desktop.lite.sign_in_required"),
             );
         }
         let cancelled = ticket.cancelled.clone();
@@ -227,13 +250,13 @@ impl Hub {
         } else {
             tokio::select! {
                 biased;
-                _ = cancelled.cancelled() => return expired(),
+                _ = cancelled.cancelled() => return self.expired(),
                 result = self.exchange(request, ticket, login, logout, file_navigation) => result,
             }
         };
         if logout {
             if cancelled.is_cancelled() {
-                return expired();
+                return self.expired();
             }
             // Native-only confirmation. Keep the actual hub status, even when offline.
             reply
@@ -273,14 +296,14 @@ impl Hub {
                 return error(
                     StatusCode::PAYLOAD_TOO_LARGE,
                     "request_too_large",
-                    "登录请求过大",
+                    &self.language.t("desktop.lite.login_too_large"),
                 );
             };
             let Ok(Value::Object(mut fields)) = serde_json::from_slice(&data.to_bytes()) else {
                 return error(
                     StatusCode::BAD_REQUEST,
                     "invalid_json",
-                    "请求 JSON 格式无效",
+                    &self.language.t("desktop.lite.invalid_json"),
                 );
             };
             fields.remove("hubUrl");
@@ -311,11 +334,15 @@ impl Hub {
         let Ok(Ok(response)) =
             timeout(Duration::from_secs(wait), self.client.request(outbound)).await
         else {
-            return unreachable();
+            return self.unreachable();
         };
         let status = response.status();
         if status.is_redirection() && status != StatusCode::NOT_MODIFIED {
-            return error(status, "hub_redirect", "中枢返回重定向，已阻止跳转");
+            return error(
+                status,
+                "hub_redirect",
+                &self.language.t("desktop.lite.hub_redirect"),
+            );
         }
         let self_delete = parts.method == Method::DELETE
             && ticket
@@ -360,7 +387,7 @@ impl Hub {
         let status = parts.status;
         let read = Limited::new(body, 256 * 1024).collect();
         let Ok(Ok(bytes)) = timeout(Duration::from_secs(15), read).await else {
-            return unreachable();
+            return self.unreachable();
         };
         let Ok(Value::Object(mut data)) = serde_json::from_slice(&bytes.to_bytes()) else {
             let status = if status.is_success() {
@@ -368,18 +395,23 @@ impl Hub {
             } else {
                 status
             };
-            return error(status, "invalid_hub_response", "中枢未返回有效的会话数据");
+            return error(
+                status,
+                "invalid_hub_response",
+                &self.language.t("desktop.lite.invalid_hub_session"),
+            );
         };
         let mut state = self.session.lock().unwrap();
         if ticket.cancelled.is_cancelled() {
-            return expired();
+            return self.expired();
         }
         let unauthorized = status == StatusCode::UNAUTHORIZED
             && data.get("code").and_then(Value::as_str) == Some("unauthorized");
         if (unauthorized && !login && !logout) || (self_delete && status.is_success()) {
             if state.invalidate().is_err() {
-                return clear_error();
+                return self.clear_error();
             }
+            self.language.bind_session(None, None);
             ticket = state.request();
         } else if status.is_success() && !logout {
             // Password changes currently keep the active session. Only replace it if the
@@ -393,14 +425,18 @@ impl Hub {
                     .unwrap_or_default()
                     .to_owned();
                 if state.install(&mut ticket, &id, token).is_err() {
-                    return storage_error();
+                    return self.storage_error();
                 }
             } else if login {
                 return error(
                     StatusCode::BAD_GATEWAY,
                     "invalid_hub_response",
-                    "中枢未返回登录凭据",
+                    &self.language.t("desktop.lite.missing_hub_token"),
                 );
+            }
+            let user = data.get("user").and_then(|u| u.get("id")).and_then(Value::as_str);
+            if login || user.is_some() {
+                self.language.bind_session(ticket.credential.as_ref().map(|c| c.id.as_str()), user);
             }
         }
         drop(state);
@@ -457,7 +493,7 @@ impl Hub {
                 .insert(header::RETRY_AFTER, retry.clone());
         }
         if ticket.cancelled.is_cancelled() {
-            expired()
+            self.expired()
         } else {
             reply
         }

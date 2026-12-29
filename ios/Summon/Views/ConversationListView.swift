@@ -26,6 +26,7 @@ private enum HomeSheet: Identifiable {
 struct ConversationListView: View {
     @Environment(SummonStore.self) var store
     @Environment(SummonAppUpdater.self) private var updater
+    @Environment(\.summonI18n) private var i18n
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(SummonDisplayKey.appearance) private var appearanceRaw = SummonAppearance.system.rawValue
     @AppStorage(SummonDisplayKey.font) private var fontPercentage = 100.0
@@ -42,16 +43,17 @@ struct ConversationListView: View {
     @State private var renameFolderText = ""
     @State private var archiveTargetRoom: SummonRoom?
     @State private var showArchiveConfirm = false
+    @State private var deletingFolder: HomeFolder?
     @State private var focusDropdownOpen = true
     @State private var focusExpandedAll = false
     @State private var assistantQuery = ""
     @State private var openingPush = false
     @FocusState private var searchFocused: Bool
 
-    private var rows: ConversationRows { ConversationRows(store: store) }
+    private var rows: ConversationRows { ConversationRows(store: store, i18n: i18n) }
 
     private var directory: ConversationDirectory {
-        ConversationDirectory(store: store, query: query, org: org)
+        ConversationDirectory(store: store, query: query, org: org, i18n: i18n)
     }
 
     var body: some View {
@@ -86,18 +88,32 @@ struct ConversationListView: View {
                     .zIndex(11)
             }
         }
-        .alert("确认停用并封存群聊", isPresented: $showArchiveConfirm) {
-            Button("确认停用", role: .destructive) {
+        .alert(i18n.t("protect.room.archive.title"), isPresented: $showArchiveConfirm) {
+            Button(i18n.t("protect.room.archive.confirm"), role: .destructive) {
                 let target = archiveTargetRoom
                 archiveTargetRoom = nil
                 if let target {
                     Task { try? await store.archiveRoom(target) }
                 }
             }
-            Button("取消", role: .cancel) { archiveTargetRoom = nil }
+            Button(i18n.t("protect.room.archive.cancel"), role: .cancel) { archiveTargetRoom = nil }
         } message: {
             if let room = archiveTargetRoom {
                 Text(archiveConfirmMessage(for: room))
+            }
+        }
+        .alert(
+            i18n.t("protect.folder.delete.title"),
+            isPresented: Binding(get: { deletingFolder != nil }, set: { if !$0 { deletingFolder = nil } })
+        ) {
+            Button(i18n.t("protect.folder.delete.confirm"), role: .destructive) {
+                if let folder = deletingFolder { org.deleteFolder(id: folder.id) }
+                deletingFolder = nil
+            }
+            Button(i18n.t("protect.folder.delete.cancel"), role: .cancel) { deletingFolder = nil }
+        } message: {
+            if let folder = deletingFolder {
+                Text(i18n.t("protect.folder.delete.body", ["name": folder.name]))
             }
         }
     }
@@ -141,10 +157,10 @@ struct ConversationListView: View {
                 .onChange(of: store.settings) { old, new in
                     if old.baseURL != new.baseURL { path = [] }
                 }
-                .alert("新建分组", isPresented: $newFolderAlert) {
-                    TextField("分组名称（如 Tech、工作）", text: $newFolderName)
-                    Button("取消", role: .cancel) { pendingMoveKey = nil; newFolderName = "" }
-                    Button("创建") {
+                .alert(i18n.t("room.new_folder"), isPresented: $newFolderAlert) {
+                    TextField(i18n.t("mobile.home.folder_name_placeholder"), text: $newFolderName)
+                    Button(i18n.t("common.cancel"), role: .cancel) { pendingMoveKey = nil; newFolderName = "" }
+                    Button(i18n.t("common.create")) {
                         if let folder = org.createFolder(named: newFolderName), let key = pendingMoveKey {
                             org.move(key, toFolder: folder.id)
                         }
@@ -152,10 +168,10 @@ struct ConversationListView: View {
                         newFolderName = ""
                     }
                 }
-                .alert("重命名分组", isPresented: Binding(get: { renamingFolder != nil }, set: { if !$0 { renamingFolder = nil } })) {
-                    TextField("分组名称", text: $renameFolderText)
-                    Button("取消", role: .cancel) { renamingFolder = nil }
-                    Button("保存") {
+                .alert(i18n.t("room.rename_folder"), isPresented: Binding(get: { renamingFolder != nil }, set: { if !$0 { renamingFolder = nil } })) {
+                    TextField(i18n.t("mobile.home.folder_name_label"), text: $renameFolderText)
+                    Button(i18n.t("common.cancel"), role: .cancel) { renamingFolder = nil }
+                    Button(i18n.t("common.save")) {
                         if let folder = renamingFolder { org.renameFolder(id: folder.id, to: renameFolderText) }
                         renamingFolder = nil
                     }
@@ -229,7 +245,7 @@ struct ConversationListView: View {
                     Button {
                         store.filterNodeID = nil
                     } label: {
-                        Text("全部 \(store.onlineNodes.count)")
+                        Text(i18n.t("mobile.home.all_nodes", ["count": store.onlineNodes.count]))
                             .font(.caption.weight(.medium))
                             .padding(.horizontal, 12).padding(.vertical, 6)
                             .background(store.filterNodeID == nil ? Color.primary : SummonTheme.surface, in: Capsule())
@@ -254,7 +270,7 @@ struct ConversationListView: View {
                     ForEach(store.offlineNodes) { node in
                         HStack(spacing: 5) {
                             Circle().fill(Color.secondary.opacity(0.45)).frame(width: 6, height: 6)
-                            Text("\(node.name) · 离线")
+                            Text(i18n.t("mobile.home.node_offline", ["name": node.name]))
                         }
                         .font(.caption)
                         .padding(.horizontal, 12).padding(.vertical, 6)
@@ -312,7 +328,7 @@ struct ConversationListView: View {
                                     .fill(SummonTheme.ok)
                                     .frame(width: 6.5, height: 6.5)
                             }
-                            Text("轻量对话")
+                            Text(i18n.t("room.focus_talks"))
                                 .summonFont(.caption, weight: .semibold)
                                 .foregroundStyle(.secondary)
                             Text("\(items.count)")
@@ -339,7 +355,7 @@ struct ConversationListView: View {
                     if !focusDropdownOpen {
                         HStack(spacing: 5) {
                             if anyConfirm || anyReply {
-                                Text(anyConfirm ? "待确认" : "等你回复")
+                                Text(i18n.t(anyConfirm ? "room.pending_confirm" : "room.pending_reply"))
                                     .font(.caption2.weight(.bold))
                                     .padding(.horizontal, 6).padding(.vertical, 2)
                                     .background(
@@ -361,7 +377,7 @@ struct ConversationListView: View {
                                 focusExpandedAll.toggle()
                             }
                         } label: {
-                            Text(focusExpandedAll ? "收起" : "展开全部")
+                            Text(i18n.t(focusExpandedAll ? "common.collapse" : "common.expand_all"))
                                 .font(.caption2.weight(.medium))
                                 .padding(.horizontal, 9)
                                 .padding(.vertical, 4)
@@ -453,7 +469,7 @@ struct ConversationListView: View {
                 folderHeaderRow(id: folder.id, title: folder.name, customFolder: folder)
                 if !org.isCollapsed(folder.id) {
                     if entries.isEmpty {
-                        Text("长按任意群聊可移动到此分组")
+                        Text(i18n.t("mobile.home.folder_empty_hint"))
                             .summonFont(.caption)
                             .foregroundStyle(.tertiary)
                             .listRowInsets(EdgeInsets(top: 8, leading: 22, bottom: 14, trailing: 22))
@@ -472,7 +488,7 @@ struct ConversationListView: View {
     @ViewBuilder
     private var defaultFolderRows: some View {
         if !directory.defaultFolderEntries.isEmpty || !directory.assistantRooms.isEmpty {
-            folderHeaderRow(id: defaultFolderID, title: "群聊", customFolder: nil)
+            folderHeaderRow(id: defaultFolderID, title: i18n.t("room.groups"), customFolder: nil)
             if !org.isCollapsed(defaultFolderID) {
                 ForEach(directory.defaultFolderEntries) { entry in
                     conversationRowCell(entry)
@@ -486,7 +502,7 @@ struct ConversationListView: View {
                             }
                             VStack(alignment: .leading, spacing: 3) {
                                 HStack {
-                                    Text("群助手")
+                                    Text(i18n.t("room.assistant"))
                                         .summonFont(.body, weight: .medium)
                                         .foregroundStyle(.primary)
                                     Spacer()
@@ -494,7 +510,7 @@ struct ConversationListView: View {
                                         .summonFont(.caption2, weight: .medium)
                                         .foregroundStyle(.secondary)
                                 }
-                                Text(directory.assistantRooms.prefix(3).map(\.name).joined(separator: "、"))
+                                Text(directory.assistantRooms.prefix(3).map(\.name).joined(separator: ", "))
                                     .summonFont(.footnote)
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
@@ -516,21 +532,23 @@ struct ConversationListView: View {
     private var emptyListMessage: some View {
         if directory.allEntries.isEmpty && directory.assistantRooms.isEmpty && !store.isLoading && store.protocolReady {
             ContentUnavailableView {
-                Label("你的工作空间", systemImage: "bubble.left.and.bubble.right")
+                Label(i18n.t("mobile.home.empty_title"), systemImage: "bubble.left.and.bubble.right")
             } description: {
-                Text(store.errorMessage == nil ? "点击右上角 +，说出你想建的群，立即组建专属团队。" : "暂时无法获取记录，请检查服务连接。")
+                Text(i18n.t(store.errorMessage == nil ? "mobile.home.empty_desc" : "mobile.home.empty_error"))
             } actions: {
-                Button("新建群聊") { path.append(.newGroup) }.buttonStyle(.glass)
-                Button("连接设置") { openProfileSheet(.settings) }
+                Button(i18n.t("room.new_group")) { path.append(.newGroup) }.buttonStyle(.glass)
+                Button(i18n.t("mobile.home.connection_settings")) { openProfileSheet(.settings) }
             }
             .padding(.top, 70)
             .listRowSeparator(.hidden)
             .listRowBackground(Color.clear)
         } else if directory.filteredEntries.isEmpty && !directory.trimmedQuery.isEmpty {
-            ContentUnavailableView.search(text: directory.trimmedQuery)
-                .padding(.top, 50)
-                .listRowSeparator(.hidden)
-                .listRowBackground(Color.clear)
+            ContentUnavailableView {
+                Label(i18n.t("mobile.home.no_search_results", ["query": directory.trimmedQuery]), systemImage: "magnifyingglass")
+            }
+            .padding(.top, 50)
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
         }
     }
 
@@ -566,7 +584,10 @@ struct ConversationListView: View {
                     }
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("\(store.userDisplayName)，菜单，\(store.isConnected ? "已连接" : "正在连接")")
+            .accessibilityLabel(i18n.t("mobile.home.a11y_profile_menu", [
+                "name": store.userDisplayName,
+                "status": i18n.t(store.isConnected ? "mobile.settings.connected_short" : "mobile.settings.connecting_short"),
+            ]))
         }
         if let latest = updater.latest {
             ToolbarItem(placement: .topBarLeading) {
@@ -576,7 +597,7 @@ struct ConversationListView: View {
                     HStack(spacing: 5) {
                         Image(systemName: "arrow.down.circle.fill")
                             .font(.system(size: 13, weight: .semibold))
-                        Text("更新 v\(latest.version)")
+                        Text(i18n.t("ios.update.pill", ["version": latest.version]))
                             .font(.system(size: 12.5, weight: .semibold))
                             .lineLimit(1)
                             .fixedSize()
@@ -587,14 +608,14 @@ struct ConversationListView: View {
                     .background(SummonTheme.ok, in: Capsule())
                 }
                 .buttonStyle(SummonPressStyle(compact: true))
-                .accessibilityLabel("发现新版本 v\(latest.version)，前往 TestFlight 更新")
+                .accessibilityLabel(i18n.t("ios.update.new_version_testflight", ["version": latest.version]))
             }
         }
         ToolbarItem(placement: .topBarTrailing) {
             Button { path.append(.newGroup) } label: {
                 Image(systemName: "plus").summonFont(.title2)
             }
-            .accessibilityLabel("新建群聊")
+            .accessibilityLabel(i18n.t("room.new_group"))
             .disabled(!store.protocolReady)
         }
     }
@@ -645,8 +666,16 @@ struct ConversationListView: View {
         let displayed = q.isEmpty ? directory.assistantRooms : directory.assistantRooms.filter { $0.name.localizedCaseInsensitiveContains(q) }
         NavigationStack {
             List {
+                if displayed.isEmpty && !q.isEmpty {
+                    Text(i18n.t("mobile.home.shelf_no_match"))
+                        .foregroundStyle(.secondary)
+                }
                 ForEach(displayed) { room in
-                    let tag = room.isArchived ? "已停用" : (room.isFocus ? "轻量" : (room.resolvedShelfPolicy == "quiet_background" ? "静默" : "已收纳"))
+                    let tag = i18n.t(
+                        room.isArchived ? "room.archived_badge"
+                            : (room.isFocus ? "room.focus_badge"
+                                : (room.resolvedShelfPolicy == "quiet_background" ? "room.quiet_badge" : "mobile.home.shelved_badge"))
+                    )
                     HStack(spacing: 12) {
                         Button {
                             activeSheet = nil
@@ -656,14 +685,15 @@ struct ConversationListView: View {
                                 RoomAvatar(room: room, size: 40, showOutline: false)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(room.name).summonFont(.body, weight: .medium).foregroundStyle(.primary).lineLimit(1)
-                                    Text("\(tag) · \(room.members.count) 位成员").summonFont(.caption).foregroundStyle(.secondary)
+                                    Text(i18n.t("mobile.home.tag_member_count", ["tag": tag, "count": room.members.count]))
+                                        .summonFont(.caption).foregroundStyle(.secondary)
                                 }
                                 Spacer()
                             }
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        Button(room.isArchived ? "移出停用" : "拉回") {
+                        Button(i18n.t(room.isArchived ? "room.restore" : "mobile.home.pull_back")) {
                             Task {
                                 if room.isArchived { try? await store.restoreRoom(room) }
                                 else { try? await store.unshelveRoom(room) }
@@ -674,12 +704,12 @@ struct ConversationListView: View {
                     }
                 }
             }
-            .searchable(text: $assistantQuery, prompt: "搜索群助手内的会话")
-            .navigationTitle("群助手")
+            .searchable(text: $assistantQuery, prompt: Text(i18n.t("mobile.home.shelf_search_placeholder")))
+            .navigationTitle(i18n.t("room.assistant"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("关闭") { activeSheet = nil }
+                    Button(i18n.t("common.close")) { activeSheet = nil }
                 }
             }
         }
@@ -696,13 +726,13 @@ struct ConversationListView: View {
                         .glassEffect(.regular, in: Circle())
                 }
                 .buttonStyle(SummonPressStyle(compact: true))
-                .accessibilityLabel("设置")
+                .accessibilityLabel(i18n.t("settings.title"))
 
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 17, weight: .medium))
                         .foregroundStyle(.secondary)
-                    TextField("搜索群聊", text: $query)
+                    TextField(i18n.t("room.search_placeholder"), text: $query)
                         .focused($searchFocused)
                         .submitLabel(.search)
                         .textInputAutocapitalization(.never)
@@ -714,7 +744,7 @@ struct ConversationListView: View {
                                 .foregroundStyle(.tertiary)
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel("清除搜索")
+                        .accessibilityLabel(i18n.t("mobile.home.clear_search"))
                     }
                 }
                 .padding(.horizontal, 16)
@@ -783,12 +813,12 @@ struct ConversationListView: View {
         Group {
             if let customFolder {
                 headerButton.contextMenu {
-                    Button("重命名分组", systemImage: "pencil") {
+                    Button(i18n.t("room.rename_folder"), systemImage: "pencil") {
                         renameFolderText = customFolder.name
                         renamingFolder = customFolder
                     }
-                    Button("删除分组", systemImage: "trash", role: .destructive) {
-                        org.deleteFolder(id: customFolder.id)
+                    Button(i18n.t("protect.folder.delete.trigger"), systemImage: "trash", role: .destructive) {
+                        deletingFolder = customFolder
                     }
                 }
             } else {
@@ -839,7 +869,7 @@ struct ConversationListView: View {
                     org.setHidden(entry.key, hidden: true)
                 }
             } label: {
-                Label("隐藏", systemImage: "eye.slash.fill")
+                Label(i18n.t("mobile.home.hide"), systemImage: "eye.slash.fill")
             }
             .tint(.red)
 
@@ -847,7 +877,7 @@ struct ConversationListView: View {
                 Button {
                     toggleEntryPin(entry)
                 } label: {
-                    Label(pinned ? "取消置顶" : "置顶", systemImage: pinned ? "pin.slash.fill" : "pin.fill")
+                    Label(i18n.t(pinned ? "room.unpin" : "room.pinned"), systemImage: pinned ? "pin.slash.fill" : "pin.fill")
                 }
                 .tint(Color(uiColor: .systemGray2))
             }
@@ -900,42 +930,42 @@ struct ConversationListView: View {
     @ViewBuilder
     private func entryContextMenu(_ entry: HomeEntry) -> some View {
         if entry.isHub {
-            Button("提醒与偏好", systemImage: "info.circle") {
+            Button(i18n.t("mobile.home.menu_reminders_prefs"), systemImage: "info.circle") {
                 activeSheet = .roomDetails(entry.roomID)
             }
-            Button("勿扰与主动设置", systemImage: "gearshape") {
+            Button(i18n.t("mobile.home.menu_quiet_settings"), systemImage: "gearshape") {
                 activeSheet = .settings
             }
         } else if entry.isFocus {
-            Button("升级为正式群聊", systemImage: "sparkles") {
+            Button(i18n.t("room.promote"), systemImage: "sparkles") {
                 Task { try? await store.promoteRoom(entry.room) }
             }
             if !entry.isShelved && !entry.isArchived {
-                Button("收下并收纳进群助手", systemImage: "archivebox") {
+                Button(i18n.t("mobile.home.menu_accept_shelve"), systemImage: "archivebox") {
                     Task { try? await store.shelveRoom(entry.room) }
                 }
             }
-            Button("主题详情", systemImage: "info.circle") {
+            Button(i18n.t("mobile.home.menu_topic_details"), systemImage: "info.circle") {
                 activeSheet = .roomDetails(entry.roomID)
             }
             if entry.room.archivable == true && !entry.room.isArchived {
                 Divider()
-                Button("停用并封存", systemImage: "pause.circle") {
+                Button(i18n.t("protect.room.archive.trigger"), systemImage: "pause.circle") {
                     archiveTargetRoom = entry.room
                     showArchiveConfirm = true
                 }
             }
         } else {
             let pinned = entry.room.isPinnedByPolicy
-            Button(pinned ? "取消置顶" : "置顶", systemImage: pinned ? "pin.slash" : "pin") {
+            Button(i18n.t(pinned ? "room.unpin" : "room.pinned"), systemImage: pinned ? "pin.slash" : "pin") {
                 toggleEntryPin(entry)
             }
-            Menu("移动到", systemImage: "folder") {
+            Menu(i18n.t("room.move_to"), systemImage: "folder") {
                 let currentFolderID = org.folderID(for: entry.key)
                 Button {
                     org.move(entry.key, toFolder: nil)
                 } label: {
-                    Label("群聊", systemImage: currentFolderID == nil ? "checkmark" : "folder")
+                    Label(i18n.t("room.groups"), systemImage: currentFolderID == nil ? "checkmark" : "folder")
                 }
                 ForEach(org.folders) { folder in
                     Button {
@@ -945,29 +975,29 @@ struct ConversationListView: View {
                     }
                 }
                 Divider()
-                Button("新建分组", systemImage: "folder.badge.plus") {
+                Button(i18n.t("room.new_folder"), systemImage: "folder.badge.plus") {
                     pendingMoveKey = entry.key
                     newFolderName = ""
                     newFolderAlert = true
                 }
             }
-            Button("群聊详情", systemImage: "info.circle") {
+            Button(i18n.t("mobile.home.menu_group_details"), systemImage: "info.circle") {
                 activeSheet = .roomDetails(entry.roomID)
             }
             if entry.room.archivable == true && !entry.room.isArchived {
                 Divider()
                 if !pinned && !entry.isShelved {
-                    Button("收纳进群助手", systemImage: "archivebox") {
+                    Button(i18n.t("room.shelve"), systemImage: "archivebox") {
                         Task { try? await store.shelveRoom(entry.room) }
                     }
                 }
-                Button("停用并封存", systemImage: "pause.circle") {
+                Button(i18n.t("protect.room.archive.trigger"), systemImage: "pause.circle") {
                     archiveTargetRoom = entry.room
                     showArchiveConfirm = true
                 }
             }
             Divider()
-            Button("隐藏", systemImage: "eye.slash", role: .destructive) {
+            Button(i18n.t("mobile.home.hide"), systemImage: "eye.slash", role: .destructive) {
                 withAnimation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.84)) {
                     org.setHidden(entry.key, hidden: true)
                 }
@@ -979,10 +1009,17 @@ struct ConversationListView: View {
         let roomTaskCount = (room.tasks ?? []).filter { ["active", "waiting"].contains($0.status) }.count
         let storeTaskCount = store.tasksForRoom(room.id).filter { ["active", "waiting"].contains($0.status) }.count
         let activeTasks = max(roomTaskCount, storeTaskCount)
-        if activeTasks > 0 {
-            return "「\(room.name)」当前有 \(activeTasks) 个未结束任务，停用封存会立即中止在途执行并暂停 Bot 自动唤醒。历史记录将保留在群助手中。"
+        let liveSessions = (store.workStateForRoom(room.id)?.live_executions ?? store.activeExecutionsForRoom(room.id)).count
+        var parts: [String] = []
+        if activeTasks > 0 && liveSessions > 0 {
+            parts.append(i18n.t("protect.room.archive.warn_tasks_sessions", ["tasks": activeTasks, "sessions": liveSessions]))
+        } else if activeTasks > 0 {
+            parts.append(i18n.t("protect.room.archive.warn_tasks_only", ["tasks": activeTasks]))
+        } else if liveSessions > 0 {
+            parts.append(i18n.t("protect.room.archive.warn_sessions_only", ["sessions": liveSessions]))
         }
-        return "将「\(room.name)」停用封存并暂停 Bot 自动唤醒与 Webhook？历史记录与资料全部保留，随时可移出停用。"
+        parts.append(i18n.t("protect.room.archive.body"))
+        return parts.joined(separator: "\n\n")
     }
 
     private func openEntry(_ entry: HomeEntry) {

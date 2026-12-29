@@ -13,17 +13,18 @@ enum SummonAPIError: LocalizedError, Sendable {
     case missingAttachment
 
     var errorDescription: String? {
+        let i18n = SummonI18n.active
         switch self {
-        case .invalidURL: return "请输入完整的 Summon Bot 服务地址，例如 https://summon.example.com。"
-        case .noConnection: return "请先在设置中连接 Summon Bot 服务。"
-        case .http(let status, let message, _): return message.isEmpty ? "请求失败（\(status)）" : message
+        case .invalidURL: return i18n.t("mobile.error.invalid_url")
+        case .noConnection: return i18n.t("mobile.error.no_connection")
+        case .http(let status, let message, _): return message.isEmpty ? i18n.t("mobile.error.http_status", ["status": String(status)]) : message
         case .protocolUnavailable(let message): return message
-        case .invalidResponse: return "服务返回了无法读取的内容，请确认地址指向 Summon Bot 服务。"
-        case .invalidReceipt: return "消息尚未确认送达，请手动重试确认。"
-        case .attachmentTooLarge: return "附件不能超过 20 MB。"
-        case .tooManyAttachments: return "每条消息最多附加 8 个文件。"
-        case .emptyMessage: return "请输入消息或添加附件或引用。"
-        case .missingAttachment: return "本机暂存的附件已不可用。"
+        case .invalidResponse: return i18n.t("mobile.error.invalid_response")
+        case .invalidReceipt: return i18n.t("mobile.error.invalid_receipt")
+        case .attachmentTooLarge: return i18n.t("mobile.error.attachment_too_large")
+        case .tooManyAttachments: return i18n.t("mobile.error.too_many_attachments")
+        case .emptyMessage: return i18n.t("mobile.error.empty_message")
+        case .missingAttachment: return i18n.t("mobile.error.missing_staged_attachment")
         }
     }
 
@@ -205,7 +206,8 @@ struct SummonAPIClient: Sendable {
             .appending(path: "SummonDownloads").appending(path: UUID().uuidString)
         try fm.createDirectory(at: root, withIntermediateDirectories: true)
         let safeName = name.components(separatedBy: CharacterSet(charactersIn: "/\\").union(.controlCharacters)).joined(separator: "_")
-        let fileURL = root.appending(path: safeName.isEmpty || [".", ".."].contains(safeName) ? "附件" : safeName)
+        let fallbackFileName = SummonI18n.active.t("mobile.chat.attachment_default_name")
+        let fileURL = root.appending(path: safeName.isEmpty || [".", ".."].contains(safeName) ? fallbackFileName : safeName)
         try fm.moveItem(at: temporaryURL, to: fileURL)
         try? fm.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: fileURL.path)
         return fileURL
@@ -248,9 +250,18 @@ struct SummonAPIClient: Sendable {
     static func responseError(_ response: HTTPURLResponse, data: Data) -> SummonAPIError {
         let status = response.statusCode
         if (300..<400).contains(status) {
-            return .http(status, "服务返回重定向，请在设置中填写最终服务地址。")
+            return .http(status, SummonI18n.active.t("mobile.error.redirect_not_allowed"))
         }
         let error = try? JSONDecoder().decode(SummonJSONValue.self, from: data)
-        return .http(status, error?["error"].stringValue ?? "", code: error?["code"].string)
+        let detail = error?["error"].stringValue ?? ""
+        let code = error?["code"].string
+        let i18n = SummonI18n.active
+        let message = switch status {
+        case 401 where code == "unauthorized": i18n.t("error.unauthorized")
+        case 403: i18n.t("error.forbidden")
+        case 404: i18n.t("error.not_found")
+        default: detail.isEmpty ? "" : i18n.t("error.generic_with_detail", ["detail": detail])
+        }
+        return .http(status, message, code: code)
     }
 }

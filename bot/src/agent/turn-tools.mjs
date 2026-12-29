@@ -288,6 +288,16 @@ export function createTurnTools(engine, job, model, { isPiSession, isRoomConvers
   const tools = specs.map(({ name, description, inputSchema, toPlatformArgs }) => ({ name, label: name, description, parameters: inputSchema,
     execute: async (modelId, args, toolSignal) => {
       const platformArgs = toPlatformArgs ? toPlatformArgs(args) : args;
+      if (name === 'send' && platformArgs?.ui_pack !== undefined && (isPiSession || !isRoomConversation || Boolean(workKind))) {
+        return {
+          content: [{ type: 'text', text: JSON.stringify({
+            code: 'ui_pack_main_chat_only',
+            message: '个人界面语言包（send.message.ui_pack）仅限当前群核心主对话（main）响应用户本人请求时生成并投递。',
+          }) }],
+          details: { code: 'ui_pack_main_chat_only' },
+          isError: true,
+        };
+      }
       if (workKind && ['research', 'progress', 'team_management'].includes(workKind) && name === 'open_session') {
         const reqEngine = String(platformArgs?.engine || '').trim();
         // Full investigation empowerment: exec is ALWAYS allowed in real workspace; external work engines stay read-only so write engineering stays coordinated by main.

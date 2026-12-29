@@ -1,3 +1,4 @@
+import { currentLocale, onI18nChange, t as tr, translatedHtml as th } from './app/i18n.js';
 import { toast } from './app/dom.js';
 import { persistClientSession } from './app/session.js';
 
@@ -11,8 +12,8 @@ import { persistClientSession } from './app/session.js';
   function updateMaximizeButton(maximized) {
     const btn = document.querySelector('.summon-window-controls [data-win-action="maximize"]');
     if (!btn) return;
-    btn.setAttribute('aria-label', maximized ? '向下还原' : '最大化');
-    btn.title = maximized ? '向下还原' : '最大化';
+    btn.setAttribute('aria-label', maximized ? tr('web.updates.restore_down') : tr('web.updates.maximize'));
+    btn.title = maximized ? tr('web.updates.restore_down') : tr('web.updates.maximize');
     btn.innerHTML = maximized
       ? '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 3.5h5v5h-5z" fill="none" stroke="currentColor" stroke-width="1"/><path d="M3.5 3.5V1.5h5v5h-2" fill="none" stroke="currentColor" stroke-width="1"/></svg>'
       : '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><rect x="1.5" y="1.5" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1"/></svg>';
@@ -27,11 +28,11 @@ import { persistClientSession } from './app/session.js';
     const bar = document.createElement('div');
     bar.className = 'summon-window-controls';
     bar.setAttribute('role', 'group');
-    bar.setAttribute('aria-label', '窗口控制');
+    bar.setAttribute('aria-label', tr('web.updates.window_controls'));
     bar.innerHTML =
-      '<button type="button" class="summon-win-btn" data-win-action="minimize" aria-label="最小化" title="最小化"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M1 5.5h8" stroke="currentColor" stroke-width="1"/></svg></button>' +
-      '<button type="button" class="summon-win-btn" data-win-action="maximize" aria-label="最大化" title="最大化"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><rect x="1.5" y="1.5" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1"/></svg></button>' +
-      '<button type="button" class="summon-win-btn summon-win-close" data-win-action="close" aria-label="关闭" title="关闭"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7" stroke="currentColor" stroke-width="1.1"/></svg></button>';
+      '<button type="button" class="summon-win-btn" data-win-action="minimize" aria-label="' + th('web.updates.minimize') + '" title="' + th('web.updates.minimize') + '"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M1 5.5h8" stroke="currentColor" stroke-width="1"/></svg></button>' +
+      '<button type="button" class="summon-win-btn" data-win-action="maximize" aria-label="' + th('web.updates.maximize') + '" title="' + th('web.updates.maximize') + '"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><rect x="1.5" y="1.5" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1"/></svg></button>' +
+      '<button type="button" class="summon-win-btn summon-win-close" data-win-action="close" aria-label="' + th('common.close') + '" title="' + th('common.close') + '"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7" stroke="currentColor" stroke-width="1.1"/></svg></button>';
     bar.addEventListener('click', event => {
       const action = event.target.closest('[data-win-action]')?.dataset.winAction;
       if (action === 'minimize') void window.SummonDesktop?.minimizeWindow?.();
@@ -130,18 +131,18 @@ import { persistClientSession } from './app/session.js';
     emitDesktopUpdate();
   }
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
-  const size = bytes => bytes ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : '';
+  const size = bytes => bytes ? `${(bytes / 1048576).toLocaleString(currentLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })} MB` : '';
   function statusText() {
     const current = desktopUpdate || desktop?.update;
-    if (!current) return '正在读取桌面版本…';
-    if (current.status === 'checking') return '正在检查更新…';
-    if (current.status === 'downloading') return `正在下载 ${current.version || ''} · ${current.percent || 0}%`;
-    if (current.status === 'downloaded') return `${current.version} 已下载，重启即可更新。`;
-    if (current.status === 'manual') return `发现 ${current.version}，下载后覆盖安装。`;
-    if (current.status === 'unpublished') return '此平台尚未发布新版。';
-    if (current.status === 'current') return '已是最新版本。';
-    if (current.status === 'error') return '暂时无法检查更新，请稍后重试。';
-    return '可检查并下载最新桌面版本。';
+    if (!current) return tr('web.updates.reading_desktop_version');
+    if (current.status === 'checking') return tr('web.updates.checking_for_updates');
+    if (current.status === 'downloading') return tr('web.updates.downloading', { value: current.version || '', detail: current.percent || 0 });
+    if (current.status === 'downloaded') return tr('web.updates.downloaded_restart_to_update', { value: current.version });
+    if (current.status === 'manual') return tr('web.updates.version_available_download_and_install_over', { value: current.version });
+    if (current.status === 'unpublished') return tr('web.updates.no_new_release_for_this_platform');
+    if (current.status === 'current') return tr('web.updates.up_to_date');
+    if (current.status === 'error') return tr('web.updates.cant_check_for_updates_try_later');
+    return tr('web.updates.check_for_and_download_the_latest');
   }
   function archLabel(platform, arch) {
     if (platform === 'android') return '';
@@ -183,20 +184,20 @@ import { persistClientSession } from './app/session.js';
     const installable = ['downloaded', 'manual'].includes(desktopUpdate?.status);
     const tfUrl = testflightLink();
     const tfOfficial = tfUrl ? new URL(tfUrl).hostname === 'testflight.apple.com' : false;
-    content.innerHTML = `${desktop ? `<section class="client-update-card"><div><strong>当前桌面客户端 ${escape(desktop.version)}</strong><p role="status">${escape(statusText())}</p></div><div class="client-update-actions"><button type="button" class="primary-button small-button" data-client-action="${installable ? 'install' : 'check'}" ${['checking', 'downloading'].includes(desktopUpdate?.status) ? 'disabled' : ''}>${desktopUpdate?.status === 'manual' ? '下载更新' : desktopUpdate?.status === 'downloaded' ? '重启并更新' : '检查更新'}</button>${installable ? '<button type="button" class="secondary-button small-button" data-client-action="check">重新检查</button>' : ''}</div></section>` : ''}
-      ${failure ? `<div class="client-release-error"><p class="form-error" role="alert">${escape(failure)}</p><button type="button" class="secondary-button small-button" data-client-action="reload">重新获取</button></div>` : ''}
-      ${!catalog && !failure ? '<p class="client-release-loading" role="status">正在获取客户端版本…</p>' : ''}
+    content.innerHTML = `${desktop ? `<section class="client-update-card"><div><strong>${escape(tr('web.updates.version', { value: desktop.version }))}</strong><p role="status">${escape(statusText())}</p></div><div class="client-update-actions"><button type="button" class="primary-button small-button" data-client-action="${installable ? 'install' : 'check'}" ${['checking', 'downloading'].includes(desktopUpdate?.status) ? 'disabled' : ''}>${desktopUpdate?.status === 'manual' ? tr('web.updates.download_update') : desktopUpdate?.status === 'downloaded' ? tr('web.updates.restart_and_update') : tr('web.hub.check_for_updates')}</button>${installable ? '<button type="button" class="secondary-button small-button" data-client-action="check">' + th('web.updates.check_again') + '</button>' : ''}</div></section>` : ''}
+      ${failure ? `<div class="client-release-error"><p class="form-error" role="alert">${escape(failure)}</p><button type="button" class="secondary-button small-button" data-client-action="reload">${th('web.updates.reload')}</button></div>` : ''}
+      ${!catalog && !failure ? '<p class="client-release-loading" role="status">' + th('web.updates.getting_app_versions') + '</p>' : ''}
       <div class="client-release-list">${['windows', 'macos', 'android'].map(platform => {
         const records = releases.filter(item => item.platform === platform);
-        return `<section class="client-release-row"><div class="client-release-heading"><strong>${platformNames[platform]}</strong><small>${platform === 'android' ? '原生应用 · APK' : '桌面客户端'}</small></div><div class="client-release-actions">${records.length ? records.map(item => {
+        return `<section class="client-release-row"><div class="client-release-heading"><strong>${platformNames[platform]}</strong><small>${platform === 'android' ? tr('web.updates.native_app_apk') : tr('web.updates.desktop_app')}</small></div><div class="client-release-actions">${records.length ? records.map(item => {
           const main = item.files.find(file => item.downloadUrl === file.url);
           const url = downloadUrl(item);
           const tag = archLabel(platform, item.arch);
-          return `<div><span>${escape(item.version)}${tag ? ` · ${escape(tag)}` : ''}${main ? ` · ${size(main.size)}` : ''}</span>${url ? `<a class="secondary-button small-button" href="${escape(url)}" download>下载${platform === 'android' ? ' APK' : ''}</a>` : ''}</div>`;
-        }).join('') : '<span class="subtle">尚未发布</span>'}</div></section>`;
-      }).join('')}<section class="client-release-row"><div class="client-release-heading"><strong>iOS</strong><small>SwiftUI 原生 · org.lin0.summon</small></div><div class="client-release-actions">${tfUrl
-        ? `<div><span>${tfOfficial ? 'TestFlight 公开测试' : 'TestFlight 测试申请'}</span><a class="secondary-button small-button" href="${escape(tfUrl)}" target="_blank" rel="noopener noreferrer">${tfOfficial ? '加入 TestFlight' : '申请测试'}</a></div>`
-        : '<span class="subtle">TestFlight 内部测试</span>'}</div></section></div>`;
+          return `<div><span>${escape(item.version)}${tag ? ` · ${escape(tag)}` : ''}${main ? ` · ${size(main.size)}` : ''}</span>${url ? `<a class="secondary-button small-button" href="${escape(url)}" download>${platform === 'android' ? tr('web.updates.download_apk') : tr('web.updates.download')}</a>` : ''}</div>`;
+        }).join('') : '<span class="subtle">' + th('web.updates.not_released_yet') + '</span>'}</div></section>`;
+      }).join('')}<section class="client-release-row"><div class="client-release-heading"><strong>iOS</strong><small>${th('web.updates.native_swiftui_org_lin0_summon')}</small></div><div class="client-release-actions">${tfUrl
+        ? `<div><span>${tfOfficial ? tr('web.updates.testflight_public_beta') : tr('web.updates.testflight_beta_application')}</span><a class="secondary-button small-button" href="${escape(tfUrl)}" target="_blank" rel="noopener noreferrer">${tfOfficial ? tr('web.updates.join_testflight') : tr('web.updates.apply_for_beta')}</a></div>`
+        : '<span class="subtle">' + th('web.updates.testflight_internal_testing') + '</span>'}</div></section></div>`;
   }
   function downloadUrl(item) {
     try {
@@ -222,10 +223,10 @@ import { persistClientSession } from './app/session.js';
     const local = await localReleases();
     try {
       const endpoint = new URL(releaseEndpoint, location.origin);
-      if (endpoint.origin !== location.origin || endpoint.pathname !== '/api/releases') throw new Error('发行目录地址无效');
+      if (endpoint.origin !== location.origin || endpoint.pathname !== '/api/releases') throw new Error(tr('web.updates.invalid_release_catalog_url'));
       if (refresh) endpoint.searchParams.set('refresh', '1');
       const response = await fetch(endpoint, { cache: 'no-store' });
-      if (!response.ok) throw new Error('下载信息暂时不可用，请稍后重试。');
+      if (!response.ok) throw new Error(tr('web.updates.downloads_unavailable_try_again_later'));
       const value = await response.json();
       if (id !== requestId) return;
       catalog = { ...value, releases: mergeReleases(local, value.releases) };
@@ -245,8 +246,8 @@ import { persistClientSession } from './app/session.js';
   }
   async function install() {
     await persistClientSession();
-    try { if (!await window.SummonDesktop.installUpdate()) toast('请先完成更新包下载。'); }
-    catch { toast('更新未能启动，请稍后重试。', true); }
+    try { if (!await window.SummonDesktop.installUpdate()) toast(tr('web.updates.finish_downloading_the_update_first')); }
+    catch { toast(tr('web.updates.update_couldnt_start_try_again_later'), true); }
   }
   async function mount(releasesUrl = '/api/releases') {
     releaseEndpoint = releasesUrl;
@@ -258,7 +259,7 @@ import { persistClientSession } from './app/session.js';
         render();
         desktopUpdate = await window.SummonDesktop.checkForUpdates();
       } catch {
-        if (!desktop) failure = '无法读取桌面更新状态，请重新打开客户端。';
+        if (!desktop) failure = tr('web.updates.cant_read_update_status_reopen_the');
         else desktopUpdate = { status: 'error' };
       }
       emitDesktopUpdate();
@@ -272,6 +273,19 @@ import { persistClientSession } from './app/session.js';
     if (window.SummonOpenSettings) return window.SummonOpenSettings('updates', releasesUrl);
     return mount(releasesUrl);
   }
+  onI18nChange(() => {
+    const bar = document.querySelector('.summon-window-controls');
+    if (bar) {
+      bar.setAttribute('aria-label', tr('web.updates.window_controls'));
+      for (const [action, key] of [['minimize', 'web.updates.minimize'], ['close', 'common.close']]) {
+        const button = bar.querySelector(`[data-win-action="${action}"]`);
+        button.title = tr(key);
+        button.setAttribute('aria-label', button.title);
+      }
+      window.SummonDesktop?.isMaximized?.().then(updateMaximizeButton).catch(() => {});
+    }
+    render();
+  });
   window.SummonClients = Object.freeze({
     open,
     mount,

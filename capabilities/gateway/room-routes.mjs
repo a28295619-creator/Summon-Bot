@@ -1,5 +1,6 @@
 import { readRoomMemory, writeRoomMemory } from '../memory/store.mjs';
 import { reject, user } from '../platform/contract.mjs';
+import { UI_PACK_STAGING_RECORDS } from '../shared/ui-pack.mjs';
 import { roomWebhookPath, routeRoomWebhooks } from './room-webhooks.mjs';
 
 function memoryView(id, targetRoom, snap) {
@@ -110,6 +111,11 @@ async function deleteRoom(ref, args, { room, platform, emit }) {
   platform.inferenceSpeed?.removeForRoom?.(ref.id);
   platform.cognitionStore?.invalidateRoomData?.(ref.id, { reason: 'room_deleted' });
   platform.cognitionResolver?.revokeTokensForRoom?.(ref.id);
+  try {
+    for (const staged of platform.store.list(UI_PACK_STAGING_RECORDS)) {
+      if (staged?.room_id === ref.id) platform.store.remove(UI_PACK_STAGING_RECORDS, staged.id);
+    }
+  } catch {}
   emit('room');
   await platform.revokeSessions(ref);
   platform.runtime.wake();

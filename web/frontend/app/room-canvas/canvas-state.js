@@ -1,3 +1,5 @@
+import { buildLocalizedWorkbenchHtml, WORKBENCH_PREFIX } from './workbench-template.js';
+import { builtinSection, currentLocale, resolvedOrdinarySection, t } from '../i18n.js';
 import { activeNodeId } from '../state.js';
 
 // In-memory canvas directory cache & live iframe registry per node+room
@@ -10,7 +12,11 @@ export function cacheKeyOf(roomId, nodeId = activeNodeId()) {
   return `${nodeId || 'local'}::${roomId || ''}`;
 }
 
-export function collectThemeSnapshot() {
+export function builtinWorkbenchHtml() {
+  return buildLocalizedWorkbenchHtml(builtinSection(WORKBENCH_PREFIX));
+}
+
+export function collectThemeSnapshot(mount) {
   const dark = document.documentElement.classList.contains('dark');
   const style = getComputedStyle(document.documentElement);
   const pick = name => style.getPropertyValue(name).trim();
@@ -19,12 +25,16 @@ export function collectThemeSnapshot() {
     const val = pick(name);
     if (val) vars[name] = val;
   }
-  return { dark, vars };
+  const theme = { dark, locale: currentLocale(), vars };
+  if (mount?.builtinWorkbench && activeMounts.get(cacheKeyOf(mount.roomId, mount.nodeId)) === mount) {
+    theme.workbenchStrings = resolvedOrdinarySection(WORKBENCH_PREFIX);
+  }
+  return theme;
 }
 
-export function clearPendingCanvasSend(key, reason = '已取消发送') {
+export function clearPendingCanvasSend(key, reason = null) {
   const pending = pendingCanvasSendByRoom.get(key);
   if (!pending) return;
   pendingCanvasSendByRoom.delete(key);
-  try { pending.reject(new Error(reason)); } catch {}
+  try { pending.reject(new Error(reason ?? t('web.canvas.err_send_cancelled'))); } catch {}
 }

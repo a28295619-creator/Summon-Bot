@@ -1,0 +1,811 @@
+{
+  "desktop.boot.from_installer": {
+    "rev": 1,
+    "zh-Hans": "程序已就位，正在唤醒 Summon Bot…",
+    "en": "Installed — waking up Summon Bot…",
+    "ja": "インストール完了 — Summon Bot を起動中…",
+    "ko": "설치 완료 — Summon Bot을 깨우는 중…"
+  },
+  "desktop.boot.stage_extract": {
+    "rev": 1,
+    "zh-Hans": "正在准备核心运行组件…",
+    "en": "Preparing core runtime components…",
+    "ja": "コア実行コンポーネントを準備中…",
+    "ko": "핵심 런타임 구성 요소를 준비하는 중…"
+  },
+  "desktop.boot.stage_prepare": {
+    "rev": 1,
+    "zh-Hans": "正在准备本机环境…",
+    "en": "Preparing local environment…",
+    "ja": "ローカル環境を準備中…",
+    "ko": "로컬 환경을 준비하는 중…"
+  },
+  "desktop.boot.stage_upgrade": {
+    "rev": 1,
+    "zh-Hans": "正在平滑升级本机运行时…",
+    "en": "Upgrading local runtime…",
+    "ja": "ローカルランタイムを更新中…",
+    "ko": "로컬 런타임을 업그레이드하는 중…"
+  },
+  "desktop.boot.stage_gateway": {
+    "rev": 1,
+    "zh-Hans": "正在启动核心服务…",
+    "en": "Starting core services…",
+    "ja": "コアサービスを起動中…",
+    "ko": "핵심 서비스를 시작하는 중…"
+  },
+  "desktop.boot.stage_web": {
+    "rev": 1,
+    "zh-Hans": "正在启动本机工作台…",
+    "en": "Starting local workspace…",
+    "ja": "ローカルワークスペースを起動中…",
+    "ko": "로컬 워크스페이스를 시작하는 중…"
+  },
+  "desktop.boot.stage_connect": {
+    "rev": 1,
+    "zh-Hans": "正在唤醒 Summon Bot…",
+    "en": "Waking up Summon Bot…",
+    "ja": "Summon Bot を起動中…",
+    "ko": "Summon Bot을 깨우는 중…"
+  },
+  "desktop.boot.ready_unbox": {
+    "rev": 1,
+    "zh-Hans": "准备就绪，开箱！",
+    "en": "All set — unboxing!",
+    "ja": "準備完了、開封します！",
+    "ko": "준비 완료, 언박싱!"
+  },
+  "desktop.boot.unboxing_busy": {
+    "rev": 1,
+    "zh-Hans": "开场动画正在播放",
+    "en": "Intro animation is already playing",
+    "ja": "オープニングアニメーションを再生中です",
+    "ko": "인트로 애니메이션이 이미 재생 중입니다"
+  },
+  "desktop.boot.window_error": {
+    "rev": 1,
+    "args": [
+      "detail"
+    ],
+    "zh-Hans": "无法打开工作台窗口：{detail}",
+    "en": "Could not open workspace window: {detail}",
+    "ja": "ワークスペースウィンドウを開けませんでした：{detail}",
+    "ko": "워크스페이스 창을 열 수 없습니다: {detail}"
+  },
+  "desktop.boot.retrying": {
+    "rev": 1,
+    "zh-Hans": "核心服务启动较慢，正在自动重试…",
+    "en": "Core services are taking longer to start, retrying…",
+    "ja": "コアサービスの起動に時間がかかっています。自動的に再試行中…",
+    "ko": "핵심 서비스 시작이 지연되어 자동으로 다시 시도하는 중…"
+  },
+  "desktop.boot.service_error": {
+    "rev": 1,
+    "args": [
+      "detail"
+    ],
+    "zh-Hans": "本机服务暂时未能就绪：{detail}",
+    "en": "Local service is not ready yet: {detail}",
+    "ja": "ローカルサービスを開始できませんでした：{detail}",
+    "ko": "로컬 서비스가 아직 준비되지 않았습니다: {detail}"
+  },
+  "desktop.runtime.exit_failed": {
+    "rev": 1,
+    "args": [
+      "code"
+    ],
+    "zh-Hans": "本机服务启动失败（exit {code}）",
+    "en": "Local service failed to start (exit {code})",
+    "ja": "ローカルサービスの起動に失敗しました（exit {code}）",
+    "ko": "로컬 서비스 시작 실패 (exit {code})"
+  },
+  "desktop.runtime.spawn_failed": {
+    "rev": 1,
+    "args": [
+      "detail"
+    ],
+    "zh-Hans": "无法启动本机运行环境：{detail}",
+    "en": "Could not start local runtime: {detail}",
+    "ja": "ローカル実行環境を起動できませんでした：{detail}",
+    "ko": "로컬 런타임을 시작할 수 없습니다: {detail}"
+  },
+  "desktop.runtime.stdout_failed": {
+    "rev": 1,
+    "zh-Hans": "无法读取本机启动输出",
+    "en": "Could not read local startup output",
+    "ja": "ローカル起動出力を読み取れませんでした",
+    "ko": "로컬 시작 출력을 읽을 수 없습니다"
+  },
+  "desktop.menu.show_main": {
+    "rev": 1,
+    "zh-Hans": "显示主窗口",
+    "en": "Show Main Window",
+    "ja": "メインウィンドウを表示",
+    "ko": "메인 창 표시"
+  },
+  "desktop.menu.quit_app": {
+    "rev": 1,
+    "zh-Hans": "退出 Summon Bot",
+    "en": "Quit Summon Bot",
+    "ja": "Summon Bot を終了",
+    "ko": "Summon Bot 종료",
+    "protected": "desktop.quit"
+  },
+  "desktop.menu.edit": {
+    "rev": 1,
+    "zh-Hans": "编辑",
+    "en": "Edit",
+    "ja": "編集",
+    "ko": "편집"
+  },
+  "desktop.menu.window": {
+    "rev": 1,
+    "zh-Hans": "窗口",
+    "en": "Window",
+    "ja": "ウインドウ",
+    "ko": "윈도우"
+  },
+  "desktop.quit.title": {
+    "rev": 1,
+    "protected": "desktop.quit",
+    "zh-Hans": "确认退出 Summon Bot",
+    "en": "Quit Summon Bot?",
+    "ja": "Summon Bot を終了しますか？",
+    "ko": "Summon Bot을 종료하시겠습니까?"
+  },
+  "desktop.quit.room_item": {
+    "rev": 1,
+    "protected": "desktop.quit",
+    "args": [
+      "name"
+    ],
+    "zh-Hans": "• {name}",
+    "en": "• {name}",
+    "ja": "• {name}",
+    "ko": "• {name}"
+  },
+  "desktop.quit.room_with_detail": {
+    "rev": 1,
+    "protected": "desktop.quit",
+    "args": [
+      "name",
+      "detail"
+    ],
+    "zh-Hans": "• {name}（{detail}）",
+    "en": "• {name} ({detail})",
+    "ja": "• {name}（{detail}）",
+    "ko": "• {name} ({detail})"
+  },
+  "desktop.quit.more_sessions": {
+    "rev": 1,
+    "protected": "desktop.quit",
+    "args": [
+      "count"
+    ],
+    "zh-Hans": "• 以及其余 {count} 个活跃会话",
+    "en": "• and {count} more active sessions",
+    "ja": "• ほか {count} 件のアクティブなセッション",
+    "ko": "• 외 {count}개의 활성 세션"
+  },
+  "desktop.quit.active_tasks": {
+    "rev": 1,
+    "protected": "desktop.quit",
+    "args": [
+      "count"
+    ],
+    "zh-Hans": "• 当前有 {count} 项后台 Bot 执行任务运行中",
+    "en": "• {count} background Bot tasks are currently running",
+    "ja": "• 現在 {count} 件のバックグラウンド Bot タスクが実行中です",
+    "ko": "• 현재 {count}개의 백그라운드 Bot 작업이 실행 중입니다"
+  },
+  "desktop.quit.running_body": {
+    "rev": 1,
+    "protected": "desktop.quit",
+    "args": [
+      "items"
+    ],
+    "zh-Hans": "当前仍有任务正在运行：\n{items}\n\n直接退出会中断这些运行中的任务并停止本地服务。\n是否强制停止所有运行中的任务并退出？",
+    "en": "Tasks are still running:\n{items}\n\nQuitting now will interrupt these running tasks and stop the local service.\nForce stop all running tasks and quit?",
+    "ja": "実行中のタスクがあります：\n{items}\n\n終了すると実行中のタスクが中断され、ローカルサービスが停止します。\nすべてのタスクを強制停止して終了しますか？",
+    "ko": "현재 실행 중인 작업이 있습니다:\n{items}\n\n지금 종료하면 실행 중인 작업이 중단되고 로컬 서비스가 중지됩니다.\n모든 실행 중인 작업을 강제 중지하고 종료하시겠습니까?"
+  },
+  "desktop.quit.force_confirm": {
+    "rev": 1,
+    "protected": "desktop.quit",
+    "zh-Hans": "强制停止并退出",
+    "en": "Force Stop & Quit",
+    "ja": "強制停止して終了",
+    "ko": "강제 중지 및 종료"
+  },
+  "desktop.quit.idle_body": {
+    "rev": 1,
+    "protected": "desktop.quit",
+    "zh-Hans": "当前没有正在运行的任务。\n确定要完全退出 Summon Bot 并停止本地服务吗？",
+    "en": "No tasks are currently running.\nQuit Summon Bot completely and stop the local service?",
+    "ja": "現在実行中のタスクはありません。\nSummon Bot を完全に終了し、ローカルサービスを停止しますか？",
+    "ko": "현재 실행 중인 작업이 없습니다.\nSummon Bot을 완전히 종료하고 로컬 서비스를 중지하시겠습니까?"
+  },
+  "desktop.quit.idle_confirm": {
+    "rev": 1,
+    "protected": "desktop.quit",
+    "zh-Hans": "确定退出",
+    "en": "Quit",
+    "ja": "終了する",
+    "ko": "종료"
+  },
+  "desktop.quit.cancel": {
+    "rev": 1,
+    "protected": "desktop.quit",
+    "zh-Hans": "取消",
+    "en": "Cancel",
+    "ja": "キャンセル",
+    "ko": "취소"
+  },
+  "desktop.files.drop_expired": {
+    "rev": 1,
+    "zh-Hans": "文件授权已失效，请重新拖入",
+    "en": "File access expired, please drop the file again",
+    "ja": "ファイルのアクセス権が切れました。もう一度ドロップしてください",
+    "ko": "파일 권한이 만료되었습니다. 다시 끌어다 놓아 주세요"
+  },
+  "desktop.files.stat_failed": {
+    "rev": 1,
+    "args": [
+      "detail"
+    ],
+    "zh-Hans": "无法读取文件：{detail}",
+    "en": "Could not read file: {detail}",
+    "ja": "ファイルを読み取れませんでした：{detail}",
+    "ko": "파일을 읽을 수 없습니다: {detail}"
+  },
+  "desktop.files.too_large": {
+    "rev": 1,
+    "zh-Hans": "文件超过 20 MB，请选择小一些的文件。",
+    "en": "File exceeds 20 MB. Please choose a smaller file.",
+    "ja": "ファイルサイズが 20 MB を超えています。小さいファイルを選択してください。",
+    "ko": "파일 크기가 20MB를 초과합니다. 더 작은 파일을 선택해 주세요."
+  },
+  "desktop.files.read_failed": {
+    "rev": 1,
+    "args": [
+      "detail"
+    ],
+    "zh-Hans": "读取文件失败：{detail}",
+    "en": "Failed to read file: {detail}",
+    "ja": "ファイルの読み込みに失敗しました：{detail}",
+    "ko": "파일 읽기 실패: {detail}"
+  },
+  "desktop.files.read_http_failed": {
+    "rev": 1,
+    "args": [
+      "status"
+    ],
+    "zh-Hans": "读取文件失败（HTTP {status}）",
+    "en": "Failed to read file (HTTP {status})",
+    "ja": "ファイルの読み込みに失敗しました（HTTP {status}）",
+    "ko": "파일 읽기 실패 (HTTP {status})"
+  },
+  "desktop.files.invalid_url": {
+    "rev": 1,
+    "zh-Hans": "无效的文件地址",
+    "en": "Invalid file URL",
+    "ja": "無効なファイル URL です",
+    "ko": "잘못된 파일 주소입니다"
+  },
+  "desktop.files.same_origin_only": {
+    "rev": 1,
+    "zh-Hans": "仅支持打开当前工作台的文件",
+    "en": "Only files from the current workspace can be opened",
+    "ja": "現在のワークスペースのファイルのみ開けます",
+    "ko": "현재 워크스페이스의 파일만 열 수 있습니다"
+  },
+  "desktop.files.unsupported_path": {
+    "rev": 1,
+    "zh-Hans": "不支持打开该路径",
+    "en": "Opening this path is not supported",
+    "ja": "このパスは開けません",
+    "ko": "이 경로는 열 수 없습니다"
+  },
+  "desktop.update.unavailable_http": {
+    "rev": 1,
+    "args": [
+      "status"
+    ],
+    "zh-Hans": "更新暂不可用（HTTP {status}）",
+    "en": "Update unavailable (HTTP {status})",
+    "ja": "アップデートを利用できません（HTTP {status}）",
+    "ko": "업데이트를 사용할 수 없습니다 (HTTP {status})"
+  },
+  "desktop.update.platform_mismatch": {
+    "rev": 1,
+    "zh-Hans": "更新包平台与当前设备不匹配",
+    "en": "Update package is for another platform",
+    "ja": "別プラットフォーム向けのアップデートパッケージです",
+    "ko": "다른 플랫폼용 업데이트 패키지입니다"
+  },
+  "desktop.update.invalid_url": {
+    "rev": 1,
+    "zh-Hans": "无效的客户端下载地址",
+    "en": "Invalid client download URL",
+    "ja": "無効なクライアントダウンロード URL です",
+    "ko": "잘못된 클라이언트 다운로드 주소입니다"
+  },
+  "desktop.update.download_http": {
+    "rev": 1,
+    "args": [
+      "status"
+    ],
+    "zh-Hans": "下载更新失败（HTTP {status}）",
+    "en": "Failed to download update (HTTP {status})",
+    "ja": "アップデートのダウンロードに失敗しました（HTTP {status}）",
+    "ko": "업데이트 다운로드 실패 (HTTP {status})"
+  },
+  "desktop.lite.data_dir_error": {
+    "rev": 1,
+    "zh-Hans": "无法定位 Lite 数据目录。",
+    "en": "Could not locate the Summon Bot Lite data directory.",
+    "ja": "Summon Bot Lite のデータディレクトリを特定できませんでした。",
+    "ko": "Summon Bot Lite 데이터 디렉터리를 찾을 수 없습니다."
+  },
+  "desktop.lite.port_in_use": {
+    "rev": 1,
+    "zh-Hans": "无法独占 127.0.0.1:43871。端口可能已被占用，Summon Bot Lite 已停止启动。",
+    "en": "Could not exclusively bind 127.0.0.1:43871. The port may already be in use; Summon Bot Lite has stopped starting.",
+    "ja": "127.0.0.1:43871 を占有できません。ポートが使用中の可能性があるため、Summon Bot Lite の起動を中止しました。",
+    "ko": "127.0.0.1:43871 포트를 독점할 수 없습니다. 이미 사용 중일 수 있어 Summon Bot Lite 시작을 중단했습니다."
+  },
+  "desktop.lite.local_socket_error": {
+    "rev": 1,
+    "zh-Hans": "无法建立 Lite 本机连接。",
+    "en": "Could not establish the local Lite bridge connection.",
+    "ja": "Lite のローカル接続を確立できませんでした。",
+    "ko": "Lite 로컬 연결을 설정할 수 없습니다."
+  },
+  "desktop.lite.window_create_error": {
+    "rev": 1,
+    "zh-Hans": "无法创建 Lite 窗口。",
+    "en": "Could not create the Summon Bot Lite window.",
+    "ja": "Lite ウィンドウを作成できませんでした。",
+    "ko": "Lite 창을 만들 수 없습니다."
+  },
+  "desktop.lite.window_auth_error": {
+    "rev": 1,
+    "zh-Hans": "无法授权 Lite 窗口。",
+    "en": "Could not authorize the Summon Bot Lite window.",
+    "ja": "Lite ウィンドウを認証できませんでした。",
+    "ko": "Lite 창을 인증할 수 없습니다."
+  },
+  "desktop.lite.window_auth_verify_error": {
+    "rev": 1,
+    "zh-Hans": "无法确认 Lite 窗口授权。",
+    "en": "Could not verify Summon Bot Lite window authorization.",
+    "ja": "Lite ウィンドウの認証を確認できませんでした。",
+    "ko": "Lite 창 인증을 확인할 수 없습니다."
+  },
+  "desktop.lite.window_load_error": {
+    "rev": 1,
+    "zh-Hans": "无法载入 Lite 界面。",
+    "en": "Could not load the Summon Bot Lite interface.",
+    "ja": "Lite 画面を読み込めませんでした。",
+    "ko": "Lite 화면을 불러올 수 없습니다."
+  },
+  "desktop.lite.missing_frontend": {
+    "rev": 1,
+    "zh-Hans": "安装包缺少 Lite 前端。",
+    "en": "The installation package is missing the Summon Bot Lite frontend.",
+    "ja": "パッケージに Lite フロントエンドが含まれていません。",
+    "ko": "설치 패키지에 Lite 프런트엔드가 없습니다."
+  },
+  "desktop.lite.forbidden_window": {
+    "rev": 1,
+    "zh-Hans": "仅允许 Lite 窗口访问",
+    "en": "Access is restricted to the Summon Bot Lite window",
+    "ja": "Lite ウィンドウからのみアクセスできます",
+    "ko": "Lite 창에서만 접근할 수 있습니다"
+  },
+  "desktop.lite.invalid_path": {
+    "rev": 1,
+    "zh-Hans": "路径无效",
+    "en": "Invalid path",
+    "ja": "無効なパスです",
+    "ko": "잘못된 경로입니다"
+  },
+  "desktop.lite.forbidden_update": {
+    "rev": 1,
+    "zh-Hans": "仅允许 Lite 窗口直接操作本机更新",
+    "en": "Local updates can only be operated directly by the Lite window",
+    "ja": "ローカル更新は Lite ウィンドウからのみ操作できます",
+    "ko": "로컬 업데이트는 Lite 창에서만 직접 실행할 수 있습니다"
+  },
+  "desktop.lite.forbidden_language": {
+    "rev": 1,
+    "zh-Hans": "仅允许 Lite 窗口直接操作本机语言设置",
+    "en": "Local language settings can only be operated directly by the Lite window",
+    "ja": "ローカル言語設定は Lite ウィンドウからのみ操作できます",
+    "ko": "로컬 언어 설정은 Lite 창에서만 직접 변경할 수 있습니다"
+  },
+  "desktop.lite.asset_not_found": {
+    "rev": 1,
+    "zh-Hans": "资源不存在",
+    "en": "Resource not found",
+    "ja": "リソースが見つかりません",
+    "ko": "리소스를 찾을 수 없습니다"
+  },
+  "desktop.lite.route_not_found": {
+    "rev": 1,
+    "zh-Hans": "路径不存在",
+    "en": "Route not found",
+    "ja": "パスが見つかりません",
+    "ko": "경로를 찾을 수 없습니다"
+  },
+  "desktop.lite.forbidden_link": {
+    "rev": 1,
+    "zh-Hans": "仅允许 Lite 窗口打开链接",
+    "en": "Links can only be opened from the Lite window",
+    "ja": "リンクは Lite ウィンドウからのみ開けます",
+    "ko": "링크는 Lite 창에서만 열 수 있습니다"
+  },
+  "desktop.lite.invalid_link": {
+    "rev": 1,
+    "zh-Hans": "无法打开此链接",
+    "en": "Cannot open this link",
+    "ja": "このリンクは開けません",
+    "ko": "이 링크를 열 수 없습니다"
+  },
+  "desktop.lite.browser_open_failed": {
+    "rev": 1,
+    "zh-Hans": "无法启动系统浏览器",
+    "en": "Could not launch the system browser",
+    "ja": "システムブラウザを起動できませんでした",
+    "ko": "시스템 브라우저를 실행할 수 없습니다"
+  },
+  "desktop.lite.credential_read_error": {
+    "rev": 1,
+    "zh-Hans": "无法读取 Lite 的系统凭据。",
+    "en": "Could not read Summon Bot Lite system credentials.",
+    "ja": "Lite のシステム認証情報を読み取れませんでした。",
+    "ko": "Lite 시스템 자격 증명을 읽을 수 없습니다."
+  },
+  "desktop.lite.hub_unreachable": {
+    "rev": 1,
+    "zh-Hans": "无法连接 Summon Bot 中枢",
+    "en": "Could not connect to Summon Hub",
+    "ja": "Summon Hub に接続できません",
+    "ko": "Summon Hub에 연결할 수 없습니다"
+  },
+  "desktop.lite.session_changed": {
+    "rev": 1,
+    "zh-Hans": "账号会话已切换",
+    "en": "Account session changed",
+    "ja": "アカウントセッションが切り替わりました",
+    "ko": "계정 세션이 전환되었습니다"
+  },
+  "desktop.lite.credential_write_error": {
+    "rev": 1,
+    "zh-Hans": "无法更新系统凭据，请检查系统凭据存储权限",
+    "en": "Could not update system credentials. Check credential storage permissions.",
+    "ja": "システム認証情報を更新できません。権限を確認してください。",
+    "ko": "시스템 자격 증명을 업데이트할 수 없습니다. 권한을 확인해 주세요."
+  },
+  "desktop.lite.credential_clear_error": {
+    "rev": 1,
+    "zh-Hans": "未能删除本机登录凭据，本机退出未完成。请检查系统凭据存储权限后重试。",
+    "en": "Could not delete local sign-in credentials; sign-out is incomplete. Check system credential permissions and try again.",
+    "ja": "ローカルのログイン認証情報を削除できなかったため、ログアウトが完了していません。権限を確認して再試行してください。",
+    "ko": "로컬 로그인 자격 증명을 삭제하지 못해 로그아웃이 완료되지 않았습니다. 시스템 권한을 확인한 후 다시 시도해 주세요."
+  },
+  "desktop.lite.method_not_allowed": {
+    "rev": 1,
+    "zh-Hans": "请求方法不支持",
+    "en": "Method not allowed",
+    "ja": "サポートされていないリクエストメソッドです",
+    "ko": "지원하지 않는 요청 메서드입니다"
+  },
+  "desktop.lite.unsupported_dest": {
+    "rev": 1,
+    "zh-Hans": "不支持此资源类型",
+    "en": "Unsupported resource destination",
+    "ja": "このリソース種別はサポートされていません",
+    "ko": "지원하지 않는 리소스 유형입니다"
+  },
+  "desktop.lite.sign_in_required": {
+    "rev": 1,
+    "zh-Hans": "请先登录 Summon Bot 账号",
+    "en": "Please sign in to your Summon Bot account first",
+    "ja": "先に Summon Bot アカウントにログインしてください",
+    "ko": "먼저 Summon Bot 계정에 로그인해 주세요"
+  },
+  "desktop.lite.login_too_large": {
+    "rev": 1,
+    "zh-Hans": "登录请求过大",
+    "en": "Sign-in request is too large",
+    "ja": "ログインリクエストが大きすぎます",
+    "ko": "로그인 요청이 너무 큽니다"
+  },
+  "desktop.lite.request_too_large": {
+    "rev": 1,
+    "zh-Hans": "请求过大或读取超时",
+    "en": "Request body is too large or timed out",
+    "ja": "リクエストが大きすぎるかタイムアウトしました",
+    "ko": "요청이 너무 크거나 시간이 초과되었습니다"
+  },
+  "desktop.lite.invalid_json": {
+    "rev": 1,
+    "zh-Hans": "请求 JSON 格式无效",
+    "en": "Invalid request JSON",
+    "ja": "リクエストの JSON 形式が無効です",
+    "ko": "요청 JSON 형식이 올바르지 않습니다"
+  },
+  "desktop.lite.invalid_query": {
+    "rev": 1,
+    "zh-Hans": "查询参数无效",
+    "en": "Invalid query parameters",
+    "ja": "クエリパラメータが無効です",
+    "ko": "쿼리 매개변수가 올바르지 않습니다"
+  },
+  "desktop.lite.hub_redirect": {
+    "rev": 1,
+    "zh-Hans": "中枢返回重定向，已阻止跳转",
+    "en": "Summon Hub returned a redirect, which was blocked",
+    "ja": "中継サーバーからのリダイレクトをブロックしました",
+    "ko": "허브에서 리디렉션을 반환하여 이동을 차단했습니다"
+  },
+  "desktop.lite.invalid_hub_session": {
+    "rev": 1,
+    "zh-Hans": "中枢未返回有效的会话数据",
+    "en": "Summon Hub did not return valid session data",
+    "ja": "中継サーバーから有効なセッションデータが返されませんでした",
+    "ko": "허브에서 유효한 세션 데이터를 반환하지 않았습니다"
+  },
+  "desktop.lite.missing_hub_token": {
+    "rev": 1,
+    "zh-Hans": "中枢未返回登录凭据",
+    "en": "Summon Hub did not return sign-in credentials",
+    "ja": "中継サーバーからログイン認証情報が返されませんでした",
+    "ko": "허브에서 로그인 자격 증명을 반환하지 않았습니다"
+  },
+  "desktop.lite.lang_epoch_conflict": {
+    "rev": 1,
+    "zh-Hans": "本机语言状态已变化，请重新确认后再保存",
+    "en": "Local language state changed, please review and try again",
+    "ja": "端末の言語状態が変更されました。再度確認してから保存してください",
+    "ko": "로컬 언어 상태가 변경되었습니다. 다시 확인한 후 저장해 주세요",
+    "protected": "lang.recovery"
+  },
+  "desktop.lite.lang_unauthenticated": {
+    "rev": 1,
+    "zh-Hans": "未登录账号时仅支持切换内置语言或跟随系统",
+    "en": "Sign in to an account before enabling a personal language pack",
+    "ja": "未ログイン時は内蔵言語またはシステム追従のみ選択できます",
+    "ko": "로그인하지 않은 상태에서는 기본 내장 언어 또는 시스템 언어 따르기만 사용할 수 있습니다",
+    "protected": "lang.recovery"
+  },
+  "desktop.lite.lang_storage_error": {
+    "rev": 1,
+    "zh-Hans": "无法保存本机语言设置，请检查磁盘空间和目录权限",
+    "en": "Could not save local language settings. Check disk space and permissions.",
+    "ja": "端末の言語設定を保存できませんでした。空き容量と権限を確認してください。",
+    "ko": "로컬 언어 설정을 저장할 수 없습니다. 디스크 공간과 권한을 확인해 주세요.",
+    "protected": "lang.recovery"
+  },
+  "desktop.lite_update.build_label": {
+    "rev": 1,
+    "args": [
+      "version",
+      "build"
+    ],
+    "zh-Hans": "v{version}（{build}）",
+    "en": "v{version} ({build})",
+    "ja": "v{version}（{build}）",
+    "ko": "v{version} ({build})"
+  },
+  "desktop.lite_update.installed": {
+    "rev": 1,
+    "args": [
+      "version"
+    ],
+    "zh-Hans": "本机 Summon Bot Lite 已更新到 {version}。",
+    "en": "Summon Bot Lite on this computer has been updated to {version}.",
+    "ja": "この端末の Summon Bot Lite を {version} に更新しました。",
+    "ko": "이 컴퓨터의 Summon Bot Lite가 {version}(으)로 업데이트되었습니다."
+  },
+  "desktop.lite_update.confirm_title": {
+    "rev": 1,
+    "protected": "desktop.lite_update",
+    "zh-Hans": "安装并重启 Summon Bot Lite",
+    "en": "Install and Restart Summon Bot Lite",
+    "ja": "Summon Bot Lite をインストールして再起動",
+    "ko": "Summon Bot Lite 설치 및 재시작"
+  },
+  "desktop.lite_update.confirm_body": {
+    "rev": 1,
+    "protected": "desktop.lite_update",
+    "args": [
+      "current",
+      "target"
+    ],
+    "zh-Hans": "将本机 Summon Bot Lite 从 {current} 更新到 {target}？\n\n确认后将退出并重启本机 Lite。工作电脑和完整版不受影响。",
+    "en": "Update Summon Bot Lite on this computer from {current} to {target}?\n\nLite will quit and restart to apply the update. Your work computers and full desktop client are unaffected.",
+    "ja": "この端末の Summon Bot Lite を {current} から {target} に更新しますか？\n\n確認すると Lite を終了して再起動します。作業用コンピュータと通常版クライアントには影響しません。",
+    "ko": "이 컴퓨터의 Summon Bot Lite를 {current}에서 {target}(으)로 업데이트하시겠습니까?\n\n확인하면 Lite가 종료된 후 재시작됩니다. 작업 컴퓨터와 정식 버전 클라이언트에는 영향을 주지 않습니다."
+  },
+  "desktop.lite_update.recovery_notice": {
+    "rev": 1,
+    "zh-Hans": "未能自动重启本机 Lite。请确认旧窗口已退出且 43871 端口空闲，再从原安装位置打开 Lite。",
+    "en": "Could not automatically restart Summon Bot Lite. Make sure the old window has exited and port 43871 is free, then reopen Lite from its installed location.",
+    "ja": "Lite を自動的に再起動できませんでした。旧ウィンドウが終了しポート 43871 が空いていることを確認してから、インストール先から再度開いてください。",
+    "ko": "Lite를 자동으로 재시작하지 못했습니다. 이전 창이 종료되고 43871 포트가 비어 있는지 확인한 후 설치 위치에서 다시 열어 주세요."
+  },
+  "desktop.lite_update.err_unknown_op": {
+    "rev": 1,
+    "zh-Hans": "更新操作不存在",
+    "en": "Unknown update operation",
+    "ja": "不明な更新操作です",
+    "ko": "알 수 없는 업데이트 작업입니다"
+  },
+  "desktop.lite_update.err_storage": {
+    "rev": 1,
+    "zh-Hans": "无法安全读写本机更新文件，请检查安装目录权限和可用空间后重试。",
+    "en": "Could not safely read or write local update files. Check installation directory permissions and disk space.",
+    "ja": "ローカルの更新ファイルを安全に読み書きできません。インストール先の権限と空き容量を確認してください。",
+    "ko": "로컬 업데이트 파일을 안전하게 읽거나 쓸 수 없습니다. 설치 디렉터리 권한과 디스크 공간을 확인해 주세요."
+  },
+  "desktop.lite_update.err_failed": {
+    "rev": 1,
+    "zh-Hans": "未能完成本机 Lite 更新，请重新检查。",
+    "en": "Could not complete the local Lite update. Please check for updates again.",
+    "ja": "ローカル Lite の更新を完了できませんでした。再度アップデートを確認してください。",
+    "ko": "로컬 Lite 업데이트를 완료하지 못했습니다. 다시 업데이트를 확인해 주세요."
+  },
+  "desktop.lite_update.err_version": {
+    "rev": 1,
+    "zh-Hans": "无法确认本机 Lite 的正式版本和构建号，请使用已安装的正式版。",
+    "en": "Could not verify the official version and build number of this Lite installation. Please use an official installed release.",
+    "ja": "この Lite の正式バージョンとビルド番号を確認できません。インストール済みの正式版を使用してください。",
+    "ko": "이 Lite의 정식 버전과 빌드 번호를 확인할 수 없습니다. 설치된 정식 버전을 사용해 주세요."
+  },
+  "desktop.lite_update.err_handoff": {
+    "rev": 1,
+    "zh-Hans": "更新交接未就绪，Lite 将继续运行。请检查安装目录权限后重试。",
+    "en": "Update handoff is not ready; Lite will continue running. Check installation directory permissions and try again.",
+    "ja": "更新の引き継ぎ準備が完了しなかったため、Lite は実行を継続します。インストール先の権限を確認して再試行してください。",
+    "ko": "업데이트 인계가 준비되지 않아 Lite가 계속 실행됩니다. 설치 디렉터리 권한을 확인한 후 다시 시도해 주세요."
+  },
+  "desktop.lite_update.err_interrupted": {
+    "rev": 1,
+    "zh-Hans": "上次安装未完成或重启后的版本与预期不符，请重新检查更新。",
+    "en": "The previous installation did not finish or the restarted version did not match expectations. Please check for updates again.",
+    "ja": "前回のインストールが完了していないか、再起動後のバージョンが一致しません。再度アップデートを確認してください。",
+    "ko": "이전 설치가 완료되지 않았거나 재시작 후 버전이 예상과 다릅니다. 업데이트를 다시 확인해 주세요."
+  },
+  "desktop.lite_update.err_untrusted_ack": {
+    "rev": 1,
+    "zh-Hans": "安装包或本机应用已变化，无法再次确认可信身份。请重新检查。",
+    "en": "The installer or installed application changed and its trusted identity could not be re-verified. Please check again.",
+    "ja": "パッケージまたは本体の状態が変化し、信頼できる署名アイデンティティを再確認できませんでした。再度確認してください。",
+    "ko": "설치 패키지 또는 로컬 앱이 변경되어 신뢰할 수 있는 신원을 다시 확인할 수 없습니다. 다시 확인해 주세요."
+  },
+  "desktop.lite_update.err_downgrade": {
+    "rev": 1,
+    "zh-Hans": "正式版的版本号和构建号未同时递增，已阻止覆盖本机版本。",
+    "en": "The release version and build number did not both increase; overwriting the local installation was blocked.",
+    "ja": "正式版のバージョン番号とビルド番号が両方とも増加していないため、上書きを中止しました。",
+    "ko": "정식 버전 번호와 빌드 번호가 모두 증가하지 않아 로컬 버전 덮어쓰기를 차단했습니다."
+  },
+  "desktop.lite_update.err_release_changed": {
+    "rev": 1,
+    "zh-Hans": "正式发行已变化，请重新检查并下载。",
+    "en": "The published release changed. Please check for updates and download again.",
+    "ja": "公開されているリリースが更新されました。再度確認してダウンロードしてください。",
+    "ko": "정식 릴리스가 변경되었습니다. 다시 확인하고 다운로드해 주세요."
+  },
+  "desktop.lite_update.err_network": {
+    "rev": 1,
+    "zh-Hans": "无法连接 GitHub 或请求超时，请检查网络和代理后重试。",
+    "en": "Could not connect to GitHub or the request timed out. Check your network and proxy settings.",
+    "ja": "GitHub に接続できないかタイムアウトしました。ネットワークとプロキシ設定を確認してください。",
+    "ko": "GitHub에 연결할 수 없거나 요청 시간이 초과되었습니다. 네트워크 및 프록시 설정을 확인해 주세요."
+  },
+  "desktop.lite_update.err_rate": {
+    "rev": 1,
+    "zh-Hans": "GitHub 暂时限制访问，请稍后重试或检查代理。",
+    "en": "GitHub temporarily rate-limited requests. Please try again later or check your proxy.",
+    "ja": "GitHub のアクセス制限に達しました。しばらく待つかプロキシを確認してください。",
+    "ko": "GitHub 접근이 일시적으로 제한되었습니다. 잠시 후 다시 시도하거나 프록시를 확인해 주세요."
+  },
+  "desktop.lite_update.err_invalid": {
+    "rev": 1,
+    "zh-Hans": "正式发行、Lite 清单与本机平台不匹配，已停止更新。请稍后重新检查。",
+    "en": "The official release or Lite manifest does not match this platform; update stopped. Please check again later.",
+    "ja": "正式リリースまたは Lite マニフェストがこの端末のプラットフォームと一致しないため、更新を中止しました。",
+    "ko": "정식 릴리스 또는 Lite 매니페스트가 현재 플랫폼과 일치하지 않아 업데이트를 중단했습니다. 나중에 다시 확인해 주세요."
+  },
+  "desktop.lite_update.err_untrusted": {
+    "rev": 1,
+    "zh-Hans": "GitHub 正式资产缺少可信校验信息或内容已变化，已阻止安装。请重新检查。",
+    "en": "The official GitHub asset is missing trusted verification metadata or its content changed; installation blocked.",
+    "ja": "GitHub 資産の検証情報が不足しているか内容が変更されているため、インストールをブロックしました。",
+    "ko": "GitHub 정식 자산에 신뢰할 수 있는 검증 정보가 없거나 내용이 변경되어 설치를 차단했습니다."
+  },
+  "desktop.lite_update.err_location_win": {
+    "rev": 1,
+    "zh-Hans": "请从当前用户已安装的 Summon Bot Lite 目录启动，并确认目录可写。",
+    "en": "Launch Summon Bot Lite from the current user's installed directory and ensure the folder is writable.",
+    "ja": "現在のユーザーでインストールされた Summon Bot Lite のフォルダから起動し、書き込み権限を確認してください。",
+    "ko": "현재 사용자에게 설치된 Summon Bot Lite 디렉터리에서 실행하고 폴더에 쓰기 권한이 있는지 확인해 주세요."
+  },
+  "desktop.lite_update.err_location_mac": {
+    "rev": 1,
+    "zh-Hans": "请将 Summon Bot Lite 拖到可写的“应用程序”目录，从那里打开后再试。不能在磁盘映像或只读目录中更新。",
+    "en": "Move Summon Bot Lite to a writable Applications folder and reopen it from there. Updates cannot run inside a disk image or read-only folder.",
+    "ja": "Summon Bot Lite を書き込み可能な「アプリケーション」フォルダに移動して開き直してください。ディスクイメージや読み取り専用フォルダ内では更新できません。",
+    "ko": "Summon Bot Lite를 쓰기 가능한 응용 프로그램 폴더로 옮긴 후 그곳에서 다시 열어 주세요. 디스크 이미지나 읽기 전용 폴더에서는 업데이트할 수 없습니다."
+  },
+  "desktop.lite_update.err_trust_mac": {
+    "rev": 1,
+    "zh-Hans": "无法确认 Apple 公证、开发团队或 Lite 应用身份，已阻止安装。请检查网络后重试。",
+    "en": "Could not verify Apple notarization, developer team, or Lite app identity; installation blocked. Check your network and try again.",
+    "ja": "Apple 公証、開発チーム、または Lite の署名アイデンティティを確認できないため、インストールをブロックしました。",
+    "ko": "Apple 공증, 개발 팀 또는 Lite 앱 신원을 확인할 수 없어 설치를 차단했습니다. 네트워크를 확인한 후 다시 시도해 주세요."
+  },
+  "desktop.lite.save_file": {
+    "rev": 1,
+    "zh-Hans": "保存文件",
+    "en": "Save file",
+    "ja": "ファイルを保存",
+    "ko": "파일 저장"
+  },
+  "desktop.lang_invalid": {
+    "rev": 1,
+    "zh-Hans": "语言包格式无效或校验未通过",
+    "en": "Invalid language pack format or verification failed",
+    "ja": "言語パックの形式が無効か検証に失敗しました",
+    "ko": "언어 팩 형식이 올바르지 않거나 검증에 실패했습니다",
+    "protected": "lang.preview"
+  },
+  "desktop.runtime.auth_rate_limited": {
+    "rev": 1,
+    "zh-Hans": "认证尝试过于频繁，请稍后重试。",
+    "en": "Too many sign-in attempts. Try again later.",
+    "ja": "認証の試行回数が上限に達しました。しばらくしてからお試しください。",
+    "ko": "인증 시도가 너무 많습니다. 잠시 후 다시 시도하세요."
+  },
+  "desktop.runtime.auth_rejected": {
+    "rev": 1,
+    "zh-Hans": "本机服务拒绝了部署配置中的访问令牌。",
+    "en": "The local service rejected the access token in the deployment settings.",
+    "ja": "ローカルサービスがデプロイ設定のアクセストークンを拒否しました。",
+    "ko": "로컬 서비스가 배포 설정의 액세스 토큰을 거부했습니다."
+  },
+  "desktop.runtime.invalid_session": {
+    "rev": 1,
+    "zh-Hans": "本机服务未返回有效的登录会话。",
+    "en": "The local service did not return a valid sign-in session.",
+    "ja": "ローカルサービスから有効なログインセッションが返されませんでした。",
+    "ko": "로컬 서비스에서 유효한 로그인 세션을 반환하지 않았습니다."
+  },
+  "desktop.runtime.extract_failed": {
+    "rev": 1,
+    "zh-Hans": "解压运行组件失败",
+    "en": "Could not extract runtime components",
+    "ja": "ランタイムの展開に失敗しました",
+    "ko": "런타임 구성 요소의 압축을 풀지 못했습니다"
+  },
+  "desktop.runtime.extract_exit": {
+    "rev": 1,
+    "args": [
+      "code"
+    ],
+    "zh-Hans": "解压运行组件失败（退出码 {code}）",
+    "en": "Could not extract runtime components (exit code {code})",
+    "ja": "ランタイムの展開に失敗しました（終了コード {code}）",
+    "ko": "런타임 구성 요소의 압축을 풀지 못했습니다(종료 코드 {code})"
+  },
+  "desktop.runtime.start_failed": {
+    "rev": 1,
+    "zh-Hans": "本机服务启动失败",
+    "en": "Local service failed to start",
+    "ja": "ローカルサービスを起動できませんでした",
+    "ko": "로컬 서비스를 시작하지 못했습니다"
+  }
+}

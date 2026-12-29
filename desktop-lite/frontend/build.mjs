@@ -8,7 +8,7 @@ import {
   wireLifecycle, switchComputer, guardSync, scopeRequests, retainOfflineChat,
 } from './build/navigation.mjs';
 import { limitUploads, updateDropLimit, openAttachment, previewReference } from './build/attachments.mjs';
-import { renderSettings, brandTitle, adaptWebhooks } from './build/settings.mjs';
+import { renderSettings, brandTitle } from './build/settings.mjs';
 
 const frontendSrcDir = dirname(fileURLToPath(import.meta.url));
 const liteDir = resolve(frontendSrcDir, '..');
@@ -107,20 +107,14 @@ async function assembleShell() {
   await transformDistFile('index.html', (html, label) => {
     let out = html;
     out = replaceExactOnce(out, label, 'document-title', '<title>Summon Bot</title>', '<title>Summon Bot Lite</title>');
-    out = replaceExactOnce(out, label, 'update-before-handshake', '<p>正在打开你的工作空间</p>',
-      '<p>正在打开你的工作空间</p><button type="button" class="secondary-button small-button" data-action="open-settings" data-tab="updates">更新本机 Lite</button>');
-    out = replaceExactOnce(
-      out,
-      label,
-      'inject-lite-bootstrap',
-      '  <script defer src="/hub.js"></script>',
-      [
-        '  <link rel="stylesheet" href="/lite.css">',
-        '  <script src="/lite-release.js"></script>',
-        '  <script src="/lite-bootstrap.js"></script>',
-        '  <script type="module" src="/hub.js"></script>',
-      ].join('\n'),
-    );
+    out = replaceExactOnce(out, label, 'update-before-handshake', '<!-- BOOT_ACTIONS -->',
+      '<button type="button" class="secondary-button small-button" data-action="open-settings" data-tab="updates" data-i18n="web.lite.update_local"></button>');
+    out = replaceExactOnce(out, label, 'inject-lite-bootstrap', '  <script src="/i18n-boot.js"></script>', [
+      '  <link rel="stylesheet" href="/lite.css">',
+      '  <script src="/lite-release.js"></script>',
+      '  <script src="/lite-bootstrap.js"></script>',
+      '  <script src="/i18n-boot.js"></script>',
+    ].join('\n'));
     out = replaceExactOnce(
       out,
       label,
@@ -135,8 +129,8 @@ async function assembleShell() {
       out,
       label,
       'suppress-full-client-download-banner-button',
-      '<button type="button" data-action="client-downloads" data-protocol-download hidden>客户端下载</button>',
-      '<span data-protocol-download hidden></span><button type="button" data-action="open-settings" data-tab="updates">更新本机 Lite</button>',
+      '<button type="button" data-action="client-downloads" data-protocol-download data-i18n="web.shell.client_downloads" hidden></button>',
+      '<span data-protocol-download hidden></span><button type="button" data-action="open-settings" data-tab="updates" data-i18n="web.lite.update_local"></button>',
     );
     out = replaceExactOnce(out, label, 'inject-model-icon-sprite', '<!-- MODEL_ICON_SPRITE -->', hiddenSprite);
     return out;
@@ -213,7 +207,6 @@ async function build() {
 
   await transformDistFile('app/settings.js', renderSettings);
   await transformDistFile('app/render.js', brandTitle);
-  await transformDistFile('webhooks.js', adaptWebhooks);
 
   await verifyFrontend(releaseMeta);
 }

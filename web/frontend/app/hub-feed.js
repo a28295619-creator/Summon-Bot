@@ -1,13 +1,29 @@
 import { avatar, groupAvatar } from './avatars.js';
 import { esc, formatTime, icon } from './dom.js';
+import { t } from './i18n.js';
 import { botAvatar, nameOf } from './identity.js';
 import { renderSpeedAdviceBubble } from './inference-speed.js';
 import { stripMarkdown } from './markdown.js';
 import { richText } from './message-parts.js';
+import { reinviteView } from './ui-hints.js';
 import { renderMessagePrompt } from './prompt-card.js';
 import { botById, composerKey, eggBotMember, isArchivedRoom, isSummonHubRoom, roomById, state, ui } from './state.js';
 
-export const HUB_FILTER_LABELS = { all: '全部', question: '待处理', idea: '建议', relay: '通知', reminder: '提醒' };
+function defineGetterMap(map) {
+  const out = {};
+  for (const [k, fn] of Object.entries(map)) {
+    Object.defineProperty(out, k, { enumerable: true, get: fn });
+  }
+  return out;
+}
+
+export const HUB_FILTER_LABELS = defineGetterMap({
+  all: () => t('common.all'),
+  question: () => t('web.wakeups.outcome_pending'),
+  idea: () => t('chat.idea_fallback'),
+  relay: () => t('web.hub_feed.filter_relay'),
+  reminder: () => t('chat.reminder_fallback'),
+});
 
 export function buildHubQuestionVirtual(room, pending) {
   const senderId = pending.sender_id || room?.lead_bot_id || 'system';
@@ -16,9 +32,9 @@ export function buildHubQuestionVirtual(room, pending) {
     _hubKey: `q:${room.id}:${pending.message_id || pending.task_id || 'pending'}`,
     id: pending.message_id || `task-${pending.task_id}`,
     roomId: room.id,
-    roomName: room.name || '群聊',
+    roomName: room.name || t('room.groups'),
     senderId,
-    senderName: pending.sender_name || nameOf(senderId) || room.name || '伙伴',
+    senderName: pending.sender_name || nameOf(senderId) || room.name || t('web.hub_feed.partner_fallback'),
     kind: pending.kind || 'question',
     title: pending.title || '',
     preview: pending.preview || '',
@@ -81,7 +97,7 @@ export function isLegacySupersededHubCard(message) {
 function renderNotificationFold(card, foldedItems, canJumpSource) {
   return foldedItems
     ? `<details class="bubble-fold">
-        <summary>已合并近 20 分钟内 ${foldedItems.length} 条同类动态</summary>
+        <summary>${esc(t('web.hub_feed.folded_updates_count', { count: foldedItems.length }))}</summary>
         <ul class="bubble-fold-list">${foldedItems.map(it => {
           const itemMetas = Array.isArray(it.delivery_metas) && it.delivery_metas.length
             ? it.delivery_metas.filter(m => m?.result_id)
@@ -90,7 +106,7 @@ function renderNotificationFold(card, foldedItems, canJumpSource) {
           return `<li ${itemAttrs}>
           <span class="bubble-fold-time">${esc(it.at ? formatTime(it.at) : '')}</span>
           <span class="bubble-fold-text">${esc(stripMarkdown(it.summary || ''))}</span>
-          ${canJumpSource && it.source_message_id ? `<button type="button" class="text-button" data-action="jump-card-source" data-room="${esc(card.source_room_id)}" data-msg-id="${esc(it.source_message_id)}">定位</button>` : ''}
+          ${canJumpSource && it.source_message_id ? `<button type="button" class="text-button" data-action="jump-card-source" data-room="${esc(card.source_room_id)}" data-msg-id="${esc(it.source_message_id)}">${esc(t('prompt.locate'))}</button>` : ''}
         </li>`;
         }).join('')}</ul>
       </details>`
@@ -104,8 +120,8 @@ function renderNotificationActions(message, { card, kind, canJumpSource, sourceR
       footHtml += `<div class="bubble-action-row">${card.policy_options.map(opt => `<button type="button" class="bubble-action-btn ${opt.tone === 'primary' ? 'is-primary' : (opt.tone === 'danger' ? 'is-danger' : '')}" data-action="hub-card-action" data-id="${esc(message.id)}" data-card-action="${esc(opt.action)}">${esc(opt.label)}</button>`).join('')}</div>`;
     } else if (card.revocable_policy === true && card.status === 'confirmed' && card.policy_lease_key) {
       footHtml += `<div class="bubble-action-row">
-        <span class="bubble-settled-note">${esc(card.status_label || '已生效')}</span>
-        <button type="button" class="bubble-action-btn" data-action="hub-card-action" data-id="${esc(message.id)}" data-card-action="policy_revoke">撤销长期授权</button>
+        <span class="bubble-settled-note">${esc(card.status_label || t('web.hub_feed.policy_active'))}</span>
+        <button type="button" class="bubble-action-btn" data-action="hub-card-action" data-id="${esc(message.id)}" data-card-action="policy_revoke">${esc(t('web.hub_feed.policy_revoke'))}</button>
       </div>`;
     } else if (card.status_label) {
       footHtml += `<div class="bubble-source-foot"><span class="bubble-settled-note">${esc(card.status_label)}</span></div>`;
@@ -114,21 +130,21 @@ function renderNotificationActions(message, { card, kind, canJumpSource, sourceR
   const canAck = !message._digestPanel && kind === 'relay' && window.SummonDesktop && isSummonHubRoom(ui.roomId) && !card.policy_options?.length;
   if (kind === 'relay' && (canJumpSource || canAck)) {
     footHtml += `<div class="bubble-source-foot">
-      ${canJumpSource ? `<button type="button" class="bubble-source-link" data-action="jump-card-source" data-room="${esc(card.source_room_id)}" data-msg-id="${esc(card.source_message_id || '')}">去「${esc(sourceRoom.name)}」↗</button>` : ''}
-      ${!canAck ? '' : isActed ? `<span class="bubble-settled-note">${esc(card.status_label || '已处理')}</span>`
-        : `<button type="button" class="bubble-action-btn" data-action="hub-card-action" data-id="${esc(message.id)}" data-card-action="ack">知道了</button>`}
+      ${canJumpSource ? `<button type="button" class="bubble-source-link" data-action="jump-card-source" data-room="${esc(card.source_room_id)}" data-msg-id="${esc(card.source_message_id || '')}">${esc(t('web.hub_feed.jump_to_room_arrow', { name: sourceRoom.name }))}</button>` : ''}
+      ${!canAck ? '' : isActed ? `<span class="bubble-settled-note">${esc(card.status_label || t('web.hub_feed.handled'))}</span>`
+        : `<button type="button" class="bubble-action-btn" data-action="hub-card-action" data-id="${esc(message.id)}" data-card-action="ack">${esc(t('web.hub_feed.got_it'))}</button>`}
     </div>`;
   } else if (kind === 'mandate') {
     if (card.status === 'open') {
       footHtml = `<div class="bubble-action-row">
-        <button type="button" class="bubble-action-btn" data-action="hub-card-action" data-id="${esc(message.id)}" data-card-action="revoke_mandate">拒绝/撤销</button>
-        <button type="button" class="bubble-action-btn is-primary" data-action="hub-card-action" data-id="${esc(message.id)}" data-card-action="confirm_mandate">确认授权（v${esc(card.mandate_version || 1)}）</button>
+        <button type="button" class="bubble-action-btn" data-action="hub-card-action" data-id="${esc(message.id)}" data-card-action="revoke_mandate">${esc(t('web.hub_feed.mandate_revoke_or_decline'))}</button>
+        <button type="button" class="bubble-action-btn is-primary" data-action="hub-card-action" data-id="${esc(message.id)}" data-card-action="confirm_mandate">${esc(t('web.hub_feed.mandate_confirm_version', { version: card.mandate_version || 1 }))}</button>
       </div>`;
     } else if (card.status === 'confirmed') {
       footHtml = `<div class="bubble-action-row">
-        <span class="bubble-settled-note">${esc(card.status_label || '已授权生效')}</span>
-        <button type="button" class="bubble-action-btn" data-action="hub-card-action" data-id="${esc(message.id)}" data-card-action="pause_mandate">暂停委托</button>
-        <button type="button" class="bubble-action-btn" data-action="hub-card-action" data-id="${esc(message.id)}" data-card-action="revoke_mandate">撤销委托</button>
+        <span class="bubble-settled-note">${esc(card.status_label || t('web.hub_feed.mandate_active'))}</span>
+        <button type="button" class="bubble-action-btn" data-action="hub-card-action" data-id="${esc(message.id)}" data-card-action="pause_mandate">${esc(t('web.hub_feed.mandate_pause'))}</button>
+        <button type="button" class="bubble-action-btn" data-action="hub-card-action" data-id="${esc(message.id)}" data-card-action="revoke_mandate">${esc(t('web.hub_feed.mandate_revoke'))}</button>
       </div>`;
     } else if (card.status_label) {
       footHtml = `<div class="bubble-source-foot"><span class="bubble-settled-note">${esc(card.status_label)}</span></div>`;
@@ -136,8 +152,8 @@ function renderNotificationActions(message, { card, kind, canJumpSource, sourceR
   } else if (kind === 'reminder') {
     if (!isActed) {
       footHtml = `<div class="bubble-action-row">
-        <button type="button" class="bubble-action-btn" data-action="hub-card-action" data-id="${esc(message.id)}" data-card-action="snooze_reminder">1 小时后再提醒</button>
-        ${message._digestPanel ? '' : `<button type="button" class="bubble-action-btn is-primary" data-action="hub-card-action" data-id="${esc(message.id)}" data-card-action="ack">知道了</button>`}
+        <button type="button" class="bubble-action-btn" data-action="hub-card-action" data-id="${esc(message.id)}" data-card-action="snooze_reminder">${esc(t('web.hub_feed.remind_in_1h'))}</button>
+        ${message._digestPanel ? '' : `<button type="button" class="bubble-action-btn is-primary" data-action="hub-card-action" data-id="${esc(message.id)}" data-card-action="ack">${esc(t('web.hub_feed.got_it'))}</button>`}
       </div>`;
     } else if (card.status_label) {
       footHtml = `<div class="bubble-source-foot"><span class="bubble-settled-note">${esc(card.status_label)}</span></div>`;
@@ -151,11 +167,13 @@ export function renderHubNotificationBubble(message, roomId) {
   const kind = card.kind || 'relay';
   if (kind === 'focus_handoff') {
     const targetRoom = card.target_room_id ? roomById(card.target_room_id) : null;
-    const label = targetRoom?.name || card.title || '轻量主题';
+    const label = targetRoom?.name || card.title || t('web.conv.focus_topic_fallback');
     const disabled = !targetRoom;
-    const text = disabled ? `已展开「${label}」· 已删除` : `已单独展开「${label}」`;
+    const text = disabled
+      ? t('web.hub_feed.focus_expanded_deleted', { title: label })
+      : t('web.hub_feed.focus_expanded_live', { title: label });
     return `<div data-message-id="${esc(message.id)}" data-motion-key="message:${esc(message.clientId || message.id)}" class="focus-handoff-divider">
-      <button type="button" class="focus-handoff-pill ${disabled ? 'is-deleted' : ''}" ${disabled ? 'disabled' : `data-action="jump-card-source" data-room="${esc(card.target_room_id)}"`} title="${disabled ? esc(text) : `进入「${esc(label)}」`}">
+      <button type="button" class="focus-handoff-pill ${disabled ? 'is-deleted' : ''}" ${disabled ? 'disabled' : `data-action="jump-card-source" data-room="${esc(card.target_room_id)}"`} title="${disabled ? esc(text) : esc(t('web.hub_feed.enter_topic_title', { title: label }))}">
         <span class="focus-handoff-dot" aria-hidden="true"></span>
         <span>${esc(text)}</span>
         ${disabled ? '' : '<span class="focus-handoff-arrow" aria-hidden="true">›</span>'}
@@ -178,35 +196,35 @@ export function renderHubNotificationBubble(message, roomId) {
 
   const senderLabel = kind === 'reminder'
     ? (nameOf(hubRoom?.lead_bot_id) || 'Summon')
-    : (card.source_room_name || card.title || '动态');
+    : (card.source_room_name || card.title || t('chat.feed_fallback'));
   const avatarSlot = kind === 'reminder'
     ? (hubRoom?.lead_bot_id && botById(hubRoom.lead_bot_id)
-        ? `<button class="message-avatar-button" data-action="open-bot-details" data-id="${esc(hubRoom.lead_bot_id)}" aria-label="查看 ${esc(senderLabel)}">${avatar(hubRoom.lead_bot_id, 36, '')}</button>`
+        ? `<button class="message-avatar-button" data-action="open-bot-details" data-id="${esc(hubRoom.lead_bot_id)}" aria-label="${esc(t('web.hub_feed.view_bot_a11y', { name: senderLabel }))}">${avatar(hubRoom.lead_bot_id, 36, '')}</button>`
         : `<span class="message-avatar">${groupAvatar(hubRoom, 36, '')}</span>`)
     : sourceRoom
-      ? `<button class="message-avatar-button" data-action="jump-card-source" data-room="${esc(sourceRoom.id)}" data-msg-id="${esc(card.source_message_id || '')}" aria-label="打开 ${esc(sourceRoom.name)}">${groupAvatar(sourceRoom, 36, '')}</button>`
+      ? `<button class="message-avatar-button" data-action="jump-card-source" data-room="${esc(sourceRoom.id)}" data-msg-id="${esc(card.source_message_id || '')}" aria-label="${esc(t('web.hub_feed.open_room_a11y', { name: sourceRoom.name }))}">${groupAvatar(sourceRoom, 36, '')}</button>`
       : (card.source_bot_id && botById(card.source_bot_id)
-          ? `<button class="message-avatar-button" data-action="open-bot-details" data-id="${esc(card.source_bot_id)}" aria-label="查看 ${esc(nameOf(card.source_bot_id))}">${avatar(card.source_bot_id, 36, '')}</button>`
+          ? `<button class="message-avatar-button" data-action="open-bot-details" data-id="${esc(card.source_bot_id)}" aria-label="${esc(t('web.hub_feed.view_bot_a11y', { name: nameOf(card.source_bot_id) }))}">${avatar(card.source_bot_id, 36, '')}</button>`
           : `<span class="message-avatar">${groupAvatar(hubRoom, 36, '')}</span>`);
 
   const tagHtml = kind === 'reminder'
-    ? '<span class="bubble-inline-tag is-reminder">提醒</span>'
+    ? `<span class="bubble-inline-tag is-reminder">${esc(t('chat.reminder_fallback'))}</span>`
     : kind === 'mandate'
-      ? `<span class="bubble-inline-tag is-reminder">${esc(card.badge || '委托草案')}</span>`
+      ? `<span class="bubble-inline-tag is-reminder">${esc(card.badge || t('web.hub_feed.mandate_draft_badge'))}</span>`
       : card.urgent
-        ? `<span class="bubble-inline-tag is-urgent">${esc(card.badge || '告警')}</span>`
+        ? `<span class="bubble-inline-tag is-urgent">${esc(card.badge || t('web.hub_feed.alert_badge'))}</span>`
         : '';
   const createdHint = kind === 'reminder' && card.created_from_at
-    ? `<span class="bubble-submeta">设于 ${esc(formatTime(card.created_from_at, true))}</span>`
+    ? `<span class="bubble-submeta">${esc(t('web.hub_feed.set_at', { time: formatTime(card.created_from_at, true) }))}</span>`
     : '';
-  const moreBtn = `<button type="button" class="bubble-hover-more" data-action="open-bubble-menu" data-id="${esc(message.id)}" title="更多操作" aria-label="更多操作">⋯</button>`;
+  const moreBtn = `<button type="button" class="bubble-hover-more" data-action="open-bubble-menu" data-id="${esc(message.id)}" title="${esc(t('common.more_actions'))}" aria-label="${esc(t('common.more_actions'))}">⋯</button>`;
 
   const quota = !isActed && message.quota;
   const bodyText = quota ? (quota.state === 'current'
-    ? `额度核对时间 ${formatTime(quota.checkedAt, true)}。\n${quota.windows.map(w => `${w.minutes ? w.minutes + ' 分钟窗口' : '订阅窗口'} · ${Number.isFinite(w.remaining) ? '剩余 ' + w.remaining + '%' : '余量未提供'} · ${formatTime(w.resetsAt, true)} 重置`).join('\n')}`
-    : '暂时无法核实原窗口的当前余量，请先核对额度再决定。') : card.summary || message.content || '';
+    ? `${t('web.hub_feed.quota_checked_at', { time: formatTime(quota.checkedAt, true) })}\n${quota.windows.map(w => `${w.minutes ? t('web.hub_feed.quota_minutes_window', { minutes: w.minutes }) : t('web.hub_feed.quota_sub_window')} · ${Number.isFinite(w.remaining) ? t('web.hub_feed.quota_remaining_pct', { pct: w.remaining }) : t('web.hub_feed.quota_remaining_unknown')} · ${t('web.hub_feed.quota_resets_at', { time: formatTime(w.resetsAt, true) })}`).join('\n')}`
+    : t('web.hub_feed.quota_unverified_hint')) : card.summary || message.content || '';
   const foldedItems = Array.isArray(card.items) && card.items.length > 1 ? card.items : null;
-  const titleLine = quota ? `<div class="bubble-card-title">${esc(card.badge || '模型策略提醒')}</div>`
+  const titleLine = quota ? `<div class="bubble-card-title">${esc(card.badge || t('web.hub_feed.model_policy_notice'))}</div>`
     : (kind === 'relay' || kind === 'mandate') && card.title && card.title !== senderLabel
     ? `<div class="bubble-card-title">${esc(card.title)}</div>`
     : '';
@@ -235,7 +253,7 @@ export function renderHubNotificationBubble(message, roomId) {
       <div class="message-bubble" tabindex="0">
         ${titleLine}
         <div class="message-content">${richText(bodyText)}</div>
-        ${quota ? `<details class="bubble-fold"><summary>原提醒 · ${esc(formatTime(message.createdAt, true))}</summary><div>${esc(card.summary || message.content || '')}</div></details>` : ''}
+        ${quota ? `<details class="bubble-fold"><summary>${esc(t('web.hub_feed.original_notice_at', { time: formatTime(message.createdAt, true) }))}</summary><div>${esc(card.summary || message.content || '')}</div></details>` : ''}
         ${foldHtml}
         ${footHtml}
       </div>
@@ -248,12 +266,12 @@ export function renderHubQuestionBubble(item) {
   const senderId = item.senderId;
   const sourceRoom = roomById(item.roomId);
   const avatarSlot = botById(senderId)
-    ? `<button class="message-avatar-button" data-action="open-bot-details" data-id="${esc(senderId)}" aria-label="查看 ${esc(item.senderName)}">${avatar(senderId, 36, '')}</button>`
+    ? `<button class="message-avatar-button" data-action="open-bot-details" data-id="${esc(senderId)}" aria-label="${esc(t('web.hub_feed.view_bot_a11y', { name: item.senderName }))}">${avatar(senderId, 36, '')}</button>`
     : sourceRoom
-      ? `<button class="message-avatar-button" data-action="jump-card-source" data-room="${esc(sourceRoom.id)}" data-msg-id="${esc(item.id || '')}" aria-label="打开 ${esc(sourceRoom.name)}">${groupAvatar(sourceRoom, 36, '')}</button>`
+      ? `<button class="message-avatar-button" data-action="jump-card-source" data-room="${esc(sourceRoom.id)}" data-msg-id="${esc(item.id || '')}" aria-label="${esc(t('web.hub_feed.open_room_a11y', { name: sourceRoom.name }))}">${groupAvatar(sourceRoom, 36, '')}</button>`
       : `<span class="message-avatar">${avatar(senderId, 36, '')}</span>`;
 
-  const originBtn = `<button type="button" class="bubble-origin-pill" data-action="jump-card-source" data-room="${esc(item.roomId)}" data-msg-id="${esc(item.kind !== 'task_waiting' ? item.id : '')}">来自「${esc(item.roomName)}」↗</button>`;
+  const originBtn = `<button type="button" class="bubble-origin-pill" data-action="jump-card-source" data-room="${esc(item.roomId)}" data-msg-id="${esc(item.kind !== 'task_waiting' ? item.id : '')}">${esc(t('web.hub_feed.from_room_arrow', { name: item.roomName }))}</button>`;
 
   if (exiting) {
     return `<article data-message-id="${esc(item._hubKey)}" data-virtual="1" data-motion-key="hub:${esc(item._hubKey)}"
@@ -284,18 +302,20 @@ export function renderHubQuestionBubble(item) {
       prompt: item.prompt,
       createdAt: item.createdAt,
     };
-    const contextText = item.content && item.content !== item.prompt.title ? `<div class="message-content">${richText(item.content)}</div>` : '';
+    const invite = reinviteView(item.prompt);
+    const contextText = invite ? `<div class="message-content">${esc(invite.body)}</div>`
+      : item.content && item.content !== item.prompt.title ? `<div class="message-content">${richText(item.content)}</div>` : '';
     innerHtml = `${contextText}${renderMessagePrompt(virtualMsg, [], { targetRoomId: item.roomId })}`;
   } else {
-    const bodyText = item.content || item.preview || item.title || '等待你的回复';
+    const bodyText = item.content || item.preview || item.title || t('activity.waiting_input');
     const busy = ui.dismissingRooms.has(composerKey(item.roomId));
     const isTargetReplying = ui.hubCrossReply?.roomId === item.roomId && (!item.id || ui.hubCrossReply.messageId === item.id);
     innerHtml = `
       ${item.kind === 'task_waiting' && item.title && item.title !== bodyText ? `<div class="bubble-card-title">${esc(item.title)}</div>` : ''}
       <div class="message-content">${richText(bodyText)}</div>
       <div class="bubble-action-row">
-        <button type="button" class="bubble-action-btn" data-action="dismiss-awaiting-reply" data-target-room="${esc(item.roomId)}" data-hub-key="${esc(item._hubKey)}" ${item.taskId ? `data-task-id="${esc(item.taskId)}"` : ''} ${item.kind === 'reply' && item.id ? `data-msg-id="${esc(item.id)}"` : ''} ${busy ? 'disabled' : ''}>${busy ? '处理中…' : '不用等'}</button>
-        <button type="button" class="bubble-action-btn is-primary ${isTargetReplying ? 'is-active' : ''}" data-action="hub-cross-reply" data-target-room="${esc(item.roomId)}" data-hub-key="${esc(item._hubKey)}" ${item.taskId ? `data-task-id="${esc(item.taskId)}"` : ''} ${item.kind === 'reply' && item.id ? `data-msg-id="${esc(item.id)}"` : ''}>回复到原群</button>
+        <button type="button" class="bubble-action-btn" data-action="dismiss-awaiting-reply" data-target-room="${esc(item.roomId)}" data-hub-key="${esc(item._hubKey)}" ${item.taskId ? `data-task-id="${esc(item.taskId)}"` : ''} ${item.kind === 'reply' && item.id ? `data-msg-id="${esc(item.id)}"` : ''} ${busy ? 'disabled' : ''}>${esc(t(busy ? 'web.hub_feed.busy_ellipsis' : 'web.hub_feed.no_need_to_wait'))}</button>
+        <button type="button" class="bubble-action-btn is-primary ${isTargetReplying ? 'is-active' : ''}" data-action="hub-cross-reply" data-target-room="${esc(item.roomId)}" data-hub-key="${esc(item._hubKey)}" ${item.taskId ? `data-task-id="${esc(item.taskId)}"` : ''} ${item.kind === 'reply' && item.id ? `data-msg-id="${esc(item.id)}"` : ''}>${esc(t('web.hub_feed.reply_to_source_room'))}</button>
       </div>`;
   }
 
@@ -321,11 +341,11 @@ export function renderHubIdeaBubble(item) {
   const idea = item.idea;
   const senderId = item.senderId;
   const avatarSlot = botById(senderId)
-    ? `<button class="message-avatar-button" data-action="open-bot-details" data-id="${esc(senderId)}" aria-label="查看 ${esc(item.senderName)}">${avatar(senderId, 36, '')}</button>`
+    ? `<button class="message-avatar-button" data-action="open-bot-details" data-id="${esc(senderId)}" aria-label="${esc(t('web.hub_feed.view_bot_a11y', { name: item.senderName }))}">${avatar(senderId, 36, '')}</button>`
     : `<span class="message-avatar">${avatar(senderId, 36, '')}</span>`;
   const originBtn = item.sourceRoomId && roomById(item.sourceRoomId)
-    ? `<button type="button" class="bubble-origin-pill" data-action="jump-card-source" data-room="${esc(item.sourceRoomId)}">关联「${esc(item.sourceRoomName || roomById(item.sourceRoomId)?.name)}」↗</button>`
-    : (item.sourceRoomName ? `<span class="bubble-submeta">关联「${esc(item.sourceRoomName)}」</span>` : '');
+    ? `<button type="button" class="bubble-origin-pill" data-action="jump-card-source" data-room="${esc(item.sourceRoomId)}">${esc(t('web.hub_feed.linked_room_arrow', { name: item.sourceRoomName || roomById(item.sourceRoomId)?.name }))}</button>`
+    : (item.sourceRoomName ? `<span class="bubble-submeta">${esc(t('web.hub_feed.linked_room_plain', { name: item.sourceRoomName }))}</span>` : '');
 
   if (exiting) {
     return `<article data-message-id="${esc(item._hubKey)}" data-virtual="1" data-motion-key="hub:${esc(item._hubKey)}"
@@ -334,7 +354,7 @@ export function renderHubIdeaBubble(item) {
       <div class="bubble-column">
         <div class="message-identity">
           <strong>${esc(item.senderName)}</strong>
-          <span class="bubble-inline-tag is-idea">建议</span>
+          <span class="bubble-inline-tag is-idea">${esc(t('chat.idea_fallback'))}</span>
           ${originBtn}
           <time datetime="${esc(item.createdAt)}" title="${esc(formatTime(item.createdAt, true))}">${formatTime(item.createdAt)}</time>
         </div>
@@ -354,19 +374,19 @@ export function renderHubIdeaBubble(item) {
     <div class="bubble-column">
       <div class="message-identity">
         <strong>${esc(item.senderName)}</strong>
-        <span class="bubble-inline-tag is-idea">建议</span>
+        <span class="bubble-inline-tag is-idea">${esc(t('chat.idea_fallback'))}</span>
         ${originBtn}
         <time datetime="${esc(item.createdAt)}" title="${esc(formatTime(item.createdAt, true))}">${formatTime(item.createdAt)}</time>
       </div>
       <div class="message-bubble" tabindex="0">
         ${idea.title ? `<div class="bubble-card-title">${esc(idea.title)}</div>` : ''}
         <div class="message-content">${richText(idea.summary || '')}</div>
-        ${idea.suggested_action ? `<div class="bubble-action-hint">建议：${esc(idea.suggested_action)}</div>` : ''}
+        ${idea.suggested_action ? `<div class="bubble-action-hint">${esc(t('web.hub_feed.suggested_action_prefix', { action: idea.suggested_action }))}</div>` : ''}
         <div class="bubble-action-row">
-          <button type="button" class="bubble-action-btn" data-action="hub-idea-action" data-idea-id="${esc(idea.id)}" data-idea-action="dismiss" ${busy ? 'disabled' : ''}>不用了</button>
-          <button type="button" class="bubble-action-btn" data-action="hub-idea-action" data-idea-id="${esc(idea.id)}" data-idea-action="snooze" ${busy ? 'disabled' : ''}>稍后</button>
-          <button type="button" class="bubble-action-btn ${isTweaking ? 'is-active' : ''}" data-action="hub-idea-tweak" data-idea-id="${esc(idea.id)}" ${busy ? 'disabled' : ''}>微调</button>
-          <button type="button" class="bubble-action-btn is-primary" data-action="hub-idea-action" data-idea-id="${esc(idea.id)}" data-idea-action="adopt" ${busy ? 'disabled' : ''}>${busy ? '处理中…' : '采纳'}</button>
+          <button type="button" class="bubble-action-btn" data-action="hub-idea-action" data-idea-id="${esc(idea.id)}" data-idea-action="dismiss" ${busy ? 'disabled' : ''}>${esc(t('web.hub_feed.idea_no_thanks'))}</button>
+          <button type="button" class="bubble-action-btn" data-action="hub-idea-action" data-idea-id="${esc(idea.id)}" data-idea-action="snooze" ${busy ? 'disabled' : ''}>${esc(t('web.hub_feed.idea_later'))}</button>
+          <button type="button" class="bubble-action-btn ${isTweaking ? 'is-active' : ''}" data-action="hub-idea-tweak" data-idea-id="${esc(idea.id)}" ${busy ? 'disabled' : ''}>${esc(t('web.hub_feed.idea_tweak'))}</button>
+          <button type="button" class="bubble-action-btn is-primary" data-action="hub-idea-action" data-idea-id="${esc(idea.id)}" data-idea-action="adopt" ${busy ? 'disabled' : ''}>${esc(t(busy ? 'web.hub_feed.busy_ellipsis' : 'web.hub_feed.idea_adopt'))}</button>
         </div>
       </div>
     </div>

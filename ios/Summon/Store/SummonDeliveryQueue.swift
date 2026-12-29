@@ -10,7 +10,7 @@ final class SummonDeliveryQueue {
     func interrupt() {
         for index in pendingMessages.indices where pendingMessages[index].status == "sending" {
             pendingMessages[index].status = "failed"
-            pendingMessages[index].error = "保存状态待确认。"
+            pendingMessages[index].error = nil
         }
         sendingRoomIDs.removeAll()
     }
@@ -43,7 +43,10 @@ final class SummonDeliveryQueue {
         let ids = Set(composer.pendingMessages.map(\.id))
         pendingMessages = pendingMessages.filter { !ids.contains($0.id) } + composer.pendingMessages.map { entry in
             guard entry.status == "sending" || entry.status == "queued" else { return entry }
-            var value = entry; value.status = "failed"; value.error = "上次发送的保存状态待确认。"; return value
+            var value = entry
+            value.status = "failed"
+            value.error = nil
+            return value
         }
     }
 
@@ -54,7 +57,7 @@ final class SummonDeliveryQueue {
     func prepareDelivery(_ id: String, persistComposer: () -> Bool) -> Bool {
         updatePending(id) { $0.status = "sending"; $0.error = nil }
         guard persistComposer() else {
-            updatePending(id) { $0.status = "failed"; $0.error = "本机发送记录无法保存。" }
+            updatePending(id) { $0.status = "failed"; $0.error = SummonI18n.active.t("mobile.error.outbox_persist_failed") }
             return false
         }
         return true
@@ -63,7 +66,7 @@ final class SummonDeliveryQueue {
     func endDelivery(_ item: SummonPendingMessage, id: String, protocolNotice: String?, persistComposer: () -> Bool) {
         sendingRoomIDs.remove(item.roomID)
         if pendingMessages.first(where: { $0.id == id })?.status == "sending" {
-            updatePending(id) { $0.status = "failed"; $0.error = protocolNotice ?? "保存状态待确认。" }
+            updatePending(id) { $0.status = "failed"; $0.error = protocolNotice }
             _ = persistComposer()
         }
     }

@@ -55,12 +55,12 @@ data class SummonVaultItem(
 ) {
     val displayCategory: String
         get() = when (category) {
-            "account" -> "账号密码"
-            "ssh", "server" -> "SSH / 服务器"
+            "account" -> tr("mobile.vault.cat_account")
+            "ssh", "server" -> tr("mobile.vault.cat_server")
             "api", "token" -> "API / Token"
-            "url" -> "链接地址"
-            "env" -> "环境变量"
-            else -> "其他凭据"
+            "url" -> tr("mobile.vault.cat_url")
+            "env" -> tr("mobile.vault.cat_env")
+            else -> tr("mobile.vault.cat_general")
         }
 
     companion object {
@@ -167,5 +167,5 @@ data class SummonWebhookSecret(
     val token: String? = null,
     val hubUrl: String? = null,
     val curlExample: String? = null,
-    val title: String = "Webhook 已创建",
+    val titleKey: String = "android.webhooks.created",
 )

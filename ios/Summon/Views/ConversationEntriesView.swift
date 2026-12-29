@@ -20,6 +20,10 @@ struct HomeEntry: Identifiable {
     var roomID: String { room.id }
 
     var pinnedPreview: String {
+        pinnedPreview(using: .active)
+    }
+
+    func pinnedPreview(using i18n: SummonI18n) -> String {
         if isWorking {
             let liveExecs = (room.work_state?.live_executions ?? []).filter {
                 SummonStore.workingExecutionStatuses.contains($0["status"].stringValue)
@@ -27,10 +31,12 @@ struct HomeEntry: Identifiable {
             if let liveExec = liveExecs.first(where: {
                 $0["execution_ref"]["kind"].string != "conversation" && $0["kind"].string != "conversation"
             }) ?? liveExecs.first {
+                if let text = liveExec.pendingApprovalText(i18n) ?? liveExec["ui_hint"].packProgress(i18n) { return text }
                 let raw = liveExec["live_progress"].string ?? liveExec["work_summary"].string ?? ""
                 let clean = SummonMarkdown.stripMarkdown(raw, singleLine: true)
                 if !clean.isEmpty { return clean }
             }
+            if let text = room.work_state?.summary?.ui_hint?.packProgress(i18n) { return text }
             let summary = SummonMarkdown.stripMarkdown(
                 room.work_state?.summary?.detail ?? room.work_state?.summary?.title ?? "",
                 singleLine: true
@@ -39,22 +45,91 @@ struct HomeEntry: Identifiable {
             return preview
         }
         if let pending = room.pending_prompt, !room.isArchived {
+            if let label = pending.prompt?.reinviteLabels(i18n) { return label.question }
             let text = SummonMarkdown.stripMarkdown(pending.preview ?? pending.title ?? "", singleLine: true)
             if !text.isEmpty { return text }
         }
         if let last = room.lastMessage {
-            let body = last.previewText
+            let body = last.previewText(using: i18n)
             if !body.isEmpty {
-                return last.senderId == "user" ? "我：\(body)" : body
+                return last.senderId == "user" ? i18n.t("chat.me_prefix", ["text": body]) : body
             }
         }
         return preview
     }
 }
 
+private struct ConversationEntryRowView: View {
+    @Environment(\.summonI18n) private var i18n
+    let rows: ConversationRows
+    let entry: HomeEntry
+    let bots: [SummonBot]?
+
+    var body: some View {
+        HStack(spacing: 15) {
+            rows.entryAvatar(entry, size: 52, bots: bots)
+                .overlay(alignment: .bottomTrailing) {
+                    if entry.isWorking {
+                        Circle()
+                            .fill(Color.orange)
+                            .frame(width: 11, height: 11)
+                            .overlay { Circle().strokeBorder(SummonTheme.background, lineWidth: 2) }
+                    }
+                }
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(entry.title)
+                        .summonFont(.body, weight: .semibold)
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    if !entry.nodeName.isEmpty {
+                        Text(entry.nodeName)
+                            .font(.caption2.weight(.medium))
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(SummonTheme.surface, in: Capsule())
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    if let pending = entry.room.pending_prompt, !entry.room.isArchived {
+                        Text(i18n.t(pending.isStrongConfirm ? "room.pending_confirm" : "room.pending_reply"))
+                            .font(.caption2.weight(.bold))
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(
+                                pending.isStrongConfirm ? Color.orange : Color.orange.opacity(0.22),
+                                in: Capsule()
+                            )
+                            .foregroundStyle(pending.isStrongConfirm ? Color.white : Color.orange)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 8)
+                    if !entry.timestamp.isEmpty {
+                        Text(entry.timestamp)
+                            .summonFont(.caption)
+                            .foregroundStyle(.tertiary)
+                    }
+                }
+                HStack(alignment: .center, spacing: 8) {
+                    Text(entry.preview)
+                        .summonFont(.subheadline)
+                        .foregroundStyle(entry.isWorking ? Color.orange : Color.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Spacer(minLength: 4)
+                    if entry.room.hasUnreadMessages {
+                        UnreadCrimsonBadge(count: entry.room.unreadCount)
+                    }
+                }
+            }
+        }
+        .contentShape(Rectangle())
+    }
+}
+
 @MainActor
 struct ConversationRows {
     let store: SummonStore
+    var i18n: SummonI18n = .active
+    var sampleOnly = false
 
     func hubEntryLabel(_ hubEntry: HomeEntry) -> some View {
         HStack(spacing: 14) {
@@ -74,7 +149,7 @@ struct ConversationRows {
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                     if let pending = hubEntry.room.pending_prompt, !hubEntry.room.isArchived {
-                        Text(pending.isStrongConfirm ? "待确认" : "等你回复")
+                        Text(i18n.t(pending.isStrongConfirm ? "room.pending_confirm" : "room.pending_reply"))
                             .font(.caption2.weight(.bold))
                             .padding(.horizontal, 6).padding(.vertical, 2)
                             .background(
@@ -120,68 +195,13 @@ struct ConversationRows {
         }
     }
 
-    func entryRowLabel(_ entry: HomeEntry) -> some View {
-        HStack(spacing: 15) {
-            entryAvatar(entry, size: 52)
-                .overlay(alignment: .bottomTrailing) {
-                    if entry.isWorking {
-                        Circle()
-                            .fill(Color.orange)
-                            .frame(width: 11, height: 11)
-                            .overlay { Circle().strokeBorder(SummonTheme.background, lineWidth: 2) }
-                    }
-                }
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(entry.title)
-                        .summonFont(.body, weight: .semibold)
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                    if !entry.nodeName.isEmpty {
-                        Text(entry.nodeName)
-                            .font(.caption2.weight(.medium))
-                            .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(SummonTheme.surface, in: Capsule())
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                    if let pending = entry.room.pending_prompt, !entry.room.isArchived {
-                        Text(pending.isStrongConfirm ? "待确认" : "等你回复")
-                            .font(.caption2.weight(.bold))
-                            .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(
-                                pending.isStrongConfirm ? Color.orange : Color.orange.opacity(0.22),
-                                in: Capsule()
-                            )
-                            .foregroundStyle(pending.isStrongConfirm ? Color.white : Color.orange)
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 8)
-                    if !entry.timestamp.isEmpty {
-                        Text(entry.timestamp)
-                            .summonFont(.caption)
-                            .foregroundStyle(.tertiary)
-                    }
-                }
-                HStack(alignment: .center, spacing: 8) {
-                    Text(entry.preview)
-                        .summonFont(.subheadline)
-                        .foregroundStyle(entry.isWorking ? Color.orange : Color.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    Spacer(minLength: 4)
-                    if entry.room.hasUnreadMessages {
-                        UnreadCrimsonBadge(count: entry.room.unreadCount)
-                    }
-                }
-            }
-        }
-        .contentShape(Rectangle())
+    func entryRowLabel(_ entry: HomeEntry, bots: [SummonBot]? = nil) -> some View {
+        ConversationEntryRowView(rows: self, entry: entry, bots: bots)
     }
 
     @ViewBuilder
     func entryAvatar(_ entry: HomeEntry, size: CGFloat, bots: [SummonBot]? = nil, background: Color = SummonTheme.background) -> some View {
-        let sameNode = entry.nodeID.isEmpty || entry.nodeID == store.activeNodeID
+        let sameNode = !sampleOnly && (entry.nodeID.isEmpty || entry.nodeID == store.activeNodeID)
         let workingIDs: Set<String> = (sameNode && store.isConnected && !entry.room.isArchived)
             ? store.workingBotIDsForRoom(entry.room.id)
             : []
@@ -198,7 +218,7 @@ struct ConversationRows {
     var connectionStatus: some View {
         VStack(spacing: 8) {
             if store.isLoading && store.bots.isEmpty {
-                ProgressView("正在打开工作空间…").padding(.top, 18)
+                ProgressView(i18n.t("mobile.home.opening_workspace")).padding(.top, 18)
             }
             if let notice = store.protocolNotice {
                 SummonProtocolNotice(notice: notice, needsUpdate: store.needsClientUpdate)
@@ -206,10 +226,10 @@ struct ConversationRows {
             if let error = store.errorMessage {
                 HStack(alignment: .top) {
                     InlineError(message: error)
-                    Button("重连") { Task { await store.refresh() } }.buttonStyle(.glass)
+                    Button(i18n.t("common.reconnect")) { Task { await store.refresh() } }.buttonStyle(.glass)
                 }
             } else if !store.isConnected && !store.bots.isEmpty {
-                Label("已显示本机记录，正在连接…", systemImage: "wifi.slash")
+                Label(i18n.t("mobile.home.cached_connecting"), systemImage: "wifi.slash")
                     .summonFont(.footnote).foregroundStyle(.secondary)
             }
         }
@@ -218,6 +238,7 @@ struct ConversationRows {
 
 struct FocusNoteCardView: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.summonI18n) private var i18n
     let entry: HomeEntry
 
     private var pending: SummonPendingPrompt? {
@@ -285,7 +306,7 @@ struct FocusNoteCardView: View {
                         .truncationMode(.tail)
                     Spacer(minLength: 4)
                     if let pending {
-                        Text(pending.isStrongConfirm ? "待确认" : "等你回复")
+                        Text(i18n.t(pending.isStrongConfirm ? "room.pending_confirm" : "room.pending_reply"))
                             .font(.caption2.weight(.bold))
                             .padding(.horizontal, 6).padding(.vertical, 2)
                             .background(
@@ -386,6 +407,7 @@ struct UnreadCrimsonBadge: View {
 }
 
 struct PinnedTileView<Avatar: View>: View {
+    @Environment(\.summonI18n) private var i18n
     let entry: HomeEntry
     let avatar: (Color) -> Avatar
 
@@ -414,13 +436,13 @@ struct PinnedTileView<Avatar: View>: View {
                     }
                     .overlay(alignment: .bottom) {
                         if isConfirm {
-                            stickerPill("待确认", fill: confirmOrange, cutout: cutout, showDot: false)
+                            stickerPill(i18n.t("room.pending_confirm"), fill: confirmOrange, cutout: cutout, showDot: false)
                                 .offset(y: 5)
                         } else if isReply {
-                            stickerPill("等你回复", fill: Color.orange, cutout: cutout, showDot: false)
+                            stickerPill(i18n.t("room.pending_reply"), fill: Color.orange, cutout: cutout, showDot: false)
                                 .offset(y: 5)
                         } else if entry.isWorking {
-                            stickerPill("工作中", fill: SummonTheme.ok, cutout: cutout, showDot: true)
+                            stickerPill(i18n.t("activity.working"), fill: SummonTheme.ok, cutout: cutout, showDot: true)
                                 .offset(y: 5)
                         }
                     }
@@ -435,7 +457,7 @@ struct PinnedTileView<Avatar: View>: View {
                 .multilineTextAlignment(.center)
 
             if isActive {
-                Text(entry.pinnedPreview)
+                Text(entry.pinnedPreview(using: i18n))
                     .font(.system(size: 11))
                     .foregroundStyle((entry.isWorking && !isConfirm && !isReply) ? SummonTheme.ok : Color.secondary)
                     .lineLimit(2)
@@ -471,13 +493,14 @@ struct PinnedTileView<Avatar: View>: View {
 }
 
 struct HiddenConversationsView: View {
+    @Environment(\.summonI18n) private var i18n
     let entries: [HomeEntry]
     let onRestore: (String) -> Void
 
     var body: some View {
         List {
             if entries.isEmpty {
-                Text("没有已隐藏的群聊")
+                Text(i18n.t("mobile.home.no_hidden_groups"))
                     .foregroundStyle(.secondary)
             }
             ForEach(entries) { entry in
@@ -488,12 +511,12 @@ struct HiddenConversationsView: View {
                         Text(entry.preview).summonFont(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Spacer()
-                    Button("取消隐藏") { onRestore(entry.key) }
+                    Button(i18n.t("mobile.home.unhide")) { onRestore(entry.key) }
                         .buttonStyle(.bordered)
                 }
             }
         }
-        .navigationTitle("已隐藏群聊")
+        .navigationTitle(i18n.t("mobile.home.hidden_groups"))
         .navigationBarTitleDisplayMode(.inline)
     }
 }

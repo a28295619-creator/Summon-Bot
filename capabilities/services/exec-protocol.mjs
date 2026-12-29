@@ -79,10 +79,18 @@ function reportTool(runner, session, live, ev, { opId, launch, emitProgress, pus
 
 function requestInput(runner, live, ev, opId, cleanRun) {
   const choices = Array.isArray(ev.choices) ? ev.choices.filter(c => c?.id && c?.label).map(c => ({ id: String(c.id), label: String(cleanRun(String(c.label))) })) : [];
+  // Only the native Codex bridge can describe its own fixed approval UI.
+  const hint = ev.ui_hint;
+  const codexApproval = live.engineId === 'codex' && live.launch.waitForCodexTurn === true &&
+    ev.kind === 'approval' && ev.plain_text === false &&
+    ['codex_command', 'codex_files'].includes(hint?.kind) && typeof hint.detail === 'string' &&
+    choices.length === 3 && ['accept', 'decline', 'cancel'].every((id, index) => choices[index].id === id);
+  const text = String(cleanRun(String(ev.text || '')));
   const req = {
     id: ev.id,
     kind: ['question', 'approval', 'login'].includes(ev.kind) ? ev.kind : 'question',
-    text: String(cleanRun(String(ev.text || ''))).slice(0, 16_000),
+    text: codexApproval ? text : text.slice(0, 16_000),
+    ...(codexApproval ? { ui_hint: { kind: hint.kind, detail: String(cleanRun(hint.detail)) } } : {}),
     choices,
     plain_text: !choices.length && ev.plain_text !== false,
   };

@@ -16,10 +16,10 @@ extension SummonStore {
 
     func startupError(_ error: Error) -> Error {
         if case SummonAPIError.http(404, _, nil) = error {
-            return SummonAPIError.protocolUnavailable("正在等待服务支持当前协议。草稿和待确认的发送已保留。")
+            return SummonAPIError.protocolUnavailable(SummonI18n.active.t("mobile.error.protocol_waiting_service"))
         }
         if case SummonAPIError.http(503, _, "updating") = error {
-            return SummonAPIError.protocolUnavailable("服务正在更新。草稿和待确认的发送已保留。")
+            return SummonAPIError.protocolUnavailable(SummonI18n.active.t("mobile.error.protocol_updating"))
         }
         return error
     }

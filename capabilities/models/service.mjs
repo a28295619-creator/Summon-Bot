@@ -5,7 +5,7 @@ import { connectionPath, readConnectionCatalog, saveModelJson, modelConnection, 
   ModelCredentialStore, localCodexAuthPath, localGrokAuthPath, modelError, modelPurposes,
   defaultEngineTiers, resolveConnectionPurpose, resolveBotModelSelection, resolveTaskObserverSelection, resolveRoomDreamerSelection } from '../../bot/src/agent/connections.mjs';
 import { setDefaultVisionCachePath, visionCachePath } from '../shared/vision-cache.mjs';
-import { buildQuotaTanks, formatEngineStamina, selectPrimaryEngineId, selectSidebarSlots } from './quota-summary.mjs';
+import { buildQuotaTanks, engineStaminaFields, selectPrimaryEngineId, selectSidebarSlots } from './quota-summary.mjs';
 import { accountUsage, supportsQuota } from './account-usage.mjs';
 import { requireConnection, engineTiersFor, modelBinding, routingChange, routingVisionTargets,
   applyRouting, selectActiveConnection } from './routing.mjs';
@@ -423,17 +423,20 @@ export class ModelConnections {
     });
   }
   engineStaminaSummary(engine, catalog = null, precomputedTanks = null) {
-    if (!engine) return null;
+    return this.engineStaminaFields(engine, catalog, precomputedTanks).stamina;
+  }
+  engineStaminaFields(engine, catalog = null, precomputedTanks = null) {
+    if (!engine) return { stamina: null };
     if (engine.runtime_error) {
-      return { state: 'needs_auth', text: `needs_auth (${String(engine.runtime_error).slice(0, 80)})` };
+      return { stamina: { state: 'needs_auth', text: `needs_auth (${String(engine.runtime_error).slice(0, 80)})` } };
     }
     if (!engine.available) {
-      return { state: engine.installed ? 'disabled' : 'missing', text: engine.installed ? 'disabled' : 'not_installed' };
+      return { stamina: { state: engine.installed ? 'disabled' : 'missing', text: engine.installed ? 'disabled' : 'not_installed' } };
     }
     const cat = catalog || this.catalog();
     const tanks = Array.isArray(precomputedTanks) ? precomputedTanks : this.buildQuotaTanks(cat, [engine]);
     const tank = tanks.find(t => t.engineIds.includes(engine.id)) || null;
-    return formatEngineStamina(tank);
+    return engineStaminaFields(tank);
   }
   recentEngineStats() {
     const nowMs = Date.now();
@@ -504,7 +507,7 @@ export class ModelConnections {
     const summary = this.summary(catalog, rawEnabled);
     const [enabledEngines, localSubscriptions] = await Promise.all([
       Promise.all(rawEnabled.map(eng => engineOverview(eng, this.engines,
-        () => this.engineStaminaSummary(eng, catalog), () => this.engineTiersFor(catalog, eng.id)))),
+        () => this.engineStaminaFields(eng, catalog), () => this.engineTiersFor(catalog, eng.id)))),
       this.localLogins().catch(() => ({ scope: 'host', sources: [] })),
     ]);
     const effectiveDeepTrack = this.effectiveDeepTrackOverview(catalog, rawEnabled, summary.tanks);

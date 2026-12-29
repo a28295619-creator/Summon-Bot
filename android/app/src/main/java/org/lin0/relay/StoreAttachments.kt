@@ -59,8 +59,20 @@ internal fun SummonStore.preparedAttachment(attachment: SummonAttachment, api: S
 }
 
 suspend fun SummonStore.attachmentFile(attachment: SummonAttachment): File {
-    if (attachment.unavailable) throw SummonApiException.http(404, "附件不可用。")
+    if (attachment.unavailable) throw SummonApiException.http(404, tr("chat.attachment_unavailable"))
     val api = apiClient()
+    if (attachment.uiPack.obj != null) {
+        val node = activeNodeID
+        val revision = attachment.revision
+        val generation = nodeGeneration
+        if (node.isNullOrBlank() || revision == null || revision < 1 || attachment.id.isBlank() || attachment.staged) {
+            throw SummonApiException.http(404, tr("mobile.lang.error_invalid_source"))
+        }
+        val path = "/api/files/${SummonApiClient.component(attachment.id)}/download?revision=$revision"
+        val file = withContext(Dispatchers.IO) { api.forNode(node).download(app, path, attachment.name) }
+        if (node != activeNodeID || generation != nodeGeneration || client !== api) throw kotlinx.coroutines.CancellationException()
+        return file
+    }
     return withContext(Dispatchers.IO) { api.download(app, attachment.downloadPath, attachment.name) }
 }
 

@@ -23,6 +23,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -32,7 +35,7 @@ import java.time.Instant
 internal fun SummonChoice(label: String, value: String, choices: List<Pair<String, String>>, update: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Column {
-        val selected = choices.firstOrNull { it.first == value }?.second ?: value.ifEmpty { "请选择" }
+        val selected = choices.firstOrNull { it.first == value }?.second ?: value.ifEmpty { tr("mobile.resources.choose_placeholder") }
         TextButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) { Text("$label · $selected") }
         DropdownMenu(expanded, { expanded = false }, modifier = Modifier.heightIn(max = 320.dp)) {
             choices.forEach { (id, text) ->
@@ -45,7 +48,7 @@ internal fun SummonChoice(label: String, value: String, choices: List<Pair<Strin
 @Composable
 private fun SummonEditDialog(
     store: SummonStore, title: String, close: () -> Unit, valid: Boolean = true,
-    load: (suspend () -> Unit)? = null, save: suspend () -> Unit,
+    load: (suspend () -> Unit)? = null, workspaceAuthorization: Boolean = false, save: suspend () -> Unit,
     fields: @Composable () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -77,8 +80,8 @@ private fun SummonEditDialog(
                 catch (failure: Exception) { error = failure.localizedMessage }
                 finally { busy = false }
             }
-        }) { Text(if (loaded) "保存" else "重新加载") }
-    }, dismissButton = { TextButton(enabled = !busy, onClick = close) { Text("取消") } })
+        }) { Text(if (!loaded) tr("update.reload_web") else tr(if (workspaceAuthorization) "mobile.protect.oauth.save" else "common.save")) }
+    }, dismissButton = { TextButton(enabled = !busy, onClick = close) { Text(tr(if (workspaceAuthorization) "protect.auth.oauth.cancel" else "common.cancel")) } })
 }
 
 @Composable
@@ -87,7 +90,7 @@ internal fun ExecutionEditor(store: SummonStore, close: () -> Unit) {
     var workspace by remember { mutableStateOf("") }
     var input by remember { mutableStateOf("") }
     val requestID = remember(workspace, input) { SummonStore.newID() }
-    SummonEditDialog(store, "打开本机执行会话", close, valid = input.isNotBlank(), load = {
+    SummonEditDialog(store, tr("mobile.resources.open_local_exec_title"), close, valid = input.isNotBlank(), load = {
         directories = store.list("/api/workspaces")
     }, save = {
         val payload = SummonJson.Obj(buildMap {
@@ -97,8 +100,8 @@ internal fun ExecutionEditor(store: SummonStore, close: () -> Unit) {
         })
         store.request("/api/executions", "POST", payload, requestID)
     }) {
-        SummonChoice("执行目录", workspace, listOf("" to "默认目录") + directories.choices()) { workspace = it }
-        SummonTextField("Shell 命令", input, { input = it }, multiline = true)
+        SummonChoice(tr("mobile.resources.exec_dir_section"), workspace, listOf("" to tr("mobile.resources.default_dir")) + directories.choices()) { workspace = it }
+        SummonTextField(tr("mobile.resources.shell_command"), input, { input = it }, multiline = true)
     }
 }
 
@@ -109,8 +112,8 @@ internal fun FileEditor(store: SummonStore, space: SummonReference? = null, befo
     var path by remember(before) { mutableStateOf(before["path"].string.orEmpty()) }
     var text by remember(before, original) { mutableStateOf(original) }
     val spaces = store.rooms.map { SummonReference("room", it.id) to it.name } +
-        store.bots.map { SummonReference("bot", it.id) to (it.name + " 的私有资料") }
-    SummonEditDialog(store, if (before == SummonJson.Null) "新增资料" else "编辑资料", close,
+        store.bots.map { SummonReference("bot", it.id) to (tr("mobile.resources.bot_private_files", "name" to it.name)) }
+    SummonEditDialog(store, if (before == SummonJson.Null) tr("mobile.resources.add_file") else tr("mobile.resources.edit_file"), close,
         valid = path.isNotBlank() && selection != null, save = {
             val target = selection ?: return@SummonEditDialog
             val body = SummonJson.Obj(buildMap {
@@ -126,12 +129,12 @@ internal fun FileEditor(store: SummonStore, space: SummonReference? = null, befo
         }) {
         if (before == SummonJson.Null && space == null) {
             val key = selection?.let { it.kind + ":" + it.id }.orEmpty()
-            SummonChoice("资料空间", key, spaces.map { (ref, name) -> (ref.kind + ":" + ref.id) to name }) { chosen ->
+            SummonChoice(tr("mobile.resources.file_space"), key, spaces.map { (ref, name) -> (ref.kind + ":" + ref.id) to name }) { chosen ->
                 selection = spaces.firstOrNull { (ref, _) -> ref.kind + ":" + ref.id == chosen }?.first
             }
         }
-        SummonTextField("文件路径", path, { path = it }, enabled = before == SummonJson.Null)
-        SummonTextField("正文", text, { text = it }, multiline = true)
+        SummonTextField(tr("mobile.resources.file_path"), path, { path = it }, enabled = before == SummonJson.Null)
+        SummonTextField(tr("mobile.resources.body_text"), text, { text = it }, multiline = true)
     }
 }
 
@@ -158,20 +161,20 @@ internal fun WakeupEditor(store: SummonStore, item: SummonJson, space: SummonRef
     var interval by remember(item) { mutableStateOf(initialInterval) }
     var enabled by remember(item) { mutableStateOf(item["enabled"].bool ?: true) }
 
-    SummonEditDialog(store, if (item == SummonJson.Null) "新增订阅或提醒" else "编辑订阅", close, valid = botID.isNotEmpty(), save = {
+    SummonEditDialog(store, if (item == SummonJson.Null) tr("mobile.resources.add_wakeup") else tr("mobile.resources.edit_wakeup"), close, valid = botID.isNotEmpty(), save = {
         val settings = SummonJson.Obj(buildMap {
             put("kind", SummonJson.Str(kind))
             when (kind) {
                 "room_base" -> { put("room", SummonJson.Str(roomID)); put("mode", SummonJson.Str(mode)) }
                 "time" -> {
                     val purpose = try { parseWakeupTime(at) }
-                    catch (_: Exception) { throw SummonApiException("请输入有效的提醒时间。") }
+                    catch (_: Exception) { throw SummonApiException(tr("mobile.resources.err_invalid_time")) }
                     put("at", SummonJson.Str(purpose.toString()))
                     if (interval.isNotBlank()) {
                         val milliseconds = if (interval == initialInterval) storedInterval
                             else interval.toDoubleOrNull()?.let { kotlin.math.round(it * 60_000) }
                         if (milliseconds == null || !milliseconds.isFinite() || milliseconds !in 1000.0..9_007_199_254_740_991.0) {
-                            throw SummonApiException("重复间隔至少为 1 秒。")
+                            throw SummonApiException(tr("mobile.resources.err_min_interval"))
                         }
                         put("interval_ms", SummonJson.Num(milliseconds))
                     }
@@ -185,7 +188,7 @@ internal fun WakeupEditor(store: SummonStore, item: SummonJson, space: SummonRef
                         else SummonReference(if (author == "user") "user" else "bot", author).toJson())
                     val type = referenceKind.trim()
                     val id = referenceID.trim()
-                    if (type.isEmpty() != id.isEmpty()) throw SummonApiException("请同时填写对象类型和 ID。")
+                    if (type.isEmpty() != id.isEmpty()) throw SummonApiException(tr("mobile.resources.err_ref_pair"))
                     if (type.isNotEmpty()) put("ref", SummonReference(type, id).toJson())
                 }
             }
@@ -197,32 +200,32 @@ internal fun WakeupEditor(store: SummonStore, item: SummonJson, space: SummonRef
         store.request("/api/wakeups", "POST", body, SummonStore.newID())
     }) {
         if (item == SummonJson.Null) {
-            SummonChoice("接收 Bot", botID, bots.map { it.id to it.name }) { botID = it }
-            SummonChoice("类型", kind, listOf("event" to "事件订阅", "time" to "定时提醒")) { kind = it }
+            SummonChoice(tr("mobile.resources.target_bot"), botID, bots.map { it.id to it.name }) { botID = it }
+            SummonChoice(tr("mobile.resources.rule_type"), kind, listOf("event" to tr("mobile.resources.type_event"), "time" to tr("mobile.work.scheduled_reminder_plain"))) { kind = it }
         }
         if (kind == "room_base") {
-            SummonChoice("关注范围", mode, listOf("all" to "所有消息", "mentions" to "仅 @ 或回复")) { mode = it }
+            SummonChoice(tr("mobile.resources.watch_mode"), mode, listOf("all" to tr("mobile.resources.mode_all_messages"), "mentions" to tr("mobile.resources.mode_mentions"))) { mode = it }
         } else {
-            SummonChoice("会话范围", roomID, listOf("" to "全部可访问空间") + store.rooms
+            SummonChoice(tr("mobile.resources.room_scope"), roomID, listOf("" to tr("mobile.resources.all_accessible_spaces")) + store.rooms
                 .filter { item == SummonJson.Null || botID in it.members || it.id == roomID }.map { it.id to it.name }) { id ->
                 roomID = id
                 val nextRoom = store.room(id)
                 if (item == SummonJson.Null && nextRoom != null && botID !in nextRoom.members) botID = ""
             }
             if (kind == "time") {
-                SummonTextField("提醒时间（年-月-日 时:分）", at, { at = it })
-                SummonTextField("重复间隔（分钟，可选）", interval, { interval = it })
+                SummonTextField(tr("android.resources.reminder_time"), at, { at = it })
+                SummonTextField(tr("mobile.resources.repeat_minutes_optional"), interval, { interval = it })
             } else {
-                SummonTextField("事件类型", eventType, { eventType = it })
-                val authors = listOf("" to "任意", "user" to store.settings.userName) + bots.map { it.id to it.name }
+                SummonTextField(tr("mobile.resources.event_type"), eventType, { eventType = it })
+                val authors = listOf("" to tr("mobile.resources.any_author"), "user" to store.userDisplayName) + bots.map { it.id to it.name }
                 val saved = rule["author"]["id"].string
-                val choices = if (saved != null && authors.none { it.first == saved }) authors + (saved to "$saved · 当前作者") else authors
-                SummonChoice("作者", author, choices) { author = it }
-                SummonTextField("对象类型（可选）", referenceKind, { referenceKind = it })
-                SummonTextField("对象 ID（可选）", referenceID, { referenceID = it })
+                val choices = if (saved != null && authors.none { it.first == saved }) authors + (saved to tr("mobile.resources.current_author", "id" to saved)) else authors
+                SummonChoice(tr("mobile.resources.author_label"), author, choices) { author = it }
+                SummonTextField(tr("mobile.resources.ref_kind_optional"), referenceKind, { referenceKind = it })
+                SummonTextField(tr("mobile.resources.ref_id_optional"), referenceID, { referenceID = it })
             }
         }
-        SummonToggle("启用", enabled) { enabled = it }
+        SummonToggle(tr("common.enable"), enabled) { enabled = it }
     }
 }
 
@@ -240,7 +243,7 @@ internal fun DirectoryEditor(store: SummonStore, item: SummonJson, close: () -> 
     var name by remember(item) { mutableStateOf(item["name"].string.orEmpty()) }
     var path by remember(item) { mutableStateOf(item["path"].string.orEmpty()) }
     var write by remember(item) { mutableStateOf(item["write"].bool ?: false) }
-    SummonEditDialog(store, if (item == SummonJson.Null) "登记执行目录" else "编辑执行目录", close, name.isNotBlank() && path.isNotBlank(), save = {
+    SummonEditDialog(store, if (item == SummonJson.Null) tr("mobile.resources.register_dir") else tr("mobile.resources.edit_dir"), close, name.isNotBlank() && path.isNotBlank(), workspaceAuthorization = true, save = {
         val id = item["id"].string
         val body = SummonJson.Obj(buildMap {
             put("name", SummonJson.Str(name.trim())); put("path", SummonJson.Str(path.trim())); put("write", SummonJson.Bool(write))
@@ -248,9 +251,13 @@ internal fun DirectoryEditor(store: SummonStore, item: SummonJson, close: () -> 
         })
         store.request(if (id == null) "/api/workspaces" else "/api/workspaces/" + SummonApiClient.component(id), if (id == null) "POST" else "PATCH", body)
     }) {
-        SummonTextField("目录名称", name, { name = it })
-        SummonTextField("绝对路径", path, { path = it })
-        SummonToggle("允许写入", write) { write = it }
+        SummonTextField(tr("mobile.resources.dir_name"), name, { name = it })
+        SummonTextField(tr("mobile.resources.abs_path"), path, { path = it })
+        val label = tr("protect.auth.oauth.workspace_write_label")
+        Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(write, { write = it }, Modifier.semantics { contentDescription = label })
+            Text(label, Modifier.clearAndSetSemantics {})
+        }
     }
 }
 

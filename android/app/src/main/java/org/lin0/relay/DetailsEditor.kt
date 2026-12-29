@@ -47,13 +47,13 @@ internal fun RoomEditor(store: SummonStore, room: SummonRoom, onBack: () -> Unit
             id.isNotEmpty() && (item["write"].bool != false || id in attachedWorkspaceIds)
         }
     }
-    SummonDetailsPage("编辑会话", onBack) {
-        SummonTextField("名称", name, { name = it })
+    SummonDetailsPage(tr("room.edit_session"), onBack) {
+        SummonTextField(tr("common.name"), name, { name = it })
         WorkspaceChoices(room, workspacesLoaded, selectableWorkspaces, attachedWorkspaceIds) { id, enabled ->
             attachedWorkspaceIds = if (enabled) attachedWorkspaceIds + id else attachedWorkspaceIds - id
         }
         PolicyChoices(initiativePolicy, roomPresentation, { initiativePolicy = it }, { roomPresentation = it })
-        Text("成员", style = MaterialTheme.typography.titleMedium)
+        Text(tr("room.tab.members"), style = MaterialTheme.typography.titleMedium)
         store.bots.filterNot { it.id == SUMMON_LEAD_ID && it.id in room.members }.forEach { bot ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = bot.id in members, onCheckedChange = { members = if (it) members + bot.id else members - bot.id })
@@ -75,7 +75,7 @@ internal fun RoomEditor(store: SummonStore, room: SummonRoom, onBack: () -> Unit
                 catch (failure: Exception) { error = failure.localizedMessage }
                 finally { busy = false }
             }
-        }) { Text("保存") }
+        }) { Text(tr("common.save")) }
         error?.let { SummonError(it) }
     }
 }
@@ -87,16 +87,16 @@ private fun WorkspaceChoices(
 ) {
     val palette = LocalSummonPalette.current
     room.roomWorkspace?.let { rw ->
-        Text("群默认工作区（自动分配）", style = MaterialTheme.typography.titleMedium)
+        Text(tr("mobile.details.default_ws_auto"), style = MaterialTheme.typography.titleMedium)
         Text(rw.path, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
-        Text("存放本群 Summon 协作文档（docs/）、参考资料（refs/）与临时产出（artifacts/），自动向 Pi 与工作引擎挂载开放。", style = MaterialTheme.typography.labelSmall, color = palette.textTertiary)
+        Text(tr("mobile.details.default_ws_desc"), style = MaterialTheme.typography.labelSmall, color = palette.textTertiary)
     }
     if (room.isGroup) {
-        Text("附属项目工作区（代码/工程目录，可多选）", style = MaterialTheme.typography.titleMedium)
+        Text(tr("mobile.details.attached_ws_multi"), style = MaterialTheme.typography.titleMedium)
         if (!workspacesLoaded) {
-            Text("正在加载工作区列表…", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+            Text(tr("mobile.details.loading_workspaces"), style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
         } else if (selectableWorkspaces.isEmpty()) {
-            Text("暂无可选宿主机目录，可先在工作区设置中添加项目目录。", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+            Text(tr("mobile.details.no_host_workspaces"), style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
         } else {
             selectableWorkspaces.forEach { ws ->
                 val wsId = ws["id"].string.orEmpty()
@@ -129,11 +129,11 @@ private fun PolicyChoices(
     initiativePolicy: String, roomPresentation: String,
     selectInitiative: (String) -> Unit, selectPresentation: (String) -> Unit,
 ) {
-    Text("主动探索与提醒策略", style = MaterialTheme.typography.titleMedium)
+    Text(tr("mobile.details.initiative_section"), style = MaterialTheme.typography.titleMedium)
     val policyOptions = listOf(
-        "important_only" to "重要变化（默认）",
-        "ambient" to "自然间隙提醒",
-        "off" to "关闭探索与提醒",
+        "important_only" to tr("mobile.details.initiative_important"),
+        "ambient" to tr("mobile.details.initiative_ambient"),
+        "off" to tr("mobile.details.initiative_off"),
     )
     policyOptions.forEach { (value, label) ->
         Row(
@@ -144,10 +144,10 @@ private fun PolicyChoices(
             Text(label)
         }
     }
-    Text("界面展示方式", style = MaterialTheme.typography.titleMedium)
+    Text(tr("mobile.details.presentation_section"), style = MaterialTheme.typography.titleMedium)
     val presentationOptions = listOf(
-        "work" to "工作模式（保留任务栏）",
-        "companion" to "随身陪伴（折叠任务栏）",
+        "work" to tr("mobile.details.presentation_work"),
+        "companion" to tr("mobile.details.presentation_companion"),
     )
     presentationOptions.forEach { (value, label) ->
         Row(

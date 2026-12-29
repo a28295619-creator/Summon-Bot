@@ -21,63 +21,65 @@ private func cleanSummaryLine(_ raw: String?, fallback: String = "") -> String {
                     return clean.count > 100 ? String(clean.prefix(98)) + "…" : clean
                 }
             }
-            return fallback.isEmpty ? "结构化执行输出（点开可查看详情）" : fallback
+            return fallback.isEmpty ? SummonI18n.active.t("mobile.panel.structured_output_fallback") : fallback
         }
     }
     return trimmed.count > 100 ? String(trimmed.prefix(98)) + "…" : trimmed
 }
 
-@MainActor func executionTitle(_ value: SummonJSONValue, store: SummonStore) -> String {
+@MainActor func executionTitle(_ value: SummonJSONValue, store: SummonStore, i18n: SummonI18n = .active) -> String {
     let role = value["bot_id"].string.map { store.name(for: $0) }
-    let title = value["kind"].string == "conversation" ? "内部对话" : value["engine"].string ?? "执行会话"
+    let title = value["kind"].string == "conversation" ? i18n.t("mobile.work.internal_chat") : value["engine"].string ?? i18n.t("mobile.work.session_fallback")
     return role.map { title + " · " + $0 } ?? title
 }
 
-@MainActor func executionReadableSummary(_ item: SummonJSONValue) -> String {
+@MainActor func executionReadableSummary(_ item: SummonJSONValue, i18n: SummonI18n = .active) -> String {
     let status = item["status"].stringValue
     if status == "needs_input" || status == "awaiting_input" {
+        if let text = item.pendingApprovalText(i18n) { return text }
         return cleanSummaryLine(
             item["waiting_summary"].string ?? item["live_progress"].string ?? item["work_summary"].string,
-            fallback: "等待确认或输入"
+            fallback: i18n.t("mobile.panel.awaiting_confirm_or_input")
         )
     }
     if overviewLiveStatuses.contains(status) {
+        if let text = item["ui_hint"].packProgress(i18n) { return text }
         return cleanSummaryLine(
             item["live_progress"].string ?? item["work_summary"].string ?? item["waiting_summary"].string,
-            fallback: "正在执行任务…"
+            fallback: i18n.t("mobile.panel.running_task_ellipsis")
         )
     }
     if status == "failed", let err = item["last_error"]["message"].string, !err.isEmpty {
         return cleanSummaryLine(item["work_summary"].string ?? err)
     }
-    let fallback = (item["kind"].string == "conversation" ? "内部对话" : (item["engine"].string ?? "执行会话"))
-        + " · " + SummonFormat.status(status)
+    let fallback = (item["kind"].string == "conversation" ? i18n.t("mobile.work.internal_chat") : (item["engine"].string ?? i18n.t("mobile.work.session_fallback")))
+        + " · " + SummonFormat.status(status, i18n: i18n)
     return cleanSummaryLine(
         item["work_summary"].string ?? item["last_output_summary"].string ?? item["live_progress"].string,
         fallback: fallback
     )
 }
 
-private func memorySummaryText(_ item: SummonJSONValue) -> String {
+private func memorySummaryText(_ item: SummonJSONValue, i18n: SummonI18n = .active) -> String {
     if let text = item.string { return cleanSummaryLine(text) }
     for key in ["summary", "content", "text", "title", "note", "fact"] {
         if let text = item[key].string, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return cleanSummaryLine(text)
         }
     }
-    return "长期记忆条目"
+    return i18n.t("mobile.panel.memory_item_fallback")
 }
 
-private func memoryScopeLabel(_ item: SummonJSONValue, rooms: [SummonRoom]) -> String {
+private func memoryScopeLabel(_ item: SummonJSONValue, rooms: [SummonRoom], i18n: SummonI18n = .active) -> String {
     let scopes = item["applies_to"].array ?? []
-    guard !scopes.isEmpty else { return "默认范围" }
+    guard !scopes.isEmpty else { return i18n.t("mobile.panel.scope_default") }
     return scopes.map { scope in
         let kind = scope["kind"].stringValue
-        if kind == "bot" { return "全群通用" }
+        if kind == "bot" { return i18n.t("mobile.panel.scope_all_groups") }
         if kind == "room" {
             let rid = scope["id"].stringValue
             let name = rooms.first { $0.id == rid }?.name ?? String(rid.prefix(8))
-            return "仅限 \(name)"
+            return i18n.t("mobile.panel.scope_room_only", ["name": name])
         }
         return kind
     }.joined(separator: " · ")
@@ -88,10 +90,13 @@ struct WorkspacePanelView: View {
     enum PanelTab: String, CaseIterable, Identifiable {
         case overview, usage
         var id: String { rawValue }
-        var title: String { self == .overview ? "工作总览" : "Token 用量" }
+        func title(using i18n: SummonI18n) -> String {
+            self == .overview ? i18n.t("mobile.panel.overview_tab") : i18n.t("mobile.usage.title")
+        }
     }
 
     @Environment(SummonStore.self) private var store
+    @Environment(\.summonI18n) private var i18n
     @Environment(\.dismiss) private var dismiss
     let embedded: Bool
     let onOpenRoom: (String) -> Void
@@ -115,9 +120,9 @@ struct WorkspacePanelView: View {
 
     private var panelContent: some View {
         VStack(spacing: 0) {
-            Picker("面板视图", selection: $selectedTab) {
+            Picker(i18n.t("mobile.panel.view_picker"), selection: $selectedTab) {
                 ForEach(PanelTab.allCases) { tab in
-                    Text(tab.title).tag(tab)
+                    Text(tab.title(using: i18n)).tag(tab)
                 }
             }
             .pickerStyle(.segmented)
@@ -134,17 +139,17 @@ struct WorkspacePanelView: View {
             }
         }
         .background(SummonTheme.background)
-        .navigationTitle("面板")
+        .navigationTitle(i18n.t("room.panel"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if !embedded {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("完成") { dismiss() }
+                    Button(i18n.t("common.done")) { dismiss() }
                 }
             }
             if selectedTab == .overview {
                 ToolbarItem(placement: .primaryAction) {
-                    Button("创建 Bot", systemImage: "plus") { showCreateBot = true }
+                    Button(i18n.t("mobile.bot.create_short"), systemImage: "plus") { showCreateBot = true }
                         .disabled(!store.protocolReady)
                 }
             }
@@ -158,6 +163,7 @@ struct WorkspacePanelView: View {
 @MainActor
 private struct WorkspaceOverviewList: View {
     @Environment(SummonStore.self) private var store
+    @Environment(\.summonI18n) private var i18n
     let onOpenRoom: (String) -> Void
     @State private var executions: [SummonJSONValue] = []
     @State private var nextCursor: String?
@@ -226,9 +232,9 @@ private struct WorkspaceOverviewList: View {
     }
 
     private func roleBadge(_ bot: SummonBot, in room: SummonRoom) -> String? {
-        if room.lead_bot_id == bot.id || bot.role_id == "group-lead" { return "主控" }
-        if bot.role_id == "eggbot" { return "孵化" }
-        if bot.role_id == "tool-onboarding" { return "接口" }
+        if room.lead_bot_id == bot.id || bot.role_id == "group-lead" { return i18n.t("mobile.role.lead") }
+        if bot.role_id == "eggbot" { return i18n.t("mobile.role.eggbot") }
+        if bot.role_id == "tool-onboarding" { return i18n.t("mobile.role.onboarding") }
         return nil
     }
 
@@ -236,12 +242,12 @@ private struct WorkspaceOverviewList: View {
         List {
             if let error { Section { InlineError(message: error) } }
             if loading && executions.isEmpty && files.isEmpty {
-                Section { ProgressView("正在同步工作总览…") }
+                Section { ProgressView(i18n.t("mobile.panel.syncing")) }
             }
 
-            Section("群聊（点击逐层展开）") {
+            Section(i18n.t("mobile.panel.groups_expand_hint")) {
                 if activeGroups.isEmpty {
-                    Text("暂无活跃群聊").foregroundStyle(.secondary)
+                    Text(i18n.t("mobile.panel.no_active_groups")).foregroundStyle(.secondary)
                 }
                 ForEach(activeGroups) { room in
                     roomRow(room)
@@ -249,7 +255,7 @@ private struct WorkspaceOverviewList: View {
             }
 
             if !store.archivedRooms.isEmpty || !unassignedBots.isEmpty {
-                Section("归档与未分组") {
+                Section(i18n.t("mobile.panel.archived_and_unassigned")) {
                     ForEach(store.archivedRooms) { room in
                         roomRow(room)
                     }
@@ -261,7 +267,7 @@ private struct WorkspaceOverviewList: View {
                                 MemberAvatar(bot: bot, size: 32)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(bot.name).summonFont(.body, weight: .medium)
-                                    Text("未加入活跃群聊").summonFont(.caption).foregroundStyle(.secondary)
+                                    Text(i18n.t("mobile.panel.not_in_active_group")).summonFont(.caption).foregroundStyle(.secondary)
                                 }
                             }
                         }
@@ -269,7 +275,7 @@ private struct WorkspaceOverviewList: View {
                 }
             }
             if nextCursor != nil {
-                Button("加载更多执行记录") { Task { await reload(more: true) } }.disabled(loading)
+                Button(i18n.t("mobile.panel.load_more_executions")) { Task { await reload(more: true) } }.disabled(loading)
             }
         }
         .listStyle(.insetGrouped)
@@ -301,7 +307,7 @@ private struct WorkspaceOverviewList: View {
             Button {
                 onOpenRoom(room.id)
             } label: {
-                Label("进入群聊", systemImage: "arrow.up.right.circle")
+                Label(i18n.t("mobile.panel.enter_group"), systemImage: "arrow.up.right.circle")
                     .summonFont(.subheadline, weight: .medium)
             }
 
@@ -318,7 +324,7 @@ private struct WorkspaceOverviewList: View {
                             } label: {
                                 HStack {
                                     Image(systemName: "doc.text").foregroundStyle(.secondary)
-                                    Text(file["name"].string ?? file["path"].string ?? store.label(ref))
+                                    Text(file["name"].string ?? file["path"].string ?? store.label(ref, using: i18n))
                                         .lineLimit(1)
                                     Spacer()
                                     Text("v\(file["revision"].int ?? 1)")
@@ -328,7 +334,7 @@ private struct WorkspaceOverviewList: View {
                         }
                     }
                 } label: {
-                    Label("群共享资料（\(roomFiles.count)）", systemImage: "book")
+                    Label(i18n.t("mobile.panel.shared_files_count", ["count": roomFiles.count]), systemImage: "book")
                         .summonFont(.subheadline, weight: .medium)
                 }
             }
@@ -339,16 +345,16 @@ private struct WorkspaceOverviewList: View {
                     HStack(spacing: 6) {
                         Text(room.name).summonFont(.body, weight: .semibold).lineLimit(1)
                         if room.isArchived {
-                            Text("归档").summonFont(.caption2).foregroundStyle(.secondary)
+                            Text(i18n.t("mobile.panel.archived_short")).summonFont(.caption2).foregroundStyle(.secondary)
                         }
                         if liveCount > 0 {
                             Circle().fill(SummonTheme.ok).frame(width: 7, height: 7)
                         }
                     }
                     let metaParts: [String?] = [
-                        "\(members.count) 位伙伴",
-                        liveCount > 0 ? "\(liveCount) 进行中" : (roomExecs.isEmpty ? nil : "\(roomExecs.count) 条执行"),
-                        roomFiles.isEmpty ? nil : "\(roomFiles.count) 份资料"
+                        i18n.t("room.partner_count", ["count": members.count]),
+                        liveCount > 0 ? i18n.t("mobile.panel.live_count", ["count": liveCount]) : (roomExecs.isEmpty ? nil : i18n.t("mobile.panel.exec_count", ["count": roomExecs.count])),
+                        roomFiles.isEmpty ? nil : i18n.t("mobile.panel.file_count", ["count": roomFiles.count])
                     ]
                     let meta = metaParts.compactMap { $0 }.joined(separator: " · ")
                     Text(meta).summonFont(.caption).foregroundStyle(.secondary)
@@ -382,14 +388,14 @@ private struct WorkspaceOverviewList: View {
             NavigationLink {
                 BotDetailsView(botID: bot.id)
             } label: {
-                Label("查看 / 编辑 Bot", systemImage: "person.text.rectangle")
+                Label(i18n.t("mobile.bot.view_edit"), systemImage: "person.text.rectangle")
                     .summonFont(.footnote)
             }
             botExecutionLinks(execs)
             botMemories(mems)
             botFileLinks(bFiles)
             if execs.isEmpty && mems.isEmpty && bFiles.isEmpty {
-                Text("暂无执行对话或沉淀记忆")
+                Text(i18n.t("mobile.panel.no_exec_or_memory"))
                     .summonFont(.caption).foregroundStyle(.secondary)
             }
         } label: {
@@ -406,12 +412,12 @@ private struct WorkspaceOverviewList: View {
                         }
                     }
                     let summaryParts: [String?] = [
-                        execs.isEmpty ? nil : "\(execs.count) 执行",
-                        mems.isEmpty ? nil : "\(mems.count) 记忆",
-                        bFiles.isEmpty ? nil : "\(bFiles.count) 资料"
+                        execs.isEmpty ? nil : i18n.t("mobile.panel.exec_count", ["count": execs.count]),
+                        mems.isEmpty ? nil : i18n.t("mobile.panel.memory_count", ["count": mems.count]),
+                        bFiles.isEmpty ? nil : i18n.t("mobile.panel.file_count", ["count": bFiles.count])
                     ]
                     let summaryBits = summaryParts.compactMap { $0 }.joined(separator: " · ")
-                    Text(summaryBits.isEmpty ? "空闲" : summaryBits)
+                    Text(summaryBits.isEmpty ? i18n.t("mobile.status.idle") : summaryBits)
                         .summonFont(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -421,19 +427,19 @@ private struct WorkspaceOverviewList: View {
     @ViewBuilder
     private func botExecutionLinks(_ execs: [SummonJSONValue]) -> some View {
         if !execs.isEmpty {
-            Text("执行对话（\(execs.count)）")
+            Text(i18n.t("mobile.panel.exec_sessions_count", ["count": execs.count]))
                 .summonFont(.caption, weight: .semibold).foregroundStyle(.secondary)
             ForEach(Array(execs.prefix(8).enumerated()), id: \.offset) { _, ex in
                 let status = ex["status"].stringValue
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
-                        Text(SummonFormat.status(status))
+                        Text(SummonFormat.status(status, i18n: i18n))
                             .summonFont(.caption2, weight: .semibold)
                             .foregroundStyle(overviewLiveStatuses.contains(status) ? SummonTheme.ok : status == "failed" ? SummonTheme.warn : .secondary)
-                        Text(ex["kind"].string == "conversation" ? "内部对话" : (ex["engine"].string ?? "执行"))
+                        Text(ex["kind"].string == "conversation" ? i18n.t("mobile.work.internal_chat") : (ex["engine"].string ?? i18n.t("mobile.work.execution_short")))
                             .summonFont(.caption2).foregroundStyle(.secondary)
                     }
-                    Text(executionReadableSummary(ex))
+                    Text(executionReadableSummary(ex, i18n: i18n))
                         .summonFont(.footnote).foregroundStyle(.primary).lineLimit(2)
                 }
                 .padding(.vertical, 2)
@@ -444,13 +450,13 @@ private struct WorkspaceOverviewList: View {
     @ViewBuilder
     private func botMemories(_ mems: [SummonJSONValue]) -> some View {
         if !mems.isEmpty {
-            Text("沉淀记忆（\(mems.count)）")
+            Text(i18n.t("mobile.panel.memories_count", ["count": mems.count]))
                 .summonFont(.caption, weight: .semibold).foregroundStyle(.secondary)
             ForEach(Array(mems.prefix(8).enumerated()), id: \.offset) { _, mem in
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(memoryScopeLabel(mem, rooms: store.rooms))
+                    Text(memoryScopeLabel(mem, rooms: store.rooms, i18n: i18n))
                         .summonFont(.caption2).foregroundStyle(.secondary)
-                    Text(memorySummaryText(mem))
+                    Text(memorySummaryText(mem, i18n: i18n))
                         .summonFont(.footnote).foregroundStyle(.primary).lineLimit(3)
                 }
                 .padding(.vertical, 2)
@@ -461,7 +467,7 @@ private struct WorkspaceOverviewList: View {
     @ViewBuilder
     private func botFileLinks(_ bFiles: [SummonJSONValue]) -> some View {
         if !bFiles.isEmpty {
-            Text("私有资料（\(bFiles.count)）")
+            Text(i18n.t("mobile.panel.private_files_count", ["count": bFiles.count]))
                 .summonFont(.caption, weight: .semibold).foregroundStyle(.secondary)
             ForEach(bFiles, id: \.prettyPrinted) { file in
                 if let ref = SummonReference(file["ref"]) {
@@ -470,7 +476,7 @@ private struct WorkspaceOverviewList: View {
                     } label: {
                         HStack {
                             Image(systemName: "doc").foregroundStyle(.secondary)
-                            Text(file["name"].string ?? file["path"].string ?? store.label(ref)).lineLimit(1)
+                            Text(file["name"].string ?? file["path"].string ?? store.label(ref, using: i18n)).lineLimit(1)
                             Spacer()
                             Text("v\(file["revision"].int ?? 1)").summonFont(.caption).foregroundStyle(.secondary)
                         }

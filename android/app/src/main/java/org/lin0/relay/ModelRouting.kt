@@ -22,15 +22,15 @@ internal fun ModelEditor.Routing() {
             Surface(shape = RoundedCornerShape(18.dp), color = palette.surface) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("模型分配", style = MaterialTheme.typography.titleMedium)
+                        Text(tr("mobile.models.routing_section"), style = MaterialTheme.typography.titleMedium)
                         TextButton(enabled = !busy, onClick = {
                             perform {
                                 val res = store.request("/api/model-settings/auto-recommend", "POST", SummonJson.obj("apply" to SummonJson.Bool(true)))
                                 data = res
-                                notice = res["autoRecommendation"]["rationale"].string ?: "AI 已自动填写"
+                                notice = res["autoRecommendation"]["rationale"].string ?: tr("mobile.models.ai_autofilled")
                                 store.refreshModelUsage(false)
                             }
-                        }) { Text("✨ AI 自动填写") }
+                        }) { Text(tr("mobile.models.ai_autofill")) }
                     }
                     if (configuredConnections.isNotEmpty()) {
                         WorkStyle()
@@ -48,21 +48,21 @@ internal fun ModelEditor.Routing() {
 private fun ModelEditor.WorkStyle() {
     with(form) {
         val workStyles = listOf(
-            Triple("balanced", "标准均衡（推荐）", "主对话平衡档，独立 Pi 标准工作档"),
-            Triple("economy", "省流", "主对话轻度思考，独立 Pi 平衡档"),
-            Triple("deep", "深度攻坚", "主对话深度推理，独立 Pi 维持标准上限"),
+            Triple("balanced", tr("mobile.models.style_balanced"), tr("mobile.models.style_balanced_desc")),
+            Triple("economy", tr("mobile.models.style_economy"), tr("mobile.models.style_economy_desc")),
+            Triple("deep", tr("mobile.models.style_deep"), tr("mobile.models.style_deep_desc")),
         )
         val currentWorkStyle = data["workStyle"].string.orEmpty().ifBlank { "balanced" }
-        val currentStyleTitle = workStyles.firstOrNull { it.first == currentWorkStyle }?.second ?: "标准均衡（推荐）"
+        val currentStyleTitle = workStyles.firstOrNull { it.first == currentWorkStyle }?.second ?: tr("mobile.models.style_balanced")
         var workStyleMenuOpen by remember { mutableStateOf(false) }
-        Text("工作风格（自动映射主对话与独立 Pi 思考深度）", color = palette.textSecondary, style = MaterialTheme.typography.labelMedium)
+        Text(tr("android.models.work_style"), color = palette.textSecondary, style = MaterialTheme.typography.labelMedium)
         Box {
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(palette.surfaceElevated)
                     .clickable(enabled = !busy) { workStyleMenuOpen = true }.padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text("工作风格", style = MaterialTheme.typography.bodyMedium)
+                Text(tr("mobile.models.work_style"), style = MaterialTheme.typography.bodyMedium)
                 Text(currentStyleTitle, color = palette.textSecondary, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             DropdownMenu(expanded = workStyleMenuOpen, onDismissRequest = { workStyleMenuOpen = false }, modifier = Modifier.heightIn(max = 300.dp)) {
@@ -86,7 +86,7 @@ private fun ModelEditor.WorkStyle() {
 @Composable
 private fun ModelEditor.DeepDiscuss(configuredConnections: List<SummonJson>, enabledEngines: List<SummonJson>) {
     with(form) {
-        val deepLabel = data["effectiveDeepTrack"]["label"].string.orEmpty().ifBlank { "自动托管（推荐）" }
+        val deepLabel = data["effectiveDeepTrack"]["label"].string.orEmpty().ifBlank { tr("mobile.models.deep_auto_short") }
         var menuOpen by remember { mutableStateOf(false) }
         Box {
             Row(
@@ -94,12 +94,12 @@ private fun ModelEditor.DeepDiscuss(configuredConnections: List<SummonJson>, ena
                     .clickable(enabled = !busy) { menuOpen = true }.padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text("方案深思", style = MaterialTheme.typography.bodyMedium)
+                Text(tr("mobile.models.deep_track"), style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.width(12.dp))
                 Text(deepLabel, color = palette.textSecondary, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, modifier = Modifier.heightIn(max = 320.dp)) {
-                DropdownMenuItem(text = { Text("自动托管（推荐 · 按家底与油箱择优）") }, onClick = {
+                DropdownMenuItem(text = { Text(tr("mobile.models.deep_auto_full")) }, onClick = {
                     menuOpen = false
                     perform {
                         data = store.request(
@@ -109,7 +109,7 @@ private fun ModelEditor.DeepDiscuss(configuredConnections: List<SummonJson>, ena
                         )
                     }
                 })
-                DropdownMenuItem(text = { Text("关闭（始终仅用常规主脑）") }, onClick = {
+                DropdownMenuItem(text = { Text(tr("mobile.models.deep_off_full")) }, onClick = {
                     menuOpen = false
                     perform {
                         data = store.request(
@@ -123,7 +123,7 @@ private fun ModelEditor.DeepDiscuss(configuredConnections: List<SummonJson>, ena
                     val cid = conn["id"].stringValue
                     val cname = conn["name"].stringValue
                     val cmodel = conn["model"].stringValue
-                    DropdownMenuItem(text = { Text("聊天 · $cname · $cmodel") }, onClick = {
+                    DropdownMenuItem(text = { Text(tr("mobile.models.deep_chat_option", "conn" to cname, "model" to cmodel)) }, onClick = {
                         menuOpen = false
                         perform {
                             data = store.request(
@@ -145,7 +145,7 @@ private fun ModelEditor.DeepDiscuss(configuredConnections: List<SummonJson>, ena
                 enabledEngines.forEach { eng ->
                     val eid = eng["id"].stringValue
                     val ename = eng["name"].stringValue
-                    DropdownMenuItem(text = { Text("工作引擎只读热会话 · $ename") }, onClick = {
+                    DropdownMenuItem(text = { Text(tr("mobile.models.deep_engine_option", "engine" to ename)) }, onClick = {
                         menuOpen = false
                         perform {
                             data = store.request(
@@ -170,37 +170,37 @@ private fun ModelEditor.DeepDiscuss(configuredConnections: List<SummonJson>, ena
 @Composable
 private fun ModelEditor.Roles(routing: SummonJson, configuredConnections: List<SummonJson>) {
     with(form) {
-        Text("聊天角色（群聊 · 快读 · 独立 Pi）", color = palette.textSecondary, style = MaterialTheme.typography.labelMedium)
+        Text(tr("android.models.chat_roles"), color = palette.textSecondary, style = MaterialTheme.typography.labelMedium)
         val resolvedThinkingMap = data["resolvedRoleThinking"]
         listOf(
-            Triple("fast_read", "快读", false),
-            Triple("task_observer", "任务监督", true),
-            Triple("room_dream", "后台记忆整理", true),
-            Triple("conversation", "主对话", false),
-            Triple("pi_session", "独立 Pi", false),
+            Triple("fast_read", tr("mobile.models.role_fast_read"), false),
+            Triple("task_observer", tr("mobile.models.role_task_observer"), true),
+            Triple("room_dream", tr("mobile.models.role_room_dream"), true),
+            Triple("conversation", tr("mobile.models.role_conversation"), false),
+            Triple("pi_session", tr("mobile.models.role_pi_session"), false),
         ).forEach { (roleKey, roleTitle, optionalFollowFast) ->
             val slot = routing[roleKey]
             val currentConnId = slot["connection_id"].string.orEmpty()
             val currentModel = slot["model"].string.orEmpty()
             val resolvedThinking = resolvedThinkingMap[roleKey].string.orEmpty()
             val isManagedRole = roleKey == "task_observer"
-            val thinkingSuffix = if (resolvedThinking.isBlank()) "" else if (isManagedRole) " · 系统托管($resolvedThinking)" else " · $resolvedThinking"
+            val thinkingSuffix = if (resolvedThinking.isBlank()) "" else if (isManagedRole) tr("android.models.managed", "level" to resolvedThinking) else " · $resolvedThinking"
             val choices = buildList {
-                if (optionalFollowFast) add("__follow_fast__" to "跟随快读（默认）")
+                if (optionalFollowFast) add("__follow_fast__" to tr("mobile.models.follow_fast_default"))
                 configuredConnections.forEach { conn ->
                     val cid = conn["id"].stringValue
                     val cname = conn["name"].stringValue
                     val cmodel = conn["model"].stringValue
-                    val visionTag = if ((roleKey == "conversation" || roleKey == "pi_session") && isVisionUnsupported(conn)) "（不支持看图）" else ""
+                    val visionTag = if ((roleKey == "conversation" || roleKey == "pi_session") && isVisionUnsupported(conn)) tr("mobile.models.no_vision_tag") else ""
                     add("$cid||$cmodel" to (if (cmodel.isNotBlank()) "$cname · $cmodel" else cname) + visionTag)
                 }
             }
             val currentKey = if (currentConnId.isEmpty() && optionalFollowFast) "__follow_fast__" else "$currentConnId||$currentModel"
             val baseLabel = choices.firstOrNull { it.first == currentKey }?.second
-                ?: if (currentConnId.isEmpty() && optionalFollowFast) "跟随快读（默认）"
+                ?: if (currentConnId.isEmpty() && optionalFollowFast) tr("mobile.models.follow_fast_default")
                 else {
                     val cname = configuredConnections.firstOrNull { it["id"].string == currentConnId }?.get("name")?.string ?: currentConnId
-                    if (currentModel.isNotBlank()) "$cname · $currentModel" else cname.ifBlank { "默认" }
+                    if (currentModel.isNotBlank()) "$cname · $currentModel" else cname.ifBlank { tr("common.default") }
                 }
             val currentLabel = baseLabel + thinkingSuffix
             var menuOpen by remember(roleKey) { mutableStateOf(false) }
@@ -242,16 +242,16 @@ private fun ModelEditor.Roles(routing: SummonJson, configuredConnections: List<S
 @Composable
 private fun ModelEditor.EngineTiers(enabledEngines: List<SummonJson>) {
     with(form) {
-        Text("工作引擎分档（后台写代码与排障）", color = palette.textSecondary, style = MaterialTheme.typography.labelMedium)
+        Text(tr("android.models.engine_tiers"), color = palette.textSecondary, style = MaterialTheme.typography.labelMedium)
         enabledEngines.forEach { eng ->
             val engId = eng["id"].stringValue
             val engName = eng["name"].stringValue
             val engModels = eng["models"].array.orEmpty()
             val tiers = eng["tiers"]
-            listOf(Triple("standard", "常规", true), Triple("deep", "深度", false), Triple("fast", "轻量", false)).forEach { (tierKey, tierTitle, required) ->
+            listOf(Triple("standard", tr("mobile.models.tier_standard"), true), Triple("deep", tr("mobile.models.tier_deep"), false), Triple("fast", tr("mobile.models.tier_fast"), false)).forEach { (tierKey, tierTitle, required) ->
                 val curModel = tiers[tierKey]["model"].stringValue
                 val curEffort = tiers[tierKey]["effort"].stringValue
-                val label = if (curModel.isBlank()) "不启用" else if (curEffort.isBlank()) curModel else "$curModel ($curEffort)"
+                val label = if (curModel.isBlank()) tr("mobile.models.not_enabled_tier") else if (curEffort.isBlank()) curModel else "$curModel ($curEffort)"
                 var open by remember(engId, tierKey) { mutableStateOf(false) }
                 Box {
                     Row(
@@ -264,7 +264,7 @@ private fun ModelEditor.EngineTiers(enabledEngines: List<SummonJson>) {
                     }
                     DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.heightIn(max = 300.dp)) {
                         if (!required) {
-                            DropdownMenuItem(text = { Text("不启用") }, onClick = {
+                            DropdownMenuItem(text = { Text(tr("mobile.models.not_enabled_tier")) }, onClick = {
                                 open = false
                                 perform {
                                     data = store.request("/api/model-settings/routing", "POST", SummonJson.obj(

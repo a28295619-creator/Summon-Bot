@@ -5,11 +5,12 @@ import UIKit
 extension SummonStore {
     var savedToken: String { SummonKeychain.token(for: settings.storageKey) }
     var userDisplayName: String {
+        let i18n = SummonI18n.active
         if let profile = userProfile {
-            return profile.trimmedDisplayName ?? "用户"
+            return profile.trimmedDisplayName ?? i18n.t("account.default_user")
         }
         let cached = settings.userName.trimmingCharacters(in: .whitespacesAndNewlines)
-        return cached.isEmpty || cached == "本地账户" ? "用户" : cached
+        return cached.isEmpty || cached == "本地账户" ? i18n.t("account.default_user") : cached
     }
     var editableDisplayName: String {
         if let profile = userProfile {
@@ -19,9 +20,10 @@ extension SummonStore {
         return cached == "本地账户" ? "" : cached
     }
     var userAvatarFallbackName: String {
-        userProfile?.trimmedDisplayName
-            ?? settings.hubUsername?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
-            ?? settings.userName
+        if let display = userProfile?.trimmedDisplayName { return display }
+        if let hub = settings.hubUsername?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty { return hub }
+        let cached = settings.userName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return cached.isEmpty || cached == "本地账户" ? SummonI18n.active.t("account.default_user") : cached
     }
     var hasOwnerIdentity: Bool {
         settings.hubUsername != nil || userProfile?.trimmedDisplayName != nil
@@ -143,7 +145,7 @@ extension SummonStore {
             }
             return profile
         } catch SummonAPIError.http(413, _, _) {
-            throw SummonAPIError.http(413, "头像不能超过 1 MB，换一张试试")
+            throw SummonAPIError.http(413, SummonI18n.active.t("mobile.error.avatar_too_large"))
         }
     }
 

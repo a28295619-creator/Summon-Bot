@@ -610,7 +610,7 @@ private fun AnnotatedString.Builder.appendInlineMarkdown(
                 val dest = SummonMarkdown.parseLinkDestination(text, closeBracket + 1)
                 if (dest != null && SummonMarkdown.isSafeLink(dest.url)) {
                     flushBuffer()
-                    val alt = text.substring(i + 2, closeBracket).trim().ifEmpty { "查看图片" }
+                    val alt = text.substring(i + 2, closeBracket).trim().ifEmpty { tr("mobile.chat.view_image") }
                     val targetUrl = dest.url
                     withLink(
                         LinkAnnotation.Clickable(
@@ -842,7 +842,7 @@ internal fun CodeBlockCard(language: String, code: String) {
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    if (language.isBlank()) "代码" else language.uppercase(),
+                    if (language.isBlank()) tr("mobile.chat.code_fallback") else language.uppercase(),
                     fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.SemiBold,
@@ -859,12 +859,12 @@ internal fun CodeBlockCard(language: String, code: String) {
                 ) {
                     Icon(
                         if (copied) Icons.Filled.Check else Icons.Filled.ContentCopy,
-                        "复制代码",
+                        tr("mobile.chat.copy_code"),
                         tint = if (copied) palette.ok else palette.textSecondary,
                         modifier = Modifier.size(13.dp),
                     )
                     Text(
-                        if (copied) "已复制" else "复制",
+                        if (copied) tr("common.copied") else tr("common.copy"),
                         fontSize = 11.sp,
                         color = if (copied) palette.ok else palette.textSecondary,
                     )

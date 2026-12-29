@@ -50,6 +50,7 @@ export function compactPendingInput(pending) {
     kind: item.kind || 'question',
     plain_text: item.plain_text,
     question: item.question ?? item.text ?? item.prompt ?? '',
+    ...(item.kind === 'approval' && item.ui_hint ? { ui_hint: item.ui_hint } : {}),
     ...(Array.isArray(item.choices) && item.choices.length
       ? { choices: item.choices.map(c => ({ id: c.id, label: c.label ?? c.id })) }
       : {}),

@@ -199,6 +199,37 @@ export class ToolArguments {
           : item
       ));
     }
+    if (args.ui_pack !== undefined) {
+      if (typeof args.ui_pack === 'string') {
+        const trimmedPack = args.ui_pack.trim();
+        if (trimmedPack.startsWith('{') && trimmedPack.endsWith('}')) {
+          try {
+            const parsed = JSON.parse(trimmedPack);
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) args.ui_pack = parsed;
+          } catch {}
+        }
+      }
+      if (args.ui_pack && typeof args.ui_pack === 'object' && !Array.isArray(args.ui_pack)) {
+        const nextPack = { ...args.ui_pack };
+        if (nextPack.fileId === undefined && nextPack.file_id !== undefined) {
+          nextPack.fileId = nextPack.file_id;
+        }
+        delete nextPack.file_id;
+        if (typeof nextPack.revision === 'string' && /^\d+$/.test(nextPack.revision.trim())) {
+          nextPack.revision = Number(nextPack.revision.trim());
+        }
+        if (nextPack.fileId != null) {
+          const rawFileId = typeof nextPack.fileId === 'object' && typeof nextPack.fileId.id === 'string'
+            ? nextPack.fileId.id
+            : nextPack.fileId;
+          if (typeof rawFileId === 'string' && rawFileId.trim()) {
+            const resolved = this.handles.resolve(rawFileId.trim(), 'file', context, { roomId: targetRoomId });
+            nextPack.fileId = typeof resolved === 'string' ? resolved : (resolved?.id ?? rawFileId);
+          }
+        }
+        args.ui_pack = nextPack;
+      }
+    }
   }
 
   #updateTask(args, context, currentRoomId) {

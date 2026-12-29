@@ -64,7 +64,7 @@ extension SummonStore {
         if let attached = (room.attached_workspaces ?? []).first(where: { $0.id == trimmed || $0.name == trimmed }) {
             return attached.id
         }
-        throw SummonAPIError.http(403, "工作区 \(trimmed) 不属于当前群聊")
+        throw SummonAPIError.http(403, SummonI18n.active.t("mobile.canvas.rpc_ws_foreign", ["id": trimmed]))
     }
 
     func captureNormalDraftForCanvas(roomID: String) -> SummonCanvasDraftSnapshot {
@@ -94,7 +94,7 @@ extension SummonStore {
     func startCanvasDesignMode(roomID: String, file: String, viewportHint: String? = nil) -> Bool {
         guard let room = room(id: roomID), !room.isArchived, !room.isHub else { return false }
         guard let leadID = resolveCanvasDesignLeadID(for: room) else {
-            errorMessage = "当前群未配置 Summon 群主，请在群成员中加入主对话后再使用「改页面」。"
+            errorMessage = SummonI18n.active.t("mobile.canvas.err_no_lead_for_design")
             return false
         }
         let targetFile = file.isEmpty ? "index.html" : file
@@ -217,7 +217,7 @@ extension SummonStore {
         let ws = params["ws"].string ?? ""
         let kind = params["kind"].string ?? (ws == "file" ? "file" : (ws == "attachment" ? "attachment" : nil))
         let id = (params["id"].string ?? params["path"].string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !id.isEmpty else { throw SummonAPIError.http(400, "缺少文件或附件 ID") }
+        guard !id.isEmpty else { throw SummonAPIError.http(400, SummonI18n.active.t("mobile.canvas.rpc_missing_file_id")) }
         let roomMessages = messagesForRoom(room.id)
         var matchedAtt: SummonAttachment? = nil
         for msg in roomMessages.reversed() {
@@ -235,18 +235,20 @@ extension SummonStore {
             if !inKnown && !inMessages {
                 let latest = try await loadRoomFilesForCanvas(roomID: room.id)
                 guard latest.contains(where: { $0["id"].string == id }) else {
-                    throw SummonAPIError.http(403, "该群文件不属于当前群聊")
+                    throw SummonAPIError.http(403, SummonI18n.active.t("mobile.canvas.rpc_file_foreign"))
                 }
             }
             let revVal: Int? = params["revision"].int ?? matchedAtt?.revision
             let revQuery = revVal.map { "&revision=\($0)" } ?? ""
             let raw = try await apiClient().rawData(path: "/api/files/\(SummonAPIClient.component(id))/download?preview=1\(revQuery)")
-            guard raw.data.count <= Self.canvasMaxReadBytes else { throw SummonAPIError.http(413, "文件过大，超出画布单次读取限制") }
+            guard raw.data.count <= Self.canvasMaxReadBytes else {
+                throw SummonAPIError.http(413, SummonI18n.active.t("mobile.canvas.rpc_file_too_large"))
+            }
             let mime = Self.inferCanvasMimeType(header: raw.contentType, nameOrPath: matchedAtt?.name ?? "", explicit: matchedAtt?.mimeType ?? "")
             return SummonCanvasReadFileResult(id: id, path: nil, kind: "file", mimeType: mime, size: raw.data.count, revision: raw.revision, data: raw.data)
         }
         if kind == "attachment" {
-            guard let matchedAtt else { throw SummonAPIError.http(403, "该附件不在当前群消息记录中") }
+            guard let matchedAtt else { throw SummonAPIError.http(403, SummonI18n.active.t("mobile.canvas.rpc_att_foreign")) }
             let isImageAtt = !(matchedAtt.previewUrl ?? "").isEmpty || (matchedAtt.mimeType ?? "").lowercased().hasPrefix("image/")
             let primaryPath = isImageAtt
                 ? "/api/attachments/\(SummonAPIClient.component(id))/preview"
@@ -261,11 +263,13 @@ extension SummonStore {
                     throw error
                 }
             }
-            guard raw.data.count <= Self.canvasMaxReadBytes else { throw SummonAPIError.http(413, "附件过大，超出画布单次读取限制") }
+            guard raw.data.count <= Self.canvasMaxReadBytes else {
+                throw SummonAPIError.http(413, SummonI18n.active.t("mobile.canvas.rpc_attachment_too_large"))
+            }
             let mime = Self.inferCanvasMimeType(header: raw.contentType, nameOrPath: matchedAtt.name, explicit: matchedAtt.mimeType ?? "")
             return SummonCanvasReadFileResult(id: id, path: nil, kind: "attachment", mimeType: mime, size: raw.data.count, revision: raw.revision, data: raw.data)
         }
-        throw SummonAPIError.http(400, "不支持的文件来源类型")
+        throw SummonAPIError.http(400, SummonI18n.active.t("mobile.canvas.rpc_unsupported_source"))
     }
 
     func sendCanvasDirectedMessage(roomID: String, text: String, targetBotID: String, compact: Bool) async throws -> String? {
@@ -300,10 +304,11 @@ extension SummonStore {
             try? JSONDecoder().decode(SummonJSONValue.self, from: JSONEncoder().encode(ws))
         } ?? .null
 
+        let i18n = SummonI18n.active
         let chatData = ChatConversationData(store: self, roomID: room.id)
         var openPrompts: [SummonJSONValue] = []
         for msg in chatData.unansweredStructuredPrompts {
-            let promptTitle = msg.prompt?["title"].string ?? "待处理"
+            let promptTitle = msg.prompt?["title"].string ?? i18n.t("mobile.hub.tab_question")
             openPrompts.append(.object([
                 "type": .string("prompt"),
                 "title": .string(promptTitle),
@@ -316,7 +321,7 @@ extension SummonStore {
             let sender = reply.sender_name ?? name(for: reply.sender_id ?? "")
             openPrompts.append(.object([
                 "type": .string("reply"),
-                "title": .string(reply.title ?? "\(sender) 等你回复"),
+                "title": .string(reply.title ?? "\(sender) · \(i18n.t("activity.awaiting_reply"))"),
                 "text": .string(reply.content ?? reply.preview ?? ""),
                 "messageId": .string(reply.message_id),
                 "taskId": reply.task_id.map(SummonJSONValue.string) ?? .null,
@@ -372,7 +377,7 @@ extension SummonStore {
             .object([
                 "id": .string(roomWsID),
                 "role": .string("room"),
-                "name": .string(room.room_workspace?.name ?? "群默认工作区"),
+                "name": .string(room.room_workspace?.name ?? i18n.t("mobile.canvas.default_workspace_name")),
             ]),
         ]
         for ws in room.attached_workspaces ?? [] {

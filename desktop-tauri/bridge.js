@@ -42,6 +42,7 @@
     const fromInstaller = params.get('from_installer') === '1';
     window.SummonBoot = Object.freeze({
       fromInstaller,
+      language: window.__SUMMON_BOOT_I18N__ || null,
       ready: () => invoke('boot_ready'),
       info: () => invoke('boot_info'),
       introDone: () => invoke('boot_intro_done'),
@@ -105,6 +106,12 @@
       }),
       previewDesktopIntro: () => invoke('preview_desktop_intro'),
       setTheme: dark => invoke('set_theme', { dark: Boolean(dark) }),
+      readLanguage: scope => invoke('read_language', {
+        scope: typeof scope === 'string' ? scope : (typeof scope?.scope === 'string' ? scope.scope : null),
+      }),
+      saveLanguage: payload => invoke('save_language', {
+        request: payload && typeof payload === 'object' ? payload : {},
+      }),
       checkForUpdates: () => invoke('check_update'),
       installUpdate: () => invoke('install_update'),
       startDragging: () => invoke('window_start_dragging'),
@@ -118,6 +125,7 @@
       onOpenUpdates: callback => listenEvent('summon:open-updates', () => callback()),
       onInstallRequested: callback => listenEvent('summon:request-install', () => callback()),
       onUpdate: callback => listenEvent('summon:update-state', callback),
+      onLanguageChanged: callback => listenEvent('summon:language-changed', callback),
       onWindowActive: callback => listenEvent('summon:window-active', active => callback(Boolean(active))),
       onWindowOccluded: callback => listenEvent('summon:window-occluded', occluded => callback(Boolean(occluded))),
     });

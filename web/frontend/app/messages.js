@@ -1,12 +1,15 @@
 import { avatar } from './avatars.js';
 import { esc, formatTime } from './dom.js';
 import { renderHubIdeaBubble, renderHubNotificationBubble, renderHubQuestionBubble } from './hub-feed.js';
-import { botAvatar, messagePreview, nameOf, ownerName, serverUserProfile } from './identity.js';
+import { resolveCurrentAccountScope, t } from './i18n.js';
+import { avatarSlotKey, botAvatar, messagePreview, nameOf, ownerName, serverUserProfile } from './identity.js';
 import { extractMentionsFromText, isMentionBoundaryAfter } from './input-size.js';
+import { isUiPackAttachment } from './language-controls.js';
 import { collectMessageMedia, renderMessageAttachments, renderMessageImageGallery } from './media.js';
 import { botMention, renderDelivery, renderReference, richText } from './message-parts.js';
+import { reinviteView, packProgress } from './ui-hints.js';
 import { renderMessagePrompt } from './prompt-card.js';
-import { botById, roomById, state, ui } from './state.js';
+import { activeNodeId, botById, isBotPaused, roomBotById, roomById, state, ui } from './state.js';
 import { renderMessageAcks, renderTaskHandoffList } from './timeline.js';
 
 function formatBubbleContent(raw, room) {
@@ -60,7 +63,7 @@ function renderMentionChip(id) {
 
 function renderMentionAvatar(id) {
   if (id === 'user') {
-    const label = ownerName() || '我';
+    const label = ownerName() || t('web.messages.me_short');
     return `<span class="mention-stack-dot is-user" title="${esc(label)}">${esc(label.slice(0, 1))}</span>`;
   }
   const bot = botById(id);
@@ -86,9 +89,9 @@ function renderTopMentions(message, rawTopMentions, msgRoom) {
     const firstName = firstId === 'user' ? ownerName() : (botById(firstId)?.name || nameOf(firstId));
     const stackIds = unique.slice(0, 3);
     const label = isAllMembers
-      ? `@全体成员`
-      : `@${firstName} 等 ${unique.length} 人`;
-    const countSuffix = isAllMembers ? `<span class="mention-summary-count">${unique.length}人</span>` : '';
+      ? t('web.messages.mention_all')
+      : t('web.messages.mention_et_al', { name: firstName, count: unique.length });
+    const countSuffix = isAllMembers ? `<span class="mention-summary-count">${esc(t('web.messages.mention_count_suffix', { count: unique.length }))}</span>` : '';
     return `<div class="bubble-target is-collapsed"><button type="button" class="mention-summary-trigger" data-action="toggle-mentions" data-id="${esc(message.id)}" aria-expanded="false">
       <span class="mention-avatar-stack" aria-hidden="true">${stackIds.map(renderMentionAvatar).join('')}</span>
       <span class="mention-summary-label">${esc(label)}</span>${countSuffix}
@@ -96,13 +99,14 @@ function renderTopMentions(message, rawTopMentions, msgRoom) {
     </button></div>`;
   }
 
-  return `<div class="bubble-target is-expanded">${unique.map(renderMentionChip).join('')}<button type="button" class="mention-collapse-btn" data-action="toggle-mentions" data-id="${esc(message.id)}" aria-expanded="true">收起 ▴</button></div>`;
+  return `<div class="bubble-target is-expanded">${unique.map(renderMentionChip).join('')}<button type="button" class="mention-collapse-btn" data-action="toggle-mentions" data-id="${esc(message.id)}" aria-expanded="true">${esc(t('web.messages.mention_collapse'))}</button></div>`;
 }
 
 export function renderChatMessage(message, timeline, grouped, isGroup, previous = null, workingBotIds = null, roomId = ui.roomId, attachedHandoffs = [], ctx = null) {
   if (message?._hubVirtual === 'question') return renderHubQuestionBubble(message);
   if (message?._hubVirtual === 'idea') return renderHubIdeaBubble(message);
-  if (message?.card) return renderHubNotificationBubble(message, roomId);
+  const hasUiPack = Array.isArray(message?.attachments) && message.attachments.some(isUiPackAttachment);
+  if (message?.card && !hasUiPack) return renderHubNotificationBubble(message, roomId);
   const sender = message.senderId, own = sender === 'user', platform = ['system', 'platform'].includes(sender);
   const senderLabel = own ? (serverUserProfile()?.displayName || nameOf(sender)) : (message.senderName || nameOf(sender));
   const rawParent = message.replyTo ? (ctx?.byId ? ctx.byId.get(message.replyTo) : timeline.find(item => item.id === message.replyTo)) : null;
@@ -111,46 +115,54 @@ export function renderChatMessage(message, timeline, grouped, isGroup, previous 
   const mentions = message.mentions || [];
   const identity = own || grouped || (!isGroup && !platform) ? '' : `<div class="message-identity"><strong>${esc(senderLabel)}</strong><time datetime="${esc(message.createdAt)}" title="${esc(formatTime(message.createdAt,true))}">${formatTime(message.createdAt)}</time></div>`;
   const ownTime = own && message.createdAt ? `<time class="outgoing-time" datetime="${esc(message.createdAt)}" title="${esc(formatTime(message.createdAt,true))}">${formatTime(message.createdAt)}</time>` : '';
-  const msgAvatarKey = `msg:${roomId || ''}:${message.id}`;
-  const isSenderWorking = Boolean(workingBotIds?.has(sender));
+  const msgRoom = roomById(roomId);
+  const senderBot = msgRoom ? roomBotById(msgRoom, sender) : botById(sender);
+  const msgAvatarKey = avatarSlotKey(msgRoom, sender, `msg:${message.id}`);
+  const isSenderWorking = !isBotPaused(senderBot) && Boolean(workingBotIds?.has(sender));
   const liveMsgKey = isSenderWorking || window.SummonAvatars?.has?.(msgAvatarKey) ? msgAvatarKey : '';
-  const avatarSlot = own || (!isGroup && !platform) ? '' : grouped ? '<span class="message-avatar-spacer"></span>' : botById(sender)
-    ? `<button class="message-avatar-button" data-action="open-bot-details" data-id="${esc(sender)}" aria-label="查看 ${esc(nameOf(sender))}">${avatar(sender,36,liveMsgKey,isSenderWorking ? 'work' : 'idle')}</button>`
+  const avatarSlot = own || (!isGroup && !platform) ? '' : grouped ? '<span class="message-avatar-spacer"></span>' : senderBot
+    ? `<button class="message-avatar-button" data-action="open-bot-details" data-id="${esc(sender)}" aria-label="${esc(t('web.messages.view_bot_a11y', { name: nameOf(sender) }))}">${avatar(sender,36,liveMsgKey,isSenderWorking ? 'work' : 'idle', msgRoom)}</button>`
     : `<span class="message-avatar">${avatar(sender,36,'')}</span>`;
   const reply = showReplyQuote ? `<button type="button" class="reply-quote" data-action="open-reference" data-kind="event" data-id="${esc(message.replyTo)}">
-    <strong>${esc(parent ? nameOf(parent.senderId) : '引用消息')}</strong><span>${esc(parent ? messagePreview(parent) : '查看原文')}</span></button>` : '';
+    <strong>${esc(parent ? nameOf(parent.senderId) : t('web.messages.quoted_message'))}</strong><span>${esc(parent ? messagePreview(parent) : t('web.messages.view_original'))}</span></button>` : '';
   const promptHtml = !own ? renderMessagePrompt(message, timeline, { ctx }) : '';
   const detailsHtml = message.details
-    ? `<details class="msg-details"><summary>展开技术明细</summary><div class="msg-details-body">${richText(message.details)}</div></details>`
+    ? `<details class="msg-details"><summary>${esc(t('web.messages.expand_tech_details'))}</summary><div class="msg-details-body">${richText(message.details)}</div></details>`
     : '';
   const handoffsHtml = attachedHandoffs.length
-    ? `<details class="msg-task-handoffs"><summary>协作过程（${attachedHandoffs.length} 条内部交接）</summary>${renderTaskHandoffList(attachedHandoffs)}</details>`
+    ? `<details class="msg-task-handoffs"><summary>${esc(t('web.messages.handoffs_summary', { count: attachedHandoffs.length }))}</summary>${renderTaskHandoffList(attachedHandoffs)}</details>`
     : '';
   const { images, fileAttachments, nonImageRefs } = collectMessageMedia(message);
-  const msgRoom = roomById(roomId);
+  const attachmentCtx = {
+    roomId: roomId || message.roomId || '',
+    messageId: message.id || '',
+    accountId: resolveCurrentAccountScope(),
+    nodeId: msgRoom?._nodeId || activeNodeId() || '',
+  };
   const inlineMentionIds = new Set(extractMentionsFromText(msgRoom, message.content || '', []));
   const topMentions = mentions.filter(id => !inlineMentionIds.has(id));
-  const formattedContent = message.content ? formatBubbleContent(message.content, msgRoom) : '';
+  const hintBody = !own && (reinviteView(message.prompt)?.body || packProgress(message));
+  const formattedContent = hintBody ? esc(hintBody) : message.content ? formatBubbleContent(message.content, msgRoom) : '';
   const hasStructuredMarkdown = Boolean(formattedContent && /class="md-h\b|<table\b|<hr\b/i.test(formattedContent));
-  const isArticle = !own && !platform && !message.compact && (message.presentation === 'article' || (message.presentation !== 'bubble' && hasStructuredMarkdown));
+  const isArticle = !own && !platform && (!message.compact || hasUiPack) && (message.presentation === 'article' || (message.presentation !== 'bubble' && hasStructuredMarkdown));
   const supersededInfo = ctx?.supersededBy?.get(message.id) || null;
   const supersededBanner = supersededInfo
-    ? `<div class="msg-superseded-banner" role="note"><span><strong>已由 ${esc(supersededInfo.senderName)} 更正</strong>${supersededInfo.note ? `：${esc(supersededInfo.note)}` : ''}</span><button type="button" class="msg-correction-jump" data-action="jump-to-prompt-msg" data-msg-id="${esc(supersededInfo.messageId)}">查看新版</button></div>`
+    ? `<div class="msg-superseded-banner" role="note"><span><strong>${esc(t('web.messages.superseded_by', { name: supersededInfo.senderName }))}</strong>${supersededInfo.note ? ` · ${esc(supersededInfo.note)}` : ''}</span><button type="button" class="msg-correction-jump" data-action="jump-to-prompt-msg" data-msg-id="${esc(supersededInfo.messageId)}">${esc(t('web.messages.view_newer'))}</button></div>`
     : '';
   const supersedesBadge = message.supersedes
-    ? `<div class="msg-supersedes-badge" role="note"><span>${message.correctionNote ? `更正：${esc(message.correctionNote)}` : '更正了早先消息'}</span><button type="button" class="msg-correction-jump" data-action="jump-to-prompt-msg" data-msg-id="${esc(message.supersedes)}">定位旧消息</button></div>`
+    ? `<div class="msg-supersedes-badge" role="note"><span>${esc(message.correctionNote ? t('web.messages.correction_with_note', { note: message.correctionNote }) : t('web.messages.corrected_earlier'))}</span><button type="button" class="msg-correction-jump" data-action="jump-to-prompt-msg" data-msg-id="${esc(message.supersedes)}">${esc(t('web.messages.locate_older'))}</button></div>`
     : '';
   const seqAttr = !message._delivery && Number.isSafeInteger(message.sequence) && message.sequence > 0
     ? ` data-message-seq="${message.sequence}"`
     : '';
-  if (message.compact && !message.prompt) {
-    const compactLabel = own ? '画布 / 页面调整指令' : `${senderLabel} · 页面操作记录`;
+  if (message.compact && !message.prompt && !hasUiPack) {
+    const compactLabel = own ? t('web.messages.compact_own_op') : t('web.messages.compact_bot_op', { name: senderLabel });
     const compactPreview = messagePreview(message).slice(0, 72);
     return `<article data-message-id="${esc(message.id)}"${seqAttr} data-motion-key="message:${esc(message.clientId || message.id)}"
         class="chat-message ${own ? 'outgoing' : 'incoming'} is-compact-op">
       <div class="bubble-column"><div class="message-bubble"><details class="compact-op-details">
         <summary><span>${esc(compactLabel)}</span>${compactPreview ? `<span>· ${esc(compactPreview)}</span>` : ''}</summary>
-        <div class="compact-op-body">${formattedContent ? `<div class="message-content">${formattedContent}</div>` : ''}${detailsHtml}${renderMessageImageGallery(images)}${renderMessageAttachments(fileAttachments)}${nonImageRefs.length ? `<div class="reference-list">${nonImageRefs.map(ref => renderReference(ref)).join('')}</div>` : ''}</div>
+        <div class="compact-op-body">${formattedContent ? `<div class="message-content"${hintBody ? ' data-platform-label' : ''}>${formattedContent}</div>` : ''}${detailsHtml}${renderMessageImageGallery(images)}${renderMessageAttachments(fileAttachments, attachmentCtx)}${nonImageRefs.length ? `<div class="reference-list">${nonImageRefs.map(ref => renderReference(ref)).join('')}</div>` : ''}</div>
       </details></div>${renderDelivery(message)}</div></article>`;
   }
   const msgResultMeta = message.delivery_meta?.result_id ? message.delivery_meta : null;
@@ -164,11 +176,11 @@ export function renderChatMessage(message, timeline, grouped, isGroup, previous 
     ${avatarSlot}
     <div class="bubble-column">${identity}<div class="message-bubble" tabindex="0">${supersededBanner}${supersedesBadge}${reply}
       ${renderTopMentions(message, topMentions, msgRoom)}
-      ${formattedContent ? `<div class="message-content">${formattedContent}</div>` : ''}
+      ${formattedContent ? `<div class="message-content"${hintBody ? ' data-platform-label' : ''}>${formattedContent}</div>` : ''}
       ${detailsHtml}
       ${promptHtml}
       ${renderMessageImageGallery(images)}
-      ${renderMessageAttachments(fileAttachments)}
+      ${renderMessageAttachments(fileAttachments, attachmentCtx)}
       ${nonImageRefs.length ? `<div class="reference-list">${nonImageRefs.map(ref => renderReference(ref)).join('')}</div>` : ''}
       ${renderMessageAcks(message, timeline, ctx)}
       ${ownTime}

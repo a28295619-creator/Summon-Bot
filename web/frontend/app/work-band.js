@@ -1,5 +1,7 @@
 import { render } from './commands.js';
 import { $, $$, esc } from './dom.js';
+import { t } from './i18n.js';
+import { packProgress } from './ui-hints.js';
 import { composerKey, roomById, roomPresentation, ui } from './state.js';
 import {
   WORK_QUIET_THRESHOLD_MS, currentRoomTasks, currentRoomWorkState, formatElapsedClock,
@@ -12,6 +14,7 @@ export function renderUnifiedWorkBand(room, items, work, drawerOpen) {
   const summary = ws?.summary || null;
 
   if (summary?.visible) {
+    const detail = packProgress(summary) ?? summary.detail;
     const tone = summary.tone === 'warn' ? 'warn' : 'ok';
     const isLive = Boolean(summary.live);
     const startedMs = summary.started_at || 0;
@@ -25,7 +28,7 @@ export function renderUnifiedWorkBand(room, items, work, drawerOpen) {
           <span class="work-dot is-${esc(tone)} ${isLive ? 'is-live' : ''}"></span>
           <span class="cwb-name">${esc(summary.title)}</span>
           ${summary.progress ? `<span class="cwb-batch">${esc(summary.progress)}</span>` : ''}
-          ${summary.detail ? `<span class="cwb-sep">·</span><span class="${tone === 'warn' ? 'cwb-waiting' : (isLive ? 'shimmer-status cwb-step' : 'cwb-step')}">${esc(summary.detail)}</span>` : ''}
+          ${detail ? `<span class="cwb-sep">·</span><span class="${tone === 'warn' ? 'cwb-waiting' : (isLive ? 'shimmer-status cwb-step' : 'cwb-step')}">${esc(detail)}</span>` : ''}
           ${elapsed ? `<span class="cwb-timer" data-live-timer data-started-at="${startedMs}">${esc(elapsed)}</span>` : ''}
           <span class="cwb-chevron" aria-hidden="true">${drawerOpen ? '▴' : '▾'}</span>
         </div>
@@ -40,7 +43,7 @@ export function renderUnifiedWorkBand(room, items, work, drawerOpen) {
   const { primary } = work;
   const isWarn = Boolean(work.hasWaitingInput || work.isQuiet);
   const detailText = work.isQuiet
-    ? `等待响应（${formatQuietDuration(work.quietMs)}）`
+    ? t('activity.waiting_response', { duration: formatQuietDuration(work.quietMs) })
     : primary.text;
   const elapsedLabel = !isWarn ? formatElapsedClock(work.elapsedMs) : '';
 

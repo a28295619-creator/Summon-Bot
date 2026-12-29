@@ -2,6 +2,7 @@ import { api, loadCurrent, render, scheduleRefresh, toast } from '../commands.js
 import { $ } from '../dom.js';
 import { buildHubIdeaVirtual, buildHubQuestionVirtual } from '../hub-feed.js';
 import { closeDigest, refreshDigestCards } from '../hub-digest.js';
+import { t } from '../i18n.js';
 import { nameOf } from '../identity.js';
 import { syncRoomSpeedSummary } from '../inference-speed.js';
 import { openMessageContextMenu } from '../menus.js';
@@ -41,12 +42,12 @@ export const hubActions = {
     try {
       const res = await api(`/api/messages/${encodeURIComponent(msgId)}/card-action`, 'POST', { action: cardAction });
       refreshDigestCards();
-      if (cardAction === 'ack') toast('已标记知道了');
-      else if (cardAction === 'snooze_reminder') toast('已顺延 1 小时后再提醒');
-      else if (cardAction === 'less_like_this') toast('已记住：以后减少这类通知上浮');
-      else if (cardAction === 'speed_keep_on') toast('已保持开启');
-      else if (cardAction === 'speed_turn_off') toast(res?.notice || (res?.in_flight ? '后续加速已关闭，进行中的请求仍可能按原档计费。' : '已关闭加速'));
-      else if (cardAction === 'speed_dismiss') toast('已收起建议');
+      if (cardAction === 'ack') toast(t('web.actions.card_acked'));
+      else if (cardAction === 'snooze_reminder') toast(t('web.actions.card_snoozed_1h'));
+      else if (cardAction === 'less_like_this') toast(t('web.actions.card_less_like_this'));
+      else if (cardAction === 'speed_keep_on') toast(t('web.speed.settled_kept_on'));
+      else if (cardAction === 'speed_turn_off') toast(res?.notice || (res?.in_flight ? t('web.speed.settled_turned_off_inflight') : t('web.speed.settled_turned_off')));
+      else if (cardAction === 'speed_dismiss') toast(t('web.speed.settled_dismissed'));
       if (res?.room_speed && (ui.roomId || res.room_speed.room_id)) {
         syncRoomSpeedSummary(res.room_speed.room_id || ui.roomId, res.room_speed);
       }
@@ -55,7 +56,7 @@ export const hubActions = {
       if (cardAction.startsWith('speed_')) scheduleRefresh(150);
       render();
     } catch (error) {
-      toast(error.message || '操作失败', true);
+      toast(error.message || t('error.generic'), true);
     } finally {
       element.disabled = false;
     }
@@ -74,12 +75,12 @@ export const hubActions = {
       state.openIdeas = (state.openIdeas || []).filter(item => item.id !== ideaId);
       if (state.fieldSummary) state.fieldSummary.open_ideas = state.openIdeas.length;
       if (ui.draftIdeaTweak?.id === ideaId) ui.draftIdeaTweak = null;
-      const roomLabel = res?.dispatched_room_name || idea.source_room_name || (idea.room_id ? roomById(idea.room_id)?.name : '') || '团队';
+      const roomLabel = res?.dispatched_room_name || idea.source_room_name || (idea.room_id ? roomById(idea.room_id)?.name : '') || t('room.groups');
       const statusText = ideaAction === 'adopt'
-        ? `已采纳，交由「${roomLabel}」推进`
+        ? t('web.actions.idea_adopted_to_room', { room: roomLabel })
         : ideaAction === 'snooze'
-          ? '已延后 24 小时再提醒'
-          : '已忽略这条建议';
+          ? t('web.actions.idea_snoozed_24h')
+          : t('web.actions.idea_dismissed');
       scheduleHubItemExit(`idea:${ideaId}`, {
         kind: 'idea',
         item: buildHubIdeaVirtual(idea),
@@ -89,7 +90,7 @@ export const hubActions = {
       });
       scheduleRefresh(200);
     } catch (error) {
-      toast(error.message || '操作失败', true);
+      toast(error.message || t('error.generic'), true);
     } finally {
       ui.hubIdeaBusy.delete(ideaId);
       render();
@@ -126,12 +127,12 @@ export const hubActions = {
     const hit = list.find(p => (msgId && p.message_id === msgId) || (taskId && p.task_id === taskId)) || list[0] || null;
     ui.hubCrossReply = {
       roomId: targetRoomId,
-      roomName: targetRoom?.name || '群聊',
+      roomName: targetRoom?.name || t('room.groups'),
       messageId: hit?.message_id || msgId,
       taskId: hit?.task_id || taskId,
       senderId: hit?.sender_id || targetRoom?.lead_bot_id || null,
-      senderName: hit?.sender_name || nameOf(hit?.sender_id || targetRoom?.lead_bot_id) || targetRoom?.name || '伙伴',
-      preview: hit?.preview || hit?.title || '提问',
+      senderName: hit?.sender_name || nameOf(hit?.sender_id || targetRoom?.lead_bot_id) || targetRoom?.name || 'Bot',
+      preview: hit?.preview || hit?.title || t('chat.message_fallback'),
       hubKey: hubKey || `q:${targetRoomId}:${hit?.message_id || msgId || taskId || 'pending'}`,
       hubItem: hit ? buildHubQuestionVirtual(targetRoom, hit) : null,
     };
@@ -151,10 +152,10 @@ export const hubActions = {
     element.disabled = true;
     try {
       await api('/api/summon/preferences/remove', 'POST', { rule });
-      toast('已移除该上浮偏好');
+      toast(t('web.actions.surface_pref_removed'));
       await loadSummonDetail({ silent: true });
-    } catch (error) {
-      toast(error.message || '移除失败', true);
+    } catch {
+      toast(t('web.actions.surface_pref_remove_failed'), true);
     } finally {
       element.disabled = false;
     }

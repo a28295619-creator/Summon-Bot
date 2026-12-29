@@ -1,3 +1,4 @@
+import { t as tr } from './app/i18n.js';
 import { composerFormOf, getComposerText } from './app/input-size.js';
 import { attachmentUrl } from './app/media.js';
 import { activeNodeId, composerKey, ui } from './app/state.js';
@@ -100,30 +101,30 @@ export function saveSnapshot(capture, key, force) {
 function ensureIdle() {
   if (ui.sendingRooms.size || ui.promptSubmitting.size || ui.execPromptBusy.size || ui.creatingRoomBusy || Object.values(ui.localMessages)
     .some(bucket => Object.values(bucket).some(item => ['queued', 'sending'].includes(item.status)))) {
-    throw new Error('有消息正在发送，请等发送结束后重试。');
+    throw new Error(tr('web.hub.wait_for_messages_to_finish_sending'));
   }
   for (const item of Object.values(ui.draftAttachments).flat()) {
-    if (item.status === 'uploading') throw new Error('有附件正在上传，请等上传结束后重试。');
+    if (item.status === 'uploading') throw new Error(tr('web.hub.wait_for_attachments_to_finish_uploading'));
     if (item.status === 'ready' ? !attachmentUrl(item.attachment) : !(item.file instanceof File)) {
-      throw new Error('有附件无法恢复，请重新选择或移除后重试。');
+      throw new Error(tr('web.hub.an_attachment_cant_be_restored_select'));
     }
   }
   if (ui.draftIdeaTweak || (ui.roomMemoryDraft && ui.roomMemoryDraft.content !== ui.roomMemory?.content)
     || [...ui.execPromptDrafts.values()].some(Boolean)
     || [...ui.promptDrafts.values()].some(draft => Object.values(draft).some(item => item?.custom || item?.selected?.length))) {
-    throw new Error('请先完成正在编辑的提议、回答或项目记忆，再重试。');
+    throw new Error(tr('web.hub.finish_editing_the_proposal_reply_or'));
   }
 }
 
 export async function commitSession(capture, persist) {
   ensureIdle();
   const editor = document.getElementById('message-input');
-  if (editor?._composing) throw new Error('请先结束输入法组词，再重试。');
+  if (editor?._composing) throw new Error(tr('web.hub.finish_composing_text_first'));
   if (editor) {
     const room = composerFormOf(editor)?.dataset.roomId;
     const text = getComposerText(editor);
     if (room && (ui.drafts[composerKey(room)] || '') !== text) {
-      throw new Error('输入框与已记录的草稿不一致，请回到原群确认后重试。');
+      throw new Error(tr('web.hub.input_differs_from_the_saved_draft'));
     }
   }
   const database = owner();
@@ -133,14 +134,14 @@ export async function commitSession(capture, persist) {
   // During sign-in/initial handshake there may only be a remembered scope. Do not write it.
   if (!hasContent && (!ui.cacheReady || !activeNodeId())) return;
   if (!database || !ui.cacheReady || database !== restoredDatabase || scope.isFreezing()) {
-    throw new Error('尚未读完当前账号和工作电脑的草稿，请稍后重试。');
+    throw new Error(tr('web.hub.still_loading_drafts_for_this_account'));
   }
   const signature = JSON.stringify(snapshot);
   if (await persist(true) !== true) {
-    throw new Error('未能将草稿和回复目标完整写入本机数据库。已保留当前页面，请检查磁盘空间后重试。');
+    throw new Error(tr('web.hub.couldnt_save_all_drafts_and_reply'));
   }
   ensureIdle();
   if (database !== owner() || signature !== JSON.stringify(capture())) {
-    throw new Error('保存期间会话或草稿发生变化，请确认当前内容后重试。');
+    throw new Error(tr('web.hub.session_or_draft_changed_while_saving'));
   }
 }

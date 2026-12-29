@@ -339,6 +339,7 @@ private func highlightMentions(
 }
 
 private struct CodeBlockCard: View {
+    @Environment(\.summonI18n) private var i18n
     let language: String
     let code: String
     @State private var copied = false
@@ -346,7 +347,7 @@ private struct CodeBlockCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(language.isEmpty ? "代码" : language.uppercased())
+                Text(language.isEmpty ? i18n.t("mobile.chat.code_fallback") : language.uppercased())
                     .font(.system(size: 11, weight: .semibold, design: .monospaced))
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -358,11 +359,12 @@ private struct CodeBlockCard: View {
                         copied = false
                     }
                 } label: {
-                    Label(copied ? "已复制" : "复制", systemImage: copied ? "checkmark" : "doc.on.doc")
+                    Label(copied ? i18n.t("common.copied") : i18n.t("common.copy"), systemImage: copied ? "checkmark" : "doc.on.doc")
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(copied ? SummonTheme.ok : .secondary)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(i18n.t("mobile.chat.copy_code"))
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)

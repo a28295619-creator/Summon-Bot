@@ -374,10 +374,12 @@ function handleServerRequest(session, { method, params: p, id }) {
       return;
     }
     const isCmd = method === 'item/commandExecution/requestApproval';
-    const text = [isCmd ? 'Codex 请求执行命令' : 'Codex 请求修改文件', isCmd ? p.command : (filesByItem.get(p.itemId) || []).join('\n'), p.cwd, p.reason].filter(Boolean).join('\n');
+    const detail = [isCmd ? p.command : (filesByItem.get(p.itemId) || []).join('\n'), p.cwd, p.reason].filter(Boolean).join('\n');
+    const text = [isCmd ? 'Codex 请求执行命令' : 'Codex 请求修改文件', detail].filter(Boolean).join('\n');
     const choices = [{ id: 'accept', label: '允许' }, { id: 'decline', label: '拒绝' }, { id: 'cancel', label: '取消' }];
     prompts.set(key, { id, answer: decision => ({ decision }) });
-    emit('request', { id: key, kind: 'approval', text, choices, plain_text: false });
+    emit('request', { id: key, kind: 'approval', text, choices, plain_text: false,
+      ui_hint: { kind: isCmd ? 'codex_command' : 'codex_files', detail } });
     return;
   }
   if (method === 'item/tool/requestUserInput') {

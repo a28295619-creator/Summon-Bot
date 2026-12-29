@@ -1,12 +1,17 @@
 'use strict';
 
 const boot = window.SummonBoot;
+const bootStrings = boot.language?.strings || {};
+if (boot.language?.locale) {
+  document.documentElement.lang = boot.language.locale;
+}
 const stageText = document.getElementById('boot-stage-text');
 const progressTrack = document.getElementById('boot-progress-track');
 const progressFill = document.getElementById('boot-progress-fill');
 
 let currentPercent = boot.fromInstaller ? 54 : 12;
 let unboxed = false;
+let failed = false;
 let readyToUnbox = false;
 let painted = false;
 
@@ -22,7 +27,7 @@ function setProgress(percent, label, { immediate = false } = {}) {
 function playUnboxingAndBloom() {
   if (!readyToUnbox || !painted || unboxed) return;
   unboxed = true;
-  setProgress(100, '准备就绪，开箱！');
+  setProgress(100, bootStrings.readyToUnbox || 'All set — unboxing!');
   const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
   function settle() {
     // Reveal the workspace underneath the last 420 ms of the bloom.
@@ -40,7 +45,15 @@ function playUnboxingAndBloom() {
 }
 
 function applyState(state) {
-  if (!state || unboxed) return;
+  if (!state || unboxed || failed) return;
+  if (state.status === 'error') {
+    failed = true;
+    readyToUnbox = false;
+    stageText.classList.add('is-error');
+    stageText.setAttribute('role', 'alert');
+    stageText.textContent = state.stage || state.error || '';
+    return;
+  }
   if (typeof state.percent === 'number') {
     setProgress(state.percent, state.stage);
   } else if (state.stage) {
@@ -54,12 +67,18 @@ function applyState(state) {
 
 // Gently creep progress bar forward so it never feels frozen while services start
 setInterval(() => {
-  if (unboxed || currentPercent >= 94) return;
+  if (unboxed || failed || currentPercent >= 94) return;
   setProgress(currentPercent + 1);
 }, 650);
 
 // Paint initial progress width immediately BEFORE first frame so handoff has zero jump!
-setProgress(currentPercent, boot.fromInstaller ? '程序已就位，正在唤醒 Summon Bot…' : '正在准备本机环境…', { immediate: true });
+setProgress(
+  currentPercent,
+  boot.fromInstaller
+    ? (bootStrings.fromInstaller || 'Installed — waking up Summon Bot…')
+    : (bootStrings.prepare || 'Preparing local environment…'),
+  { immediate: true },
+);
 requestAnimationFrame(() => {
   progressFill.classList.add('is-animated');
   requestAnimationFrame(async () => {

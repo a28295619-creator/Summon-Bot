@@ -85,6 +85,7 @@ export class ChatroomService {
     const { messageRow } = this.#index;
     this.history = new RoomHistory({
       store, messageRow, currentUserName, requireRoom,
+      readMessage: (row, name) => this.#readMessage(row, name),
       canReadEvent: (event, context) => platform.canReadEvent(event, context),
       emit: (...args) => this.emit(...args),
       dataRoot: this.#dataRoot,
@@ -98,6 +99,7 @@ export class ChatroomService {
 
     this.#access = new MessageAccess({
       store, attachments, messageRow, currentUserName,
+      dataRoot: this.#dataRoot,
       deletedName: id => manager.deletedName(id),
       platformFile: id => platform.files.get(id),
       checkShare: (ref, options) => platform.assertShareable(ref, options),
@@ -137,7 +139,7 @@ export class ChatroomService {
               options: [{ id: 'invite', label: '邀请回来', tone: 'primary' }, { id: 'decline', label: '暂不邀请' }],
             }],
           },
-        }, actor, { eventId: prompt_id, reinviteBotId: bot_id });
+        }, actor, { eventId: prompt_id, reinviteBotId: bot_id, reinviteName: name });
       },
       closeReinvite: (roomId, id) => this.closePrompts(roomId, [id], { defaultReason: '已加入本群' }),
       ensureLead: () => manager.ensureSummonLead(),
@@ -235,7 +237,13 @@ export class ChatroomService {
       room_workspace: roomWorkspace ? { kind: 'workspace', id: roomWorkspace.id, name: roomWorkspace.name, path: roomWorkspace.path, write: true } : null,
       attached_workspaces: attachedWorkspaces.map(w => ({ kind: 'workspace', id: w.id, name: w.name, path: w.path, write: w.write !== false })),
       revision, createdAt, updatedAt,
-      lastMessage: rowMessage(this.latestMessage.get(id), userName) };
+      lastMessage: this.#readMessage(this.latestMessage.get(id), userName) };
+  }
+
+  // Even lightweight reads (last message, replay, live delivery) must
+  // derive personal pack identity afresh, without probing ordinary uploads.
+  #readMessage(row, userName) {
+    return this.#access.project(row, userName, false);
   }
 
   projectMessage(row, userName = this.currentUserName()) {
@@ -262,7 +270,7 @@ export class ChatroomService {
     const room = this.room(id, actor, options);
     const actorId = identity(actor).id;
     const userName = this.currentUserName();
-    const list = this.roomMessages.all(room.id).map(row => rowMessage(row, userName));
+    const list = this.roomMessages.all(room.id).map(row => this.#readMessage(row, userName));
     return actorId === 'user' ? list : list.filter(m => !m?.card?.private_to_user);
   }
 
@@ -273,7 +281,7 @@ export class ChatroomService {
     const now = Date.now();
     const cards = [];
     for (const row of this.#index.noticeCards.all(summonHubRoomId, Number(includeSettled))) {
-      const msg = rowMessage(row, name);
+      const msg = this.#readMessage(row, name);
       const card = this.#projectNotice(msg.card, now);
       if (includeSettled || !card.status || card.status === 'open') cards.push({ ...msg, card, updatedAt: row.updated_at });
     }
@@ -291,17 +299,17 @@ export class ChatroomService {
     const room = this.room(id, actor, options);
     const actorId = identity(actor).id;
     const userName = this.currentUserName();
-    const list = this.#index.messagePage.all(room.id, null, null, null, limit).map(row => rowMessage(row, userName));
+    const list = this.#index.messagePage.all(room.id, null, null, null, limit).map(row => this.#readMessage(row, userName));
     return actorId === 'user' ? list : list.filter(m => !m?.card?.private_to_user);
   }
 
   replyBy(roomId, senderId, eventId) {
-    return rowMessage(this.#index.sentReply.get(roomId, senderId, eventId), this.currentUserName());
+    return this.#readMessage(this.#index.sentReply.get(roomId, senderId, eventId));
   }
 
   repliesTo(roomId, eventId) {
     const userName = this.currentUserName();
-    return this.#index.replies.all(roomId, eventId, eventId).map(row => rowMessage(row, userName));
+    return this.#index.replies.all(roomId, eventId, eventId).map(row => this.#readMessage(row, userName));
   }
 
   messageEventFor(message) {
@@ -349,7 +357,7 @@ export class ChatroomService {
 
   countedMessage(roomId, botId, after, count) {
     this.room(roomId, botId);
-    return rowMessage(this.history.countMessage.get(roomId, after, botId, count - 1), this.currentUserName());
+    return this.#readMessage(this.history.countMessage.get(roomId, after, botId, count - 1));
   }
 
   read({ ref, cursor, limit = 40 }, actor, options = {}) {
@@ -490,7 +498,7 @@ export class ChatroomService {
           author: raw.author ?? identity(raw.senderId),
           content: raw.content ?? '',
           ...(raw.details ? { details: raw.details } : {}),
-          attachments: Array.isArray(raw.attachments) ? raw.attachments : [],
+          attachments: Array.isArray(raw.attachments) ? raw.attachments.map(({ ui_pack, ...plain }) => plain) : [],
           references: mappedReferences,
           mentions: filteredMentions,
           replyTo: mappedReplyTo,
@@ -502,7 +510,7 @@ export class ChatroomService {
           detachedFromMessageId: raw.id,
           createdAt: raw.createdAt,
         });
-        carriedSavedMessages.push(rowMessage(this.messageRow.get(copied.id), userName));
+        carriedSavedMessages.push(this.#readMessage(this.messageRow.get(copied.id), userName));
 
         // Fold original Hub message out of Hub timeline & Hub LLM context.
         this.store.save('messages', {
@@ -690,19 +698,22 @@ export class ChatroomService {
       if (room.archivedAt) fail('该群聊已归档，请先移出归档后再发送消息', 409);
       const userName = this.currentUserName();
       const eventId = options.eventId || callId || randomUUID();
-      const existing = rowMessage(this.messageRow.get(eventId), userName);
+      const existing = this.#readMessage(this.messageRow.get(eventId), userName);
       if (existing) {
         if (existing.roomId !== id || existing.senderId !== actor || existing.callId !== callId) fail('发送身份已被占用', 409);
         return this.#writer.receipt(existing);
       }
       if (clientId) {
-        const previous = rowMessage(this.#index.messageByClient.get(id, actor, clientId), userName);
+        const previous = this.#readMessage(this.#index.messageByClient.get(id, actor, clientId), userName);
         if (previous) return this.#writer.receipt(previous);
       }
       const draft = this.#writer.prepare({ input, actor, room, userName, id, card });
       // normalizePrompt accepts only public fields. This binding comes from
       // the membership transaction, never from the caller's prompt payload.
-      if (options.reinviteBotId && draft.prompt) draft.prompt.reinvite_bot_id = options.reinviteBotId;
+      if (options.reinviteBotId && draft.prompt) {
+        draft.prompt.reinvite_bot_id = options.reinviteBotId;
+        draft.prompt.ui_hint = { kind: 'reinvite', name: options.reinviteName };
+      }
       const { prompt, promptRes, awaitingReply } = draft;
       const reinviteId = promptRes?.promptMsg.prompt?.reinvite_bot_id;
       if (reinviteId) {
@@ -734,7 +745,7 @@ export class ChatroomService {
           revision: (changedRoom || room).revision, add_members: [reinviteId],
         }, actor);
       }
-      const saved = rowMessage(this.messageRow.get(message.id), userName);
+      const saved = this.#readMessage(this.messageRow.get(message.id), userName);
       this.#writer.enqueue(saved, excludeFromContext, options);
       return this.#writer.receipt(saved);
     });
@@ -808,11 +819,11 @@ export class ChatroomService {
   }
 
   latestVisibleMessage(roomId) {
-    return rowMessage(this.latestMessage.get(roomId), this.currentUserName());
+    return this.#readMessage(this.latestMessage.get(roomId));
   }
 
   getMessage(messageId) {
-    return rowMessage(this.messageRow.get(messageId), this.currentUserName());
+    return this.#readMessage(this.messageRow.get(messageId));
   }
 
   updateMessageCard(messageId, cardPatch, { content = undefined } = {}) {

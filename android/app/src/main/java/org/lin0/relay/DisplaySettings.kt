@@ -39,10 +39,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 
-enum class SummonAppearance(val key: String, val label: String) {
-    System("system", "跟随系统"),
-    Light("light", "浅色"),
-    Dark("dark", "深色");
+enum class SummonAppearance(val key: String) {
+    System("system"), Light("light"), Dark("dark");
+
+    val label get() = tr("settings.display.theme_$key")
 
     companion object {
         fun fromKey(value: String?): SummonAppearance =
@@ -161,9 +161,13 @@ val summonTypography = Typography().let { base ->
 }
 
 @Composable
-fun SummonDisplay(preferences: SummonDisplayPreferences, content: @Composable () -> Unit) {
+internal fun SummonDisplay(preferences: SummonDisplayPreferences, language: LanguageController, content: @Composable () -> Unit) {
     val density = LocalDensity.current
+    val locales = androidx.compose.ui.platform.LocalConfiguration.current.locales
+    androidx.compose.runtime.SideEffect { language.refresh(locales) }
     CompositionLocalProvider(
+        LocalSummonLanguage provides language,
+        LocalSummonStrings provides activeStrings,
         LocalSummonDisplay provides preferences,
         LocalDensity provides Density(density.density * preferences.zoom / 100f, density.fontScale * preferences.font / 100f),
         content = content,
@@ -175,42 +179,32 @@ fun SummonDisplay(preferences: SummonDisplayPreferences, content: @Composable ()
 fun DisplaySettingsControls() {
     val display = LocalSummonDisplay.current
     val palette = LocalSummonPalette.current
-    Text("外观模式", style = MaterialTheme.typography.titleSmall)
-    Text("浅色与深色模式均使用系统原生半透明材质，Bot 头像会自动切换纸片与暗色玻璃质感。", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        SummonAppearance.entries.forEach { mode ->
-            FilterChip(
-                selected = display.appearance == mode,
-                onClick = { display.updateAppearance(mode) },
-                label = { Text(mode.label) },
-            )
-        }
-    }
+    AppearanceControls(display.appearance, display::updateAppearance)
     Spacer(Modifier.height(12.dp))
-    Text("界面缩放  ${display.zoom}%", style = MaterialTheme.typography.titleSmall)
-    Text("一起调整头像、控件、间距与文字的大小。", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+    Text(tr("mobile.display.zoom_value", "percent" to display.zoom), style = MaterialTheme.typography.titleSmall)
+    Text(tr("settings.display.zoom_desc"), style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
     Slider(value = display.zoom.toFloat(), onValueChange = { display.updateZoom(it.roundToInt()) },
-        valueRange = 50f..160f, steps = 109, modifier = Modifier.semantics { contentDescription = "界面缩放" })
+        valueRange = 50f..160f, steps = 109, modifier = Modifier.semantics { contentDescription = tr("settings.display.zoom") })
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf("紧凑 85%" to 85, "默认 100%" to 100, "宽松 115%" to 115).forEach { (title, value) ->
+        listOf(tr("mobile.display.zoom_compact") to 85, tr("mobile.display.zoom_default") to 100, tr("mobile.display.zoom_spacious") to 115).forEach { (title, value) ->
             TextButton(onClick = { display.updateZoom(value) }) { Text(title) }
         }
     }
     Spacer(Modifier.height(16.dp))
-    Text("文字大小  ${display.font}%", style = MaterialTheme.typography.titleSmall)
-    Text("统一调整聊天、统计、管理页面及操作记录的文字大小，同时保留系统文字大小设置。", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+    Text(tr("mobile.display.font_value", "percent" to display.font), style = MaterialTheme.typography.titleSmall)
+    Text(tr("mobile.display.font_desc_full"), style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
     Slider(value = display.font.toFloat(), onValueChange = { display.updateFont((it / 5).roundToInt() * 5) },
-        valueRange = 90f..160f, steps = 13, modifier = Modifier.semantics { contentDescription = "文字大小" })
+        valueRange = 90f..160f, steps = 13, modifier = Modifier.semantics { contentDescription = tr("settings.display.font_size") })
     Spacer(Modifier.height(16.dp))
-    Text("显示效果预览", style = MaterialTheme.typography.titleSmall)
+    Text(tr("mobile.display.preview_section"), style = MaterialTheme.typography.titleSmall)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         MemberAvatar(bot = null, size = 40.dp)
         Column {
-            Text("聊天内容、工具调用与操作结果", style = MaterialTheme.typography.bodyLarge)
-            Text("Bot 正在读取文件…", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+            Text(tr("mobile.display.preview_title"), style = MaterialTheme.typography.bodyLarge)
+            Text(tr("mobile.display.preview_subtitle"), style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
         }
     }
-    Text("即时生效并保存到当前设备，手机和电脑分别设置。", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+    Text(tr("mobile.display.device_local_note"), style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -224,13 +218,33 @@ fun DisplaySettingsSheet(onDismiss: () -> Unit) {
         containerColor = palette.surfaceElevated,
     ) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("显示与外观", style = MaterialTheme.typography.titleLarge)
+            Text(tr("android.home.appearance"), style = MaterialTheme.typography.titleLarge)
+            LanguageButton()
             DisplaySettingsControls()
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = { display.reset() }) { Text("恢复默认") }
-                TextButton(onClick = onDismiss) { Text("完成") }
+                TextButton(onClick = { display.reset() }) { Text(tr("common.reset_default")) }
+                TextButton(onClick = onDismiss) { Text(tr("common.done")) }
             }
             Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun AppearanceControls(appearance: SummonAppearance, change: ((SummonAppearance) -> Unit)?) {
+    val strings = LocalSummonStrings.current
+    val palette = LocalSummonPalette.current
+    Text(strings.t("mobile.display.mode_label"), style = MaterialTheme.typography.titleSmall)
+    Text(strings.t("mobile.display.mode_desc"), style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SummonAppearance.entries.forEach { mode ->
+            FilterChip(
+                selected = appearance == mode,
+                onClick = { change?.invoke(mode) },
+                enabled = change != null,
+                label = { Text(strings.t("settings.display.theme_${mode.key}")) },
+            )
         }
     }
 }

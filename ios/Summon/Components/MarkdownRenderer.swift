@@ -107,7 +107,7 @@ private struct MarkdownRenderer {
                let url = MarkdownInlineScanner.safeURL(dest.url) {
                 flushBuffer(&out)
                 let alt = String(chars[(i + 2)..<closeBracket]).trimmingCharacters(in: .whitespacesAndNewlines)
-                var piece = AttributedString(alt.isEmpty ? "查看图片" : alt)
+                var piece = AttributedString(alt.isEmpty ? SummonI18n.active.t("mobile.chat.view_image") : alt)
                 if !intent.isEmpty { piece.inlinePresentationIntent = intent }
                 piece.link = url
                 piece.foregroundColor = linkColor

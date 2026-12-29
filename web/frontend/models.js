@@ -1,3 +1,4 @@
+import { t as tr, translatedHtml as th } from './app/i18n.js';
 import {
   quotaCard, renderCardMeters, sortEngineList, tankIconDescriptor, tankMetrics, usageBody,
 } from './models/quota.js';
@@ -28,7 +29,7 @@ function sidebar({ esc, icon, invalidate }) {
     ? rawSlots.slice(0, 2)
     : allTanks.slice(0, 2).map((tank, idx) => ({
         tank,
-        roleLabel: tank.sidebarRole || (idx === 0 && tank.connectionIds?.length ? '聊天' : (tank.engineIds?.length ? '主引擎' : '')),
+        roleLabel: tank.sidebarRole || (idx === 0 && tank.connectionIds?.length ? tr('protect.billing.speed.target_chat') : (tank.engineIds?.length ? tr('web.model.primary_engine') : '')),
       }));
 
   const shownIds = new Set(shownSlots.map(s => s.tank.id));
@@ -39,14 +40,14 @@ function sidebar({ esc, icon, invalidate }) {
     : '';
 
   const selected = view.quotaId ? (tankById.get(view.quotaId) || allTanks[0]) : null;
-  const selectedUses = selected?.uses?.length ? selected.uses.map(u => u.label).join(' · ') : '已接入账号';
+  const selectedUses = selected?.uses?.length ? selected.uses.map(u => u.label).join(' · ') : tr('web.model.connected_account');
 
-  const popover = selected ? `<aside class="quota-popover" id="model-quota-popover" role="dialog" aria-label="全部订阅与 API 额度">
+  const popover = selected ? `<aside class="quota-popover" id="model-quota-popover" role="dialog" aria-label="${th('web.model.all_subscription_and_api_quotas')}">
       <header class="quota-popover-head">
-        <div class="quota-popover-title"><strong>全部额度</strong><small>${allTanks.length} 项</small></div>
+        <div class="quota-popover-title"><strong>${th('web.model.all_quotas')}</strong><small>${allTanks.length} ${th('web.model.items')}</small></div>
         <div class="quota-popover-head-actions">
-          <button type="button" class="icon-button" data-action="models-refresh-usage" title="刷新额度" aria-label="刷新额度" ${view.busy || view.refreshingUsage ? 'disabled' : ''}>${icon('refresh', 14)}</button>
-          <button type="button" class="icon-button" data-action="models-quota-close" aria-label="关闭">${icon('close', 16)}</button>
+          <button type="button" class="icon-button" data-action="models-refresh-usage" title="${th('web.model.refresh_quotas')}" aria-label="${th('web.model.refresh_quotas')}" ${view.busy || view.refreshingUsage ? 'disabled' : ''}>${icon('refresh', 14)}</button>
+          <button type="button" class="icon-button" data-action="models-quota-close" aria-label="${th('common.close')}">${icon('close', 16)}</button>
         </div>
       </header>
       <div class="quota-popover-grid ${allTanks.length === 1 ? 'is-single' : ''}">
@@ -72,10 +73,10 @@ function sidebar({ esc, icon, invalidate }) {
         </div>
         <div class="quota-popover-usage">${usageBody(selected.usage, esc)}</div>
       </div>
-      <footer><button type="button" data-action="open-settings" data-tab="models">模型与本机工具 ${icon('arrow', 14)}</button></footer>
+      <footer><button type="button" data-action="open-settings" data-tab="models">${th('web.model.models_and_local_tools')} ${icon('arrow', 14)}</button></footer>
     </aside>` : '';
 
-  return `<section class="sidebar-models" aria-label="当前聊天与主工作引擎额度"><div class="quota-cards-wrap count-${shownSlots.length}">${moreBadge}${shownSlots.map(({ tank, roleLabel }) => quotaCard(tank, roleLabel, esc, Boolean(selected))).join('')}</div>${popover}</section>`;
+  return `<section class="sidebar-models" aria-label="${th('web.model.chat_and_primary_engine_quotas')}"><div class="quota-cards-wrap count-${shownSlots.length}">${moreBadge}${shownSlots.map(({ tank, roleLabel }) => quotaCard(tank, roleLabel, esc, Boolean(selected))).join('')}</div>${popover}</section>`;
 }
 
 function closeQuota() {
@@ -158,7 +159,7 @@ async function pollLogin(id) {
         view.chatTab = found.kind;
         view.editor = { ...found, apiKey: '' };
       }
-      bindings.toast('订阅已连接');
+      bindings.toast(tr('web.model.subscription_connected'));
       await bindings.refresh?.();
     }
     notifyRender(true);
@@ -218,7 +219,7 @@ async function submit(form) {
     }
     view.summary = view.data;
     if (entry && entry.kind !== 'api' && !entry.configured) await beginLogin(entry.id);
-    else bindings.toast('已保存');
+    else bindings.toast(tr('web.model.saved'));
     await bindings.refresh?.();
   } catch (error) {
     view.error = error.message;
@@ -296,7 +297,7 @@ async function submitRouting() {
     view.summary = view.data;
     syncRoutingDraft(view.data);
     invalidateSidebar?.();
-    bindings.toast('模型分配已保存');
+    bindings.toast(tr('web.model.model_assignments_saved'));
     await bindings.refresh?.();
   } catch (error) {
     view.error = error.message;
@@ -322,7 +323,7 @@ async function runAutoRecommend() {
     view.summary = result;
     syncRoutingDraft(result);
     invalidateSidebar?.();
-    bindings.toast(result.autoRecommendation?.rationale || 'AI 已自动填写');
+    bindings.toast(result.autoRecommendation?.rationale || tr('web.model.ai_filled_in_the_settings'));
     await bindings.refresh?.();
   } catch (error) { view.error = error.message; bindings.toast(error.message, true); }
   finally { view.autoRecommending = false; notifyRender(true); }
@@ -335,7 +336,7 @@ async function refreshEngineModels(engineId) {
     const res = await bindings.api(`/api/engines/${encodeURIComponent(engineId)}/models?fresh=1`);
     const target = (view.data?.enabledEngines || []).find(e => e.id === engineId);
     if (target && Array.isArray(res?.models)) target.models = res.models;
-    bindings.toast(`已刷新（${res?.models?.length || 0} 个模型）`);
+    bindings.toast(tr('web.model.refreshed_models', { value: res?.models?.length || 0 }));
   } catch (error) { bindings.toast(error.message, true); }
   finally { view.refreshingEngineId = null; notifyRender(true); }
 }
@@ -347,7 +348,7 @@ async function refreshLocalSources() {
     const local = await bindings.api('/api/model-settings/local');
     if (view.data) view.data.localSubscriptions = local;
     const found = (local?.sources || []).filter(s => s.available).map(s => s.name);
-    bindings.toast(found.length ? `检测到本机订阅：${found.join('、')}` : '暂未检测到本机 Codex / Grok 登录');
+    bindings.toast(found.length ? tr('web.model.local_subscriptions_found', { value: found.join('、') }) : tr('web.model.no_local_codex_or_grok_sign'));
   } catch (error) { bindings.toast(error.message, true); }
   finally { view.refreshingLocal = false; notifyRender(true); }
 }
@@ -374,7 +375,7 @@ async function refreshEnginesList() {
     }
     syncRoutingDraft(data);
     invalidateSidebar?.();
-    bindings.toast('已重新检测本机工具与能力');
+    bindings.toast(tr('web.model.local_tools_and_capabilities_rescanned'));
   } catch (error) { bindings.toast(error.message, true); }
   finally { view.refreshingEngines = false; notifyRender(true); }
 }
@@ -389,9 +390,9 @@ async function saveHostExperience(form) {
     const saved = await bindings.api('/api/host-experience', 'PUT', payload);
     view.hostExperienceDraft = null;
     view.hostExperience = { content: String(saved?.content || ''), updated_at: saved?.updated_at || null, mtime_ms: Number(saved?.mtime_ms) || 0, loaded: true };
-    bindings.toast(view.hostExperience.content ? '全局活经验已保存（Bot 与工作工具同步生效）' : '全局活经验已清空');
+    bindings.toast(view.hostExperience.content ? tr('web.model.shared_notes_saved_for_bots_and') : tr('web.model.shared_notes_cleared'));
   } catch (error) {
-    bindings.toast(error.message || '保存失败', true);
+    bindings.toast(error.message || tr('web.model.save_failed'), true);
     if (error?.status === 409) {
       try {
         const fresh = await bindings.api('/api/host-experience');
@@ -415,11 +416,11 @@ async function testConnection(id) {
     view.testResult = { id, ok: true, latencyMs: res.latencyMs, model: res.model, preview: res.preview, vision: res.vision || null };
     const vStatus = res.vision?.status;
     if (vStatus === 'unsupported') {
-      bindings.toast(`连通 ${res.latencyMs}ms · 实测不支持看图，仅可用于快读/观察`, true);
+      bindings.toast(tr('web.model.connected_in_ms_no_image_support', { value: res.latencyMs }), true);
     } else if (vStatus === 'supported') {
-      bindings.toast(`连通 ${res.latencyMs}ms · 支持看图`);
+      bindings.toast(tr('web.model.connected_in_ms_images_supported', { value: res.latencyMs }));
     } else {
-      bindings.toast(`连接正常（${res.latencyMs}ms）`);
+      bindings.toast(tr('web.model.connected_ms', { value: res.latencyMs }));
     }
     try {
       view.data = await bindings.api('/api/model-settings');
@@ -453,7 +454,7 @@ async function toggleEngine(engineId, enabled) {
     }
     syncRoutingDraft(data);
     invalidateSidebar?.();
-    bindings.toast(updated.enabled ? `已启用「${updated.name}」` : `已停用「${updated.name}」`);
+    bindings.toast(updated.enabled ? tr('web.model.enabled', { value: updated.name }) : tr('web.model.disabled', { value: updated.name }));
     await bindings.refresh?.();
   } catch (error) {
     view.error = error.message;
@@ -491,7 +492,7 @@ async function saveAcpEngine(form) {
     view.acpEditor = null;
     syncRoutingDraft(data);
     invalidateSidebar?.();
-    bindings.toast(saved.installed ? `已接入 ACP 工具「${saved.name}」` : `已保存 ACP 工具「${saved.name}」（暂未检测到本机 CLI）`);
+    bindings.toast(saved.installed ? tr('web.model.connected_acp_tool', { value: saved.name }) : tr('web.model.saved_acp_tool_local_cli_not', { value: saved.name }));
     await bindings.refresh?.();
   } catch (error) {
     view.error = error.message;
@@ -505,7 +506,7 @@ async function saveAcpEngine(form) {
 async function removeEngine(engineId) {
   if (!engineId || view.togglingEngineId || view.busy) return;
   const target = view.engines.find(e => e.id === engineId);
-  if (!globalThis.confirm?.(`确定移除自定义工具「${target?.name || engineId}」吗？`)) return;
+  if (!globalThis.confirm?.(tr('web.model.remove_custom_tool', { value: target?.name || engineId }))) return;
   view.togglingEngineId = engineId;
   notifyRender(true);
   try {
@@ -522,7 +523,7 @@ async function removeEngine(engineId) {
     }
     syncRoutingDraft(data);
     invalidateSidebar?.();
-    bindings.toast(`已移除工具「${target?.name || engineId}」`);
+    bindings.toast(tr('web.model.removed', { value: target?.name || engineId }));
     await bindings.refresh?.();
   } catch (error) {
     view.error = error.message;
@@ -696,7 +697,7 @@ document.addEventListener('change', event => {
     const selected = view.data.connections.find(item => item.id === view.editor.id && item.provider === view.editor.provider);
     document.querySelector('#models-choices')?.replaceChildren(...choices.map(item => new Option(item.name || item.id, item.id)));
     document.querySelector('#models-thinking-levels')?.replaceChildren(...editorThinkingChoices(choices, view.editor, selected)
-      .map(level => new Option(level === 'off' ? '关闭' : level, level)));
+      .map(level => new Option(level === 'off' ? tr('web.model.thinking_off') : level, level)));
   }
 });
 
@@ -764,7 +765,7 @@ async function actOnConnection(action, element, provided) {
       view.editor = imported ? { ...imported, apiKey: '' } : selectTabEditor(view.data, kind);
       view.summary = view.data;
       if (view.editor?.id) await fetchChoices(view.editor.id).catch(() => {});
-      provided.toast(`已导入本机 ${kind === 'codex' ? 'Codex' : 'Grok'} 订阅`);
+      provided.toast(tr('web.model.imported_local_subscription', { value: kind === 'codex' ? 'Codex' : 'Grok' }));
       await provided.refresh?.();
     }
     if (action === 'models-activate' || action === 'models-deactivate') {
@@ -775,16 +776,18 @@ async function actOnConnection(action, element, provided) {
       reconcileEditor(view.data);
       view.summary = view.data;
       view.quotaId = null;
-      provided.toast(id === null ? '已取消默认' : '已设为默认聊天连接');
+      provided.toast(id === null ? tr('web.model.default_cleared') : tr('web.model.set_as_default_chat_connection'));
       await provided.refresh?.();
     }
     if (action === 'models-remove') {
+        const connection = view.data.connections.find(item => item.id === element.dataset.id);
+        if (!connection || !globalThis.confirm?.(tr('protect.models.remove.body', { name: connection.name || connection.id }))) return;
       view.busy = true; view.testResult = null; notifyRender(true);
       view.data = await provided.api(`/api/model-settings/connections/${encodeURIComponent(element.dataset.id)}`, 'DELETE', {});
       syncRoutingDraft(view.data);
       view.editor = selectTabEditor(view.data, view.chatTab || 'api');
       view.summary = view.data;
-      provided.toast('已移除连接');
+      provided.toast(tr('web.model.connection_removed'));
       await provided.refresh?.();
     }
     if (action === 'models-login') await beginLogin(element.dataset.id);

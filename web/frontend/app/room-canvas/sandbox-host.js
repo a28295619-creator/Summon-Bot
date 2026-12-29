@@ -7,7 +7,7 @@ import {
 } from './split-pane.js';
 import { disposeRoomCanvas, mountRoomCanvas } from './canvas-mount.js';
 import {
-  cacheKeyOf, pendingCanvasSendByRoom, activeMounts, collectThemeSnapshot, viewModeByRoom,
+  builtinWorkbenchHtml, cacheKeyOf, pendingCanvasSendByRoom, activeMounts, collectThemeSnapshot, viewModeByRoom,
   clearPendingCanvasSend,
 } from './canvas-state.js';
 import {
@@ -15,12 +15,12 @@ import {
   historyForFile, readHomePref, writeHomePref, writeSessionView,
 } from './catalog.js';
 import { esc, icon, $ } from '../dom.js';
+import { i18nStamp, onI18nChange, t } from '../i18n.js';
 import { roomFilesCache, roomWorkspaceIdOf, fetchWorkspaceRaw } from './canvas-files.js';
 import { selectRoom, render, api, toast, closeFloatingMenus } from '../commands.js';
 import { setComposerEditorValue } from '../composer.js';
 import { resizeComposer } from '../input-size.js';
 import { resolveCanvasDesignLeadId } from './canvas-rpc.js';
-import { DEFAULT_WORKBENCH_HTML } from './workbench-template.js';
 
 export { roomWorkspaceIdOf } from './canvas-files.js';
 export { getRoomCanvasCatalog, getRoomCanvasViewState, isRoomCanvasActive, probeRoomCanvas } from './catalog.js';
@@ -45,42 +45,43 @@ function patchCanvasNotice(refs, key, showCanvas, catalog, viewState) {
       parts.push(`<div class="canvas-recovery-banner" role="alert">
         <span>${esc(viewState.crashNotice)}</span>
         <div class="canvas-recovery-actions">
-          <button type="button" class="secondary-button small-button" data-action="canvas-retry">重试</button>
-          ${fileHist.length ? '<button type="button" class="secondary-button small-button" data-action="canvas-rollback">回滚上一版</button>' : ''}
-          <button type="button" class="secondary-button small-button" data-action="canvas-design-start">改页面</button>
-          <button type="button" class="icon-button" data-action="canvas-dismiss-notice" aria-label="关闭提示">${icon('close', 14)}</button>
+          <button type="button" class="secondary-button small-button" data-action="canvas-retry">${esc(t('common.retry'))}</button>
+          ${fileHist.length ? `<button type="button" class="secondary-button small-button" data-action="canvas-rollback">${esc(t('web.canvas.rollback_prev'))}</button>` : ''}
+          <button type="button" class="secondary-button small-button" data-action="canvas-design-start">${esc(t('web.canvas.edit_page_short'))}</button>
+          <button type="button" class="icon-button" data-action="canvas-dismiss-notice" aria-label="${esc(t('web.canvas.dismiss_notice_a11y'))}">${icon('close', 14)}</button>
         </div>
       </div>`);
     }
     if (showCanvas && viewState.updateAvailable && viewState.updateAvailable.file === viewState.file) {
       parts.push(`<div class="canvas-update-banner" role="status">
-        <span>画布已有新版本</span>
+        <span>${esc(t('web.canvas.update_available'))}</span>
         <div class="canvas-recovery-actions">
-          <button type="button" class="primary-button small-button" data-action="canvas-reload">立即刷新</button>
-          <button type="button" class="icon-button" data-action="canvas-dismiss-update" aria-label="忽略更新">${icon('close', 14)}</button>
+          <button type="button" class="primary-button small-button" data-action="canvas-reload">${esc(t('web.canvas.reload_now'))}</button>
+          <button type="button" class="icon-button" data-action="canvas-dismiss-update" aria-label="${esc(t('web.canvas.dismiss_update_a11y'))}">${icon('close', 14)}</button>
         </div>
       </div>`);
     }
     if (pendingSend) {
       const compact = pendingSend.text.replace(/\s+/g, ' ');
       const previewHtml = compact.length > 120
-        ? `<details class="canvas-send-confirm-details"><summary>${esc(compact.slice(0, 120))}…（展开全文）</summary><pre class="canvas-send-confirm-full">${esc(pendingSend.text)}</pre></details>`
+        ? `<details class="canvas-send-confirm-details"><summary>${esc(compact.slice(0, 120))}… (${esc(t('common.expand_all'))})</summary><pre class="canvas-send-confirm-full">${esc(pendingSend.text)}</pre></details>`
         : `<small>${esc(compact)}</small>`;
-      parts.push(`<div class="canvas-send-confirm-banner" role="region" aria-label="确认画布发送指令">
+      parts.push(`<div class="canvas-send-confirm-banner" role="region" aria-label="${esc(t('web.canvas.send_confirm_a11y'))}">
         <div class="canvas-send-confirm-copy">
-          <strong>画布请求定向发给 @${esc(pendingSend.targetName)}</strong>
+          <strong>${esc(t('web.canvas.send_confirm_heading', { target: pendingSend.targetName }))}</strong>
           ${previewHtml}
         </div>
         <div class="canvas-recovery-actions">
-          <button type="button" class="primary-button small-button" data-action="canvas-confirm-send">确认发送</button>
-          <button type="button" class="secondary-button small-button" data-action="canvas-prefill-send">填到输入框</button>
-          <button type="button" class="secondary-button small-button" data-action="canvas-cancel-send">取消</button>
+          <button type="button" class="primary-button small-button" data-action="canvas-confirm-send">${esc(t('web.canvas.send_confirm_btn'))}</button>
+          <button type="button" class="secondary-button small-button" data-action="canvas-prefill-send">${esc(t('web.canvas.send_prefill_btn'))}</button>
+          <button type="button" class="secondary-button small-button" data-action="canvas-cancel-send">${esc(t('web.canvas.send_cancel_btn'))}</button>
         </div>
       </div>`);
     }
     const noticeHtml = parts.join('');
-    if (refs._canvasNoticeSig !== noticeHtml) {
-      refs._canvasNoticeSig = noticeHtml;
+    const noticeSig = `${i18nStamp()}:${noticeHtml}`;
+    if (refs._canvasNoticeSig !== noticeSig) {
+      refs._canvasNoticeSig = noticeSig;
       refs.canvasNotice.innerHTML = noticeHtml;
     }
   }
@@ -140,8 +141,9 @@ export function patchRoomCanvasStage(refs, room) {
 
   if (refs.canvasChatFab) {
     const fabHtml = showCanvas && chatCollapsed && !detailCoversChat ? renderCanvasChatFab(room) : '';
-    if (refs._canvasChatFabSig !== fabHtml) {
-      refs._canvasChatFabSig = fabHtml;
+    const fabSig = `${i18nStamp()}:${fabHtml}`;
+    if (refs._canvasChatFabSig !== fabSig) {
+      refs._canvasChatFabSig = fabSig;
       refs.canvasChatFab.innerHTML = fabHtml;
     }
   }
@@ -183,20 +185,21 @@ export function notifyRoomCanvasEvent(roomId, type, payload = null) {
 }
 
 export function notifyAllCanvasesThemeChanged() {
-  const theme = collectThemeSnapshot();
   for (const mount of activeMounts.values()) {
     if (mount.ready && mount.port) {
-      try { mount.port.postMessage({ kind: 'event', type: 'theme.changed', payload: theme }); } catch {}
+      try { mount.port.postMessage({ kind: 'event', type: 'theme.changed', payload: collectThemeSnapshot(mount) }); } catch {}
     }
   }
 }
 
+onI18nChange(notifyAllCanvasesThemeChanged);
+
 function notifyCanvasFabInset(roomId, fabVisible, nodeId = activeNodeId()) {
   const mount = activeMounts.get(cacheKeyOf(roomId, nodeId));
   if (!mount?.ready || !mount.port) return;
-  const theme = collectThemeSnapshot();
+  const theme = collectThemeSnapshot(mount);
   const payload = {
-    dark: theme.dark,
+    ...theme,
     vars: { ...theme.vars, '--summon-canvas-fab-bottom': fabVisible ? '76px' : '0px' },
   };
   try { mount.port.postMessage({ kind: 'event', type: 'theme.changed', payload }); } catch {}
@@ -223,28 +226,28 @@ export function renderRoomCanvasHeaderControls(room) {
             <span>${esc(f.name.replace(/\.html?$/i, ''))}</span>${activeCanvas && viewState.file === f.name ? icon('check', 14) : ''}
           </button>`
         ).join('') + '<div class="context-menu-sep"></div>' : ''}
-        ${activeCanvas ? `<button type="button" role="menuitem" data-action="canvas-chat-toggle">${icon('panel', 15)}<span>${chatCollapsed ? '展开右侧对话栏' : '收起对话栏（全屏看画布）'}</span></button>` : ''}
-        <button type="button" role="menuitem" data-action="canvas-design-start">${icon('edit', 15)}<span>${hasCanvas ? '让 AI 改页面' : '让 AI 定制画布'}</span></button>
-        <button type="button" role="menuitem" data-action="canvas-apply-workbench">${icon('layers', 15)}<span>套用工作台模板</span></button>
-        ${hasCanvas ? `<button type="button" role="menuitem" data-action="canvas-set-home">${icon('pin', 15)}<span>${isCanvasHome ? '恢复群聊为默认首页' : '设此画布为本端首页'}</span></button>` : ''}
-        ${activeCanvas ? `<button type="button" role="menuitem" data-action="canvas-reload">${icon('refresh', 15)}<span>重新加载画布</span></button>` : ''}
-        ${fileHist.length ? `<button type="button" role="menuitem" data-action="canvas-rollback">${icon('back', 15)}<span>回滚上一版（${fileHist.length}）</span></button>` : ''}
+        ${activeCanvas ? `<button type="button" role="menuitem" data-action="canvas-chat-toggle">${icon('panel', 15)}<span>${esc(t(chatCollapsed ? 'web.canvas.menu_expand_chat_pane' : 'web.canvas.menu_collapse_chat_pane'))}</span></button>` : ''}
+        <button type="button" role="menuitem" data-action="canvas-design-start">${icon('edit', 15)}<span>${esc(t(hasCanvas ? 'web.canvas.menu_ai_edit_page' : 'web.canvas.menu_ai_custom_canvas'))}</span></button>
+        ${!hasCanvas ? `<button type="button" role="menuitem" data-action="canvas-apply-workbench">${icon('layers', 15)}<span>${esc(t('web.canvas.menu_apply_workbench'))}</span></button>` : ''}
+        ${hasCanvas ? `<button type="button" role="menuitem" data-action="canvas-set-home">${icon('pin', 15)}<span>${esc(t(isCanvasHome ? 'web.canvas.menu_restore_chat_home' : 'web.canvas.menu_set_canvas_home'))}</span></button>` : ''}
+        ${activeCanvas ? `<button type="button" role="menuitem" data-action="canvas-reload">${icon('refresh', 15)}<span>${esc(t('web.canvas.menu_reload_canvas'))}</span></button>` : ''}
+        ${fileHist.length ? `<button type="button" role="menuitem" data-action="canvas-rollback">${icon('back', 15)}<span>${esc(t('web.canvas.menu_rollback_count', { count: fileHist.length }))}</span></button>` : ''}
       </div>`
     : '';
 
   if (hasCanvas || activeCanvas) {
     return `<div class="canvas-mode-group menu-anchor">
-      <div class="canvas-mode-switch" role="tablist" aria-label="切换群聊与画布">
-        <button type="button" role="tab" aria-selected="${!activeCanvas}" class="canvas-mode-btn ${!activeCanvas ? 'is-active' : ''}" data-action="canvas-mode-chat">群聊</button>
-        <button type="button" role="tab" aria-selected="${activeCanvas}" class="canvas-mode-btn ${activeCanvas ? 'is-active' : ''}" data-action="canvas-mode-canvas" data-file="${esc(targetFile)}">画布</button>
+      <div class="canvas-mode-switch" role="tablist" aria-label="${esc(t('web.canvas.mode_switch_a11y'))}">
+        <button type="button" role="tab" aria-selected="${!activeCanvas}" class="canvas-mode-btn ${!activeCanvas ? 'is-active' : ''}" data-action="canvas-mode-chat">${esc(t('room.groups'))}</button>
+        <button type="button" role="tab" aria-selected="${activeCanvas}" class="canvas-mode-btn ${activeCanvas ? 'is-active' : ''}" data-action="canvas-mode-canvas" data-file="${esc(targetFile)}">${esc(t('room.canvas'))}</button>
       </div>
-      <button type="button" class="icon-button canvas-more-btn ${menuOpen ? 'is-active' : ''}" data-action="canvas-menu-toggle" aria-expanded="${menuOpen}" title="画布选项" aria-label="画布选项">${icon('more', 16)}</button>
+      <button type="button" class="icon-button canvas-more-btn ${menuOpen ? 'is-active' : ''}" data-action="canvas-menu-toggle" aria-expanded="${menuOpen}" title="${esc(t('web.canvas.options_a11y'))}" aria-label="${esc(t('web.canvas.options_a11y'))}">${icon('more', 16)}</button>
       ${menuHtml}
     </div>`;
   }
 
   return `<div class="canvas-mode-group menu-anchor">
-    <button type="button" class="canvas-create-pill ${menuOpen ? 'is-active' : ''}" data-action="canvas-menu-toggle" aria-expanded="${menuOpen}" title="画布与工作台">${icon('layers', 14)}<span>画布</span></button>
+    <button type="button" class="canvas-create-pill ${menuOpen ? 'is-active' : ''}" data-action="canvas-menu-toggle" aria-expanded="${menuOpen}" title="${esc(t('web.canvas.canvas_and_workbench'))}">${icon('layers', 14)}<span>${esc(t('room.canvas'))}</span></button>
     ${menuHtml}
   </div>`;
 }
@@ -322,7 +325,7 @@ export const canvasActions = {
     if (!room) return;
     const key = cacheKeyOf(room.id);
     if (!activeMounts.get(key)?.ready) disposeRoomCanvas(room.id);
-    else clearPendingCanvasSend(key, '已切回群聊');
+    else clearPendingCanvasSend(key, t('web.canvas.err_switched_back_chat'));
     const prev = getRoomCanvasViewState(room.id);
     const next = { ...prev, mode: 'chat' };
     viewModeByRoom.set(key, next);
@@ -395,10 +398,10 @@ export const canvasActions = {
         clientId: newClientId(),
       };
       const res = await api(roomPath(room.id) + '/messages', 'POST', payload, { nodeId: pending.nodeId, clientId: payload.clientId });
-      toast(`已定向发送给 ${pending.targetName}`);
+      toast(t('web.canvas.toast_sent_to_bot', { target: pending.targetName }));
       pending.resolve({ ok: true, messageId: res?.message?.id || null });
     } catch (err) {
-      toast(err?.message || '发送失败', true);
+      toast(err?.message || t('web.canvas.err_send_failed'), true);
       pending.reject(err);
     }
   },
@@ -457,7 +460,7 @@ export const canvasActions = {
       savedDraft,
     };
     ui.drafts[ck] = pending.text;
-    pending.reject(new Error('已填到底部输入框供编辑发送'));
+    pending.reject(new Error(t('web.canvas.err_moved_to_composer')));
     render();
     const input = $('#message-input');
     if (input) {
@@ -475,7 +478,7 @@ export const canvasActions = {
   'canvas-cancel-send'() {
     const room = roomById(ui.roomId);
     if (!room) return;
-    clearPendingCanvasSend(cacheKeyOf(room.id), '用户已取消发送');
+    clearPendingCanvasSend(cacheKeyOf(room.id), t('web.canvas.err_user_cancelled_send'));
     render();
   },
   'canvas-retry'() {
@@ -505,10 +508,10 @@ export const canvasActions = {
     const same = currentHome?.mode === 'canvas' && (currentHome.file || 'index.html') === targetFile;
     if (same) {
       writeHomePref(room.id, { mode: 'chat' });
-      toast('已恢复「群聊」为本端默认首页');
+      toast(t('web.canvas.toast_restored_chat_home'));
     } else {
       writeHomePref(room.id, { mode: 'canvas', file: targetFile });
-      toast('已设当前画布为本端默认首页');
+      toast(t('web.canvas.toast_set_canvas_home'));
     }
     ui.menu = null;
     render();
@@ -518,7 +521,7 @@ export const canvasActions = {
     if (!room || isArchivedRoom(room)) return;
     const leadId = resolveCanvasDesignLeadId(room);
     if (!leadId) {
-      toast('当前群未配置 Summon 群主，请在群成员中加入主对话后再使用「改页面」', true);
+      toast(t('web.canvas.err_no_room_lead_for_edit'), true);
       return;
     }
     const ck = composerKey(room.id);
@@ -565,11 +568,12 @@ export const canvasActions = {
     closeFloatingMenus();
     const roomWsId = roomWorkspaceIdOf(room);
     try {
-      // Server-side prepareWorkspaceWrite automatically backs up existing canvas/index.html to canvas/.history/.
+      // As on mobile, create only. A concurrent editor may already have written index.html.
       await api('/api/files', 'POST', {
         space: { kind: 'workspace', id: roomWsId },
         path: 'canvas/index.html',
-        content_or_source: DEFAULT_WORKBENCH_HTML,
+        revision: null,
+        content_or_source: builtinWorkbenchHtml(),
       }, { nodeId, clientId: newClientId() });
       const liveRoom = roomById(roomId) || room;
       await probeRoomCanvas(liveRoom, { force: true, nodeId });
@@ -577,10 +581,10 @@ export const canvasActions = {
       const next = { mode: 'canvas', file: 'index.html', fresh: true };
       viewModeByRoom.set(cacheKeyOf(roomId, nodeId), next);
       writeSessionView(roomId, next, nodeId);
-      toast('已套用内置工作台模板，可随时点「改页面」定制');
+      toast(t('web.canvas.toast_applied_workbench'));
       if (ui.roomId === roomId && activeNodeId() === nodeId) render();
     } catch (err) {
-      toast(err?.message || '套用工作台模板失败，原画布未改动', true);
+      toast(err?.message || t('web.canvas.err_apply_workbench'), true);
     }
   },
   async 'canvas-rollback'() {
@@ -595,7 +599,7 @@ export const canvasActions = {
     const catalog = await probeRoomCanvas(room, { force: true, nodeId });
     const latestBackup = historyForFile(catalog, targetFile)[0];
     if (!latestBackup) {
-      toast(`画布「${targetFile}」暂无可回滚的历史快照`, true);
+      toast(t('web.canvas.err_no_rollback_history', { file: targetFile }), true);
       return;
     }
     try {
@@ -613,10 +617,10 @@ export const canvasActions = {
       const next = { mode: 'canvas', file: targetFile, fresh: true };
       viewModeByRoom.set(cacheKeyOf(roomId, nodeId), next);
       writeSessionView(roomId, next, nodeId);
-      toast(`已将 ${targetFile} 回滚至 ${latestBackup.name}`);
+      toast(t('web.canvas.toast_rolled_back', { file: targetFile, snapshot: latestBackup.name }));
       if (ui.roomId === roomId && activeNodeId() === nodeId) render();
     } catch (err) {
-      toast(err?.message || '回滚失败，原画布未改动', true);
+      toast(err?.message || t('web.canvas.err_rollback_failed'), true);
     }
   },
   async 'open-room-chat-only'({ element }) {

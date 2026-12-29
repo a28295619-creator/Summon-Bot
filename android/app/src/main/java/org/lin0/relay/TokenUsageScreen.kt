@@ -41,12 +41,12 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-private fun usageNumber(value: SummonJson): String = (value as? SummonJson.Num)?.value?.let { NumberFormat.getIntegerInstance(Locale.CHINA).format(it) } ?: "—"
-private fun usageRate(value: SummonJson): String = (value as? SummonJson.Num)?.value?.let { String.format(Locale.CHINA, "%.1f%%", it * 100) } ?: "—"
-private fun usageAmount(value: SummonJson): String = (value as? SummonJson.Num)?.value?.let { String.format(Locale.CHINA, "%.4f", it) } ?: "—"
-private fun usageTime(value: SummonJson): String = runCatching { Instant.parse(value.stringValue).atZone(ZoneId.of("Asia/Shanghai")).format(DateTimeFormatter.ofPattern("MM-dd HH:mm")) }.getOrDefault("—")
-private val usagePurposes = mapOf("fast_read" to "① 快读收件", "conversation" to "② 群主对话", "pi_session" to "③ 独立 Pi", "task_observer" to "任务监督", "room_dream" to "后台记忆整理", "compression" to "公开历史压缩", "chat" to "聊天", "activity" to "快速任务说明", "work" to "工作执行", "routing" to "群聊路由", "compress" to "上下文压缩", "compact" to "上下文压缩", "organize" to "记忆整理", "assemble" to "上下文组装", "other" to "其他调用")
-private val usageStatuses = mapOf("succeeded" to "完成", "failed" to "失败", "cancelled" to "取消", "pending" to "调用中", "unknown" to "结果未知")
+private fun usageNumber(value: SummonJson): String = (value as? SummonJson.Num)?.value?.let { NumberFormat.getIntegerInstance(activeStrings.locale).format(it) } ?: "—"
+private fun usageRate(value: SummonJson): String = (value as? SummonJson.Num)?.value?.let { String.format(activeStrings.locale, "%.1f%%", it * 100) } ?: "—"
+private fun usageAmount(value: SummonJson): String = (value as? SummonJson.Num)?.value?.let { String.format(activeStrings.locale, "%.4f", it) } ?: "—"
+private fun usageTime(value: SummonJson): String = runCatching { Instant.parse(value.stringValue).atZone(ZoneId.of("Asia/Shanghai")).format(displayDateFormat("MMMdHHmm")) }.getOrDefault("—")
+private val usagePurposes get() = mapOf("fast_read" to tr("mobile.usage.purpose_fast_read"), "conversation" to tr("mobile.usage.purpose_conversation"), "pi_session" to tr("mobile.usage.purpose_pi_session"), "task_observer" to tr("mobile.models.role_task_observer"), "room_dream" to tr("mobile.models.role_room_dream"), "compression" to tr("mobile.usage.purpose_compression"), "chat" to tr("chat.title"), "activity" to tr("mobile.usage.purpose_activity"), "work" to tr("mobile.usage.purpose_work"), "routing" to tr("mobile.usage.purpose_routing"), "compress" to tr("mobile.usage.purpose_compact"), "compact" to tr("mobile.usage.purpose_compact"), "organize" to tr("mobile.usage.purpose_organize"), "assemble" to tr("mobile.usage.purpose_assemble"), "other" to tr("mobile.usage.purpose_other"))
+private val usageStatuses get() = mapOf("succeeded" to tr("common.done"), "failed" to tr("mobile.status.failed"), "cancelled" to tr("common.cancel"), "pending" to tr("mobile.usage.status_pending"), "unknown" to tr("android.usage.unknown"))
 
 @Composable
 fun TokenUsageScreen(store: SummonStore, embedded: Boolean = false, onBack: () -> Unit) {
@@ -76,7 +76,7 @@ fun TokenUsageScreen(store: SummonStore, embedded: Boolean = false, onBack: () -
             detail = if (selectedKind == null && offset == 0) all else store.request("$endpoint&offset=$offset$filter")
         } catch (failure: Exception) {
             if (failure is CancellationException) throw failure
-            error = failure.message ?: "暂时无法读取统计。"
+            error = failure.message ?: tr("mobile.usage.load_failed")
         } finally { loading = false }
     }
     val palette = LocalSummonPalette.current
@@ -85,16 +85,16 @@ fun TokenUsageScreen(store: SummonStore, embedded: Boolean = false, onBack: () -
     Scaffold(containerColor = palette.background, topBar = {
         if (!embedded) {
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") }
-                Text("Token 用量", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                TextButton(onClick = { revision++ }, enabled = !loading) { Text("刷新") }
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("common.back")) }
+                Text(tr("mobile.usage.title"), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                TextButton(onClick = { revision++ }, enabled = !loading) { Text(tr("common.refresh")) }
             }
         }
     }) { padding ->
         LazyColumn(Modifier.padding(padding), contentPadding = androidx.compose.foundation.layout.PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item {
                 Row(Modifier.horizontalScroll(rememberScrollState())) {
-                    listOf("today" to "今天", "yesterday" to "昨天", "7d" to "近 7 天", "all" to "累计").forEach { (id, title) ->
+                    listOf("today" to tr("mobile.usage.period_today"), "yesterday" to tr("time.yesterday"), "7d" to tr("mobile.usage.period_7d"), "all" to tr("mobile.usage.period_all")).forEach { (id, title) ->
                         TextButton(onClick = { period = id; selectedKind = null; offset = 0; overview = SummonJson.Null; detail = SummonJson.Null }) { Text(if (period == id) "● $title" else title) }
                     }
                 }
@@ -103,28 +103,28 @@ fun TokenUsageScreen(store: SummonStore, embedded: Boolean = false, onBack: () -
             error?.let { item { Text(it, color = palette.warn) } }
             items(overview["providerReports"].array.orEmpty()) { report ->
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("${report["day"].stringValue} · 供应商用量对照", style = MaterialTheme.typography.titleMedium)
-                    Text("DeepSeek · ${report["billingLabel"].stringValue} · 用户截图人工记录", color = palette.textSecondary, style = MaterialTheme.typography.bodySmall)
-                    UsageLine("截图请求 / Token", "${usageNumber(report["calls"])} / ${usageNumber(report["totalTokens"])}")
-                    UsageLine("截图消费 · CNY", "¥${(report["amount"] as? SummonJson.Num)?.value?.let { String.format(Locale.CHINA, "%.2f", it) }.orEmpty()}")
-                    UsageLine("本机请求 / Token", "${usageNumber(report["localCalls"])} / ${usageNumber(report["localTokens"])}")
-                    UsageLine("差额 · 请求 / Token", "${usageNumber(report["differenceCalls"])} / ${usageNumber(report["differenceTokens"])}")
-                    Text("本机明细覆盖 ${usageRate(report["tokenCoverage"])}。缺失部分未分摊到 Bot 或会话，不能据此计算全天缓存命中率。", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+                    Text(tr("mobile.usage.report_header", "day" to (report["day"].stringValue)), style = MaterialTheme.typography.titleMedium)
+                    Text(tr("android.usage.manual_record", "date" to (report["billingLabel"].stringValue)), color = palette.textSecondary, style = MaterialTheme.typography.bodySmall)
+                    UsageLine(tr("mobile.usage.report_calls"), "${usageNumber(report["calls"])} / ${usageNumber(report["totalTokens"])}")
+                    UsageLine(tr("mobile.usage.report_cny"), "¥${(report["amount"] as? SummonJson.Num)?.value?.let { String.format(activeStrings.locale, "%.2f", it) }.orEmpty()}")
+                    UsageLine(tr("mobile.usage.report_local"), "${usageNumber(report["localCalls"])} / ${usageNumber(report["localTokens"])}")
+                    UsageLine(tr("mobile.usage.report_diff"), "${usageNumber(report["differenceCalls"])} / ${usageNumber(report["differenceTokens"])}")
+                    Text(tr("android.usage.local_coverage", "range" to (usageRate(report["tokenCoverage"]))), style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
                 }
             }
             if (overview["coverage"]["includesUntrackedHistory"].bool == true) item {
-                Text("采集启用前只回填仍保留的调用，历史已清理部分无法追溯。", style = MaterialTheme.typography.bodySmall, color = palette.warn)
+                Text(tr("mobile.usage.backfill_notice"), style = MaterialTheme.typography.bodySmall, color = palette.warn)
             }
-            item { Text("本机已记录用量", style = MaterialTheme.typography.titleMedium); UsageTotals(overview["totals"]) }
+            item { Text(tr("mobile.usage.recorded_totals"), style = MaterialTheme.typography.titleMedium); UsageTotals(overview["totals"]) }
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    listOf("bots" to "Bot", "rooms" to "会话").forEach { (id, title) ->
+                    listOf("bots" to "Bot", "rooms" to tr("mobile.usage.dim_rooms")).forEach { (id, title) ->
                         TextButton(onClick = { dimension = id; selectedKind = null; offset = 0 }) { Text(if (dimension == id) "● $title" else title) }
                     }
                     androidx.compose.foundation.layout.Box {
-                        TextButton(onClick = { sortMenu = true }) { Text("排序") }
+                        TextButton(onClick = { sortMenu = true }) { Text(tr("mobile.usage.sort_label")) }
                         DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
-                            listOf("totalTokens" to "Token", "costMax" to "参考费用", "cacheMissTokens" to "缓存未命中", "calls" to "调用次数").forEach { (id, title) ->
+                            listOf("totalTokens" to "Token", "costMax" to tr("mobile.usage.sort_cost"), "cacheMissTokens" to tr("mobile.usage.sort_cache_miss"), "calls" to tr("mobile.usage.sort_calls")).forEach { (id, title) ->
                                 DropdownMenuItem(text = { Text(title) }, onClick = { sort = id; sortMenu = false })
                             }
                         }
@@ -134,41 +134,41 @@ fun TokenUsageScreen(store: SummonStore, embedded: Boolean = false, onBack: () -
             items(ranking) { row ->
                 Column(Modifier.fillMaxWidth().clickable { selectedKind = if (dimension == "bots") "bot" else "room"; selectedID = row["id"].stringValue; selectedName = row["name"].stringValue; offset = 0 }.padding(vertical = 8.dp)) {
                     UsageLine(row["name"].stringValue, "${usageNumber(row["totalTokens"])} Token")
-                    Text("输入 ${usageNumber(row["inputTokens"])} / 输出 ${usageNumber(row["outputTokens"])} · 命中 ${usageRate(row["cacheHitRate"])} · ${usageNumber(row["calls"])} 次", color = palette.textSecondary, style = MaterialTheme.typography.bodySmall)
+                    Text(tr("mobile.usage.row_summary", "input" to (usageNumber(row["inputTokens"])), "output" to (usageNumber(row["outputTokens"])), "hit" to (usageRate(row["cacheHitRate"])), "calls" to (usageNumber(row["calls"]))), color = palette.textSecondary, style = MaterialTheme.typography.bodySmall)
                 }
             }
             item {
-                HorizontalDivider(color = palette.hairline); Text(selectedKind?.let { selectedName } ?: "全部调用明细", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 16.dp))
-                if (selectedKind != null) { TextButton(onClick = { selectedKind = null; offset = 0 }) { Text("查看全部") }; UsageTotals(detail["totals"]) }
+                HorizontalDivider(color = palette.hairline); Text(selectedKind?.let { selectedName } ?: tr("mobile.usage.all_details"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 16.dp))
+                if (selectedKind != null) { TextButton(onClick = { selectedKind = null; offset = 0 }) { Text(tr("mobile.usage.view_all")) }; UsageTotals(detail["totals"]) }
             }
-            if (((detail["totals"]["unreportedCalls"] as? SummonJson.Num)?.value ?: 0.0) > 0.0) item { Text("部分调用没有完整 Token 回执，缺失部分未计入缓存命中率分母。", color = palette.warn, style = MaterialTheme.typography.bodySmall) }
+            if (((detail["totals"]["unreportedCalls"] as? SummonJson.Num)?.value ?: 0.0) > 0.0) item { Text(tr("mobile.usage.unreported_notice"), color = palette.warn, style = MaterialTheme.typography.bodySmall) }
             val unknownCacheInput = ((detail["totals"]["inputTokens"] as? SummonJson.Num)?.value?.toLong() ?: 0L) - ((detail["totals"]["cacheKnownInputTokens"] as? SummonJson.Num)?.value?.toLong() ?: 0L)
-            if (unknownCacheInput > 0L) item { Text("其中 ${NumberFormat.getIntegerInstance(Locale.CHINA).format(unknownCacheInput)} 输入 Token 缺少完整缓存明细，已从命中率分母剥离。", color = palette.textSecondary, style = MaterialTheme.typography.bodySmall) }
-            listOf("purposes" to "消耗来源", "models" to "模型", "days" to "每日用量").forEach { (key, title) ->
+            if (unknownCacheInput > 0L) item { Text(tr("mobile.usage.unknown_cache_notice", "tokens" to (NumberFormat.getIntegerInstance(activeStrings.locale).format(unknownCacheInput))), color = palette.textSecondary, style = MaterialTheme.typography.bodySmall) }
+            listOf("purposes" to tr("mobile.usage.by_purpose"), "models" to tr("mobile.usage.model_label"), "days" to tr("mobile.usage.by_day")).forEach { (key, title) ->
                 item { Text(title, style = MaterialTheme.typography.titleSmall) }
-                items(detail[key].array.orEmpty()) { row -> UsageLine(if (key == "purposes") usagePurposes[row["key"].stringValue] ?: row["key"].stringValue else row["key"].stringValue, "${usageNumber(row["totalTokens"])} · ${usageNumber(row["calls"])} 次") }
+                items(detail[key].array.orEmpty()) { row -> UsageLine(if (key == "purposes") usagePurposes[row["key"].stringValue] ?: row["key"].stringValue else row["key"].stringValue, tr("mobile.usage.tokens_calls", "tokens" to (usageNumber(row["totalTokens"])), "calls" to (usageNumber(row["calls"])))) }
             }
-            item { Text("逐次调用", style = MaterialTheme.typography.titleMedium) }
+            item { Text(tr("mobile.usage.per_call_section"), style = MaterialTheme.typography.titleMedium) }
             items(detail["requests"].array.orEmpty()) { request ->
                 var expanded by remember(request["botId"].stringValue, request["id"].stringValue) { mutableStateOf(false) }
                 Column(Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     UsageLine("${request["botName"].stringValue} · ${usagePurposes[request["purpose"].stringValue] ?: request["purpose"].stringValue}", usageNumber(request["totalTokens"]))
                     Text("${usageTime(request["startedAt"])} · ${usageStatuses[request["status"].stringValue] ?: request["status"].stringValue}", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
                     if (expanded) {
-                        UsageLine("模型", request["model"].stringValue)
-                        UsageLine("输入 / 输出", "${usageNumber(request["inputTokens"])} / ${usageNumber(request["outputTokens"])}")
-                        UsageLine("缓存命中 / 未命中", "${usageNumber(request["cacheHitTokens"])} / ${usageNumber(request["cacheMissTokens"])}")
-                        UsageLine("推理 Token（包含在输出内）", usageNumber(request["reasoningTokens"]))
+                        UsageLine(tr("mobile.usage.model_label"), request["model"].stringValue)
+                        UsageLine(tr("mobile.usage.input_output"), "${usageNumber(request["inputTokens"])} / ${usageNumber(request["outputTokens"])}")
+                        UsageLine(tr("android.usage.cache"), "${usageNumber(request["cacheHitTokens"])} / ${usageNumber(request["cacheMissTokens"])}")
+                        UsageLine(tr("mobile.usage.reasoning_tokens"), usageNumber(request["reasoningTokens"]))
                         if (request["error"].stringValue.isNotBlank()) Text(request["error"].stringValue, color = palette.warn, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton(onClick = { offset = (offset - 25).coerceAtLeast(0) }, enabled = offset > 0 && !loading) { Text("上一页") }
-                    TextButton(onClick = { offset += 25 }, enabled = detail["hasMore"].bool == true && !loading) { Text("下一页") }
+                    TextButton(onClick = { offset = (offset - 25).coerceAtLeast(0) }, enabled = offset > 0 && !loading) { Text(tr("mobile.usage.prev_page")) }
+                    TextButton(onClick = { offset += 25 }, enabled = detail["hasMore"].bool == true && !loading) { Text(tr("mobile.usage.next_page")) }
                 }
-                Text("命中率只代表留存明细。输入缓存与输出分别统计，推理 Token 包含在输出内。USD 参考费与截图 CNY 消费不直接比较。", color = palette.textSecondary, style = MaterialTheme.typography.bodySmall)
+                Text(tr("mobile.usage.footnote"), color = palette.textSecondary, style = MaterialTheme.typography.bodySmall)
             }
         }
     }
@@ -185,10 +185,10 @@ private fun UsageLine(title: String, value: String) {
 @Composable
 private fun UsageTotals(totals: SummonJson) {
     Column(verticalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.padding(vertical = 10.dp)) {
-        UsageLine("输入 / 输出", "${usageNumber(totals["inputTokens"])} / ${usageNumber(totals["outputTokens"])}")
-        UsageLine("输入缓存命中 / 未命中", "${usageNumber(totals["cacheHitTokens"])} / ${usageNumber(totals["cacheMissTokens"])}")
-        UsageLine("留存明细缓存命中率", usageRate(totals["cacheHitRate"]))
-        UsageLine("API 调用", usageNumber(totals["calls"]))
-        UsageLine("参考费 · USD", if ((totals["pricedCalls"].int ?: 0) > 0) "${usageAmount(totals["costMin"])}–${usageAmount(totals["costMax"])}" else "—")
+        UsageLine(tr("mobile.usage.input_output"), "${usageNumber(totals["inputTokens"])} / ${usageNumber(totals["outputTokens"])}")
+        UsageLine(tr("mobile.usage.cache_hit_miss"), "${usageNumber(totals["cacheHitTokens"])} / ${usageNumber(totals["cacheMissTokens"])}")
+        UsageLine(tr("mobile.usage.cache_hit_rate"), usageRate(totals["cacheHitRate"]))
+        UsageLine(tr("mobile.usage.api_calls"), usageNumber(totals["calls"]))
+        UsageLine(tr("mobile.usage.est_cost_usd"), if ((totals["pricedCalls"].int ?: 0) > 0) "${usageAmount(totals["costMin"])}–${usageAmount(totals["costMax"])}" else "—")
     }
 }

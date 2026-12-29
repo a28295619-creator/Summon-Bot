@@ -147,7 +147,7 @@ private class AndroidCanvasWebBridge(
                 }
             }
             if (!live(id)) return
-            if (!delivered) controller.handleRuntimeError(store, id, "画布回包失败")
+            if (!delivered) controller.handleRuntimeError(store, id, tr("mobile.canvas.err_reply_failed"))
             else if (receipt != null && receipts.pending.remove(receipt.first) != null) {
                 val through = receipts.arrivals.get()
                 decodeOrder.withLock { if (live(id)) receipt.second(through) }
@@ -216,7 +216,7 @@ private class AndroidCanvasWebBridge(
             when (json["kind"].string) {
                 "ready" -> if (json["mountId"].string == id) controller.markMountReady(store, id)
                 "runtime_error" -> if (json["mountId"].string == id) {
-                    controller.handleRuntimeError(store, id, json["message"].string ?: "脚本异常")
+                    controller.handleRuntimeError(store, id, json["message"].string ?: tr("mobile.canvas.err_script"))
                 }
                 "rpc" -> {
                     val rpcId = json["id"].string ?: return@launch
@@ -230,13 +230,14 @@ private class AndroidCanvasWebBridge(
                         val receipt: ((Long) -> Unit)? = if (method == "readData" || method == "writeData") {
                             { through -> controller.dataDelivered(store, id, params, ticket, through) }
                         } else null
-                        deliverHostMessage(SummonJson.obj(
-                            "kind" to SummonJson.Str("rpc_result"),
-                            "id" to SummonJson.Str(rpcId),
-                            "ok" to SummonJson.Bool(response.ok),
-                            "result" to (response.result ?: SummonJson.Null),
-                            "error" to response.error.strOrNull(),
-                        ), receipt)
+                        deliverHostMessage(SummonJson.Obj(buildMap {
+                            put("kind", SummonJson.Str("rpc_result"))
+                            put("id", SummonJson.Str(rpcId))
+                            put("ok", SummonJson.Bool(response.ok))
+                            put("result", response.result ?: SummonJson.Null)
+                            put("error", response.error.strOrNull())
+                            if (!response.ok) put("status", SummonJson.Num(response.status.toDouble()))
+                        }), receipt)
                     }
                 }
             }
@@ -368,7 +369,7 @@ private fun CanvasDocument(
                     override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
                         scope.launch {
                             if (bridge.loadedMountId.isNotEmpty()) {
-                                controller.handleRuntimeError(store, bridge.loadedMountId, "画布渲染进程异常中止")
+                                controller.handleRuntimeError(store, bridge.loadedMountId, tr("mobile.canvas.err_process_terminated"))
                             }
                         }
                         return true

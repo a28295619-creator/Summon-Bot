@@ -2,6 +2,7 @@ import SwiftUI
 
 struct BotDetailsView: View {
     @Environment(SummonStore.self) private var store
+    @Environment(\.summonI18n) private var i18n
     @Environment(\.dismiss) private var dismiss
     let botID: String
     var roomID: String? = nil
@@ -29,44 +30,47 @@ struct BotDetailsView: View {
                     BotAvatar(shape: avatar.shape, color: avatar.color, size: 80,
                               secondary: avatar.secondary, ink: avatar.ink, paper: avatar.paper,
                               motion: store.botMotion(for: botID), animated: true, identity: "edit:\(botID)")
-                    TextField("名称", text: $name)
+                    TextField(i18n.t("common.name"), text: $name)
                 }
                 AvatarPicker(avatar: $avatar, showSummonPreset: isLead).padding(.vertical, 8)
-                Button("恢复默认样式") { avatar = .defaultAvatar(for: botID) }
+                Button(i18n.t("mobile.bot.reset_avatar")) { avatar = .defaultAvatar(for: botID) }
             }.disabled(!canEdit)
             if !isLead {
                 Section {
-                    DisclosureGroup("高级") {
-                        TextField("团队公开职责", text: $publicDuty, axis: .vertical).lineLimit(2...6)
-                        TextField("行为指令", text: $instructions, axis: .vertical).lineLimit(4...12)
+                    DisclosureGroup(i18n.t("mobile.bot.advanced")) {
+                        TextField(i18n.t("mobile.bot.public_duty"), text: $publicDuty, axis: .vertical).lineLimit(2...6)
+                        TextField(i18n.t("mobile.bot.instructions"), text: $instructions, axis: .vertical).lineLimit(4...12)
                     }
                 }.disabled(!canEdit)
             }
             if let group {
                 Section {
-                    Button("踢出群聊", role: .destructive) { confirmingKick = true }
+                    Button(i18n.t("protect.room.kick_bot.trigger"), role: .destructive) { confirmingKick = true }
                         .disabled(!canEdit || group.revision == nil)
-                        .confirmationDialog("将「\(current?.name ?? "Bot")」移出「\(group.name)」？",
-                                            isPresented: $confirmingKick, titleVisibility: .visible) {
-                            Button("踢出群聊", role: .destructive) {
+                        .confirmationDialog(
+                            i18n.t("protect.room.kick_bot.question", ["bot": current?.name ?? "Bot", "room": group.name]),
+                            isPresented: $confirmingKick,
+                            titleVisibility: .visible
+                        ) {
+                            Button(i18n.t("protect.room.kick_bot.confirm"), role: .destructive) {
                                 run {
                                     try await store.kickBot(botID, from: group)
                                     dismiss()
                                 }
                             }
-                            Button("取消", role: .cancel) {}
+                            Button(i18n.t("protect.room.kick_bot.cancel"), role: .cancel) {}
                         } message: {
-                            Text("其他群不受影响。以后 Summon 想邀请它回来，会先征求你的同意。")
+                            Text(i18n.t("protect.room.kick_bot.body"))
                         }
                 }
             }
             if let error { InlineError(message: error) }
         }
-        .navigationTitle("编辑 Bot")
+        .navigationTitle(i18n.t("mobile.bot.edit_title"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button("保存") { run { try await saveBot() } }
+                Button(i18n.t("common.save")) { run { try await saveBot() } }
                     .disabled(!canEdit || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }

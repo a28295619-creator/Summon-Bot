@@ -1,19 +1,52 @@
 import { SUMMON_LEAD_ID } from '../avatars/appearance.js';
+import { t } from './i18n.js';
 export { SUMMON_LEAD_ID };
 
 export const UI_BUILD = '2026.11.30';
-export const labels = {
-  queued:'待投递', pending:'待确认', sending:'传输中', submitted:'已提交', accepted:'已受理', received:'Bot 已接收',
-  processed:'本轮已处理', running:'正在运行', waiting:'等待结果',
-  needs_input:'待输入', completed:'执行已结束', failed:'失败',
-  cancelled:'已取消', interrupted:'已中断', active:'启用', idle:'空闲', paused:'已暂停', stopping:'停止中',
-  stopped:'已停止', unknown:'状态未知', reception_unknown:'接收情况未知', unsupported:'连接不支持', limited:'达到资源限额',
-  revoked:'访问已撤销', access_revoked:'访问已撤销', retry:'等待重试', suspended:'运行已挂起', not_submitted:'未提交',
-};
+function defineTranslatedRecord(map) {
+  const out = {};
+  for (const [k, i18nKey] of Object.entries(map)) {
+    Object.defineProperty(out, k, {
+      enumerable: true,
+      get: () => t(i18nKey),
+    });
+  }
+  return Object.freeze(out);
+}
+export const labels = defineTranslatedRecord({
+  queued: 'web.status.queued',
+  pending: 'web.status.pending',
+  sending: 'web.status.sending',
+  submitted: 'web.status.submitted',
+  accepted: 'web.status.accepted',
+  received: 'web.status.received',
+  processed: 'web.status.processed',
+  running: 'web.status.running',
+  waiting: 'web.status.waiting',
+  needs_input: 'web.status.needs_input',
+  completed: 'web.status.completed',
+  failed: 'web.status.failed',
+  cancelled: 'web.status.cancelled',
+  interrupted: 'web.status.interrupted',
+  active: 'web.status.active',
+  idle: 'web.status.idle',
+  paused: 'web.status.paused',
+  stopping: 'web.status.stopping',
+  stopped: 'web.status.stopped',
+  unknown: 'web.status.unknown',
+  reception_unknown: 'web.status.reception_unknown',
+  unsupported: 'web.status.unsupported',
+  limited: 'web.status.limited',
+  revoked: 'web.status.revoked',
+  access_revoked: 'web.status.revoked',
+  retry: 'web.status.retry',
+  suspended: 'web.status.suspended',
+  not_submitted: 'web.status.not_submitted',
+});
 export const tabs = [
-  { id:'chat', title:'消息', icon:'chat' },
-  { id:'overview', title:'工作总览', icon:'layers' },
-  { id:'usage', title:'Token 用量', icon:'layers' },
+  { id: 'chat', get title() { return t('web.nav.chat'); }, icon: 'chat' },
+  { id: 'overview', get title() { return t('web.nav.overview'); }, icon: 'layers' },
+  { id: 'usage', get title() { return t('web.nav.usage'); }, icon: 'layers' },
 ];
 export const protocolVersion = 3;
 export const DRAFT_ROOM_ID = '__new_group__';
@@ -22,27 +55,27 @@ export const isSummonHubRoom = room => (typeof room === 'string' ? room : room?.
 export const NEW_GROUP_SUGGESTIONS = [
   {
     id: 'dev',
-    title: '软件与网页开发',
-    desc: '写代码、做网页或应用，按需配前端与测试专员',
-    prompt: '我想建一个软件与网页开发群，用来推进架构、代码和界面实现，先帮我配好团队并确认要绑定的项目目录。',
+    get title() { return t('web.draft_suggestion.dev.title'); },
+    get desc() { return t('web.draft_suggestion.dev.desc'); },
+    get prompt() { return t('web.draft_suggestion.dev.prompt'); },
   },
   {
     id: 'schedule',
-    title: '个人日程与事务',
-    desc: '排差旅、管待办，个人习惯说一遍永久记住',
-    prompt: '我想建一个个人日程与日常事务群，帮我整理待办、规划行程并长期记住我的习惯偏好。',
+    get title() { return t('web.draft_suggestion.schedule.title'); },
+    get desc() { return t('web.draft_suggestion.schedule.desc'); },
+    get prompt() { return t('web.draft_suggestion.schedule.prompt'); },
   },
   {
     id: 'ops',
-    title: '服务器运维排障',
-    desc: '查日志、盯告警，高风险操作主动拦住',
-    prompt: '我想建一个线上服务运维与排障群，负责查日志、处理故障并长期维护运维手册。',
+    get title() { return t('web.draft_suggestion.ops.title'); },
+    get desc() { return t('web.draft_suggestion.ops.desc'); },
+    get prompt() { return t('web.draft_suggestion.ops.prompt'); },
   },
   {
     id: 'research',
-    title: '专题研究与写作',
-    desc: '查资料、磨方案，把讨论沉淀成活文档',
-    prompt: '我想建一个专题研究与方案写作群，用来收集资料、推演方案并长期维护专业文档。',
+    get title() { return t('web.draft_suggestion.research.title'); },
+    get desc() { return t('web.draft_suggestion.research.desc'); },
+    get prompt() { return t('web.draft_suggestion.research.prompt'); },
   },
 ];
 export const state = { bots: [], archivedBots: [], engines: [], roles: [], rooms: [], shelvedRooms: [], archivedRooms: [], executions: [], files: [], wakeups: [], workspaces: [], hostProfile: { content: '', updated_at: null, loaded: false }, userProfile: null, proactiveSettings: null, openIdeas: [], fieldSummary: { active_tensions: 0, open_ideas: 0 }, fieldOverview: null };
@@ -52,6 +85,8 @@ export const ui = {
   exitingHubItems:new Map(), hubIdeaBusy:new Set(), hubCrossReply:null, draftIdeaTweak:null,
   messages:[], roomActivities:[], roomTasks:[], roomWorkState:null, roomStopEpochByRoom:{}, workMenuOpen:false, expandedDoneStagesByTask:{}, workDrawerScrollTopByRoom:{}, selectedTaskIdByRoom:{}, draftTaskByRoom:{}, roomDrawerMode:'plan', optimisticRoomWork:{}, roomWorkEpoch:{}, roomSuspendedRuns:[], activityTickerIndex:0, mobileRoom:false, draftReplies:{}, drafts:{}, draftTargets:{}, draftAttachments:{},
   draftReferences:{}, localMessages:{}, loading:true, refreshing:false, streamConnected:false, connectionNotice:'',
+  get protocolNotice() { return typeof this._protocolNotice === 'function' ? this._protocolNotice() : (this._protocolNotice || ''); },
+  set protocolNotice(value) { this._protocolNotice = value; },
   detailOpen:false, detailTab:'details', profileBotId:null, avatarDraft:null,
   roomMemory:null, roomMemoryDraft:null, roomMemoryOpen:false, roomMemorySaving:false,
   searchOpen:false, roomQuery:'', archiveDrawerOpen:false, menu:null, sendingRooms:new Set(), navigationSeq:0,
@@ -60,7 +95,7 @@ export const ui = {
   collapsedPromptDocks:new Set(), expandedPromptDocks:new Set(), expandedMentionMessages:new Set(),
   nodeGeneration:0, historyEpoch:null, historyGeneration:0, retiredHistoryEpochs:new Set(), desktopUpdate:null,
   speedPanelData:{}, speedPanelLoading:false, speedBusy:false, speedPendingSync:{},
-  canvasDesignModeByRoom:{}, canvasPrefillByRoom:{},
+  canvasDesignModeByRoom:{}, canvasPrefillByRoom:{}, languagePreviewCovered:false,
 };
 export const activeNodeId = () => window.SummonHub?.state?.activeNodeId ?? null;
 export const composerKey = (roomId, nodeId = activeNodeId()) => JSON.stringify([nodeId, roomId]);
@@ -84,20 +119,20 @@ export const sameRef = (left, right) => !!left && !!right && left.kind === right
 export const executionPath = ref => '/api/executions/' + encodeURIComponent(ref.kind) + '/' + encodeURIComponent(ref.id);
 export const filePath = id => '/api/files/' + encodeURIComponent(id);
 
-export const ROOM_INITIATIVE_LABELS = {
-  important_only: '重要变化',
-  ambient: '自然间隙',
-  off: '关闭探索',
-};
-export const ROOM_PRESENTATION_LABELS = {
-  work: '工作模式',
-  companion: '随身陪伴',
-};
-export const ROOM_SHELF_POLICY_LABELS = {
-  auto: '自动收纳',
-  pinned: '置顶常驻',
-  quiet_background: '后台静默',
-};
+export const ROOM_INITIATIVE_LABELS = defineTranslatedRecord({
+  important_only: 'web.room_policy.initiative_important',
+  ambient: 'web.room_policy.initiative_ambient',
+  off: 'web.room_policy.initiative_off',
+});
+export const ROOM_PRESENTATION_LABELS = defineTranslatedRecord({
+  work: 'web.room_policy.presentation_work',
+  companion: 'web.room_policy.presentation_companion',
+});
+export const ROOM_SHELF_POLICY_LABELS = defineTranslatedRecord({
+  auto: 'web.room_policy.shelf_auto',
+  pinned: 'web.room_policy.shelf_pinned',
+  quiet_background: 'web.room_policy.shelf_quiet',
+});
 export function roomShelfPolicy(room) {
   const p = room?.shelf_policy;
   if (['auto', 'pinned', 'quiet_background'].includes(p)) return p;
@@ -112,6 +147,15 @@ export function roomPresentation(room) {
   const p = room?.room_presentation;
   if (['work', 'companion'].includes(p)) return p;
   return isSummonHubRoom(room) ? 'companion' : 'work';
+}
+
+// Mixed lists can contain the same bot ID on several computers.
+export function roomBotById(room, id) {
+  const nodeId = room?._nodeId || activeNodeId();
+  const bots = nodeId && nodeId !== activeNodeId()
+    ? window.SummonHub?.state?.nodeSnapshots?.get(nodeId)?.bots
+    : state.bots;
+  return bots?.find(bot => bot.id === id);
 }
 
 export function botById(id) {
@@ -151,7 +195,17 @@ export function isBuiltinGroupBot(bot) {
 
 export const isProjectPlaybookRoom = room => Boolean(room && !directRoom(room) && !isSummonHubRoom(room) && !isFocusRoom(room));
 
-export const refType = { room:'会话', event:'消息', file:'文件', workspace_file:'工作区活文件', bot:'Bot', session:'执行会话', conversation:'内部对话', call:'调用', wakeup:'订阅' };
+export const refType = defineTranslatedRecord({
+  room: 'web.ref_type.room',
+  event: 'web.ref_type.event',
+  file: 'web.ref_type.file',
+  workspace_file: 'web.ref_type.workspace_file',
+  bot: 'web.ref_type.bot',
+  session: 'web.ref_type.session',
+  conversation: 'web.ref_type.conversation',
+  call: 'web.ref_type.call',
+  wakeup: 'web.ref_type.wakeup',
+});
 
 export const roomRef = id => ({ kind:'room', id });
 
@@ -228,7 +282,7 @@ export function mergedRoomMessages(roomId, remote = []) {
   return indexed.map(entry => entry.item).concat(inFlight);
 }
 
-function isBotPaused(bot) {
+export function isBotPaused(bot) {
   return !bot || bot.enabled === false || bot.control?.state === 'paused' || bot.activity === 'paused';
 }
 

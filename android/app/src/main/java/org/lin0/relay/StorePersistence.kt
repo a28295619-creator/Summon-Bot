@@ -57,7 +57,7 @@ private fun SummonStore.loadSnapshot(snapshot: SummonJson) {
 
 internal fun SummonStore.loadComposer(saved: SummonJson) {
     val messages = saved["pendingMessages"].array.orEmpty().map(SummonPendingMessage::parse).map {
-        if (it.status in listOf("sending", "queued")) it.copy(status = "failed", error = "上次发送的保存状态待确认。") else it
+        if (it.status in listOf("sending", "queued")) it.copy(status = "failed", error = null, localErrorKey = "android.store.previous") else it
     }
     pendingMessages = (pendingMessages + messages).associateBy { it.roomID to it.clientID }.values.toList()
     draftTaskIds = saved["taskIds"].obj.orEmpty().mapValues { it.value.stringValue }
@@ -92,7 +92,7 @@ internal fun SummonStore.currentComposer() = SummonJson.obj(
 internal fun SummonStore.persistComposer(): Boolean {
     val target = snapshotFile() ?: return false
     val composer = SummonJson.Obj(currentComposer().obj.orEmpty() + ("nodes" to SummonJson.Obj(otherComposers.toMap())))
-    return writeLocal(File(target.parentFile, "composer.json"), composer, "无法保存本机草稿和发送记录")
+    return writeLocal(File(target.parentFile, "composer.json"), composer, tr("android.store.drafts"))
 }
 
 private fun SummonStore.readLocal(source: File): SummonJson? =
@@ -131,7 +131,7 @@ internal fun SummonStore.persistNow() {
         "summaries" to SummonJson.Obj(cachedSummaries),
         "savedAt" to SummonJson.Num((lastSyncAt ?: System.currentTimeMillis()).toDouble()),
     )
-    writeLocal(target, snapshot, "无法更新本机聊天缓存")
+    writeLocal(target, snapshot, tr("android.store.history"))
 }
 
 private fun SummonStore.writeLocal(target: File, value: SummonJson, errorPrefix: String): Boolean {

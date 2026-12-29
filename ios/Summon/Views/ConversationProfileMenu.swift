@@ -3,6 +3,7 @@ import SwiftUI
 struct ConversationProfileMenu: View {
     @Environment(SummonStore.self) private var store
     @Environment(SummonAppUpdater.self) private var updater
+    @Environment(\.summonI18n) private var i18n
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var showProfileMenu: Bool
     let hiddenCount: Int
@@ -28,7 +29,7 @@ struct ConversationProfileMenu: View {
                     }
                     updater.openTestFlight()
                 } label: {
-                    Label("TestFlight 更新 v\(latest.version)", systemImage: "arrow.down.circle.fill")
+                    Label(i18n.t("ios.update.menu_testflight", ["version": latest.version]), systemImage: "arrow.down.circle.fill")
                         .summonFont(.body, weight: .medium)
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, minHeight: 42, alignment: .leading)
@@ -63,11 +64,11 @@ struct ConversationProfileMenu: View {
                 }.padding(.vertical, 6)
             }
             Divider().padding(.vertical, 4)
-            profileMenuButton("面板", symbol: "square.stack.3d.up") { openPanel() }
-            profileMenuButton("设置", symbol: "gearshape") { openSettings() }
+            profileMenuButton(i18n.t("room.panel"), symbol: "square.stack.3d.up") { openPanel() }
+            profileMenuButton(i18n.t("settings.title"), symbol: "gearshape") { openSettings() }
             if hiddenCount > 0 {
                 Divider().padding(.vertical, 4)
-                profileMenuButton("已隐藏群聊（\(hiddenCount)）", symbol: "eye.slash") { openHidden() }
+                profileMenuButton(i18n.t("mobile.home.hidden_groups_count", ["count": hiddenCount]), symbol: "eye.slash") { openHidden() }
             }
         }
         .padding(12)

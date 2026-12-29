@@ -56,7 +56,7 @@ suspend fun SummonStore.sendMessage(roomID: String) {
             val leadId = designMode.leadId?.takeIf { liveRoom?.members?.contains(it) == true }
                 ?: liveRoom?.let { resolveCanvasDesignLeadId(it) }
             if (leadId == null) {
-                errorMessage = "当前群未找到 Summon 群主，已取消发送以避免误广播。"
+                errorMessage = tr("mobile.error.outbox_no_lead")
                 return
             }
             val targetFile = designMode.file.ifBlank { "index.html" }
@@ -69,7 +69,7 @@ suspend fun SummonStore.sendMessage(roomID: String) {
         }
         prefillMode != null -> {
             if (room(roomID)?.members?.contains(prefillMode.targetBotId) != true) {
-                errorMessage = "原定向目标已不在当前群聊中，已取消发送。"
+                errorMessage = tr("mobile.error.outbox_target_left")
                 return
             }
             directed = prefillMode.directed
@@ -137,7 +137,7 @@ suspend fun SummonStore.sendPromptResponse(roomID: String, message: SummonMessag
     )
     val canSend = owner == activeNodeID && protocolReady && roomID !in sendingRoomIDs
     val item = if (canSend) SummonPendingMessage(id, outgoing, "queued", null)
-        else SummonPendingMessage(id, outgoing, "failed", "回执待发送，可重试。")
+        else SummonPendingMessage(id, outgoing, "failed", localErrorKey = "android.store.pending")
     if (owner != null && owner != activeNodeID) {
         val saved = otherComposers[owner] ?: SummonJson.obj("endpoint" to SummonJson.Str(settings.storageKey),
             "nodeId" to SummonJson.Str(owner))
@@ -183,7 +183,7 @@ fun SummonStore.restoreRejectedMessage(item: SummonPendingMessage) {
     if (pendingMessages.none { it.clientID == item.clientID && it.status == "rejected" }) return
     if (draft(id).isNotEmpty() || !draftAttachments[id].isNullOrEmpty() || !draftMentions[id].isNullOrEmpty() ||
         !draftReferences[id].isNullOrEmpty() || draftReplies[id] != null) {
-        throw SummonApiException("请先保存或清空输入框里的草稿，再恢复这条消息。")
+        throw SummonApiException(tr("mobile.error.clear_draft_before_restore"))
     }
     val message = item.message
     when {
@@ -245,10 +245,10 @@ internal suspend fun SummonStore.deliver(id: String, queryFirst: Boolean) {
     val node = nodeGeneration
     val epoch = historyEpoch
     sendingRoomIDs = sendingRoomIDs + item.roomID
-    updatePending(id) { it.copy(status = "sending", error = null) }
+    updatePending(id) { it.copy(status = "sending", error = null, localErrorKey = null) }
     var submittingMessage = false
     try {
-        if (!persistComposer()) throw SummonApiException("本机发送记录无法保存。")
+        if (!persistComposer()) throw SummonApiException(tr("mobile.error.outbox_persist_failed"))
         val path = roomPath(item.roomID) + "/messages"
         var receipt: SummonReceipt? = null
         if (queryFirst) {
@@ -295,7 +295,7 @@ internal suspend fun SummonStore.deliver(id: String, queryFirst: Boolean) {
                 persistComposer()
             } else {
                 val rejected = submittingMessage && apiErr?.status in listOf(400, 413, 415, 422)
-                updatePending(id) { it.copy(status = if (rejected) "rejected" else "failed", error = error.localizedMessage) }
+                updatePending(id) { it.copy(status = if (rejected) "rejected" else "failed", error = error.localizedMessage, localErrorKey = null) }
                 persistComposer()
                 if (apiErr?.interruptsProtocol == true) handle(error)
             }
@@ -304,7 +304,7 @@ internal suspend fun SummonStore.deliver(id: String, queryFirst: Boolean) {
         if (connection == connectionGeneration && node == nodeGeneration) {
             sendingRoomIDs = sendingRoomIDs - item.roomID
             if (pendingMessages.any { it.clientID == id && it.status == "sending" }) {
-                updatePending(id) { it.copy(status = "failed", error = protocolNotice ?: "保存状态待确认。") }
+                updatePending(id) { it.copy(status = "failed", error = protocolNotice, localErrorKey = "android.store.uncertain") }
                 persistComposer()
             }
         }
@@ -317,7 +317,7 @@ private fun SummonStore.confirmDelivery(
     val message = confirmed.message
     if (message.clientId != id || message.roomId != item.roomID || !message.isOwn || message.id.isEmpty()) throw SummonApiException.invalidReceipt
     deliveries = deliveries + (message.id to confirmed.deliveries)
-    updatePending(id) { it.copy(message = message, status = "sent", error = null) }
+    updatePending(id) { it.copy(message = message, status = "sent", error = null, localErrorKey = null) }
     rooms = rooms.map {
         if (it.id == item.roomID) mergingReads(it.copy(lastMessage = message))
         else it

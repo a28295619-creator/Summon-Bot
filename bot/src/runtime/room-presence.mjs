@@ -75,27 +75,31 @@ export class RoomPresence {
     return { inFlight, suspended };
   }
 
-  setLiveActivity(botId, roomId, { phase = 'thinking', text, execution_ref = null, conversation_id = null, internal_deep_discuss = false } = {}) {
+  setLiveActivity(botId, roomId, { phase = 'thinking', text, execution_ref = null, conversation_id = null, internal_deep_discuss = false, ui_hint } = {}) {
     const cleaned = ensureDoingText(text, 44);
     if (!cleaned) return;
+    const hint = ui_hint?.kind === 'ui_pack' && phase === 'tool' ? ui_hint : undefined;
+    const hintChanged = prev => prev.ui_hint?.locale !== hint?.locale || prev.ui_hint?.done !== hint?.done ||
+      prev.ui_hint?.total !== hint?.total;
     const timestamp = now();
     let changed = false;
     if (conversation_id) {
       const prevConv = this.conversationActivities.get(conversation_id);
-      if (!prevConv || prevConv.text !== cleaned || prevConv.phase !== phase) {
-        this.conversationActivities.set(conversation_id, { text: cleaned, phase, updated_at: timestamp });
+      if (!prevConv || prevConv.text !== cleaned || prevConv.phase !== phase || hintChanged(prevConv)) {
+        this.conversationActivities.set(conversation_id, { text: cleaned, phase, updated_at: timestamp, ...(hint ? { ui_hint: hint } : {}) });
         changed = true;
       }
     }
     if (roomId && botId) {
       const key = recordKey(roomId, botId);
       const prev = this.liveActivities.get(key);
-      if (!prev || prev.text !== cleaned || prev.phase !== phase || prev.execution_ref?.id !== execution_ref?.id || Boolean(prev.internal_deep_discuss) !== Boolean(internal_deep_discuss)) {
+      if (!prev || prev.text !== cleaned || prev.phase !== phase || hintChanged(prev) || prev.execution_ref?.id !== execution_ref?.id || Boolean(prev.internal_deep_discuss) !== Boolean(internal_deep_discuss)) {
         this.liveActivities.set(key, {
           bot_id: botId,
           room_id: roomId,
           phase,
           text: cleaned,
+          ...(hint ? { ui_hint: hint } : {}),
           execution_ref: execution_ref || prev?.execution_ref || null,
           ...(internal_deep_discuss ? { internal_deep_discuss: true } : {}),
           started_at: prev?.started_at || timestamp,
@@ -229,11 +233,13 @@ export class RoomPresence {
       const sameSession = executionRef.kind === 'session' && existing?.execution_ref?.id === executionRef.id;
       const speed = sameSession ? existing : jobSpeedFields(job, roomId);
       const detail = live?.text || convLive?.text || (sameSession ? (existing.detail || existing.work_summary || null) : null);
+      const hint = (live?.text ? live : convLive)?.ui_hint;
       byBot.set(botId, {
         bot_id: botId,
         phase: live?.phase || convLive?.phase || 'thinking',
         text: detail || '正在处理中',
         detail,
+        ...(hint ? { ui_hint: hint } : {}),
         ...(sameSession && existing?.engine ? { engine: existing.engine } : {}),
         work_summary: sameSession ? existing.work_summary : null,
         execution_ref: executionRef,
@@ -287,6 +293,7 @@ export class RoomPresence {
         phase: entry.phase,
         text: entry.text,
         detail: entry.text || null,
+        ...(entry.ui_hint ? { ui_hint: entry.ui_hint } : {}),
         work_summary: null,
         execution_ref: entry.execution_ref || null,
         ...(entry.internal_deep_discuss ? { internal_deep_discuss: true } : {}),

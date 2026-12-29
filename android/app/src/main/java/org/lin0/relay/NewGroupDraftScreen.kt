@@ -60,29 +60,29 @@ private data class NewGroupSuggestion(
     val prompt: String,
 )
 
-private val newGroupSuggestions = listOf(
+private val newGroupSuggestions get() = listOf(
     NewGroupSuggestion(
         id = "dev",
-        title = "软件与网页开发",
-        desc = "写代码、做网页或应用，按需配前端与测试专员",
+        title = tr("mobile.new_group.tpl_dev_title"),
+        desc = tr("mobile.new_group.tpl_dev_desc"),
         prompt = "我想建一个软件与网页开发群，用来推进架构、代码和界面实现，先帮我配好团队并确认要绑定的项目目录。",
     ),
     NewGroupSuggestion(
         id = "schedule",
-        title = "个人日程与事务",
-        desc = "排差旅、管待办，个人习惯说一遍永久记住",
+        title = tr("mobile.new_group.tpl_schedule_title"),
+        desc = tr("mobile.new_group.tpl_schedule_desc"),
         prompt = "我想建一个个人日程与日常事务群，帮我整理待办、规划行程并长期记住我的习惯偏好。",
     ),
     NewGroupSuggestion(
         id = "ops",
-        title = "服务器运维排障",
-        desc = "查日志、盯告警，高风险操作主动拦住",
+        title = tr("mobile.new_group.tpl_ops_title"),
+        desc = tr("mobile.new_group.tpl_ops_desc"),
         prompt = "我想建一个线上服务运维与排障群，负责查日志、处理故障并长期维护运维手册。",
     ),
     NewGroupSuggestion(
         id = "research",
-        title = "专题研究与写作",
-        desc = "查资料、磨方案，把讨论沉淀成活文档",
+        title = tr("mobile.new_group.tpl_research_title"),
+        desc = tr("mobile.new_group.tpl_research_desc"),
         prompt = "我想建一个专题研究与方案写作群，用来收集资料、推演方案并长期维护专业文档。",
     ),
 )
@@ -120,9 +120,9 @@ fun NewGroupDraftScreen(
             writableWorkspaces.firstOrNull { it["id"].string == id }?.get("name")?.string ?: id
         }
         when (names.size) {
-            0 -> "挂载附属工作区（可选）"
-            1 -> "附属工作区：${names[0]}"
-            else -> "附属工作区：${names[0]} 等 ${names.size} 个"
+            0 -> tr("mobile.new_group.ws_optional")
+            1 -> tr("mobile.new_group.ws_single", "name" to (names[0]))
+            else -> tr("mobile.new_group.ws_multi", "name" to (names[0]), "count" to names.size)
         }
     }
 
@@ -144,7 +144,7 @@ fun NewGroupDraftScreen(
                 draft.selectedWorkspaceIds = emptyList()
                 onCreated(room.id)
             } catch (failure: Exception) {
-                draft.error = failure.localizedMessage ?: "创建群聊失败"
+                draft.error = failure.localizedMessage ?: tr("mobile.new_group.create_failed")
             } finally {
                 draft.busy = false
             }
@@ -182,10 +182,10 @@ private fun NewGroupHeader(onBack: () -> Unit) {
             modifier = Modifier.size(38.dp).clip(CircleShape).clickable(onClick = onBack),
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(20.dp))
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("common.back"), tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(20.dp))
             }
         }
-        Text("新建群聊", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
+        Text(tr("room.new_group"), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
     }
 }
 
@@ -215,18 +215,18 @@ private fun ColumnScope.DraftSuggestions(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
-                    "${eggBot?.name ?: "Summon"} · 团队统筹",
+                    tr("mobile.role.coordinator", "name" to (eggBot?.name ?: "Summon")),
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = palette.ok,
                 )
                 Text(
-                    if (draft.busy) "正在为你建群并安排伙伴…" else "你想要建一个什么群呢？",
+                    if (draft.busy) tr("mobile.new_group.heading_busy") else tr("mobile.new_group.heading_idle"),
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                     textAlign = TextAlign.Center,
                 )
                 Text(
-                    if (draft.busy) "Summon 正在就位，马上进入对话。"
-                    else "直接告诉我你想推进的项目、长期事务或想要的专员，我会立刻建群、命名并为你配齐团队。",
+                    if (draft.busy) tr("mobile.new_group.desc_busy")
+                    else tr("mobile.new_group.desc_idle"),
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.textSecondary,
                     textAlign = TextAlign.Center,
@@ -312,7 +312,7 @@ private fun WorkspacePicker(draft: NewGroupDraft, writableWorkspaces: List<Summo
                 if (hasSelected) {
                     HorizontalDivider(color = palette.hairline)
                     DropdownMenuItem(
-                        text = { Text("清空附属工作区") },
+                        text = { Text(tr("mobile.new_group.ws_clear")) },
                         leadingIcon = { Icon(Icons.Filled.Close, null) },
                         onClick = {
                             draft.selectedWorkspaceIds = emptyList()
@@ -341,7 +341,7 @@ private fun GroupDescription(store: SummonStore, draft: NewGroupDraft, startGrou
         ) {
             Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
                 if (draft.draftText.isEmpty()) {
-                    Text("说说想建什么群、要做什么事…", color = palette.textTertiary, style = MaterialTheme.typography.bodyLarge)
+                    Text(tr("mobile.new_group.input_placeholder"), color = palette.textTertiary, style = MaterialTheme.typography.bodyLarge)
                 }
                 BasicTextField(
                     value = draft.draftText,
@@ -369,7 +369,7 @@ private fun GroupDescription(store: SummonStore, draft: NewGroupDraft, startGrou
                 } else {
                     Icon(
                         Icons.AutoMirrored.Filled.Send,
-                        "创建并发送",
+                        tr("mobile.new_group.create_and_send"),
                         tint = if (canSend) MaterialTheme.colorScheme.onPrimary else palette.textTertiary,
                         modifier = Modifier.size(20.dp),
                     )

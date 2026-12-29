@@ -168,6 +168,7 @@ class SummonStore(internal val app: Context) {
     internal val speedToggleIntents = mutableMapOf<String, SpeedToggleIntent>()
     internal val speedPanelLoadSeq = mutableMapOf<String, Int>()
     internal val speedMutationSeq = mutableMapOf<String, Int>()
+    internal var languageContextChanged: (() -> Unit)? = null
     internal var nodeGeneration = 0
     internal var otherComposers = mutableMapOf<String, SummonJson>()
     internal var connectionGeneration by mutableStateOf(0)
@@ -188,11 +189,7 @@ class SummonStore(internal val app: Context) {
 
     val savedToken: String get() = SummonKeystore.token(app, settings.storageKey)
     val userDisplayName: String
-        get() {
-            userProfile?.let { return it.trimmedDisplayName ?: "用户" }
-            val cached = settings.userName.trim()
-            return if (cached.isEmpty() || cached == "本地账户") "用户" else cached
-        }
+        get() = editableDisplayName.ifEmpty { tr("account.default_user") }
     val editableDisplayName: String
         get() {
             userProfile?.let { return it.trimmedDisplayName.orEmpty() }
@@ -202,7 +199,7 @@ class SummonStore(internal val app: Context) {
     val userAvatarFallbackName: String
         get() = userProfile?.trimmedDisplayName
             ?: settings.hubUsername?.trim()?.takeIf { it.isNotEmpty() }
-            ?: settings.userName
+            ?: userDisplayName
     val hasOwnerIdentity: Boolean
         get() = settings.hubUsername != null || userProfile?.trimmedDisplayName != null
     val onlineNodes: List<SummonHubNode> get() = hubNodes.filter { it.online }
@@ -300,7 +297,7 @@ class SummonStore(internal val app: Context) {
         optimisticRoomWork = emptyMap()
         liveStatusRoomID = null
         isConnected = false; protocolReady = false; isLoading = false; isRefreshing = false; refreshAgain = false
-        pendingMessages = pendingMessages.map { if (it.status == "sending") it.copy(status = "failed", error = "保存状态待确认。") else it }
+        pendingMessages = pendingMessages.map { if (it.status == "sending") it.copy(status = "failed", error = null, localErrorKey = "android.store.uncertain") else it }
         sendingRoomIDs = emptySet()
         dismissingRoomIDs = emptySet()
         persistNow()
@@ -350,6 +347,7 @@ class SummonStore(internal val app: Context) {
         activeNodeID = null
         filterNodeID = null
         settings = next
+        languageContextChanged?.invoke()
         prefs.edit().putString(SETTINGS_KEY, settings.toJson().encode().toString()).apply()
         client = SummonApiClient(url, token, null)
         errorMessage = null
@@ -373,6 +371,7 @@ class SummonStore(internal val app: Context) {
         filterNodeID = null
         if (settings.baseURL.isNotEmpty()) SummonKeystore.save(app, "", settings.storageKey)
         settings = SummonConnectionSettings("", settings.userName, null, null)
+        languageContextChanged?.invoke()
         prefs.edit().putString(SETTINGS_KEY, settings.toJson().encode().toString()).apply()
         client = null
     }
@@ -402,6 +401,7 @@ class SummonStore(internal val app: Context) {
         activeNodeID = id
         settings = settings.copy(activeNodeID = id)
         client = api.forNode(id)
+        languageContextChanged?.invoke()
         if (id != null) {
             historyEpoch = nodeReads[id]?.epoch
             rooms = remoteNodeRooms[id].orEmpty().map { mergingReads(it) }
@@ -422,7 +422,7 @@ class SummonStore(internal val app: Context) {
         val nextBitmaps = userAvatarBitmaps.filterKeys { !it.startsWith(prefix) || it == currentKey }
         if (nextBitmaps.size != userAvatarBitmaps.size) userAvatarBitmaps = nextBitmaps
         avatarFetchInFlight.keys.filter { it.startsWith(prefix) && it != currentKey }.forEach { avatarFetchInFlight.remove(it)?.cancel() }
-        val resolved = profile.trimmedDisplayName ?: "用户"
+        val resolved = profile.trimmedDisplayName.orEmpty()
         if (settings.userName != resolved) {
             settings = settings.copy(userName = resolved)
             prefs.edit().putString(SETTINGS_KEY, settings.toJson().encode().toString()).apply()
@@ -436,9 +436,9 @@ class SummonStore(internal val app: Context) {
     }
 
     internal fun startupError(error: Exception): String = when {
-        error is SummonApiException && error.status == 404 && error.code == null -> "正在等待服务支持当前协议。草稿和待确认的发送已保留。"
-        error is SummonApiException && error.status == 503 && error.code == "updating" -> "服务正在更新。草稿和待确认的发送已保留。"
-        else -> error.localizedMessage ?: "暂时无法连接服务。"
+        error is SummonApiException && error.status == 404 && error.code == null -> tr("android.store.waiting")
+        error is SummonApiException && error.status == 503 && error.code == "updating" -> tr("mobile.error.protocol_updating")
+        else -> error.localizedMessage ?: tr("android.store.offline")
     }
 
     internal fun handle(error: Exception) {
@@ -446,11 +446,11 @@ class SummonStore(internal val app: Context) {
             error is SummonApiException && error.status == 426 -> {
                 liveStatusRoomID = null
                 protocolReady = false; isConnected = false
-                protocolNotice = "正在重新检查服务协议。"
+                protocolNotice = tr("mobile.error.protocol_rechecking")
                 scheduleRefresh()
             }
             error is SummonApiException && error.status == 503 && error.code == "updating" ->
-                protocolNotice = "服务正在更新。草稿和待确认的发送已保留。"
+                protocolNotice = tr("mobile.error.protocol_updating")
             else -> errorMessage = error.localizedMessage
         }
     }

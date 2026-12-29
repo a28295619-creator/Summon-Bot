@@ -326,6 +326,7 @@ struct SummonRoomActivity: Codable, Equatable, Sendable, Identifiable {
     var detail: String?
     var engine: String?
     var work_summary: String?
+    var ui_hint: SummonJSONValue? = nil
     var execution_ref: SummonReference?
     var speed_scope: SummonJSONValue?
     var speed_state: SummonJSONValue?
@@ -383,6 +384,7 @@ struct SummonSpeedTarget: Codable, Equatable, Sendable, Identifiable {
     var billing_short_label: String? = nil
     var requires_explicit_cost_auth: Bool? = false
     var reason: String? = nil
+    var reason_ui: SummonJSONValue? = nil
 
     var id: String { targetKey }
     var targetKey: String { scope == "room_chat" ? "chat" : "engine:\(engine_id ?? "")" }
@@ -417,7 +419,8 @@ struct SummonSpeedTarget: Codable, Equatable, Sendable, Identifiable {
             billing_mode: json["billing_mode"].string,
             billing_short_label: json["billing_short_label"].string,
             requires_explicit_cost_auth: json["requires_explicit_cost_auth"].bool == true,
-            reason: json["reason"].string
+            reason: json["reason"].string,
+            reason_ui: json["reason_ui"].object == nil ? nil : json["reason_ui"]
         )
     }
 }
@@ -545,9 +548,10 @@ struct SummonBootstrap: Decodable, Equatable, Sendable {
     var ready: Bool { protocolVersion == SummonAPIClient.protocolVersion }
 
     var notice: String? {
-        if updating { return "服务正在更新。草稿和待确认的发送已保留。" }
-        if protocolVersion > SummonAPIClient.protocolVersion { return "请在 TestFlight 更新 Summon Bot。" }
-        if protocolVersion < SummonAPIClient.protocolVersion { return "正在等待服务更新。草稿和待确认的发送已保留。" }
+        let i18n = SummonI18n.active
+        if updating { return i18n.t("mobile.error.protocol_updating") }
+        if protocolVersion > SummonAPIClient.protocolVersion { return i18n.t("ios.update.protocol_newer") }
+        if protocolVersion < SummonAPIClient.protocolVersion { return i18n.t("mobile.error.protocol_waiting_service") }
         return nil
     }
 }
@@ -600,6 +604,13 @@ struct SummonConnectionSettings: Codable, Equatable, Sendable {
     // The keychain and offline data keep their local identifier when the Hub moves.
     var localStorageID: String? = nil
     var storageKey: String { localStorageID ?? baseURL }
+    var languageAccountScope: String {
+        let base = baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !base.isEmpty else { return "" }
+        let key = storageKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        let account = (hubUsername ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return "\(key.utf8.count):\(key)|\(account.utf8.count):\(account)"
+    }
 }
 
 enum SummonJSONValue: Codable, Equatable, Sendable {

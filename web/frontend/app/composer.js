@@ -1,8 +1,10 @@
+import { patchPromptRegion } from './reconcile.js';
 import { renderAttachmentDrafts } from './attachments.js';
 import { avatar } from './avatars.js';
 import { $, $$, esc, icon } from './dom.js';
 import { renderRoomExecutionDrawer } from './execution-drawer.js';
 import { activeRoomPendingRequests, collectRoomPendingActions, renderPendingPromptDock } from './execution-prompts.js';
+import { i18nStamp, refreshLanguageMarkup, t } from './i18n.js';
 import { botAvatar, messagePreview, nameOf } from './identity.js';
 import { renderComposerSpeedButton, renderComposerSpeedPopover, syncComposerSendSpeed } from './inference-speed.js';
 import {
@@ -119,9 +121,9 @@ export function renderComposerMentionPopover(el) {
     if (host.innerHTML) host.innerHTML = '';
     return;
   }
-  const html = `<div class="composer-mention-popover" role="listbox" aria-label="选择要 @ 的 Bot">${composerMentionState.candidates.map((bot, idx) => {
+  const html = `<div class="composer-mention-popover" role="listbox" aria-label="${esc(t('web.composer.mention_list_a11y'))}">${composerMentionState.candidates.map((bot, idx) => {
     const color = botAvatar(bot).color || 'var(--accent)';
-    const roleLabel = bot.role_id && bot.role_id !== 'custom' ? (bot.role_id === 'eggbot' ? '群助手' : bot.role_id) : '';
+    const roleLabel = bot.role_id && bot.role_id !== 'custom' ? (bot.role_id === 'eggbot' ? t('room.assistant') : bot.role_id) : '';
     return `<button type="button" class="composer-mention-item ${idx === composerMentionState.activeIndex ? 'is-active' : ''}" role="option" aria-selected="${idx === composerMentionState.activeIndex}" data-action="pick-inline-mention" data-id="${esc(bot.id)}" style="--member-color:${esc(color)}">
       ${avatar(bot.id, 28, '')}
       <span class="composer-mention-item-copy"><strong>${esc(bot.name)}</strong>${roleLabel ? `<small>${esc(roleLabel)}</small>` : ''}</span>
@@ -216,64 +218,64 @@ function composerQuotes(room, selectedReply, anchoredTask) {
   const canvasDesign = ui.canvasDesignModeByRoom?.[composerKey(room.id)] || null;
   const canvasPrefill = ui.canvasPrefillByRoom?.[composerKey(room.id)] || null;
   if (canvasDesign) {
-    const recipient = canvasDesign.leadId ? `@${nameOf(canvasDesign.leadId)}` : '主对话';
+    const recipient = canvasDesign.leadId ? `@${nameOf(canvasDesign.leadId)}` : t('web.composer.main_thread');
     inlineQuoteItems.push(`<div class="composer-inline-quote is-canvas-design">
       <div class="composer-quote-body">
-        <span class="task-anchor-badge">改页面</span>
-        <span class="composer-quote-text">调整画布（canvas/${esc(canvasDesign.file || 'index.html')}）· 定向交给 ${esc(recipient)}，不刷群聊流</span>
+        <span class="task-anchor-badge">${esc(t('web.composer.canvas_design_badge'))}</span>
+        <span class="composer-quote-text">${esc(t('web.composer.canvas_design_quote', { file: canvasDesign.file || 'index.html', recipient }))}</span>
       </div>
-      <button type="button" class="icon-button composer-quote-close" data-action="canvas-design-cancel" aria-label="退出改页面模式">${icon('close', 14)}</button>
+      <button type="button" class="icon-button composer-quote-close" data-action="canvas-design-cancel" aria-label="${esc(t('web.composer.canvas_design_cancel_a11y'))}">${icon('close', 14)}</button>
     </div>`);
   } else if (canvasPrefill) {
     inlineQuoteItems.push(`<div class="composer-inline-quote is-canvas-design">
       <div class="composer-quote-body">
-        <span class="task-anchor-badge">画布指令</span>
-        <span class="composer-quote-text">定向发给 @${esc(canvasPrefill.targetName || nameOf(canvasPrefill.targetBotId))}（不串用原草稿）</span>
+        <span class="task-anchor-badge">${esc(t('web.composer.canvas_prefill_badge'))}</span>
+        <span class="composer-quote-text">${esc(t('web.composer.canvas_prefill_quote', { name: canvasPrefill.targetName || nameOf(canvasPrefill.targetBotId) }))}</span>
       </div>
-      <button type="button" class="icon-button composer-quote-close" data-action="canvas-prefill-cancel" aria-label="取消画布预填并恢复原草稿">${icon('close', 14)}</button>
+      <button type="button" class="icon-button composer-quote-close" data-action="canvas-prefill-cancel" aria-label="${esc(t('web.composer.canvas_prefill_cancel_a11y'))}">${icon('close', 14)}</button>
     </div>`);
   }
   if (anchoredTask) {
     inlineQuoteItems.push(`<div class="composer-inline-quote is-task">
       <div class="composer-quote-body">
-        <span class="task-anchor-badge">任务</span>
-        <span class="composer-quote-text">针对「${esc(anchoredTask.title)}」补充/纠偏</span>
+        <span class="task-anchor-badge">${esc(t('web.composer.task_badge'))}</span>
+        <span class="composer-quote-text">${esc(t('web.composer.task_quote', { title: anchoredTask.title }))}</span>
       </div>
-      <button type="button" class="icon-button composer-quote-close" data-action="cancel-task-anchor" aria-label="取消任务关联">${icon('close', 14)}</button>
+      <button type="button" class="icon-button composer-quote-close" data-action="cancel-task-anchor" aria-label="${esc(t('web.composer.task_cancel_a11y'))}">${icon('close', 14)}</button>
     </div>`);
   }
   if (isSummonHubRoom(room) && ui.hubCrossReply) {
     const cr = ui.hubCrossReply;
     inlineQuoteItems.push(`<div class="composer-inline-quote is-reply is-cross-room">
       <div class="composer-quote-body">
-        <span class="task-anchor-badge">回原群</span>
-        <span class="composer-quote-author">${esc(cr.roomName)} · ${esc(cr.senderName)}：</span>
+        <span class="task-anchor-badge">${esc(t('web.composer.cross_reply_badge'))}</span>
+        <span class="composer-quote-author">${esc(cr.roomName)} · ${esc(cr.senderName)}:</span>
         <span class="composer-quote-text">${esc(cr.preview)}</span>
       </div>
-      <button type="button" class="icon-button composer-quote-close" data-action="cancel-hub-cross-reply" aria-label="取消回复原群">${icon('close', 14)}</button>
+      <button type="button" class="icon-button composer-quote-close" data-action="cancel-hub-cross-reply" aria-label="${esc(t('web.composer.cross_reply_cancel_a11y'))}">${icon('close', 14)}</button>
     </div>`);
   }
   if (isSummonHubRoom(room) && ui.draftIdeaTweak) {
     const tw = ui.draftIdeaTweak;
     inlineQuoteItems.push(`<div class="composer-inline-quote is-reply is-idea-tweak">
       <div class="composer-quote-body">
-        <span class="task-anchor-badge">微调建议</span>
-        <span class="composer-quote-text">${esc(tw.title || tw.summary || 'Summon 建议')}</span>
+        <span class="task-anchor-badge">${esc(t('web.composer.idea_tweak_badge'))}</span>
+        <span class="composer-quote-text">${esc(tw.title || tw.summary || t('web.composer.idea_tweak_fallback'))}</span>
       </div>
-      <button type="button" class="icon-button composer-quote-close" data-action="cancel-idea-tweak" aria-label="取消微调建议">${icon('close', 14)}</button>
+      <button type="button" class="icon-button composer-quote-close" data-action="cancel-idea-tweak" aria-label="${esc(t('web.composer.idea_tweak_cancel_a11y'))}">${icon('close', 14)}</button>
     </div>`);
   }
   if (selectedReply) {
     const replyLabel = selectedReply.card
-      ? (selectedReply.card.source_room_name || selectedReply.card.title || '动态卡片')
+      ? (selectedReply.card.source_room_name || selectedReply.card.title || t('web.composer.feed_card_fallback'))
       : nameOf(selectedReply.senderId);
     inlineQuoteItems.push(`<div class="composer-inline-quote is-reply">
-      <button type="button" class="composer-quote-jump" data-action="${selectedReply.digestQuote ? 'digest-snapshot' : 'jump-to-prompt-msg'}" data-msg-id="${esc(selectedReply.id)}" data-no-press-scale title="${selectedReply.digestQuote ? '查看引用时的动态' : '定位到原消息'}">
+      <button type="button" class="composer-quote-jump" data-action="${selectedReply.digestQuote ? 'digest-snapshot' : 'jump-to-prompt-msg'}" data-msg-id="${esc(selectedReply.id)}" data-no-press-scale title="${esc(selectedReply.digestQuote ? t('web.composer.quote_view_digest') : t('web.composer.quote_jump_msg'))}">
         ${selectedReply.card ? '' : avatar(selectedReply.senderId, 16, '')}
-        <span class="composer-quote-author">${esc(replyLabel)}：</span>
+        <span class="composer-quote-author">${esc(replyLabel)}:</span>
         <span class="composer-quote-text">${esc(messagePreview(selectedReply))}</span>
       </button>
-      <button type="button" class="icon-button composer-quote-close" data-action="cancel-reply" aria-label="取消回复">${icon('close', 14)}</button>
+      <button type="button" class="icon-button composer-quote-close" data-action="cancel-reply" aria-label="${esc(t('web.composer.cancel_reply_a11y'))}">${icon('close', 14)}</button>
     </div>`);
   }
   const hasInlineContext = inlineQuoteItems.length > 0;
@@ -301,41 +303,40 @@ function composerReplyState(room, selectedReply, work) {
     topPendingReply || hasTaskWaitingUser || work?.hasWaitingInput
   );
   const dismissWaitingBtn = awaitingReplyGlow && Boolean(topPendingReply || hasTaskWaitingUser)
-    ? `<button type="button" class="composer-dismiss-wait" data-action="dismiss-awaiting-reply" ${ui.dismissingRooms.has(composerKey(ui.roomId)) ? 'disabled' : ''} ${topPendingReply ? `data-msg-id="${esc(topPendingReply.message.id)}"` : ''} title="关闭等待回复（告诉 Bot 不用等）" aria-label="关闭等待回复"><span>不回复</span>${icon('close', 13)}</button>`
+    ? `<button type="button" class="composer-dismiss-wait" data-action="dismiss-awaiting-reply" ${ui.dismissingRooms.has(composerKey(ui.roomId)) ? 'disabled' : ''} ${topPendingReply ? `data-msg-id="${esc(topPendingReply.message.id)}"` : ''} title="${esc(t('web.composer.dismiss_wait_title'))}" aria-label="${esc(t('web.composer.dismiss_wait_a11y'))}"><span>${esc(t('composer.dismiss_wait'))}</span>${icon('close', 13)}</button>`
     : '';
   const canvasDesign = ui.canvasDesignModeByRoom?.[composerKey(room.id)] || null;
   const canvasPrefill = ui.canvasPrefillByRoom?.[composerKey(room.id)] || null;
   const composerPlaceholder = canvasDesign
-    ? `说说想怎么调整画布 ${canvasDesign.file || 'index.html'} 的布局、数据或交互…`
+    ? t('web.composer.placeholder_canvas_design', { file: canvasDesign.file || 'index.html' })
     : canvasPrefill
-      ? `编辑后定向发送给 ${canvasPrefill.targetName || '负责伙伴'}…`
+      ? t('web.composer.placeholder_canvas_prefill', { name: canvasPrefill.targetName || t('web.composer.assigned_partner') })
       : isSummonHubRoom(room) && ui.hubCrossReply
-        ? `直接回复到「${ui.hubCrossReply.roomName}」…`
+        ? t('web.composer.placeholder_cross_reply', { room: ui.hubCrossReply.roomName })
     : isSummonHubRoom(room) && ui.draftIdeaTweak
-      ? '说说想怎么调整这条建议…'
+      ? t('web.composer.placeholder_idea_tweak')
       : selectedReply
-        ? `回复 ${selectedReply.card ? (selectedReply.card.source_room_name || selectedReply.card.title || '该动态') : nameOf(selectedReply.senderId)}…`
+        ? t('composer.placeholder_reply', { name: selectedReply.card ? (selectedReply.card.source_room_name || selectedReply.card.title || t('chat.feed_fallback')) : nameOf(selectedReply.senderId) })
         : topPendingReply
-          ? `回复 ${topPendingReply.message.senderName || nameOf(topPendingReply.message.senderId)}…`
+          ? t('composer.placeholder_reply', { name: topPendingReply.message.senderName || nameOf(topPendingReply.message.senderId) })
           : hasTaskWaitingUser
-            ? '输入回复以继续任务…'
+            ? t('composer.placeholder_continue_task')
             : isSummonHubRoom(room)
-              ? '随手问点什么、搜动态，或说“几天后提醒我…”'
-              : `给 ${room.name} 发消息`;
+              ? t('composer.placeholder_hub')
+              : t('composer.placeholder_room', { name: room.name });
   return { hasStructuredPrompt, pendingPromptDock, awaitingReplyGlow, dismissWaitingBtn, composerPlaceholder };
 }
 
-function patchComposerBanners(refs, suspendedBanner, pendingPromptDock, references) {
+function patchComposerBanners(refs, suspendedBanner, pendingPromptDock, references, languageOnly) {
   const refsHtml = references.length
     ? `<div class="reference-list draft-references">${references.map(ref => `<span>${renderReference(ref)}
-      <button type="button" class="icon-button" aria-label="移除引用" data-action="remove-reference" data-kind="${esc(ref.kind)}" ${ref.kind === 'workspace_file' ? `data-workspace-id="${esc(ref.workspace_id)}" data-path="${esc(ref.path)}"` : `data-id="${esc(ref.id)}"`}>${icon('close',14)}</button></span>`).join('')}</div>`
+      <button type="button" class="icon-button" aria-label="${esc(t('web.composer.remove_reference_a11y'))}" data-action="remove-reference" data-kind="${esc(ref.kind)}" ${ref.kind === 'workspace_file' ? `data-workspace-id="${esc(ref.workspace_id)}" data-path="${esc(ref.path)}"` : `data-id="${esc(ref.id)}"`}>${icon('close',14)}</button></span>`).join('')}</div>`
     : '';
   const bannersHtml = `${suspendedBanner}${pendingPromptDock}${renderAttachmentDrafts()}${refsHtml}`;
-  const activeInPromptDock = document.activeElement?.matches?.('.prompt-custom-input') && refs.banners.contains(document.activeElement);
-  if (!activeInPromptDock && refs._bannersSig !== bannersHtml) {
-    refs._bannersSig = bannersHtml;
-    refs.banners.innerHTML = bannersHtml;
-    window.SummonAvatars?.hydrate?.(refs.banners);
+  const bannersSig = `${i18nStamp()}|${bannersHtml}`;
+  if (refs._bannersSig !== bannersSig) {
+    patchPromptRegion(refs.banners, bannersHtml, languageOnly ? refreshLanguageMarkup : null);
+    refs._bannersSig = bannersSig;
   }
 }
 
@@ -347,8 +348,8 @@ function patchAttachmentMenu(refs, room, sending) {
     const atLimit = attachmentDrafts(room.id).length >= attachmentLimit;
     const attachMenuHtml = attachOpen
       ? `<div class="context-menu composer-attach-menu" role="menu">
-          <button type="button" role="menuitem" data-action="attach-image" ${atLimit ? 'disabled' : ''}>${icon('image', 17)}<span>图片</span></button>
-          <button type="button" role="menuitem" data-action="attach-file" ${atLimit ? 'disabled' : ''}>${icon('folder', 17)}<span>文件</span></button>
+          <button type="button" role="menuitem" data-action="attach-image" ${atLimit ? 'disabled' : ''}>${icon('image', 17)}<span>${esc(t('composer.attach_image'))}</span></button>
+          <button type="button" role="menuitem" data-action="attach-file" ${atLimit ? 'disabled' : ''}>${icon('folder', 17)}<span>${esc(t('composer.attach_file'))}</span></button>
         </div>`
       : '';
     if (refs._attachMenuSig !== attachMenuHtml) {
@@ -362,12 +363,13 @@ function patchAttachmentMenu(refs, room, sending) {
   }
 }
 
-function syncComposerInput(input, room, ck, composerPlaceholder) {
+function syncComposerInput(input, room, ck, composerPlaceholder, languageOnly) {
   if (isRichComposer(input)) {
     if (input.dataset.placeholder !== composerPlaceholder) input.dataset.placeholder = composerPlaceholder;
   } else if (input.placeholder !== composerPlaceholder) {
     input.placeholder = composerPlaceholder;
   }
+  if (languageOnly) return;
   const desiredDraft = ui.drafts[ck] || '';
   if (!input._composing && getComposerText(input) !== desiredDraft) {
     setComposerEditorValue(input, desiredDraft, room);
@@ -377,7 +379,7 @@ function syncComposerInput(input, room, ck, composerPlaceholder) {
   }
 }
 
-export function patchChatComposer(refs, room, members, liveWorkItems, liveWork) {
+export function patchChatComposer(refs, room, members, liveWorkItems, liveWork, languageOnly = false) {
   const ck = composerKey(room.id);
   const items = liveWorkItems ?? collectRoomActivityItems(room, members);
   const work = liveWork !== undefined ? liveWork : summarizeRoomWork(room, items);
@@ -395,7 +397,7 @@ export function patchChatComposer(refs, room, members, liveWorkItems, liveWork) 
   const suspendedBanner = renderRoomSuspendedBanner();
   const { hasStructuredPrompt, pendingPromptDock, awaitingReplyGlow, dismissWaitingBtn, composerPlaceholder }
     = composerReplyState(room, selectedReply, work);
-  patchComposerBanners(refs, suspendedBanner, pendingPromptDock, references);
+  patchComposerBanners(refs, suspendedBanner, pendingPromptDock, references, languageOnly);
 
   // Shell classes (GPU glow halo & ring toggled purely via class!)
   refs.shellWrap.classList.toggle('has-expanded-radius', hasWorkShell || hasInlineContext);
@@ -410,7 +412,7 @@ export function patchChatComposer(refs, room, members, liveWorkItems, liveWork) 
 
   // Top slot (drawer + work band + inline context): ignore live ticking elapsed strings in sig!
   const topHtml = `${drawer}${workBand}${inlineContext}`;
-  const topSig = topHtml.replace(/(data-live-timer[^>]*>)[^<]*/g, '$1').replace(/(data-live-quiet-duration[^>]*>)[^<]*/g, '$1');
+  const topSig = `${i18nStamp()}|` + topHtml.replace(/(data-live-timer[^>]*>)[^<]*/g, '$1').replace(/(data-live-quiet-duration[^>]*>)[^<]*/g, '$1');
   if (refs._composerTopSig !== topSig) {
     const prevScrollEl = refs.composerTop.querySelector('.work-goals-scroll');
     const savedScrollTop = prevScrollEl
@@ -439,7 +441,7 @@ export function patchChatComposer(refs, room, members, liveWorkItems, liveWork) 
   // Keep the form and editor mounted during updates.
   patchAttachmentMenu(refs, room, ui.sendingRooms.has(ck));
   syncComposerSendSpeed(refs.sendBtn, room);
-  syncComposerInput(refs.input, room, ck, composerPlaceholder);
+  syncComposerInput(refs.input, room, ck, composerPlaceholder, languageOnly);
 
   // Tools slot (speed toggle replaces the old manual privacy-input button; vault remains in Settings)
   const toolsHtml = `${dismissWaitingBtn}${renderComposerSpeedButton(room)}`;

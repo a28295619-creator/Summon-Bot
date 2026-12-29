@@ -202,7 +202,10 @@ export function formatRoomMessage(event, displayName, { includeDetails = false }
       const label = file.name || file.id;
       const mime = file.mimeType || '';
       const sizeStr = formatHumanBytes(file.size);
-      const info = [mime, sizeStr].filter(Boolean).join(', ');
+      const packTag = file.ui_pack?.locale
+        ? `ui_pack:${file.ui_pack.locale}@c${file.ui_pack.catalog}${Number.isSafeInteger(file.revision) ? `#r${file.revision}` : ''}`
+        : '';
+      const info = [packTag, mime, sizeStr].filter(Boolean).join(', ');
       const kind = mediaKindOf(mime, label);
       const isNonImageMedia = kind === 'video' || kind === 'audio' || mime === 'application/pdf';
       const suffix = isNonImageMedia

@@ -68,13 +68,13 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-private val VAULT_CATEGORIES = listOf(
-    "account" to "账号密码",
-    "ssh" to "SSH / 服务器",
+private val VAULT_CATEGORIES get() = listOf(
+    "account" to tr("mobile.vault.cat_account"),
+    "ssh" to tr("mobile.vault.cat_server"),
     "api" to "API / Token",
-    "url" to "链接地址",
-    "env" to "环境变量",
-    "custom" to "其他凭据",
+    "url" to tr("mobile.vault.cat_url"),
+    "env" to tr("mobile.vault.cat_env"),
+    "custom" to tr("mobile.vault.cat_general"),
 )
 
 private data class VaultFieldDraft(
@@ -128,7 +128,7 @@ fun VaultScreen(
             revealedValues = emptyMap()
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            error = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "加载凭据保险箱失败。"
+            error = e.localizedMessage?.takeIf { it.isNotBlank() } ?: tr("android.vault.load")
         } finally {
             loading = false
         }
@@ -174,7 +174,7 @@ fun VaultScreen(
                 ) {
                     Icon(Icons.Filled.Lock, null, tint = palette.ok, modifier = Modifier.padding(top = 2.dp).size(18.dp))
                     Text(
-                        "${protectionLabel ?: "本机加密存储"} · 点击小眼睛按需解密查看。AI 只能看到目录与 {{vault:id.key}} 占位符，执行命令或代理请求时由宿主机在安全边界内注入，明文绝不进入模型上下文。",
+                        tr("android.vault.explanation", "protection" to (protectionLabel ?: tr("mobile.vault.local_encrypted")), "placeholder" to "{{vault:id.key}}"),
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.textSecondary,
                     )
@@ -184,7 +184,7 @@ fun VaultScreen(
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("搜索凭据名称、ID、字段或环境变量…") },
+                placeholder = { Text(tr("android.vault.search")) },
                 leadingIcon = { Icon(Icons.Filled.Search, null, modifier = Modifier.size(18.dp)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
@@ -210,11 +210,11 @@ fun VaultScreen(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(
-                            if (items.isEmpty()) "保险箱暂无凭据" else "没有匹配的凭据",
+                            if (items.isEmpty()) tr("mobile.vault.empty") else tr("mobile.vault.no_match"),
                             style = MaterialTheme.typography.titleSmall,
                         )
                         Text(
-                            if (items.isEmpty()) "点击右上角「新增」保存账号、密码、SSH 密钥路径、链接地址或 API Token。" else "请尝试其他搜索关键词。",
+                            if (items.isEmpty()) tr("android.vault.empty") else tr("android.vault.try_search"),
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.textSecondary,
                         )
@@ -243,10 +243,10 @@ fun VaultScreen(
                                     )
                                 }
                                 IconButton(onClick = { editingItem = item }, modifier = Modifier.size(32.dp)) {
-                                    Icon(Icons.Filled.Edit, "编辑", tint = palette.textSecondary, modifier = Modifier.size(17.dp))
+                                    Icon(Icons.Filled.Edit, tr("common.edit"), tint = palette.textSecondary, modifier = Modifier.size(17.dp))
                                 }
                                 IconButton(onClick = { pendingDelete = item }, modifier = Modifier.size(32.dp)) {
-                                    Icon(Icons.Filled.Delete, "删除", tint = palette.warn, modifier = Modifier.size(17.dp))
+                                    Icon(Icons.Filled.Delete, tr("protect.vault.delete.trigger"), tint = palette.warn, modifier = Modifier.size(17.dp))
                                 }
                             }
                             if (!item.note.isNullOrBlank()) {
@@ -254,7 +254,7 @@ fun VaultScreen(
                             }
                             if (item.allowedHosts.isNotEmpty()) {
                                 Text(
-                                    "代理白名单：${item.allowedHosts.joinToString(", ")}",
+                                    tr("mobile.vault.allowed_hosts", "hosts" to (item.allowedHosts.joinToString(", "))),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontFamily = FontFamily.Monospace,
                                     color = palette.textSecondary,
@@ -302,7 +302,7 @@ fun VaultScreen(
                                                                 revealedKeys = revealedKeys + revealKey
                                                             } catch (e: Exception) {
                                                                 if (e is CancellationException) throw e
-                                                                error = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "读取明文失败。"
+                                                                error = e.localizedMessage?.takeIf { it.isNotBlank() } ?: tr("android.vault.read")
                                                             }
                                                         }
                                                     }
@@ -311,7 +311,7 @@ fun VaultScreen(
                                             ) {
                                                 Icon(
                                                     if (isMasked) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
-                                                    if (isMasked) "按需显示明文" else "隐藏明文",
+                                                    if (isMasked) tr("mobile.vault.reveal_a11y") else tr("mobile.vault.hide_a11y"),
                                                     tint = palette.textSecondary,
                                                     modifier = Modifier.size(16.dp),
                                                 )
@@ -328,26 +328,26 @@ fun VaultScreen(
                                                             else -> store.revealVaultField(item.id, field.key)
                                                         }
                                                         clipboard.setText(AnnotatedString(value))
-                                                        notice = "已复制「${field.displayLabel}」"
+                                                        notice = tr("mobile.vault.copied_field", "name" to field.displayLabel)
                                                     } catch (e: Exception) {
                                                         if (e is CancellationException) throw e
-                                                        error = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "读取明文失败。"
+                                                        error = e.localizedMessage?.takeIf { it.isNotBlank() } ?: tr("android.vault.read")
                                                     }
                                                 }
                                             },
                                             modifier = Modifier.size(28.dp),
                                         ) {
-                                            Icon(Icons.Filled.ContentCopy, "复制值", tint = palette.textSecondary, modifier = Modifier.size(15.dp))
+                                            Icon(Icons.Filled.ContentCopy, tr("mobile.vault.copy_value_a11y"), tint = palette.textSecondary, modifier = Modifier.size(15.dp))
                                         }
                                     }
                                     Text(
-                                        text = if (isMasked) "••••••••••••" else displayValue.ifEmpty { "(空)" },
+                                        text = if (isMasked) "••••••••••••" else displayValue.ifEmpty { tr("mobile.vault.empty_value") },
                                         style = MaterialTheme.typography.bodySmall,
                                         fontFamily = FontFamily.Monospace,
                                         color = MaterialTheme.colorScheme.onSurface,
                                     )
                                     Text(
-                                        text = "占位符：$placeholder（点击复制）",
+                                        text = tr("mobile.vault.placeholder_tap_copy", "placeholder" to placeholder),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontFamily = FontFamily.Monospace,
                                         color = palette.ok,
@@ -357,7 +357,7 @@ fun VaultScreen(
                                             .clip(RoundedCornerShape(6.dp))
                                             .clickable {
                                                 clipboard.setText(AnnotatedString(placeholder))
-                                                notice = "已复制占位符 $placeholder"
+                                                notice = tr("mobile.vault.copied_placeholder", "placeholder" to placeholder)
                                             }
                                             .padding(vertical = 2.dp),
                                     )
@@ -374,9 +374,9 @@ fun VaultScreen(
     if (embedded) {
         Column(Modifier.fillMaxWidth().imePadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onBack) { Text("返回") }
-                Text("凭据保险箱", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                TextButton(enabled = store.protocolReady, onClick = { showCreateDialog = true }) { Text("新增") }
+                TextButton(onClick = onBack) { Text(tr("common.back")) }
+                Text(tr("connection.vault"), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                TextButton(enabled = store.protocolReady, onClick = { showCreateDialog = true }) { Text(tr("android.vault.add")) }
             }
             bodyContent(Modifier.fillMaxWidth())
         }
@@ -388,9 +388,9 @@ fun VaultScreen(
                     Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TextButton(onClick = onBack) { Text("返回") }
-                    Text("凭据保险箱", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    TextButton(enabled = store.protocolReady, onClick = { showCreateDialog = true }) { Text("新增") }
+                    TextButton(onClick = onBack) { Text(tr("common.back")) }
+                    Text(tr("connection.vault"), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    TextButton(enabled = store.protocolReady, onClick = { showCreateDialog = true }) { Text(tr("android.vault.add")) }
                 }
             },
         ) { padding ->
@@ -412,10 +412,10 @@ fun VaultScreen(
                         store.saveVaultItem(id, name, category, note, fields, allowedHosts, prevBaseUrl)
                         showCreateDialog = false
                         editingItem = null
-                        notice = "已保存凭据「$name」"
+                        notice = tr("mobile.vault.saved_entry", "name" to name)
                         reload()
                     } catch (e: Exception) {
-                        error = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "保存凭据失败。"
+                        error = e.localizedMessage?.takeIf { it.isNotBlank() } ?: tr("android.vault.save")
                     }
                 }
             },
@@ -425,8 +425,8 @@ fun VaultScreen(
     pendingDelete?.let { target ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            title = { Text("删除凭据") },
-            text = { Text("确定要删除「${target.name}」吗？引用该条目的占位符将无法继续替换。") },
+            title = { Text(tr("protect.vault.delete.title")) },
+            text = { Text(tr("mobile.protect.vault.placeholder", "name" to target.name)) },
             confirmButton = {
                 TextButton(onClick = {
                     val item = target
@@ -434,15 +434,15 @@ fun VaultScreen(
                     scope.launch {
                         try {
                             store.deleteVaultItem(item.id)
-                            notice = "已删除「${item.name}」"
+                            notice = tr("mobile.vault.deleted_entry", "name" to item.name)
                             reload()
                         } catch (e: Exception) {
-                            error = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "删除凭据失败。"
+                            error = e.localizedMessage?.takeIf { it.isNotBlank() } ?: tr("android.vault.delete")
                         }
                     }
-                }) { Text("删除", color = palette.warn) }
+                }) { Text(tr("protect.vault.delete.confirm"), color = palette.warn) }
             },
-            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("取消") } },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text(tr("protect.vault.delete.cancel")) } },
         )
     }
 }
@@ -474,8 +474,8 @@ private fun VaultEditorDialog(
                 }
             } else {
                 listOf(
-                    VaultFieldDraft(key = "host", label = "地址 / 链接", value = "", secret = false),
-                    VaultFieldDraft(key = "secret", label = "密码 / Token", value = "", secret = true),
+                    VaultFieldDraft(key = "host", label = tr("mobile.vault.field_host_default"), value = "", secret = false),
+                    VaultFieldDraft(key = "secret", label = tr("mobile.vault.field_secret_default"), value = "", secret = true),
                 )
             }
         )
@@ -484,7 +484,7 @@ private fun VaultEditorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "新增凭据" else "编辑凭据") },
+        title = { Text(if (initial == null) tr("mobile.vault.new_entry") else tr("mobile.vault.edit_entry")) },
         text = {
             Column(
                 Modifier.fillMaxWidth().heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
@@ -493,8 +493,8 @@ private fun VaultEditorDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("名称") },
-                    placeholder = { Text("例如：阿里云生产服务器") },
+                    label = { Text(tr("common.name")) },
+                    placeholder = { Text(tr("android.vault.name")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -513,27 +513,27 @@ private fun VaultEditorDialog(
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it },
-                    label = { Text("备注（AI 可见，勿填明文密码）") },
+                    label = { Text(tr("mobile.vault.note_placeholder")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = allowedHostsText,
                     onValueChange = { allowedHostsText = it },
-                    label = { Text("允许 HTTP 代理域名（逗号分隔，选填）") },
-                    placeholder = { Text("如：api.openai.com, *.aliyuncs.com") },
+                    label = { Text(tr("mobile.vault.allowed_hosts_placeholder")) },
+                    placeholder = { Text(tr("android.vault.hosts")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 HorizontalDivider(color = palette.hairline)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("字段列表", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                    Text(tr("android.vault.fields"), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
                     TextButton(onClick = {
                         fields = fields + VaultFieldDraft(key = "field_${fields.size + 1}", label = "", value = "", secret = true)
                     }) {
                         Icon(Icons.Filled.Add, null, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("加字段")
+                        Text(tr("mobile.vault.add_field"))
                     }
                 }
                 fields.forEachIndexed { idx, draft ->
@@ -548,14 +548,14 @@ private fun VaultEditorDialog(
                                 OutlinedTextField(
                                     value = draft.key,
                                     onValueChange = { next -> fields = fields.toMutableList().also { it[idx] = draft.copy(key = next) } },
-                                    label = { Text("字段 Key") },
+                                    label = { Text(tr("android.vault.key")) },
                                     singleLine = true,
                                     modifier = Modifier.weight(1f),
                                 )
                                 OutlinedTextField(
                                     value = draft.label,
                                     onValueChange = { next -> fields = fields.toMutableList().also { it[idx] = draft.copy(label = next) } },
-                                    label = { Text("显示名") },
+                                    label = { Text(tr("android.vault.display")) },
                                     singleLine = true,
                                     modifier = Modifier.weight(1f),
                                 )
@@ -563,7 +563,7 @@ private fun VaultEditorDialog(
                             OutlinedTextField(
                                 value = draft.value,
                                 onValueChange = { next -> fields = fields.toMutableList().also { it[idx] = draft.copy(value = next) } },
-                                label = { Text(if (keepBlank) "已加密保存（留空保持不变）" else "值") },
+                                label = { Text(if (keepBlank) tr("mobile.vault.field_value_keep") else tr("android.vault.field")) },
                                 singleLine = true,
                                 visualTransformation = if (draft.secret) PasswordVisualTransformation() else VisualTransformation.None,
                                 modifier = Modifier.fillMaxWidth(),
@@ -571,7 +571,7 @@ private fun VaultEditorDialog(
                             OutlinedTextField(
                                 value = draft.envName,
                                 onValueChange = { next -> fields = fields.toMutableList().also { it[idx] = draft.copy(envName = next) } },
-                                label = { Text("可选：同步环境变量名") },
+                                label = { Text(tr("mobile.vault.field_env_placeholder")) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -580,10 +580,10 @@ private fun VaultEditorDialog(
                                     checked = draft.secret,
                                     onCheckedChange = { checked -> fields = fields.toMutableList().also { it[idx] = draft.copy(secret = checked) } },
                                 )
-                                Text("保密遮罩", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                                Text(tr("mobile.vault.field_secret_mask"), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
                                 if (fields.size > 1) {
                                     TextButton(onClick = { fields = fields.filterIndexed { i, _ -> i != idx } }) {
-                                        Text("删除字段", color = palette.warn, fontSize = 12.sp)
+                                        Text(tr("mobile.vault.remove_field"), color = palette.warn, fontSize = 12.sp)
                                     }
                                 }
                             }
@@ -597,7 +597,7 @@ private fun VaultEditorDialog(
             Button(onClick = {
                 val trimmedName = name.trim()
                 if (trimmedName.isEmpty()) {
-                    validationError = "请输入凭据名称"
+                    validationError = tr("mobile.vault.err_name_required")
                     return@Button
                 }
                 val parsed = fields.mapNotNull { f ->
@@ -616,7 +616,7 @@ private fun VaultEditorDialog(
                     )
                 }
                 if (parsed.isEmpty()) {
-                    validationError = "至少需要填写一个字段"
+                    validationError = tr("mobile.vault.err_field_required")
                     return@Button
                 }
                 val allowedHosts = allowedHostsText
@@ -624,8 +624,8 @@ private fun VaultEditorDialog(
                     .map { it.trim() }
                     .filter { it.isNotEmpty() }
                 onSave(initial?.id, trimmedName, category, note, allowedHosts, parsed)
-            }) { Text("保存") }
+            }) { Text(tr("mobile.protect.secret.save")) }
         },
-        dismissButton = { OutlinedButton(onClick = onDismiss) { Text("取消") } },
+        dismissButton = { OutlinedButton(onClick = onDismiss) { Text(tr("mobile.protect.secret.cancel")) } },
     )
 }

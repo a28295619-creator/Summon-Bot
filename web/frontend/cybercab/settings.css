@@ -468,3 +468,176 @@ html.dark .models-engine-item {
   color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
+
+/* ==================== LANGUAGE CONTROLS & PERSONAL PACK PREVIEW ==================== */
+.lang-choice-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+.lang-choice-chip {
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface, var(--bg));
+  color: var(--ink-2);
+  font-size: var(--text-meta);
+  font-weight: 500;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.lang-choice-chip:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.lang-choice-chip.active {
+  background: var(--active);
+  border-color: var(--accent, var(--ink));
+  color: var(--ink);
+  font-weight: 600;
+}
+.lang-quick-select {
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface, var(--bg));
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 500;
+  max-width: 196px;
+  cursor: pointer;
+}
+.connection-lang-slot {
+  display: inline-flex;
+  align-items: center;
+  margin-left: auto;
+}
+.message-ui-pack-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface, var(--bg)) 88%, transparent);
+}
+.message-ui-pack-card .message-ui-pack-info {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  pointer-events: none;
+}
+.ui-pack-globe {
+  font-size: 20px;
+  line-height: 1;
+  flex: none;
+}
+.ui-pack-preview-btn {
+  flex: none;
+  white-space: nowrap;
+}
+.modal.lang-preview-modal {
+  width: min(720px, calc(100vw - 28px));
+  max-width: min(720px, calc(100vw - 28px));
+  max-height: calc(var(--ui-vh, 100dvh) - 36px);
+}
+.lang-preview-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.lang-preview-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 36px 16px;
+  color: var(--muted);
+}
+.lang-preview-meta-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--hover);
+  font-size: var(--text-meta);
+  color: var(--ink);
+}
+.lang-preview-meta-banner small {
+  color: var(--muted);
+}
+.lang-preview-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-height: min(440px, 52dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 2px;
+}
+.lang-preview-samples {
+  display: grid;
+  gap: 14px;
+  pointer-events: none;
+  user-select: none;
+}
+.lang-preview-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.lang-preview-section-label {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.lang-preview-card {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 10px;
+  background: var(--bg);
+}
+.lang-preview-header.floating-header {
+  position: static;
+  margin: 0;
+}
+.lang-preview-settings .settings-section {
+  gap: 8px;
+}
+.lang-choice-bar, .connection-banner, .message-ui-pack-card {
+  flex-wrap: wrap;
+}
+:is(.lang-preview-meta-banner, .lang-preview-card, .settings-row-copy, .hub-auth-card, .secret-field-label, .models-field) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+:is(.language-settings, .lang-preview-body, .connection-banner, .message-ui-pack-card, .hub-auth-card) button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-height: 32px;
+  height: auto;
+}
+.lang-preview-header .chat-header-center {
+  min-width: 0;
+}
+.lang-preview-modal .lang-preview-header .chat-title-pill {
+  max-width: 100%;
+}
+.hub-auth-head, .hub-auth-tabs {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+.hub-auth-head > div {
+  min-width: min(100%, 11rem);
+  flex: 1;
+}
+.hub-auth-head .lang-quick-select {
+  flex-shrink: 0;
+}

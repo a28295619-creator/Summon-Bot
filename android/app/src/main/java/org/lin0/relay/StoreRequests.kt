@@ -47,6 +47,6 @@ suspend fun SummonStore.list(path: String): List<SummonJson> {
 
 internal fun SummonStore.apiClient(): SummonApiClient {
     val api = client ?: throw SummonApiException.noConnection
-    if (!protocolReady) throw SummonApiException(protocolNotice ?: "正在连接实例。")
+    if (!protocolReady) throw SummonApiException(protocolNotice ?: tr("mobile.error.connecting_instance"))
     return api
 }

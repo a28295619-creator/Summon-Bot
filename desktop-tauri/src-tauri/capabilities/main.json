@@ -26,6 +26,8 @@
     "allow-desktop-info",
     "allow-desktop-ensure-session",
     "allow-set-theme",
+    "allow-read-language",
+    "allow-save-language",
     "allow-pick-directory",
     "allow-open-attachment",
     "allow-morph-window",

@@ -78,24 +78,24 @@ internal fun formatAndroidGoalProgress(task: SummonRoomTask): String {
         if (task.status == "completed") {
             val doneOnly = task.steps.count { it.status == "done" }
             val skippedOnly = task.steps.count { it.status == "skipped" }
-            if (doneOnly == task.steps.size) return "${task.steps.size}/${task.steps.size} 阶段"
+            if (doneOnly == task.steps.size) return tr("mobile.work.stages_all_done", "done" to task.steps.size, "total" to task.steps.size)
             return if (skippedOnly > 0) {
-                "已结案 · 完成 $doneOnly/${task.steps.size}（跳过 $skippedOnly）"
+                tr("mobile.work.closed_with_skipped", "done" to doneOnly, "total" to task.steps.size, "skipped" to skippedOnly)
             } else {
-                "已结案 · 完成 $doneOnly/${task.steps.size}"
+                tr("mobile.work.closed_progress", "done" to doneOnly, "total" to task.steps.size)
             }
         }
         val activeIdx = task.progress?.currentStepIndex ?: minOf(task.steps.size, task.doneCount + 1)
-        return "阶段 $activeIdx/${task.steps.size}"
+        return tr("work.stage_progress", "current" to activeIdx, "total" to task.steps.size)
     }
     val progTotal = task.progress?.total
     if (progTotal != null && progTotal > 1) {
         if (task.status == "completed") {
             val done = task.progress.done ?: progTotal
-            return if (done >= progTotal) "$progTotal/$progTotal 阶段" else "已结案 · 完成 $done/$progTotal"
+            return if (done >= progTotal) tr("mobile.work.stages_all_done", "done" to progTotal, "total" to progTotal) else tr("mobile.work.closed_progress", "done" to done, "total" to progTotal)
         }
         val activeIdx = task.progress.currentStepIndex ?: minOf(progTotal, (task.progress.done ?: 0) + 1)
-        return "阶段 $activeIdx/$progTotal"
+        return tr("work.stage_progress", "current" to activeIdx, "total" to progTotal)
     }
     return ""
 }
@@ -106,19 +106,19 @@ internal fun parseWorkIsoMillis(raw: String?): Long? {
 }
 
 internal fun formatWorkEngineLabel(exec: SummonJson): String {
-    if (exec["kind"].string == "conversation") return "内部对话"
-    return exec["engine"].string?.trim()?.takeIf { it.isNotEmpty() } ?: "执行"
+    if (exec["kind"].string == "conversation") return tr("mobile.work.internal_chat")
+    return exec["engine"].string?.trim()?.takeIf { it.isNotEmpty() } ?: tr("room.tab.executions")
 }
 
 internal fun formatWorkNextDue(ms: Long?): String {
     if (ms == null || ms <= 0L) return ""
     val diffSec = maxOf(0L, (ms - System.currentTimeMillis()) / 1000L)
-    if (diffSec < 60L) return "即将执行"
+    if (diffSec < 60L) return tr("time.soon")
     val min = ((diffSec + 30L) / 60L).toInt()
-    if (min < 60) return "${min}m 后"
+    if (min < 60) return tr("time.in_minutes", "count" to min)
     val h = min / 60
     val rem = min % 60
-    return if (rem > 0) "${h}h ${rem}m 后" else "${h}h 后"
+    return if (rem > 0) tr("time.in_hours_minutes", "hours" to h, "minutes" to rem) else tr("time.in_hours", "count" to h)
 }
 
 @Composable
@@ -160,9 +160,9 @@ private fun WorkElapsedClockText(startedAtMs: Long) {
     }
     val sec = maxOf(0L, (nowMs - startedAtMs) / 1000L)
     val label = if (sec >= 3600L) {
-        String.format(java.util.Locale.US, "%d:%02d:%02d", sec / 3600L, (sec % 3600L) / 60L, sec % 60L)
+        String.format(activeStrings.locale, "%d:%02d:%02d", sec / 3600L, (sec % 3600L) / 60L, sec % 60L)
     } else {
-        String.format(java.util.Locale.US, "%d:%02d", sec / 60L, sec % 60L)
+        String.format(activeStrings.locale, "%d:%02d", sec / 60L, sec % 60L)
     }
     Text(label, style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
 }
@@ -237,7 +237,7 @@ internal fun WorkStatusBand(
                 }
                 Icon(
                     if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                    if (expanded) "收起任务" else "展开任务",
+                    if (expanded) tr("mobile.work.collapse_tasks_a11y") else tr("mobile.work.expand_tasks_a11y"),
                     tint = palette.textSecondary,
                     modifier = Modifier.size(16.dp),
                 )
@@ -269,10 +269,11 @@ private fun WorkSummaryText(summary: SummonRoomWorkSummary, modifier: Modifier) 
         if (!summary.progress.isNullOrBlank()) {
             Text(summary.progress, style = MaterialTheme.typography.labelSmall, color = palette.textSecondary, maxLines = 1)
         }
-        if (!summary.detail.isNullOrBlank()) {
+        val detail = summary.uiHint.packProgress() ?: summary.detail
+        if (!detail.isNullOrBlank()) {
             Text("·", style = MaterialTheme.typography.labelSmall, color = palette.textTertiary)
             Text(
-                summary.detail,
+                detail,
                 style = MaterialTheme.typography.labelMedium,
                 color = if (summary.isWarn) palette.warn else palette.textSecondary,
                 maxLines = 1,
@@ -299,14 +300,14 @@ internal fun WorkOverflowMenuButton(
             onClick = { menuOpen = true },
             modifier = Modifier.size(26.dp),
         ) {
-            Icon(Icons.Filled.MoreHoriz, "更多操作", tint = palette.textSecondary, modifier = Modifier.size(16.dp))
+            Icon(Icons.Filled.MoreHoriz, tr("common.more_actions"), tint = palette.textSecondary, modifier = Modifier.size(16.dp))
         }
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
             if (singleGoal != null && (singleGoalIdle || hasMoreThanOne)) {
                 DropdownMenuItem(
                     text = {
                         Text(
-                            if (singleGoalIdle) (if (hasMoreThanOne) "关闭此项" else "关闭任务") else "取消当前项",
+                            if (singleGoalIdle) (if (hasMoreThanOne) tr("mobile.protect.task_stop.close_item") else tr("mobile.protect.task_stop.close_task")) else tr("mobile.protect.task_stop.cancel_current"),
                             color = Color(0xFFE53935),
                         )
                     },
@@ -320,10 +321,10 @@ internal fun WorkOverflowMenuButton(
                 text = {
                     Text(
                         when {
-                            isGateLocked -> "结束任务"
-                            singleGoalIdle -> if (hasMoreThanOne) "停止全部" else "停止本群"
-                            hasMoreThanOne -> "停止全部"
-                            else -> "停止任务"
+                            isGateLocked -> tr("protect.room.stop.trigger_end")
+                            singleGoalIdle -> if (hasMoreThanOne) tr("protect.room.stop.trigger_all") else tr("mobile.protect.task_stop.stop_room_short")
+                            hasMoreThanOne -> tr("protect.room.stop.trigger_all")
+                            else -> tr("protect.room.stop.trigger")
                         },
                         color = Color(0xFFE53935),
                     )
@@ -381,7 +382,7 @@ internal fun WorkActiveStageInner(
         }
         task.isGateLocked -> {
             Text(
-                "● ${task.gate?.reason?.takeIf(String::isNotBlank) ?: "已完成当前阶段，等你确认"}",
+                "● ${task.gate?.reason?.takeIf(String::isNotBlank) ?: tr("mobile.work.gate_default_reason")}",
                 style = MaterialTheme.typography.labelSmall,
                 color = palette.warn,
                 maxLines = 2,
@@ -392,7 +393,7 @@ internal fun WorkActiveStageInner(
         task.stalled || livenessState == "stalled" || livenessState == "quiet" -> {
             val mins = maxOf(1, ((task.liveness?.silentMs ?: 120_000L) / 60_000L).toInt())
             Text(
-                "无运行进程 · $mins 分钟没动静",
+                tr("work.no_process_quiet", "minutes" to mins),
                 style = MaterialTheme.typography.labelSmall,
                 color = palette.warn,
                 modifier = Modifier.padding(start = 12.dp),
@@ -400,7 +401,7 @@ internal fun WorkActiveStageInner(
         }
         task.status == "waiting" -> {
             Text(
-                task.waitingReason?.takeIf(String::isNotBlank) ?: "等待中",
+                task.waitingReason?.takeIf(String::isNotBlank) ?: tr("work.waiting"),
                 style = MaterialTheme.typography.labelSmall,
                 color = palette.warn,
                 maxLines = 2,

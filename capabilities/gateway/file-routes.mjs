@@ -6,7 +6,18 @@ function download(platform, ref, params, userContext) {
   if (rev !== undefined && (!Number.isSafeInteger(rev) || rev < 1)) {
     reject('invalid_arguments', 'File revision must be a positive integer');
   }
+  let uiPackSource;
+  if (params.has('ui_pack_room_id') || params.has('ui_pack_message_id')) {
+    const roomId = params.get('ui_pack_room_id');
+    const messageId = params.get('ui_pack_message_id');
+    if (!roomId?.trim() || !messageId?.trim() || !rev || String(rev) !== revParam ||
+        ['ui_pack_room_id', 'ui_pack_message_id', 'revision'].some(key => params.getAll(key).length !== 1)) {
+      reject('invalid_arguments', 'UI pack preview requires exactly one original room, message and positive integer revision');
+    }
+    uiPackSource = { roomId, messageId };
+  }
   return platform.files.download(ref.id, userContext, rev, {
+    uiPackSource,
     preview: params.get('preview') === '1',
     thumb: params.get('thumb') === '1',
   });

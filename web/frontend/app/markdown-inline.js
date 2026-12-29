@@ -3,6 +3,7 @@ import {
   ESCAPABLE_PUNCT, findClosingBackticks,
 } from './markdown-tokens.js';
 import { esc } from './dom.js';
+import { t } from './i18n.js';
 
 const BARE_LINK_RE = /^(?:https?:\/\/[^\s<>"']+|\/(?:api\/(?:files|attachments|workspaces|games|releases)\/[^\s<>"']+|view(?:[/?#][^\s<>"']*)?))/i;
 const TRAILING_PUNCT_RE = /[.,;:!?。，；：！？）】》]+$/;
@@ -50,7 +51,7 @@ function inlineLink(text, i, ch) {
         const href = safeHref(dest.url);
         if (href) {
           const alt = text.slice(i + 2, closeBracket).trim();
-          return { value: `<a class="message-link md-image-link" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(alt || '查看图片')}</a>`, next: dest.endIdx + 1 };
+          return { value: `<a class="message-link md-image-link" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(alt || t('web.markdown.view_image'))}</a>`, next: dest.endIdx + 1 };
         }
       }
     }

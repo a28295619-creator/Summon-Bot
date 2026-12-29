@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -45,13 +46,13 @@ private fun SummonStore.toLiveExecItem(ex: SummonJson, speeds: Map<SummonReferen
     val status = ex["status"].stringValue
     val isWait = status in setOf("needs_input", "awaiting_input")
     val summaryText = if (isWait) {
-        ex["waiting_reason"].string?.takeIf(String::isNotBlank)
+        ex.pendingApprovalText() ?: ex["waiting_reason"].string?.takeIf(String::isNotBlank)
             ?: ex["pending_requests"].array?.firstOrNull()?.get("question")?.string?.takeIf(String::isNotBlank)
-            ?: "等待输入"
+            ?: tr("activity.waiting_input_short")
     } else {
-        ex["work_summary"].string?.trim()?.takeIf(String::isNotBlank)
+        ex["ui_hint"].packProgress() ?: ex["work_summary"].string?.trim()?.takeIf(String::isNotBlank)
             ?: ex["live_progress"].string?.trim()?.takeIf(String::isNotBlank)
-            ?: "$eng 运行中"
+            ?: tr("mobile.work.engine_running", "engine" to eng)
     }
     val isHeavy = ex["is_heavy"].bool != false
     val startedMs = parseWorkIsoMillis(ex["created_at"].string)
@@ -198,9 +199,15 @@ private fun WorkPrompt(openPrompts: List<SummonOpenPrompt>, onJumpPrompt: (Strin
     val palette = LocalSummonPalette.current
     if (openPrompts.isNotEmpty()) {
         val prompt = openPrompts.first()
-        val promptLabel = prompt.title?.takeIf(String::isNotBlank)
-            ?: prompt.preview?.takeIf(String::isNotBlank)
-            ?: "点击查看"
+        val reinvite = prompt.reinviteName?.let(::ReinviteLabels)
+        val banner = if (reinvite != null) {
+            reinvite.title + " · " + reinvite.question
+        } else {
+            val label = prompt.title?.takeIf(String::isNotBlank)
+                ?: prompt.preview?.takeIf(String::isNotBlank)
+                ?: tr("mobile.work.tap_to_view")
+            tr("mobile.work.confirm_banner", "label" to label)
+        }
         Surface(
             shape = RoundedCornerShape(10.dp),
             color = palette.warn.copy(alpha = 0.10f),
@@ -217,15 +224,20 @@ private fun WorkPrompt(openPrompts: List<SummonOpenPrompt>, onJumpPrompt: (Strin
             ) {
                 WorkStatusDot(isWarn = true, isLive = false)
                 Text(
-                    "待你确认 · $promptLabel",
+                    banner,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Medium,
                     color = palette.warn,
-                    maxLines = 1,
+                    maxLines = if (reinvite == null) 1 else 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                Text("查看 ›", style = MaterialTheme.typography.labelSmall, color = palette.warn.copy(alpha = 0.85f))
+                Text(
+                    if (reinvite == null) tr("mobile.work.view_arrow") else "›",
+                    modifier = if (reinvite == null) Modifier else Modifier.clearAndSetSemantics {},
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.warn.copy(alpha = 0.85f),
+                )
             }
         }
     }
@@ -245,7 +257,7 @@ private fun GoalControls.GoalRow(model: AndroidWorkGoalModel, idx: Int) {
             task.status == "completed" -> {
                 val hasIncomplete = steps.any { it.status != "done" }
                 Text(
-                    if (hasIncomplete && steps.isNotEmpty()) "✓ 已结案（保留未完成/跳过阶段真实状态）" else "✓ 已完成交付",
+                    if (hasIncomplete && steps.isNotEmpty()) tr("mobile.work.closed_preserve_note") else tr("mobile.work.completed_check"),
                     style = MaterialTheme.typography.labelSmall,
                     color = palette.ok,
                     modifier = Modifier.padding(start = 14.dp),
@@ -299,7 +311,7 @@ private fun GoalControls.GoalHeader(idx: Int, model: AndroidWorkGoalModel, isGoa
         }
         if (multiGoal) {
             Text(
-                if (isIdleWaiting) "关闭" else "取消",
+                if (isIdleWaiting) tr("mobile.protect.task_stop.close_short") else tr("mobile.protect.task_stop.cancel_short"),
                 style = MaterialTheme.typography.labelSmall,
                 color = palette.textSecondary,
                 modifier = Modifier
@@ -391,7 +403,7 @@ private fun GoalControls.GoalStages(model: AndroidWorkGoalModel, livenessState: 
                     ) {
                         Text("⊘", style = MaterialTheme.typography.labelSmall, color = palette.textTertiary)
                         Text(
-                            "${st.title}（已跳过）",
+                            tr("mobile.work.stage_skipped", "title" to st.title),
                             style = MaterialTheme.typography.labelSmall,
                             color = palette.textSecondary,
                             maxLines = 1,
@@ -441,7 +453,7 @@ private fun GoalControls.CompletedStages(doneStages: List<SummonTaskStep>, task:
                 ) {
                     Text("✓", style = MaterialTheme.typography.labelSmall, color = palette.ok)
                     Text(
-                        "已完成 ${doneStages.size} 个阶段",
+                        tr("work.done_stages", "count" to doneStages.size),
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.textSecondary,
                     )
@@ -569,7 +581,7 @@ private fun GoalControls.OtherSessions(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
-                    if (goals.isEmpty()) "正在执行" else "其他活进程",
+                    if (goals.isEmpty()) tr("mobile.work.running_header") else tr("mobile.work.other_processes"),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = palette.textSecondary,
@@ -630,7 +642,7 @@ private fun Wakeups(wakeups: List<SummonRoomWorkWakeup>, onPauseWakeup: (SummonR
         HorizontalDivider(color = palette.hairline)
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
             wakeups.forEach { w ->
-                val label = w.note?.takeIf(String::isNotBlank) ?: "${w.botName.orEmpty()} 定时提醒"
+                val label = w.note?.takeIf(String::isNotBlank) ?: tr("mobile.work.scheduled_reminder", "name" to (w.botName.orEmpty()))
                 val due = formatWorkNextDue(w.nextDue)
                 Row(
                     Modifier.fillMaxWidth(),
@@ -646,7 +658,7 @@ private fun Wakeups(wakeups: List<SummonRoomWorkWakeup>, onPauseWakeup: (SummonR
                         modifier = Modifier.weight(1f),
                     )
                     Text(
-                        "关闭",
+                        tr("common.close"),
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.textSecondary,
                         modifier = Modifier
@@ -678,7 +690,7 @@ private fun ContinueGoal(
                 .clickable { onApproveGate(lockedTask) },
         ) {
             Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                Text("继续下一阶段", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = Color.White)
+                Text(tr("work.continue_next_stage"), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = Color.White)
             }
         }
     } else if (stalledTask != null) {
@@ -691,7 +703,7 @@ private fun ContinueGoal(
                 .clickable { onResumeTask(stalledTask) },
         ) {
             Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                Text("继续", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = Color.White)
+                Text(tr("mobile.work.continue_short"), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = Color.White)
             }
         }
     }

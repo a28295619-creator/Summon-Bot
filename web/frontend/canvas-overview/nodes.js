@@ -1,3 +1,4 @@
+import { t as tr, translatedHtml as th } from '../app/i18n.js';
 import { cleanSummary, ctx, executionSummary, memoryText, relativeTime } from './state.js';
 
 function renderNodeInner(node) {
@@ -11,9 +12,9 @@ function renderNodeInner(node) {
     const { room, memberCount, execCount, liveCount, fileCount } = node.data;
     const archived = Boolean(room.archived_at);
     const stats = [
-      `${memberCount} 位伙伴`,
-      liveCount ? `<em class="cv-stat-live">${liveCount} 进行中</em>` : execCount ? `${execCount} 条执行` : '',
-      fileCount ? `${fileCount} 份资料` : '',
+      tr('web.overview.members', { value: memberCount }),
+      liveCount ? `<em class="cv-stat-live">${liveCount} ${th('web.exec_drawer.step_in_progress')}</em>` : execCount ? tr('web.overview.runs', { value: execCount }) : '',
+      fileCount ? tr('web.overview.resources', { value: fileCount }) : '',
     ].filter(Boolean).join(' · ');
     const attachedLabel = (room.attached_workspaces || []).map(w => w?.name).filter(Boolean).join(' · ');
     return `<div class="cv-node-body cv-room-node">
@@ -21,25 +22,25 @@ function renderNodeInner(node) {
         <div class="cv-node-copy">
           <div class="cv-node-title-row">
             <strong>${esc(room.name)}</strong>
-            ${archived ? '<span class="cv-chip">已归档</span>' : ''}
-            ${liveCount ? '<i class="cv-live-dot" title="有任务正在进行"></i>' : ''}
+            ${archived ? '<span class="cv-chip">' + th('web.overview.archived') + '</span>' : ''}
+            ${liveCount ? '<i class="cv-live-dot" title="' + th('web.overview.tasks_in_progress') + '"></i>' : ''}
           </div>
           ${attachedLabel ? `<div class="cv-node-sub">${icon('folder', 12)}<span>${esc(attachedLabel)}</span></div>` : ''}
           <div class="cv-node-meta">${stats}</div>
         </div>
-        <button type="button" class="cv-quick-btn" data-cv-enter-room="${esc(room.id)}" title="进入群聊" aria-label="进入 ${esc(room.name)}">${icon('arrow', 14)}</button>
+        <button type="button" class="cv-quick-btn" data-cv-enter-room="${esc(room.id)}" title="${th('web.overview.open_group')}" aria-label="${th('web.overview.open')} ${esc(room.name)}">${icon('arrow', 14)}</button>
       </div>${toggleDot}`;
   }
 
   if (node.kind === 'archive-bucket') {
     const parts = [];
-    if (node.data.archivedRooms) parts.push(`${node.data.archivedRooms} 个归档群`);
-    if (node.data.otherBots) parts.push(`${node.data.otherBots} 位其他 Bot`);
-    if (node.data.deletedFiles) parts.push(`${node.data.deletedFiles} 份归档资料`);
+    if (node.data.archivedRooms) parts.push(tr('web.overview.archived_groups', { value: node.data.archivedRooms }));
+    if (node.data.otherBots) parts.push(tr('web.overview.other_bots', { value: node.data.otherBots }));
+    if (node.data.deletedFiles) parts.push(tr('web.overview.archived_resources', { value: node.data.deletedFiles }));
     return `<div class="cv-node-body cv-bucket-node">
         <span class="cv-bucket-icon">${icon('archive', 18)}</span>
         <div class="cv-node-copy">
-          <strong>归档与未分组</strong>
+          <strong>${th('web.overview.archived_and_ungrouped')}</strong>
           <div class="cv-node-meta">${esc(parts.join(' · '))}</div>
         </div>
       </div>${toggleDot}`;
@@ -47,24 +48,24 @@ function renderNodeInner(node) {
 
   if (node.kind === 'bot') {
     const { bot, room, badge, execCount, liveCount, needsInput, memCount, fileCount } = node.data;
-    const duty = cleanSummary(bot.public_duty || (bot.instructions || '').split('\n')[0], '团队成员');
+    const duty = cleanSummary(bot.public_duty || (bot.instructions || '').split('\n')[0], tr('web.overview.team_member'));
     const bits = [];
-    if (execCount) bits.push(liveCount ? `<em class="cv-stat-live">${liveCount} 运行中</em>` : `${execCount} 执行`);
-    if (memCount) bits.push(`${memCount} 记忆`);
-    if (fileCount) bits.push(`${fileCount} 资料`);
+    if (execCount) bits.push(liveCount ? `<em class="cv-stat-live">${liveCount} ${th('web.overview.running')}</em>` : tr('web.overview.run_count', { value: execCount }));
+    if (memCount) bits.push(tr('web.overview.memories', { value: memCount }));
+    if (fileCount) bits.push(tr('web.overview.resource_count', { value: fileCount }));
     return `<div class="cv-node-body cv-bot-node">
         <div class="cv-node-avatar">${avatar(bot.id, 42, '')}</div>
         <div class="cv-node-copy">
           <div class="cv-node-title-row">
             <strong>${esc(bot.name)}</strong>
             ${badge ? `<span class="cv-chip">${esc(badge)}</span>` : ''}
-            ${bot.archived_at ? '<span class="cv-chip">归档</span>' : !bot.enabled ? '<span class="cv-chip is-warn">已暂停</span>' : ''}
-            ${needsInput ? '<i class="cv-live-dot is-warn" title="等待审批或输入"></i>' : liveCount ? '<i class="cv-live-dot" title="正在执行"></i>' : ''}
+            ${bot.archived_at ? '<span class="cv-chip">' + th('web.overview.archive') + '</span>' : !bot.enabled ? '<span class="cv-chip is-warn">' + th('work.paused') + '</span>' : ''}
+            ${needsInput ? '<i class="cv-live-dot is-warn" title="' + th('web.overview.awaiting_approval_or_input') + '"></i>' : liveCount ? '<i class="cv-live-dot" title="' + th('web.overview.executing') + '"></i>' : ''}
           </div>
           <div class="cv-node-duty">${esc(duty)}</div>
-          <div class="cv-node-meta">${bits.length ? bits.join(' · ') : '暂无执行或沉淀'}</div>
+          <div class="cv-node-meta">${bits.length ? bits.join(' · ') : tr('web.overview.no_runs_or_records_yet')}</div>
         </div>
-        <button type="button" class="cv-quick-btn" data-cv-inspect-bot="${esc(bot.id)}" data-cv-room-id="${esc(room?.id || '')}" title="查看与编辑 Bot" aria-label="查看 ${esc(bot.name)}">${icon('info', 14)}</button>
+        <button type="button" class="cv-quick-btn" data-cv-inspect-bot="${esc(bot.id)}" data-cv-room-id="${esc(room?.id || '')}" title="${th('web.overview.view_and_edit_bot')}" aria-label="${th('common.view')} ${esc(bot.name)}">${icon('info', 14)}</button>
       </div>${toggleDot}`;
   }
 
@@ -89,7 +90,7 @@ function renderDetailNode(node, toggleDot) {
     const needsInput = ['needs_input', 'awaiting_input'].includes(exec.status);
     const isFailed = exec.status === 'failed';
     const tone = needsInput ? 'warn' : isLive ? 'live' : isFailed ? 'error' : 'done';
-    const statusText = needsInput ? '待输入' : isLive ? '进行中' : (labels[exec.status] || exec.status || '已结束');
+    const statusText = needsInput ? tr('web.status.needs_input') : isLive ? tr('web.exec_drawer.step_in_progress') : (labels[exec.status] || exec.status || tr('web.overview.ended'));
     const summary = executionSummary(exec);
     const timeLabel = relativeTime(exec.updated_at || exec.created_at);
     return `<div class="cv-node-body cv-exec-node">
@@ -104,7 +105,7 @@ function renderDetailNode(node, toggleDot) {
 
   if (node.kind === 'memory') {
     const { memory } = node.data;
-    const text = cleanSummary(memoryText(memory), '长期记忆条目');
+    const text = cleanSummary(memoryText(memory), tr('web.overview.long_term_memory'));
     const scope = ctx.formatMemoryScope(memory.applies_to);
     return `<div class="cv-node-body cv-mem-node">
         <div class="cv-exec-top">
@@ -119,15 +120,15 @@ function renderDetailNode(node, toggleDot) {
     return `<div class="cv-node-body cv-file-node">
         <span class="cv-cat-icon">${icon('knowledge', 16)}</span>
         <div class="cv-node-copy">
-          <strong>${esc(file.name || file.path || '未命名资料')}</strong>
-          <div class="cv-node-meta">修订 v${esc(file.revision ?? 1)}</div>
+          <strong>${esc(file.name || file.path || tr('web.overview.untitled_resource'))}</strong>
+          <div class="cv-node-meta">${th('web.overview.revision_v_detail')}${esc(file.revision ?? 1)}</div>
         </div>
       </div>`;
   }
 
   if (node.kind === 'more') {
     return `<div class="cv-node-body cv-more-node">
-        <span>展开其余 ${node.data.remaining} 条…</span>
+        <span>${th('web.overview.show_more', { value: node.data.remaining })}</span>
       </div>`;
   }
 

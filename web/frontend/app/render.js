@@ -4,6 +4,7 @@ import { mountOrPatchChat } from './chat.js';
 import { api, refresh, refreshOpenSettingsBody, renderTopbar, toast } from './commands.js';
 import { markCurrentRoomRead } from './conversation-list.js';
 import { $, esc, formatTime, icon } from './dom.js';
+import { refreshLanguageMarkup, t } from './i18n.js';
 import { nameOf } from './identity.js';
 import { formatMemoryScope, renderReference } from './message-parts.js';
 import { selectRoom } from './navigation.js';
@@ -36,9 +37,10 @@ export function scheduleRender() {
     render();
   });
 }
-export function render() {
-  if (pendingRenderFrame) { cancelAnimationFrame(pendingRenderFrame); pendingRenderFrame = 0; }
-  schedulePersistClientSession();
+export function render(options) {
+  const languageOnly = options?.languageOnly === true || options?.presentationOnly === true;
+  if (!languageOnly && pendingRenderFrame) { cancelAnimationFrame(pendingRenderFrame); pendingRenderFrame = 0; }
+  if (!languageOnly) schedulePersistClientSession();
   const activeChatKey = ui.creatingRoom ? DRAFT_ROOM_ID : ui.roomId;
   const navigation = window.SummonMotion?.captureNavigation(ui.view === 'chat' ? (ui.mobileRoom ? 'chat:' + activeChatKey : 'list') : ui.view);
   renderTopbar();
@@ -55,8 +57,10 @@ export function render() {
       main.dataset.viewKey = key;
       main.scrollTop = 0;
     }
+    if (languageOnly) refreshLanguageMarkup(main, globalThis.SummonCanvasOverview.renderShell());
     globalThis.SummonCanvasOverview.mount(main);
-    refreshOpenSettingsBody();
+    syncDocumentTitle();
+    if (!languageOnly) refreshOpenSettingsBody();
     window.SummonMotion?.finishNavigation(navigation);
     return;
   }
@@ -74,15 +78,15 @@ export function render() {
       main.scrollTop = prevTop;
       window.SummonAvatars?.hydrate?.(main);
     }
-    refreshOpenSettingsBody();
+    if (!languageOnly) refreshOpenSettingsBody();
     syncDocumentTitle();
     window.SummonMotion?.finishNavigation(navigation);
     return;
   }
-  mountOrPatchChat(main, activeChatKey);
-  if (isRoomChatVisible(ui.roomId)) markCurrentRoomRead();
+  mountOrPatchChat(main, activeChatKey, languageOnly);
+  if (!languageOnly && isRoomChatVisible(ui.roomId)) markCurrentRoomRead();
   syncBotActivityDock();
-  refreshOpenSettingsBody();
+  if (!languageOnly) refreshOpenSettingsBody();
   syncDocumentTitle();
   window.SummonMotion?.finishNavigation(navigation);
 }
@@ -91,6 +95,6 @@ function syncDocumentTitle() {
   const allRooms = [...(state.rooms || []), ...(state.shelvedRooms || [])];
   const hasConfirm = allRooms.some(r => !isArchivedRoom(r) && ['confirm', 'permission', 'secret'].includes(r.pending_prompt?.kind));
   const hasReply = !hasConfirm && allRooms.some(r => !isArchivedRoom(r) && Boolean(r.pending_prompt));
-  const next = hasConfirm ? '[待你确认] Summon Bot' : hasReply ? '[等你回复] Summon Bot' : 'Summon Bot';
+  const next = hasConfirm ? t('web.title.pending_confirm') : hasReply ? t('web.title.pending_reply') : 'Summon Bot';
   if (document.title !== next) document.title = next;
 }

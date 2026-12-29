@@ -57,7 +57,7 @@ suspend fun SummonStore.uploadUserAvatar(dataUrl: String): SummonUserProfile {
         }
         return profile
     } catch (error: SummonApiException) {
-        if (error.status == 413) throw SummonApiException("头像太大了，换一张", 413, error.code)
+        if (error.status == 413) throw SummonApiException(tr("android.home.avatar_large"), 413, error.code)
         throw error
     }
 }

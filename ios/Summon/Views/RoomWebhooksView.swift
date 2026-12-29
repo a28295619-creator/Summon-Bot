@@ -2,6 +2,7 @@ import SwiftUI
 
 struct RoomWebhooksView: View {
     @Environment(SummonStore.self) private var store
+    @Environment(\.summonI18n) private var i18n
     let roomID: String
     @State private var items: [SummonRoomWebhook] = []
     @State private var showCreate = false
@@ -22,7 +23,9 @@ struct RoomWebhooksView: View {
     @State private var createdToken: String?
     @State private var createdURL: String?
     @State private var createdCurl: String?
-    @State private var createdBannerTitle = "新建成功（Token 仅显示一次）"
+    @State private var createdBannerKey = "mobile.webhooks.created_once_banner"
+    @State private var rotatingWebhook: SummonRoomWebhook?
+    @State private var deletingWebhook: SummonRoomWebhook?
     @State private var notice: String?
     @State private var error: String?
     @State private var busy = false
@@ -37,18 +40,18 @@ struct RoomWebhooksView: View {
 
     private func sourceLabel(_ source: String?) -> String {
         switch source {
-        case "hub": return "中枢直达"
-        case "hub_replay": return "中枢补推"
-        case "test": return "测试"
-        default: return "本机直连"
+        case "hub": return i18n.t("mobile.webhooks.route_hub")
+        case "hub_replay": return i18n.t("mobile.webhooks.route_replay")
+        case "test": return i18n.t("mobile.webhooks.test")
+        default: return i18n.t("mobile.webhooks.route_local")
         }
     }
 
     private func statusLabel(_ log: SummonWebhookLog) -> String {
         switch log.status {
-        case "ok": return "成功"
-        case "deduplicated": return "已去重"
-        default: return "失败（\(log.error_code ?? "\(log.http_status ?? 0)")）"
+        case "ok": return i18n.t("mobile.webhooks.log_ok")
+        case "deduplicated": return i18n.t("mobile.webhooks.log_dedup")
+        default: return i18n.t("mobile.webhooks.log_failed", ["code": log.error_code ?? "\(log.http_status ?? 0)"])
         }
     }
 
@@ -61,29 +64,29 @@ struct RoomWebhooksView: View {
                 }
             }
             if let token = createdToken, let url = createdURL {
-                Section(createdBannerTitle) {
+                Section(i18n.t(createdBannerKey)) {
                     Text(url).summonFont(.caption).textSelection(.enabled)
                     Text(token).summonFont(.caption).textSelection(.enabled)
                     if let curl = createdCurl, !curl.isEmpty {
                         Text(curl).summonFont(.caption2).foregroundStyle(.secondary).textSelection(.enabled)
                     }
                     HStack(spacing: 16) {
-                        Button("复制短链") { UIPasteboard.general.string = url; notice = "已复制短链地址" }
-                        Button("复制 Token") { UIPasteboard.general.string = token; notice = "已复制 Token" }
-                        Button("关闭", role: .cancel) { createdToken = nil; createdURL = nil; createdCurl = nil }
+                        Button(i18n.t("mobile.webhooks.copy_short_url")) { UIPasteboard.general.string = url; notice = i18n.t("mobile.webhooks.copied_short_url") }
+                        Button(i18n.t("mobile.webhooks.copy_token")) { UIPasteboard.general.string = token; notice = i18n.t("mobile.webhooks.copied_token") }
+                        Button(i18n.t("common.close"), role: .cancel) { createdToken = nil; createdURL = nil; createdCurl = nil }
                     }
                 }
             }
-            Section("入站 Webhook（\(items.count)）") {
+            Section(i18n.t("mobile.webhooks.section_count", ["count": items.count])) {
                 if items.isEmpty {
-                    Text("暂无外部入站 Webhook").foregroundStyle(.secondary)
+                    Text(i18n.t("mobile.webhooks.empty")).foregroundStyle(.secondary)
                 }
                 ForEach(items) { item in
                     webhookRow(item)
                 }
             }
         }
-        .navigationTitle("入站 Webhook")
+        .navigationTitle(i18n.t("mobile.webhooks.title"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -91,6 +94,7 @@ struct RoomWebhooksView: View {
                     newPushApns = true
                     showCreate = true
                 } label: { Image(systemName: "plus") }
+                    .accessibilityLabel(i18n.t("mobile.webhooks.new_title"))
                     .disabled(!store.protocolReady)
             }
         }
@@ -113,11 +117,14 @@ struct RoomWebhooksView: View {
             HStack {
                 Text(item.name).summonFont(.subheadline, weight: .semibold)
                 Spacer()
-                Text(item.mode == "event" ? "AI 事件" : "静默通知")
+                Text(i18n.t(item.mode == "event" ? "mobile.webhooks.mode_event" : "mobile.webhooks.mode_notify"))
                     .summonFont(.caption2)
                     .foregroundStyle(.secondary)
             }
-            Text("\(item.enabled ? "已启用" : "已停用") · 触发 \(item.trigger_count ?? 0) 次")
+            Text(i18n.t("mobile.webhooks.status_triggers", [
+                "status": i18n.t(item.enabled ? "common.enabled" : "common.disabled"),
+                "count": item.trigger_count ?? 0,
+            ]))
                 .summonFont(.caption2)
                 .foregroundStyle(.secondary)
             Text(url)
@@ -134,25 +141,25 @@ struct RoomWebhooksView: View {
     @ViewBuilder
     private func webhookActions(_ item: SummonRoomWebhook, url: String) -> some View {
         HStack(spacing: 12) {
-            Button(item.hub_url != nil ? "复制短链" : "复制地址") {
+            Button(i18n.t(item.hub_url != nil ? "mobile.webhooks.copy_short_url" : "mobile.webhooks.copy_url")) {
                 UIPasteboard.general.string = url
-                notice = "已复制钩子地址"
+                notice = i18n.t("mobile.webhooks.copied_url")
             }
             .summonFont(.caption)
-            Button("测试") {
+            Button(i18n.t("mobile.webhooks.test")) {
                 guard !busy else { return }
                 busy = true
                 Task {
                     defer { busy = false }
                     do {
                         let res = try await store.testRoomWebhook(roomID, webhookID: item.id)
-                        notice = res["mode"].string == "event" ? "已发送测试事件，等待 Bot 处理" : "已发送测试通知到本群"
+                        notice = i18n.t(res["mode"].string == "event" ? "mobile.webhooks.test_event_sent" : "mobile.webhooks.test_notify_sent")
                         await reload()
                     } catch { self.error = error.localizedDescription }
                 }
             }
             .summonFont(.caption)
-            Button("记录") {
+            Button(i18n.t("mobile.webhooks.logs")) {
                 logsItem = item
                 logs = []
                 logsLoading = true
@@ -163,7 +170,7 @@ struct RoomWebhooksView: View {
                 }
             }
             .summonFont(.caption)
-            Button("编辑") {
+            Button(i18n.t("common.edit")) {
                 editName = item.name
                 editMode = item.mode
                 editBotID = item.bot_id ?? ""
@@ -178,36 +185,68 @@ struct RoomWebhooksView: View {
     @ViewBuilder
     private func webhookManagement(_ item: SummonRoomWebhook, url: String) -> some View {
         HStack(spacing: 14) {
-            Button("换 Token") {
-                guard !busy else { return }
-                busy = true
-                Task {
-                    defer { busy = false }
-                    do {
-                        let res = try await store.updateRoomWebhook(roomID, webhookID: item.id, rotate: true)
-                        createdBannerTitle = "Token 已轮换（仅显示一次）"
-                        createdToken = res["token"].string
-                        createdURL = res["hub_url"].string ?? url
-                        createdCurl = res["curl_example"].string
-                        await reload()
-                    } catch { self.error = error.localizedDescription }
-                }
+            Button(i18n.t("protect.webhook.rotate.trigger")) {
+                rotatingWebhook = item
             }
             .summonFont(.caption)
-            Button(item.enabled ? "停用" : "启用") {
+            .confirmationDialog(
+                i18n.t("protect.webhook.rotate.title"),
+                isPresented: Binding(
+                    get: { rotatingWebhook?.id == item.id },
+                    set: { if !$0 && rotatingWebhook?.id == item.id { rotatingWebhook = nil } }
+                ),
+                titleVisibility: .visible
+            ) {
+                Button(i18n.t("protect.webhook.rotate.confirm"), role: .destructive) {
+                    rotatingWebhook = nil
+                    guard !busy else { return }
+                    busy = true
+                    Task {
+                        defer { busy = false }
+                        do {
+                            let res = try await store.updateRoomWebhook(roomID, webhookID: item.id, rotate: true)
+                            createdBannerKey = "mobile.webhooks.rotated_once_banner"
+                            createdToken = res["token"].string
+                            createdURL = res["hub_url"].string ?? url
+                            createdCurl = res["curl_example"].string
+                            await reload()
+                        } catch { self.error = error.localizedDescription }
+                    }
+                }
+                Button(i18n.t("protect.webhook.rotate.cancel"), role: .cancel) { rotatingWebhook = nil }
+            } message: {
+                Text(i18n.t("protect.webhook.rotate.body"))
+            }
+            Button(i18n.t(item.enabled ? "common.disable" : "common.enable")) {
                 Task {
                     do { try await store.toggleRoomWebhook(roomID, webhookID: item.id, enabled: !item.enabled); await reload() }
                     catch { self.error = error.localizedDescription }
                 }
             }
             .summonFont(.caption)
-            Button("删除", role: .destructive) {
-                Task {
-                    do { try await store.deleteRoomWebhook(roomID, webhookID: item.id); await reload() }
-                    catch { self.error = error.localizedDescription }
-                }
+            Button(i18n.t("protect.webhook.delete.trigger"), role: .destructive) {
+                deletingWebhook = item
             }
             .summonFont(.caption)
+            .confirmationDialog(
+                i18n.t("protect.webhook.delete.title"),
+                isPresented: Binding(
+                    get: { deletingWebhook?.id == item.id },
+                    set: { if !$0 && deletingWebhook?.id == item.id { deletingWebhook = nil } }
+                ),
+                titleVisibility: .visible
+            ) {
+                Button(i18n.t("protect.webhook.delete.confirm"), role: .destructive) {
+                    deletingWebhook = nil
+                    Task {
+                        do { try await store.deleteRoomWebhook(roomID, webhookID: item.id); await reload() }
+                        catch { self.error = error.localizedDescription }
+                    }
+                }
+                Button(i18n.t("protect.webhook.delete.cancel"), role: .cancel) { deletingWebhook = nil }
+            } message: {
+                Text(i18n.t("protect.webhook.delete.body"))
+            }
         }
     }
 
@@ -215,34 +254,34 @@ struct RoomWebhooksView: View {
     private var createWebhookSheet: some View {
         NavigationStack {
             Form {
-                TextField("名称（如 TeslaMate 行程入站）", text: $newName)
-                Picker("模式", selection: $newMode) {
-                    Text("静默通知（notify）").tag("notify")
-                    Text("AI 事件（event）").tag("event")
+                TextField(i18n.t("mobile.webhooks.name_placeholder"), text: $newName)
+                Picker(i18n.t("mobile.guide.mode"), selection: $newMode) {
+                    Text(i18n.t("mobile.webhooks.mode_notify_full")).tag("notify")
+                    Text(i18n.t("mobile.webhooks.mode_event_full")).tag("event")
                 }
-                Picker("归属 / 处理 Bot", selection: $newBotID) {
-                    Text("默认").tag("")
+                Picker(i18n.t("mobile.webhooks.target_bot_label"), selection: $newBotID) {
+                    Text(i18n.t("common.default")).tag("")
                     ForEach(roomBots) { bot in Text(bot.name).tag(bot.id) }
                 }
                 if newMode == "notify" {
-                    Toggle("触发手机 APNs 推送", isOn: $newPushApns)
+                    Toggle(i18n.t("mobile.webhooks.push_toggle"), isOn: $newPushApns)
                 } else {
-                    TextField("AI 处理说明（可选）", text: $newInstructions, axis: .vertical).lineLimit(2...5)
+                    TextField(i18n.t("mobile.webhooks.instructions_placeholder"), text: $newInstructions, axis: .vertical).lineLimit(2...5)
                 }
             }
             .scrollContentBackground(.hidden)
-            .navigationTitle("新建 Webhook")
+            .navigationTitle(i18n.t("mobile.webhooks.new_title"))
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { showCreate = false } }
+                ToolbarItem(placement: .cancellationAction) { Button(i18n.t("common.cancel")) { showCreate = false } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("创建") {
+                    Button(i18n.t("common.create")) {
                         guard !busy else { return }
                         busy = true
                         Task {
                             defer { busy = false }
                             do {
                                 let res = try await store.createRoomWebhook(roomID, name: newName.trimmingCharacters(in: .whitespacesAndNewlines), mode: newMode, botID: newBotID.isEmpty ? nil : newBotID, pushApns: newPushApns, instructions: newInstructions)
-                                createdBannerTitle = "新建成功（Token 仅显示一次）"
+                                createdBannerKey = "mobile.webhooks.created_once_banner"
                                 createdToken = res["token"].string
                                 let fallbackPath = res["short_path"].string ?? res["ingest_path"].string ?? ""
                                 let base = store.settings.baseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
@@ -263,27 +302,27 @@ struct RoomWebhooksView: View {
     private func editWebhookSheet(_ item: SummonRoomWebhook) -> some View {
         NavigationStack {
             Form {
-                TextField("名称", text: $editName)
-                Picker("模式", selection: $editMode) {
-                    Text("静默通知（notify）").tag("notify")
-                    Text("AI 事件（event）").tag("event")
+                TextField(i18n.t("common.name"), text: $editName)
+                Picker(i18n.t("mobile.guide.mode"), selection: $editMode) {
+                    Text(i18n.t("mobile.webhooks.mode_notify_full")).tag("notify")
+                    Text(i18n.t("mobile.webhooks.mode_event_full")).tag("event")
                 }
-                Picker("归属 / 处理 Bot", selection: $editBotID) {
-                    Text("默认").tag("")
+                Picker(i18n.t("mobile.webhooks.target_bot_label"), selection: $editBotID) {
+                    Text(i18n.t("common.default")).tag("")
                     ForEach(roomBots) { bot in Text(bot.name).tag(bot.id) }
                 }
                 if editMode == "notify" {
-                    Toggle("触发手机 APNs 推送", isOn: $editPushApns)
+                    Toggle(i18n.t("mobile.webhooks.push_toggle"), isOn: $editPushApns)
                 } else {
-                    TextField("AI 处理说明（可选）", text: $editInstructions, axis: .vertical).lineLimit(2...5)
+                    TextField(i18n.t("mobile.webhooks.instructions_placeholder"), text: $editInstructions, axis: .vertical).lineLimit(2...5)
                 }
             }
             .scrollContentBackground(.hidden)
-            .navigationTitle("编辑 Webhook")
+            .navigationTitle(i18n.t("mobile.webhooks.edit_title"))
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { editingItem = nil } }
+                ToolbarItem(placement: .cancellationAction) { Button(i18n.t("common.cancel")) { editingItem = nil } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") {
+                    Button(i18n.t("common.save")) {
                         guard !busy else { return }
                         busy = true
                         Task {
@@ -300,7 +339,7 @@ struct RoomWebhooksView: View {
                                     instructions: editInstructions
                                 )
                                 editingItem = nil
-                                notice = "已保存 Webhook 配置"
+                                notice = i18n.t("mobile.webhooks.saved_notice")
                                 await reload()
                             } catch { self.error = error.localizedDescription }
                         }
@@ -318,7 +357,7 @@ struct RoomWebhooksView: View {
                 if logsLoading && logs.isEmpty {
                     ProgressView()
                 } else if logs.isEmpty {
-                    Text("暂无触发记录").foregroundStyle(.secondary)
+                    Text(i18n.t("mobile.webhooks.no_logs")).foregroundStyle(.secondary)
                 } else {
                     ForEach(logs) { log in
                         VStack(alignment: .leading, spacing: 4) {
@@ -331,7 +370,7 @@ struct RoomWebhooksView: View {
                                 }
                             }
                             if let queued = log.queued_at, !queued.isEmpty {
-                                Text("离线暂存于 \(queued)").summonFont(.caption2).foregroundStyle(.secondary)
+                                Text(i18n.t("mobile.webhooks.queued_at", ["time": queued])).summonFont(.caption2).foregroundStyle(.secondary)
                             }
                             if let errMsg = log.error_message, !errMsg.isEmpty {
                                 Text(errMsg).summonFont(.caption2).foregroundStyle(.red)
@@ -344,10 +383,10 @@ struct RoomWebhooksView: View {
                     }
                 }
             }
-            .navigationTitle("触发记录 · \(item.name)")
+            .navigationTitle(i18n.t("mobile.webhooks.logs_title", ["name": item.name]))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("关闭") { logsItem = nil } }
+                ToolbarItem(placement: .confirmationAction) { Button(i18n.t("common.close")) { logsItem = nil } }
             }
         }
     }

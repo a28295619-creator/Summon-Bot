@@ -39,6 +39,16 @@ function hostConfigurableEngines(service, { catalog = null, getAccount = makeLoc
   return out;
 }
 
+function unsupportedReason(modelId) {
+  return { kind: 'unsupported', ...(modelId ? { target: modelId } : {}) };
+}
+
+function pausedReason(setting) {
+  // A provider rejection can carry the same eligibility code as a local pause.
+  // Preserve its original detail instead of replacing it with a generic label.
+  return setting.eligibility_reason ? null : { kind: 'paused' };
+}
+
 function projectChatSpeedTarget(service, roomId, savedChat, { chatTarget = undefined, getAccount = makeLocalAccountReader() } = {}) {
   const settingId = speedSettingId({ roomId, scopeKind: 'room_chat' });
   const revision = savedChat?.revision ?? 0;
@@ -63,6 +73,7 @@ function projectChatSpeedTarget(service, roomId, savedChat, { chatTarget = undef
       billing_short_label: null,
       requires_explicit_cost_auth: false,
       reason: '当前群尚未配置主对话模型连接',
+      reason_ui: { kind: 'unconfigured' },
     };
   }
   const conn = resolvedChat.connection || null;
@@ -81,6 +92,7 @@ function projectChatSpeedTarget(service, roomId, savedChat, { chatTarget = undef
   let explicitStandard = false;
   let paused = false;
   let reason = supported ? null : (fastTier?.reason || `当前模型 ${modelId || ''} 不支持加速`.trim());
+  let reasonUi = supported ? null : unsupportedReason(modelId);
 
   if (activeSetting) {
     if (!activeSetting.active || !isAcceleratedSpeed(activeSetting.speed)) {
@@ -98,6 +110,7 @@ function projectChatSpeedTarget(service, roomId, savedChat, { chatTarget = undef
         label = boundTier.label || activeSetting.label || speedDisplayLabel(activeSetting.speed);
         source = activeSetting.source || 'user';
         reason = null;
+        reasonUi = null;
       } else {
         source = activeSetting.source || 'user';
         paused = true;
@@ -108,6 +121,10 @@ function projectChatSpeedTarget(service, roomId, savedChat, { chatTarget = undef
             : tierUnsupported
               ? (boundTier?.reason || `当前模型 ${modelId || ''} 不支持 ${activeSetting.label || activeSetting.speed}`.trim())
               : (activeSetting.eligibility_reason || '加速已暂停');
+        reasonUi = connMismatch
+          ? { kind: 'connection_changed', target: conn.name || conn.id }
+          : billingMismatch ? { kind: 'billing_changed' }
+            : tierUnsupported ? unsupportedReason(modelId) : pausedReason(activeSetting);
       }
     }
   } else {
@@ -123,6 +140,7 @@ function projectChatSpeedTarget(service, roomId, savedChat, { chatTarget = undef
       source = 'engine_config';
       inherited = true;
       reason = null;
+      reasonUi = null;
     }
   }
 
@@ -145,6 +163,7 @@ function projectChatSpeedTarget(service, roomId, savedChat, { chatTarget = undef
     billing_short_label: billing?.short_label || null,
     requires_explicit_cost_auth: Boolean(billing?.requires_explicit_cost_auth),
     reason,
+    ...(reasonUi ? { reason_ui: reasonUi } : {}),
   };
 }
 
@@ -164,6 +183,7 @@ function projectEngineSpeedTargets(roomId, savedSettings, engineDescriptors) {
     let explicitStandard = false;
     let paused = false;
     let reason = null;
+    let reasonUi = null;
 
     if (activeSetting) {
       if (activeSetting.active && isAcceleratedSpeed(activeSetting.speed)
@@ -178,11 +198,13 @@ function projectEngineSpeedTargets(roomId, savedSettings, engineDescriptors) {
           source = activeSetting.source || 'user';
           paused = true;
           reason = boundTier?.reason || `当前模型不支持 ${activeSetting.label || activeSetting.speed}`;
+          reasonUi = unsupportedReason(desc.model_id);
         }
       } else if (activeSetting.active) {
         source = activeSetting.source || 'user';
         paused = true;
         reason = activeSetting.eligibility_reason || '加速已暂停';
+        reasonUi = pausedReason(activeSetting);
       } else {
         source = activeSetting.source || 'user';
         explicitStandard = true;
@@ -214,6 +236,7 @@ function projectEngineSpeedTargets(roomId, savedSettings, engineDescriptors) {
       billing_short_label: desc.billing?.short_label || null,
       requires_explicit_cost_auth: Boolean(desc.billing?.requires_explicit_cost_auth),
       reason,
+      ...(reasonUi ? { reason_ui: reasonUi } : {}),
     };
   });
 }
@@ -329,8 +352,9 @@ export function roomSpeedSummary(service, roomId, { includePanel = false, catalo
         status: tier.status || 'unknown',
         label: tier.label || fallbackLabel,
         ...(tier.reason ? { reason: tier.reason } : {}),
+        ...(tier.status === 'unsupported' ? { reason_ui: unsupportedReason(chatTarget.modelId) } : {}),
       }
-    : { status: 'unsupported', label: fallbackLabel };
+    : { status: 'unsupported', label: fallbackLabel, reason_ui: unsupportedReason(chatTarget.modelId) };
   const chatCapabilities = chatTarget ? {
     connection_id: chatTarget.connection.id,
     connection_name: chatTarget.connection.name,

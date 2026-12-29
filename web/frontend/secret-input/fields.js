@@ -1,3 +1,4 @@
+import { t as tr, translatedHtml as th } from '../app/i18n.js';
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 const SVG = {
@@ -10,14 +11,16 @@ const SVG = {
 };
 
 const VAULT_CATEGORIES = [
-  { id: 'server', label: '服务器 / SSH' },
-  { id: 'account', label: '账号密码' },
+  { id: 'server', get label() { return tr('web.vault.server_ssh'); } },
+  { id: 'account', get label() { return tr('web.vault.login_credentials'); } },
   { id: 'token', label: 'Token / API Key' },
-  { id: 'url', label: '链接地址' },
-  { id: 'env', label: '环境变量' },
-  { id: 'general', label: '其他' },
+  { id: 'url', get label() { return tr('web.vault.url'); } },
+  { id: 'env', get label() { return tr('web.vault.environment_variables'); } },
+  { id: 'general', get label() { return tr('web.vault.other'); } },
 ];
-const VAULT_CAT_LABEL = Object.fromEntries(VAULT_CATEGORIES.map(c => [c.id, c.label]));
+const VAULT_CAT_LABEL = Object.defineProperties({}, Object.fromEntries(
+  VAULT_CATEGORIES.map(c => [c.id, { enumerable: true, get: () => c.label }]),
+));
 
 const MODEL_PRESETS = [
   { id: 'opencode-go', name: 'OpenCode Go', provider: 'opencode-go', api: 'openai-completions', baseUrl: 'https://opencode.ai/inference/go/v1', model: 'deepseek-v4.1-flash' },
@@ -26,18 +29,12 @@ const MODEL_PRESETS = [
   { id: 'openai', name: 'OpenAI', provider: 'openai', api: 'openai-responses', baseUrl: 'https://api.openai.com/v1', model: 'gpt-5.4' },
   { id: 'anthropic', name: 'Anthropic', provider: 'anthropic', api: 'anthropic-messages', baseUrl: 'https://api.anthropic.com', model: 'claude-sonnet-4-5' },
   { id: 'openrouter', name: 'OpenRouter', provider: 'openrouter', api: 'openai-completions', baseUrl: 'https://openrouter.ai/api/v1', model: 'openai/gpt-5.4' },
-  { id: 'openai-compatible', name: '自定义 API', provider: 'openai-compatible', api: 'openai-completions', baseUrl: '', model: '' },
+  { id: 'openai-compatible', get name() { return tr('web.vault.custom_api'); }, provider: 'openai-compatible', api: 'openai-completions', baseUrl: '', model: '' },
 ];
 
-const SENSITIVE_FIELD_RE = /(?:api[\s_-]?key|secret|token|password|passwd|pwd|auth|cred|cookie|private[\s_-]?key|pem|cert|密钥|密码|令牌|口令)/i;
-
 function isPromptQuestionSecret(q) {
-  return q?.mode === 'secret'
-    || q?.secret === true
-    || SENSITIVE_FIELD_RE.test(String(q?.field || ''))
-    || SENSITIVE_FIELD_RE.test(String(q?.id || ''))
-    || SENSITIVE_FIELD_RE.test(String(q?.env_name || ''))
-    || SENSITIVE_FIELD_RE.test(String(q?.label || ''));
+  return q?.secret === true || q?.mode === 'secret'
+    || (q?.secret !== false && !['text', 'choice'].includes(q?.mode));
 }
 
 function compactTargetHint(target) {
@@ -46,8 +43,8 @@ function compactTargetHint(target) {
     const raw = target.hub_url || window.SummonHub?.state?.hubUrl || '';
     return raw.replace(/^https?:\/\//, '');
   }
-  if (target.kind === 'vault') return target.vault_name || target.label || '凭据保险箱';
-  if (target.kind === 'env') return '凭据保险箱 · 环境变量';
+  if (target.kind === 'vault') return target.vault_name || target.label || tr('web.vault.credential_vault');
+  if (target.kind === 'env') return tr('web.vault.vault_environment_variables');
   if (target.kind === 'file_env') return target.path || '.env';
   if (target.kind === 'model_api_key') return target.name || '';
   if (target.kind === 'session_input') return target.label || '';
@@ -64,7 +61,7 @@ function renderSecretField({ id, label, name, isSecret, required, placeholder, d
           <span>${esc(label)}</span>
           ${showEnvChip ? `<code class="secret-env-chip">${esc(envName)}</code>` : ''}
         </label>
-        ${!required ? '<span class="secret-field-tag">选填</span>' : ''}
+        ${!required ? '<span class="secret-field-tag">' + th('web.vault.optional') + '</span>' : ''}
       </div>
       <div class="secret-input-wrap">
         <input id="${esc(id)}" name="${esc(name)}" type="${type}" class="secret-input ${isSecret ? 'is-secret' : ''}"
@@ -72,7 +69,7 @@ function renderSecretField({ id, label, name, isSecret, required, placeholder, d
           placeholder="${esc(placeholder || '')}"
           autocomplete="${esc(ac)}" spellcheck="false" autocapitalize="off" autocorrect="off"
           ${required ? 'required' : ''}>
-        ${isSecret ? `<button type="button" class="secret-eye-btn" data-secret-toggle="${esc(id)}" aria-label="显示或隐藏" aria-pressed="false">${SVG.eye}</button>` : ''}
+        ${isSecret ? `<button type="button" class="secret-eye-btn" data-secret-toggle="${esc(id)}" aria-label="${th('web.vault.show_or_hide')}" aria-pressed="false">${SVG.eye}</button>` : ''}
       </div>
     </div>`;
 }
@@ -111,11 +108,11 @@ function renderPromptModeBody(s) {
       <div class="vault-save-box">
         <label class="vault-save-toggle">
           <input type="checkbox" name="__save_to_vault" ${saveChecked ? 'checked' : ''} ${isDirectVault ? 'disabled' : ''}>
-          <span>保存到凭据保险箱（AI 仅见替代符，客户端可随时查看）</span>
+          <span>${th('web.vault.save_to_vault_ai_sees_only')}</span>
         </label>
         <div class="vault-save-name-row" ${saveChecked ? '' : 'hidden'}>
           <input type="text" class="secret-input" name="__vault_name" value="${esc(defaultVaultName)}"
-            placeholder="保险箱条目名称（如：阿里云服务器 / GitHub Token）" autocomplete="off" spellcheck="false">
+            placeholder="${th('web.vault.entry_name_e_g_cloud_server')}" autocomplete="off" spellcheck="false">
         </div>
       </div>` : '';
   return `

@@ -3,6 +3,7 @@
 mod bridge;
 mod credentials;
 mod hub;
+mod language;
 mod session;
 mod updates;
 
@@ -58,7 +59,7 @@ fn main() {
                 MessageDialog::new()
                     .set_level(MessageLevel::Error)
                     .set_title(TITLE)
-                    .set_description(message)
+                    .set_description(&message)
                     .show();
                 app.handle().exit(1);
             }
@@ -68,20 +69,28 @@ fn main() {
         .expect("Failed to run Summon Bot Lite");
 }
 
-fn start(app: &mut App, assets: Box<dyn Assets<Wry>>) -> Result<(), &'static str> {
+fn start(app: &mut App, assets: Box<dyn Assets<Wry>>) -> Result<(), String> {
+    let local_data_dir = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|_| language::translate_system_fallback("desktop.lite.data_dir_error"))?;
+    let language = Arc::new(language::LanguageStore::open(local_data_dir.clone()));
+
     // Do not create even the blank webview until our process owns the listening socket.
-    let listener = bridge::bind()
-        .map_err(|_| "无法独占 127.0.0.1:43871。端口可能已被占用，Summon Bot Lite 已停止启动。")?;
-    let bootstrap = bridge::random_key()?;
-    let updater = updates::Updater::new(app.handle().clone());
-    let bridge = bridge::Bridge::new(assets, bootstrap.clone(), updater.clone())?;
+    let listener = bridge::bind().map_err(|_| language.t("desktop.lite.port_in_use"))?;
+    let bootstrap =
+        bridge::random_key().map_err(|key| language.t(key))?;
+    let updater = updates::Updater::new(app.handle().clone(), language.clone());
+    let bridge = bridge::Bridge::new(assets, bootstrap.clone(), updater.clone(), language.clone())
+        .map_err(|key| language.t(key))?;
     // Convert the single non-blocking listener directly; std::net::TcpListener::try_clone()
     // duplicates the Winsock handle in blocking mode on Windows and stalls Tokio/Hyper.
     let listener = {
         let runtime = tauri::async_runtime::handle();
         let _guard = runtime.inner().enter();
         Arc::new(
-            tokio::net::TcpListener::from_std(listener).map_err(|_| "无法建立 Lite 本机连接。")?,
+            tokio::net::TcpListener::from_std(listener)
+                .map_err(|_| language.t("desktop.lite.local_socket_error"))?,
         )
     };
     // Keep the port reserved for the entire lifetime of the trusted window.
@@ -91,6 +100,7 @@ fn start(app: &mut App, assets: Box<dyn Assets<Wry>>) -> Result<(), &'static str
     let home = Url::parse(bridge::ORIGIN).unwrap();
     let initial = WebviewUrl::External(Url::parse("about:blank").unwrap());
     let navigation = updater.clone();
+    let download_language = language.clone();
     let builder = WebviewWindowBuilder::new(app, "main", initial)
         .title(TITLE)
         .inner_size(1200.0, 800.0)
@@ -104,20 +114,15 @@ fn start(app: &mut App, assets: Box<dyn Assets<Wry>>) -> Result<(), &'static str
             !navigation.installing() && bridge::allow_navigation(url)
         })
         .on_new_window(|_, _| NewWindowResponse::Deny)
-        .on_download(|_, event| match event {
+        .on_download(move |_, event| match event {
             DownloadEvent::Requested { url, destination } => {
-                bridge::local(&url) && hub::is_file(url.path()) && choose_destination(destination)
+                bridge::local(&url) && hub::is_file(url.path()) && choose_destination(destination, &download_language)
             }
             _ => true,
         });
 
     #[cfg(windows)]
-    let builder = builder.data_directory(
-        app.path()
-            .app_local_data_dir()
-            .map_err(|_| "无法定位 Lite 数据目录。")?
-            .join("WebView2"),
-    );
+    let builder = builder.data_directory(local_data_dir.join("WebView2"));
     #[cfg(target_os = "macos")]
     let builder = builder
         .title_bar_style(tauri::TitleBarStyle::Overlay)
@@ -130,14 +135,21 @@ fn start(app: &mut App, assets: Box<dyn Assets<Wry>>) -> Result<(), &'static str
         .data_store_identifier(*b"SummonBotLite001")
         .allow_link_preview(false);
 
-    let window = builder.build().map_err(|_| "无法创建 Lite 窗口。")?;
+    let window = builder
+        .build()
+        .map_err(|_| language.t("desktop.lite.window_create_error"))?;
     let close_guard = updater.clone();
-    window.on_window_event(move |event| {
-        if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+    let language_focus = language.clone();
+    window.on_window_event(move |event| match event {
+        tauri::WindowEvent::CloseRequested { api, .. } => {
             if !close_guard.closing() {
                 api.prevent_close();
             }
         }
+        tauri::WindowEvent::Focused(true) => {
+            language_focus.refresh_system_locale();
+        }
+        _ => {}
     });
     // Only this WebView profile receives the per-process capability. No page script,
     // URL, command-line argument or user agent ever carries it.
@@ -149,31 +161,33 @@ fn start(app: &mut App, assets: Box<dyn Assets<Wry>>) -> Result<(), &'static str
         .build();
     window
         .set_cookie(cookie)
-        .map_err(|_| "无法授权 Lite 窗口。")?;
+        .map_err(|_| language.t("desktop.lite.window_auth_error"))?;
     // WebView2's AddOrUpdateCookie dispatches asynchronously without a completion callback.
     // Querying the same CookieManager before navigate flushes the cookie pipe deterministically.
     #[cfg(windows)]
     if !window
         .cookies_for_url(home.clone())
-        .map_err(|_| "无法确认 Lite 窗口授权。")?
+        .map_err(|_| language.t("desktop.lite.window_auth_verify_error"))?
         .iter()
         .any(|c| c.name() == bridge::COOKIE_NAME && c.value() == bootstrap)
     {
-        return Err("无法授权 Lite 窗口。");
+        return Err(language.t("desktop.lite.window_auth_error"));
     }
-    window.navigate(home).map_err(|_| "无法载入 Lite 界面。")?;
+    window
+        .navigate(home)
+        .map_err(|_| language.t("desktop.lite.window_load_error"))?;
     updater.on_started();
     Ok(())
 }
 
-fn choose_destination(destination: &mut PathBuf) -> bool {
+fn choose_destination(destination: &mut PathBuf, language: &language::LanguageStore) -> bool {
     let name = destination
         .file_name()
         .and_then(|v| v.to_str())
         .filter(|v| !v.contains(['/', '\\', ':']) && !v.chars().any(char::is_control))
         .unwrap_or("download");
     let Some(path) = FileDialog::new()
-        .set_title("保存文件")
+        .set_title(language.t("desktop.lite.save_file"))
         .set_file_name(name)
         .save_file()
     else {

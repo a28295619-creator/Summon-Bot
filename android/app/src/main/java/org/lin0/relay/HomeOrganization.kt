@@ -121,11 +121,13 @@ internal data class HomeEntry(
                 val liveExec = liveExecs.firstOrNull {
                     it["execution_ref"]["kind"].string != "conversation" && it["kind"].string != "conversation"
                 } ?: liveExecs.firstOrNull()
+                (liveExec?.pendingApprovalText() ?: liveExec?.get("ui_hint").packProgress())?.let { return it }
                 val execText = SummonMarkdown.stripMarkdown(
                     liveExec?.get("live_progress")?.string ?: liveExec?.get("work_summary")?.string.orEmpty(),
                     singleLine = true,
                 )
                 if (execText.isNotEmpty()) return execText
+                room.workState?.summary?.uiHint.packProgress()?.let { return it }
                 val summaryText = SummonMarkdown.stripMarkdown(
                     room.workState?.summary?.detail ?: room.workState?.summary?.title.orEmpty(),
                     singleLine = true,
@@ -135,13 +137,14 @@ internal data class HomeEntry(
             }
             val pending = room.pendingPrompt?.takeIf { !room.isArchived }
             if (pending != null) {
+                pending.prompt?.reinviteLabels()?.let { return it.question }
                 val text = SummonMarkdown.stripMarkdown(pending.preview ?: pending.title.orEmpty(), singleLine = true)
                 if (text.isNotEmpty()) return text
             }
             val last = room.lastMessage
             if (last != null) {
                 val body = messageSummary(last)
-                if (body.isNotEmpty()) return if (last.senderId == "user") "我：$body" else body
+                if (body.isNotEmpty()) return if (last.senderId == "user") tr("chat.me_prefix", "text" to body) else body
             }
             return preview
         }
@@ -191,19 +194,19 @@ private fun livePhaseRank(phase: String): Int = when (phase) {
 private fun livePhaseLabel(phase: String, engine: String?, ellipsis: Boolean): String {
     val suffix = if (ellipsis) "…" else ""
     return when (phase) {
-        "waiting_input" -> "等你回复$suffix"
+        "waiting_input" -> tr("activity.awaiting_reply") + suffix
         "session" -> {
             val normalized = engine?.trim()?.lowercase().orEmpty()
             if (normalized == "exec") {
-                "正在执行命令$suffix"
+                tr("activity.running_command") + suffix
             } else {
                 val eng = engineShortName(engine)
-                if (eng.isEmpty()) "等待工作引擎返回$suffix" else "等待 $eng 返回$suffix"
+                if (eng.isEmpty()) tr("activity.waiting_engine_generic") + suffix else tr("activity.waiting_engine", "engine" to eng) + suffix
             }
         }
-        "tool" -> "正在执行工具$suffix"
-        "waiting_return" -> "等待任务返回$suffix"
-        else -> "正在思考$suffix"
+        "tool" -> tr("activity.running_tool") + suffix
+        "waiting_return" -> tr("activity.waiting_task") + suffix
+        else -> tr("activity.thinking") + suffix
     }
 }
 
@@ -232,7 +235,7 @@ private fun resolveRoomLiveStatus(store: SummonStore, room: SummonRoom, sameNode
         if (!seen.add(act.botId)) continue
         val name = store.bot(act.botId)?.name ?: act.botId
         val engine = act.engine ?: act.executionRef?.id?.let { engineByRefId[it] }
-        val detail = cleanLiveDetail(act.detail) ?: cleanLiveDetail(act.workSummary)
+        val detail = act.uiHint.packProgress() ?: cleanLiveDetail(act.detail) ?: cleanLiveDetail(act.workSummary)
         items.add(LivePhaseItem(act.botId, name, phase, engine, detail))
     }
     for (exec in rawExecs) {
@@ -249,24 +252,24 @@ private fun resolveRoomLiveStatus(store: SummonStore, room: SummonRoom, sameNode
             phase = "waiting_input"
             engine = exec["engine"].string
             val q = cleanLiveDetail(exec["pending_requests"].array?.firstOrNull()?.get("question")?.string)
-            detail = q?.let { "等待输入：$it" }
+            detail = exec.pendingApprovalText() ?: q?.let { tr("activity.waiting_input_detail", "detail" to it) }
         } else if (isConv) {
             phase = if (status == "waiting") "waiting_return" else "thinking"
             engine = null
-            detail = cleanLiveDetail(exec["live_progress"].string)
+            detail = exec["ui_hint"].packProgress() ?: cleanLiveDetail(exec["live_progress"].string)
         } else {
             phase = "session"
             engine = exec["engine"].string
-            detail = cleanLiveDetail(exec["live_progress"].string) ?: cleanLiveDetail(exec["work_summary"].string)
+            detail = exec["ui_hint"].packProgress() ?: cleanLiveDetail(exec["live_progress"].string) ?: cleanLiveDetail(exec["work_summary"].string)
         }
         val bot = rawBotId.takeIf { it.isNotEmpty() }?.let { store.bot(it) }
-        val actorName = bot?.name ?: exec["execution_actor"]["name"].string ?: engineShortName(engine).ifEmpty { "工作引擎" }
+        val actorName = bot?.name ?: exec["execution_actor"]["name"].string ?: engineShortName(engine).ifEmpty { tr("protect.billing.speed.target_engines") }
         items.add(LivePhaseItem(bot?.id, actorName, phase, engine, detail))
     }
     if (items.isEmpty() && room.workState?.summary?.live == true) {
         val summary = room.workState?.summary
-        val detail = cleanLiveDetail(summary?.detail) ?: cleanLiveDetail(summary?.progress) ?: cleanLiveDetail(summary?.title)
-        items.add(LivePhaseItem(null, summary?.title.orEmpty().ifEmpty { "工作中" }, "session", null, detail))
+        val detail = summary?.uiHint.packProgress() ?: cleanLiveDetail(summary?.detail) ?: cleanLiveDetail(summary?.progress) ?: cleanLiveDetail(summary?.title)
+        items.add(LivePhaseItem(null, summary?.title.orEmpty().ifEmpty { tr("activity.working") }, "session", null, detail))
     }
     if (items.isEmpty() && sameNode) {
         val opt = store.optimisticWorkForRoom(room.id)
@@ -286,14 +289,14 @@ private fun resolveRoomLiveStatus(store: SummonStore, room: SummonRoom, sameNode
     val text = if (isFocusOrHub) {
         when {
             hasWaitingInput -> if (isLead) livePrimaryText(primary, ellipsis = true) else "${primary.name} · ${livePrimaryText(primary, ellipsis = false)}"
-            display.size > 1 -> "${display.size} 位伙伴工作中…"
+            display.size > 1 -> tr("activity.members_working", "count" to display.size)
             isLead -> livePrimaryText(primary, ellipsis = true)
             else -> "${primary.name} · ${livePrimaryText(primary, ellipsis = false)}"
         }
     } else {
         when {
             hasWaitingInput -> if (primary.botId != null) "${primary.name} · ${livePrimaryText(primary, ellipsis = false)}" else livePrimaryText(primary, ellipsis = true)
-            display.size > 1 -> "${display.size} 位伙伴工作中"
+            display.size > 1 -> tr("activity.members_working", "count" to display.size)
             primary.botId != null -> "${primary.name} · ${livePrimaryText(primary, ellipsis = false)}"
             else -> livePrimaryText(primary, ellipsis = true)
         }
@@ -303,7 +306,7 @@ private fun resolveRoomLiveStatus(store: SummonStore, room: SummonRoom, sameNode
 
 @Composable
 internal fun HomeContext.rememberEntries(): List<HomeEntry> {
-    val allEntries = remember(store.rooms, store.bots, store.hubNodes, store.filterNodeID, store.remoteNodeRooms, store.remoteNodeBots, store.isConnected, store.settings.userName, store.roomActivities, store.roomWorkStates, store.roomExecutions, store.optimisticRoomWork, store.activeNodeID) {
+    val allEntries = remember(activeStrings, store.rooms, store.bots, store.hubNodes, store.filterNodeID, store.remoteNodeRooms, store.remoteNodeBots, store.isConnected, store.settings.userName, store.roomActivities, store.roomWorkStates, store.roomExecutions, store.optimisticRoomWork, store.activeNodeID) {
         val groupRooms = store.rooms.filter { it.isGroup }
         val multiOnline = store.onlineNodes.size > 1
 
@@ -322,28 +325,28 @@ internal fun HomeContext.rememberEntries(): List<HomeEntry> {
                     last != null && last.card != null -> {
                         val c = last.card
                         val src = c["source_room_name"].string ?: c["title"].string ?: when (c["kind"].string) {
-                            "reminder" -> "提醒"
-                            "idea" -> "建议"
-                            else -> "动态"
+                            "reminder" -> tr("chat.reminder_fallback")
+                            "idea" -> tr("chat.idea_fallback")
+                            else -> tr("chat.feed_fallback")
                         }
                         "$src：${messageSummary(last)}"
                     }
                     last != null && room.isFocus -> {
                         val body = messageSummary(last)
                         when {
-                            last.senderId == "user" -> "我：$body"
+                            last.senderId == "user" -> tr("chat.me_prefix", "text" to body)
                             last.senderId == room.leadBotId || store.name(last) == "Summon" -> body
                             else -> "${store.name(last)}：$body"
                         }
                     }
                     last != null -> "${store.name(last)}：${messageSummary(last)}"
-                    room.isHub -> "随手问 · 通知与提醒"
-                    room.isFocus -> "随时继续这个话题"
-                    else -> "开始聊天"
+                    room.isHub -> tr("mobile.home.hub_preview_idle")
+                    room.isFocus -> tr("mobile.home.focus_preview_idle")
+                    else -> tr("room.start_chat")
                 }
                 val full = if (last != null) {
                     SummonMarkdown.stripMarkdown(last.content, singleLine = false).ifEmpty { summary }
-                } else if (room.isHub) "随手问点什么、搜动态，或说“几天后提醒我…”" else "还没有消息，点按开始对话。"
+                } else if (room.isHub) tr("composer.placeholder_hub") else tr("mobile.home.room_empty_full")
                 val entryKey = if (multiOnline && nodeId.isNotEmpty()) "room:$nodeId:${room.id}" else "room:${room.id}"
                 HomeEntry(
                     key = entryKey,
@@ -385,19 +388,19 @@ internal fun HomeContext.rememberSections(allEntries: List<HomeEntry>): HomeSect
     val hiddenSet = remember(org.hiddenKeys) { org.hiddenKeys.toSet() }
     val visibleEntries = remember(allEntries, hiddenSet) { allEntries.filterNot { it.key in hiddenSet } }
     val hiddenEntries = remember(allEntries, hiddenSet) { allEntries.filter { it.key in hiddenSet } }
-    val assistantRooms = remember(store.shelvedRooms, store.archivedRooms) {
+    val assistantRooms = remember(activeStrings, store.shelvedRooms, store.archivedRooms) {
         (store.shelvedRooms + store.archivedRooms)
             .filter { it.isGroup }
             .sortedByDescending { it.lastMessage?.createdAt ?: it.updatedAt ?: it.shelvedAt ?: it.archivedAt ?: it.createdAt.orEmpty() }
     }
 
     val trimmedQuery = ui.query.trim()
-    val filteredEntries = remember(visibleEntries, assistantRooms, trimmedQuery, store.bots, store.activeNodeID) {
+    val filteredEntries = remember(activeStrings, visibleEntries, assistantRooms, trimmedQuery, store.bots, store.activeNodeID) {
         if (trimmedQuery.isEmpty()) visibleEntries
         else {
             val extraAssistantEntries = assistantRooms.map { room ->
                 val last = room.lastMessage
-                val summary = if (last != null) "${store.name(last)}：${messageSummary(last)}" else if (room.isArchived) "已停用" else "已收纳"
+                val summary = if (last != null) "${store.name(last)}：${messageSummary(last)}" else if (room.isArchived) tr("common.disabled") else tr("mobile.home.shelved_badge")
                 HomeEntry(
                     key = "room:${room.id}",
                     room = room,
@@ -452,6 +455,7 @@ internal fun HomeContext.rememberSections(allEntries: List<HomeEntry>): HomeSect
 }
 
 internal fun messageSummary(message: SummonMessage): String {
+    message.platformBody()?.let { return it }
     message.card?.let { c ->
         val s = SummonMarkdown.stripMarkdown(c["summary"].string ?: c["title"].string ?: message.content, singleLine = true)
         if (s.isNotEmpty()) return s
@@ -466,6 +470,6 @@ internal fun messageSummary(message: SummonMessage): String {
         val cleanLabel = SummonMarkdown.stripMarkdown(label, singleLine = true)
         if (cleanLabel.isNotEmpty()) return cleanLabel
     }
-    if (message.attachments.isNotEmpty()) return "[附件] " + message.attachments.joinToString("、") { it.name }
-    return if (message.references.isEmpty()) "消息" else "共享了引用"
+    if (message.attachments.isNotEmpty()) return tr("mobile.chat.attachment_summary_prefix", "names" to message.attachments.joinToString("、") { it.name })
+    return if (message.references.isEmpty()) tr("chat.message_fallback") else tr("chat.shared_reference")
 }

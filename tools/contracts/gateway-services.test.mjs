@@ -147,23 +147,28 @@ test('capability lookup resolves the right Bot and knowledge preserves its direc
 
 test('engine discovery, updates and file writes preserve routing and event order', async () => {
   const { request, platform, models, calls, fn } = fixture();
-  const item = { id: 'e', enabled: true, available: true };
+  const item = { id: 'e', installed: true, enabled: true, available: true };
+  const ready = { ...item, stamina: { state: 'ready', text: 'ready' }, stamina_ui: { kind: 'ready' } };
   platform.engines = {
     list: fn('list', [item]), get: fn('get', item), saveAcpEngine: fn('save', item),
     setEnabled: fn('enabled', { ...item, enabled: false, available: false }),
     removeEngine: fn('remove', 'removed'), readFile: fn('read', { content: 'text' }), writeFile: fn('write', { size: 2 }),
   };
-  models.engineStaminaSummary = value => value.enabled ? 10 : 0;
+  models.engineStaminaFields = value => value.available
+    ? { stamina: { state: 'ready', text: 'ready' }, stamina_ui: { kind: 'ready' } }
+    : { stamina: { state: 'disabled', text: 'disabled' } };
   models.ensureEngineRouting = fn('routing');
-  assert.deepEqual(await request('GET', 'engines'), { items: [{ ...item, stamina: 10 }], discovered: [], known_tools: {} });
-  assert.deepEqual(await request('GET', 'engines/e'), { ...item, stamina: 10 });
+  assert.deepEqual(await request('GET', 'engines'), { items: [ready], discovered: [], known_tools: {} });
+  assert.deepEqual(await request('GET', 'engines/e'), ready);
   assert.deepEqual(calls.splice(0), [['list', { fresh: true }], ['get', 'e', { fresh: true }]]);
   const emitted = [['emit', 'engine'], ['emit', 'models.changed']];
-  assert.deepEqual(await request('POST', 'engines', item), { ...item, stamina: 10 });
+  assert.deepEqual(await request('POST', 'engines', item), ready);
   assert.deepEqual(calls.splice(0), [['save', item], ...emitted, ['engine', 'e', { reason: 'acp_saved', enabled: true }], ['routing', 'e']]);
-  assert.equal((await request('PATCH', 'engines/e', { enabled: false })).stamina, null);
+  assert.deepEqual(await request('PATCH', 'engines/e', { enabled: false }), {
+    ...item, enabled: false, available: false, stamina: { state: 'disabled', text: 'disabled' },
+  });
   assert.deepEqual(calls.splice(0), [['get', 'e', { fresh: true }], ['enabled', 'e', false], ...emitted, ['engine', 'e', { reason: 'disabled', enabled: false }]]);
-  await request('PATCH', 'engines/e');
+  assert.deepEqual(await request('PATCH', 'engines/e'), ready);
   assert.deepEqual(calls.splice(0), [['get', 'e', { fresh: true }], ...emitted, ['routing', 'e']]);
   assert.deepEqual(await request('GET', 'engines/e/file', {}, 'path=p'), { engine_id: 'e', content: 'text' });
   for (const method of ['PUT', 'POST']) assert.deepEqual(await request(method, 'engines/e/file', { path: 'p', content: 'ok' }), { engine_id: 'e', size: 2 });

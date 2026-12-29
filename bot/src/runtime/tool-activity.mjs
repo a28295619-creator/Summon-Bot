@@ -187,8 +187,13 @@ export function describeToolActivity(name, args = {}, platform = null) {
       return args.title ? `正在展开轻量主题「${compactActivityText(args.title, 18)}」` : '正在展开轻量关注主题';
     case 'promote_focus':
       return args.title ? `正在原地升级为正式群「${compactActivityText(args.title, 18)}」` : '正在将当前轻量主题升级为正式群聊';
-    case 'send':
+    case 'send': {
+      const uiPack = args.ui_pack ?? args.message?.ui_pack;
+      if (uiPack && typeof uiPack === 'object' && typeof uiPack.locale === 'string' && uiPack.locale.trim()) {
+        return `正在生成个人界面语言包（${compactActivityText(uiPack.locale, 16)}）`;
+      }
       return args.prompt ? '正在发送确认卡片' : '正在整理并回复';
+    }
     default:
       return '正在处理任务';
   }

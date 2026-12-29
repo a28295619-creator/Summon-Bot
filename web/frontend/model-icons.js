@@ -1,15 +1,16 @@
+import { t as tr } from './app/i18n.js';
 'use strict';
 // Brand artwork: Lobe Icons 1.102.0 (MIT); icons/ai-brands.svg is embedded in the document by the Web server.
 globalThis.SummonModelIcons = (() => {
   const names = {
     ai: 'AI', deepseek: 'DeepSeek', openai: 'OpenAI', codex: 'Codex', claude: 'Claude', anthropic: 'Anthropic',
     claudecode: 'Claude Code', grok: 'Grok', xai: 'xAI', gemini: 'Gemini', gemma: 'Gemma', google: 'Google',
-    qwen: 'Qwen', kimi: 'Kimi', minimax: 'MiniMax', zai: 'Z.ai / GLM', chatglm: 'ChatGLM', doubao: '豆包',
-    hunyuan: '腾讯混元', wenxin: '文心', stepfun: '阶跃星辰', yi: '零一万物', xiaomimimo: 'Xiaomi MiMo',
+    qwen: 'Qwen', kimi: 'Kimi', minimax: 'MiniMax', zai: 'Z.ai / GLM', chatglm: 'ChatGLM', get doubao() { return tr('web.brand.doubao'); },
+    get hunyuan() { return tr('web.brand.tencent_hunyuan'); }, get wenxin() { return tr('web.brand.ernie'); }, get stepfun() { return tr('web.brand.stepfun'); }, get yi() { return tr('web.brand.01_ai'); }, xiaomimimo: 'Xiaomi MiMo',
     mistral: 'Mistral', meta: 'Meta / Llama', perplexity: 'Perplexity', cohere: 'Cohere', groq: 'Groq',
     openrouter: 'OpenRouter', opencode: 'OpenCode', ollama: 'Ollama', githubcopilot: 'GitHub Copilot', cursor: 'Cursor', nvidia: 'NVIDIA',
     huggingface: 'Hugging Face', together: 'Together', fireworks: 'Fireworks', bedrock: 'Amazon Bedrock',
-    azure: 'Azure', cloudflare: 'Cloudflare', bytedance: '字节跳动', baidu: '百度', tencent: '腾讯', aws: 'AWS', microsoft: 'Microsoft',
+    azure: 'Azure', cloudflare: 'Cloudflare', get bytedance() { return tr('web.brand.bytedance'); }, get baidu() { return tr('web.brand.baidu'); }, get tencent() { return tr('web.brand.tencent'); }, aws: 'AWS', microsoft: 'Microsoft',
   };
   const aliases = {
     deepseek: 'deepseek', ds: 'deepseek', openai: 'openai', 'openai-codex': 'openai', codex: 'openai', chatgpt: 'openai',

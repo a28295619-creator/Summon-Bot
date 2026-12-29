@@ -29,7 +29,7 @@ suspend fun SummonStore.createRoomWebhook(
         token = data["token"].string,
         hubUrl = data["hub_url"].string ?: webhook.hubUrl,
         curlExample = data["curl_example"].string,
-        title = "Webhook 已创建",
+        titleKey = "android.webhooks.created",
     )
 }
 suspend fun SummonStore.updateRoomWebhook(roomId: String, webhookId: String, enabled: Boolean) {
@@ -67,7 +67,7 @@ suspend fun SummonStore.editRoomWebhook(
         token = data["token"].string,
         hubUrl = data["hub_url"].string ?: webhook.hubUrl,
         curlExample = data["curl_example"].string,
-        title = if (rotate) "Token 已轮换" else "Webhook 已更新",
+        titleKey = if (rotate) "android.webhooks.rotated" else "android.webhooks.saved",
     )
 }
 suspend fun SummonStore.testRoomWebhook(roomId: String, webhookId: String): SummonJson =

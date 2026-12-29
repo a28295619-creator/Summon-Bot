@@ -22,6 +22,7 @@ import { RunJobFactory } from './run-job.mjs';
 import { RunLauncher } from './run-launch.mjs';
 import { RunRecovery } from './run-recovery.mjs';
 import { InputReceipts, SessionInputs } from './session-input.mjs';
+import { generateUiPack } from './ui-pack-generator.mjs';
 import { inspectVisual } from './visual-inspector.mjs';
 
 export class BotRuntime {
@@ -122,6 +123,10 @@ export class BotRuntime {
 
   inspectVisual(args, context) {
     return inspectVisual(this, args, context);
+  }
+
+  generateUiPack(args, context, record, commitPack) {
+    return generateUiPack(this, args, context, record, commitPack);
   }
   get tensionSupervisor() { return this.workers.tensionSupervisor; }
   get quotaAdvisor() { return this.workers.quotaAdvisor; }
@@ -364,6 +369,10 @@ export class BotRuntime {
 
   conversationLiveProgress(conversationId) {
     return this.presence.conversationLiveProgress(conversationId);
+  }
+
+  conversationLiveUiHint(conversationId) {
+    return this.presence.conversationActivities.get(conversationId)?.ui_hint;
   }
 
   roomActivities(roomId, sessions) {

@@ -75,8 +75,15 @@ struct SummonOpenPrompt: Codable, Identifiable, Equatable, Sendable {
     var task_id: String?
     var sender_id: String?
     var sender_name: String?
+    var ui_hint: SummonJSONValue? = nil
 
     var id: String { message_id }
+
+    var reinviteName: String? {
+        guard kind == "confirm", let hint = ui_hint, hint["kind"].string == "reinvite",
+              let name = hint["name"].string, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return name
+    }
 }
 
 struct SummonRoomWorkWakeup: Codable, Identifiable, Equatable, Sendable {
@@ -100,6 +107,7 @@ struct SummonRoomWorkSummary: Codable, Equatable, Sendable {
     var started_at: Double?
     var silent_ms: Double?
     var rail_pct: Double?
+    var ui_hint: SummonJSONValue? = nil
 
     var isVisible: Bool { visible == true }
     var isLive: Bool { live == true }

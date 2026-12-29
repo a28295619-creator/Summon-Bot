@@ -1,3 +1,4 @@
+import { t as tr } from './app/i18n.js';
 (() => {
   'use strict';
 
@@ -66,7 +67,7 @@
     const key = parts.pop();
     let parent = target;
     for (const part of parts) {
-      if (!object(parent[part])) throw new Error('同步字段的父对象不存在');
+      if (!object(parent[part])) throw new Error(tr('web.storage.missing_sync_field_parent'));
       parent[part] = { ...parent[part] };
       parent = parent[part];
     }
@@ -74,18 +75,18 @@
   }
 
   function applyCollection(current, change) {
-    if (!collectionValid(current) || !collectionValid(change.upserts) || !Array.isArray(change.removed) || change.removed.some(id => !validId(id)) || new Set(change.removed).size !== change.removed.length) throw new Error('无效的同步集合');
+    if (!collectionValid(current) || !collectionValid(change.upserts) || !Array.isArray(change.removed) || change.removed.some(id => !validId(id)) || new Set(change.removed).size !== change.removed.length) throw new Error(tr('web.storage.invalid_sync_collection'));
     if (!change.upserts.length && !change.removed.length && !own(change, 'order')) return current;
     const records = new Map(current.map(item => [item.id, item]));
     const removed = new Set(change.removed);
-    if (change.upserts.some(item => removed.has(item.id))) throw new Error('同步记录同时被删除和修改');
+    if (change.upserts.some(item => removed.has(item.id))) throw new Error(tr('web.storage.record_both_deleted_and_modified'));
     const idsChanged = removed.size > 0 || change.upserts.some(item => !records.has(item.id));
-    if (idsChanged && !own(change, 'order')) throw new Error('同步记录变化后缺少完整顺序');
+    if (idsChanged && !own(change, 'order')) throw new Error(tr('web.storage.missing_order_after_sync_changes'));
     for (const id of removed) records.delete(id);
     for (const item of change.upserts) records.set(item.id, item);
     let items = [...records.values()];
     if (own(change, 'order')) {
-      if (!Array.isArray(change.order) || change.order.length !== records.size || new Set(change.order).size !== records.size || change.order.some(id => !validId(id) || !records.has(id))) throw new Error('无效的同步顺序');
+      if (!Array.isArray(change.order) || change.order.length !== records.size || new Set(change.order).size !== records.size || change.order.some(id => !validId(id) || !records.has(id))) throw new Error(tr('web.storage.invalid_sync_order'));
       items = change.order.map(id => records.get(id));
     }
     return items;
@@ -95,11 +96,11 @@
     const updated = new Map();
     for (const item of change.updates || []) {
       const task = tasks.find(t => t.id === item.id);
-      if (!task || !object(item.values) || !object(item.lists) || !Array.isArray(item.removedKeys)) throw new Error('任务增量缺少基础记录');
+      if (!task || !object(item.values) || !object(item.lists) || !Array.isArray(item.removedKeys)) throw new Error(tr('web.storage.missing_base_task'));
       const next = { ...task, ...item.values };
       for (const key of item.removedKeys) delete next[key];
       for (const [key, delta] of Object.entries(item.lists)) {
-        if (!['steps', 'sessions', 'handoffs'].includes(key)) throw new Error('未知的任务集合');
+        if (!['steps', 'sessions', 'handoffs'].includes(key)) throw new Error(tr('web.storage.unknown_task_collection'));
         next[key] = applyCollection(task[key] || [], delta);
       }
       updated.set(item.id, next);
@@ -109,16 +110,16 @@
 
   function applySync(previous, response) {
     const sync = response?.sync, kind = kindOf(sync?.scope);
-    if (!object(response) || !object(sync) || sync.version !== 1 || !kind || !validId(sync.cursor) || typeof sync.reset !== 'boolean') throw new Error('无效的同步响应');
+    if (!object(response) || !object(sync) || sync.version !== 1 || !kind || !validId(sync.cursor) || typeof sync.reset !== 'boolean') throw new Error(tr('web.storage.invalid_sync_response'));
     if (sync.reset) {
-      if (!snapshotValid(response.snapshot, sync.scope)) throw new Error('无效的完整同步数据');
+      if (!snapshotValid(response.snapshot, sync.scope)) throw new Error(tr('web.storage.invalid_snapshot'));
       return response.snapshot;
     }
-    if (!snapshotValid(previous, sync.scope) || !object(response.patch)) throw new Error('缺少增量同步的完整基础数据');
-    if (own(response, 'historyEpoch') && (previous.historyEpoch ?? null) !== response.historyEpoch) throw new Error('历史已清空，需要重新读取完整数据');
+    if (!snapshotValid(previous, sync.scope) || !object(response.patch)) throw new Error(tr('web.storage.missing_base_snapshot'));
+    if (own(response, 'historyEpoch') && (previous.historyEpoch ?? null) !== response.historyEpoch) throw new Error(tr('web.storage.history_cleared_reload_all_data'));
     const patch = response.patch;
-    if (Object.keys(patch).some(key => !['values', 'collections'].includes(key) && !(kind === 'room' && key === 'taskPatches'))) throw new Error('未知的同步操作');
-    if (!object(patch.values) || !object(patch.collections)) throw new Error('无效的增量同步数据');
+    if (Object.keys(patch).some(key => !['values', 'collections'].includes(key) && !(kind === 'room' && key === 'taskPatches'))) throw new Error(tr('web.storage.unknown_sync_operation'));
+    if (!object(patch.values) || !object(patch.collections)) throw new Error(tr('web.storage.invalid_patch'));
 
     const valueEntries = Object.entries(patch.values);
     const collectionEntries = Object.entries(patch.collections);
@@ -132,11 +133,11 @@
     // Structural-sharing shallow clone: only replace touched fields/collections.
     const result = { ...previous };
     for (const [path, value] of valueEntries) {
-      if (!valuePaths[kind].includes(path)) throw new Error('未知的同步字段');
+      if (!valuePaths[kind].includes(path)) throw new Error(tr('web.storage.unknown_sync_field'));
       putPath(result, path, value);
     }
     for (const [path, change] of collectionEntries) {
-      if (!collectionPaths[kind].includes(path) || !object(change) || Object.keys(change).some(key => !['upserts', 'removed', 'order'].includes(key))) throw new Error('未知的同步集合');
+      if (!collectionPaths[kind].includes(path) || !object(change) || Object.keys(change).some(key => !['upserts', 'removed', 'order'].includes(key))) throw new Error(tr('web.storage.unknown_sync_collection'));
       const current = getPath(result, path) ?? [];
       putPath(result, path, applyCollection(current, change));
     }
@@ -145,7 +146,7 @@
       for (const change of taskPatches) nextTasks = applyTaskChanges(nextTasks, change);
       result.tasks = nextTasks;
     }
-    if (!snapshotValid(result, sync.scope)) throw new Error('增量同步结果不完整');
+    if (!snapshotValid(result, sync.scope)) throw new Error(tr('web.storage.incomplete_sync_result'));
     return result;
   }
 
@@ -190,13 +191,13 @@
     return new Promise((resolve, reject) => {
       let tx;
       const finish = error => { clearTimeout(timer); error ? reject(error) : resolve(); };
-      const timer = setTimeout(() => { try { tx?.abort(); } catch {} finish(new Error('清除历史缓存超时')); }, 2500);
+      const timer = setTimeout(() => { try { tx?.abort(); } catch {} finish(new Error(tr('web.storage.history_cache_clear_timed_out'))); }, 2500);
       try {
         tx = db.transaction(['state', 'rooms', 'session'], 'readwrite');
         for (const name of ['state', 'rooms', 'session']) tx.objectStore(name).clear();
         tx.objectStore('session').put(record, 'current');
         tx.oncomplete = () => finish();
-        tx.onerror = tx.onabort = () => finish(tx.error || new Error('无法清除历史缓存'));
+        tx.onerror = tx.onabort = () => finish(tx.error || new Error(tr('web.storage.cant_clear_history_cache')));
       } catch (error) { finish(error); }
     });
   }
@@ -225,7 +226,7 @@
   }
 
   function recordError(error) {
-    storageStatus.error = String(error?.message || error || '浏览器本地存储不可用');
+    storageStatus.error = String(error?.message || error || tr('web.storage.browser_storage_unavailable'));
   }
   function unavailable(error) {
     recordError(error);
@@ -260,14 +261,14 @@
           database = db; storageStatus.persistent = true; storageStatus.error = null;
           // Free any duplicate full-snapshot copies held in fallback memory once IDB is ready.
           for (const k of [...memory.keys()]) if (k !== 'session:current') memory.delete(k);
-          db.onversionchange = () => unavailable('本地存储版本已更新');
-          db.onclose = () => { if (database === db) unavailable('本地存储连接已关闭'); };
+          db.onversionchange = () => unavailable(tr('web.storage.local_storage_updated'));
+          db.onclose = () => { if (database === db) unavailable(tr('web.storage.local_storage_closed')); };
         } else unavailable(error);
         resolve({ ...storageStatus });
       };
-      const timer = setTimeout(() => finish(null, '打开本地存储超时'), 1500);
+      const timer = setTimeout(() => finish(null, tr('web.storage.storage_open_timed_out')), 1500);
       try {
-        if (!window.indexedDB) { void finish(null, '浏览器未提供本地数据库'); }
+        if (!window.indexedDB) { void finish(null, tr('web.storage.no_local_database_in_browser')); }
         else {
           request = window.indexedDB.open(databaseName, 1);
           request.onupgradeneeded = () => {
@@ -275,8 +276,8 @@
             for (const store of ['state', 'rooms', 'session']) if (!db.objectStoreNames.contains(store)) db.createObjectStore(store);
           };
           request.onsuccess = () => void finish(request.result);
-          request.onerror = () => void finish(null, request.error || '无法打开本地存储');
-          request.onblocked = () => void finish(null, '本地存储正在被其他页面更新');
+          request.onerror = () => void finish(null, request.error || tr('web.storage.cant_open_local_storage'));
+          request.onblocked = () => void finish(null, tr('web.storage.another_page_is_updating_local_storage'));
         }
       } catch (error) { void finish(null, error); }
     }).finally(() => { opening = null; });
@@ -293,17 +294,17 @@
       };
       const timer = setTimeout(() => {
         try { tx?.abort(); } catch { /* Transaction may already have finished. */ }
-        finish(new Error('本地存储操作超时'));
+        finish(new Error(tr('web.storage.storage_operation_timed_out')));
       }, 2500);
       try {
         tx = database.transaction(store, writing ? 'readwrite' : 'readonly');
         const records = tx.objectStore(store);
         const request = !writing ? records.get(key) : value === undefined ? records.delete(key) : records.put(value, key);
         request.onsuccess = () => { result = request.result; };
-        request.onerror = () => finish(request.error || new Error('本地存储读写失败'));
+        request.onerror = () => finish(request.error || new Error(tr('web.storage.local_read_or_write_failed')));
         tx.oncomplete = () => finish();
-        tx.onerror = () => finish(tx.error || new Error('本地存储事务失败'));
-        tx.onabort = () => finish(tx.error || new Error('本地存储事务取消'));
+        tx.onerror = () => finish(tx.error || new Error(tr('web.storage.storage_transaction_failed')));
+        tx.onabort = () => finish(tx.error || new Error(tr('web.storage.storage_transaction_canceled')));
       } catch (error) { finish(error); }
     });
   }

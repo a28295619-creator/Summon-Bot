@@ -1,4 +1,4 @@
-import { replaceExactOnce } from './transform.mjs';
+import { replaceExactOnce, replaceSection } from './transform.mjs';
 
 const consumePendingCrossNodeJumpAndGuardIntervalLite = [
   '  await restoreCachedState();',
@@ -60,7 +60,7 @@ window.SummonLiteCommitSession = () => commitSession(clientSessionSnapshot, pers
       '  },',
       '  onActiveNodeAvailability: online => {',
       '    if (!online) {',
-      "      setProtocol(false, window.SummonHub.offlineNotice?.() || '工作电脑当前离线，正在等待恢复连接。草稿和待确认的发送已保留。');",
+      "      setProtocol(false, () => window.SummonHub.offlineNotice?.() || t('web.lite.offline'));",
       '      void persistClientSession();',
       '    } else {',
       '      void refresh(true);',
@@ -196,7 +196,7 @@ export function guardSync(code, label) {
       '      ui.protocolReady = false;',
       "      ui.protocolNotice = '';",
       '      ui.streamConnected = hub.state.sseConnected;',
-      "      showConnection(hub.offlineNotice?.() || '', { skipRender: true });",
+      "      showConnection(() => hub.offlineNotice?.() || '', { skipRender: true });",
       '      return false;',
       '    }',
     ].join('\n'),
@@ -206,27 +206,13 @@ export function guardSync(code, label) {
 // Unauthorized / session_changed handling & Lite protocol copy in app/client.js.
 export function scopeRequests(code, label) {
   let out = code;
-  out = replaceExactOnce(
-    out,
-    label,
-    'unauthorized-and-session-changed-reload',
-    [
-      '      if (response.status === 401 && currentNode()) {',
-      "        if (window.SummonHub?.state?.mode === 'hub') {",
-      "          window.SummonHub.openAuthOverlay({ mode: 'login', dismissible: false });",
-      "          throw new Error('请重新登录 Summon Bot 账号');",
-      '        }',
-      '        location.reload();',
-      "        throw new Error('请重新输入访问 Token');",
-      '      }',
-    ].join('\n'),
-    [
-      '      if (response.status === 401 && currentNode()) {',
-      '        void window.SummonHub?.handleUnauthorized?.();',
-      "        throw new Error('请重新登录 Summon Bot 账号');",
-      '      }',
-    ].join('\n'),
-  );
+  out = replaceSection(out, label, 'unauthorized-and-session-changed-reload',
+    '      if (response.status === 401 && currentNode()) {', '      if (sync) { deadline(',
+    `      if (response.status === 401 && currentNode()) {
+        void window.SummonHub?.handleUnauthorized?.();
+        throw new Error(t('web.client.relogin_account'));
+      }
+`);
   out = replaceExactOnce(
     out,
     label,
@@ -236,7 +222,7 @@ export function scopeRequests(code, label) {
       '      const code = data.code ?? data.error?.code;',
       "      if (response.status === 409 && code === 'session_changed') {",
       '        void window.SummonHub?.handleUnauthorized?.();',
-      "        throw Object.assign(new Error('账号会话已切换，正在重新加载'), { code, status: 409 });",
+      "        throw Object.assign(new Error(t('web.lite.session_changed')), { code, status: 409 });",
       '      }',
     ].join('\n'),
   );
@@ -251,8 +237,8 @@ export function scopeRequests(code, label) {
     out,
     label,
     'lite-protocol-mismatch-copy',
-    "  if (expected > protocolVersion) return '此页面需要更新。刷新页面后可继续操作，草稿会保留。';",
-    "  if (expected > protocolVersion) return '远端工作电脑协议版本较新，请升级 Summon Bot Lite 客户端。草稿会保留。';",
+    "  if (expected > protocolVersion) return t('web.client.protocol_page_outdated');",
+    "  if (expected > protocolVersion) return t('web.lite.protocol');",
   );
   return out;
 }
@@ -267,24 +253,16 @@ export function retainOfflineChat(code, label) {
     '  if (window.SummonHub?.state?.initialized && !window.SummonHub.onlineNodes().length) {',
     '  if (window.SummonHub?.state?.initialized && !window.SummonHub.activeNodeOnline?.() && !state.rooms.length) {',
   );
-  out = replaceExactOnce(
-    out,
-    label,
-    'draft-node-picker-with-pinned-offline-node',
-    [
-      '  const hubOnlineNodes = window.SummonHub?.onlineNodes?.() || [];',
-      '  const draftNodePicker = hubOnlineNodes.length > 1',
-      '    ? `<label class="draft-ws-pill has-value" style="gap:6px"><span>电脑：</span><select data-hub-select="active-node" aria-label="选择建群电脑" style="border:0;background:transparent;color:inherit;font:inherit;outline:none">${hubOnlineNodes.map(n => `<option value="${esc(n.id)}" ${n.id === window.SummonHub.state.activeNodeId ? \'selected\' : \'\'}>${esc(n.name)}${n.isLocal ? \'（本机）\' : \'\'}</option>`).join(\'\')}</select></label>`',
-      "    : '';",
-    ].join('\n'),
-    [
-      '  const hubOnlineNodes = window.SummonHub?.onlineNodes?.() || [];',
-      '  const pinnedNode = window.SummonHub?.activeNode?.() || null;',
-      '  const pickerNodes = pinnedNode && !pinnedNode.online && hubOnlineNodes.length >= 1 ? [pinnedNode, ...hubOnlineNodes] : hubOnlineNodes;',
-      '  const draftNodePicker = pickerNodes.length > 1',
-      '    ? `<label class="draft-ws-pill has-value" style="gap:6px"><span>电脑：</span><select data-hub-select="active-node" aria-label="选择建群电脑" style="border:0;background:transparent;color:inherit;font:inherit;outline:none">${pickerNodes.map(n => `<option value="${esc(n.id)}" ${n.id === window.SummonHub.state.activeNodeId ? \'selected\' : \'\'} ${!n.online ? \'disabled\' : \'\'}>${esc(n.name)}${!n.online ? \'（离线 · 等待恢复）\' : \'\'}</option>`).join(\'\')}</select></label>`',
-      "    : '';",
-    ].join('\n'),
-  );
+  out = replaceSection(out, label, 'draft-node-picker-with-pinned-offline-node',
+    '  const hubOnlineNodes = ', '  return (writableWorkspaces.length || draftNodePicker)', section => {
+      let picker = replaceExactOnce(section, label, 'pinned-node-list',
+        'const hubOnlineNodes = window.SummonHub?.onlineNodes?.() || [];',
+        `const online = window.SummonHub?.onlineNodes?.() || [];
+  const pinned = window.SummonHub?.activeNode?.();
+  const hubOnlineNodes = pinned && !pinned.online ? [pinned, ...online] : online;`);
+      picker = replaceExactOnce(picker, label, 'disable-pinned', 'value="${esc(n.id)}"', 'value="${esc(n.id)}" ${n.online ? "" : "disabled"}');
+      return replaceExactOnce(picker, label, 'offline-suffix', "n.isLocal ? esc(t('connection.local_suffix'))",
+        "!n.online ? ' · ' + esc(t('web.hub.offline_waiting_to_reconnect'))");
+    });
   return out;
 }

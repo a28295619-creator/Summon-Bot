@@ -1,10 +1,11 @@
 import { fail } from '../shared/validation.mjs';
 import { identity } from '../platform/contract.mjs';
+import { UI_PACK_RECORDS, normalizeUiPackMeta, resolveWorkstationAccountKey } from '../shared/ui-pack.mjs';
 import { enrichAttachmentMedia, references, rowMessage } from './message-data.mjs';
 
 // Opening a group never reuses an existing room's attachment grant.
 export class MessageAccess {
-  constructor({ store, attachments, messageRow, currentUserName, deletedName, platformFile, checkShare, commitShare = null }) {
+  constructor({ store, attachments, messageRow, currentUserName, deletedName, platformFile, checkShare, commitShare = null, dataRoot = null }) {
     this.store = store;
     this.attachments = attachments;
     this.messageRow = messageRow;
@@ -13,6 +14,7 @@ export class MessageAccess {
     this.platformFile = platformFile;
     this.checkShare = checkShare;
     this.commitShare = commitShare;
+    this.dataRoot = dataRoot;
     this.attachmentMessages = store.db.prepare(`
       SELECT DISTINCT json_extract(records.data,'$.roomId') AS roomId
       FROM records,json_each(records.data,'$.attachments') AS attachment
@@ -21,19 +23,45 @@ export class MessageAccess {
     `);
   }
 
-  project(row, userName = this.currentUserName()) {
+  #verifiedUiPack(message, file, stored, record) {
+    if (!record || !record.account_key || !message.id || !message.roomId || message.detachedFromMessageId ||
+        record.message_id !== message.id || record.room_id !== message.roomId ||
+        record.call_id !== message.callId || record.bot_id !== message.senderId ||
+        !file.id || file.unavailable || record.file_id !== file.id || stored.id !== file.id ||
+        !Number.isSafeInteger(file.revision) || file.revision < 1 ||
+        record.revision !== file.revision || stored.revision !== file.revision ||
+        stored.space?.kind !== 'room' || stored.space.id !== message.roomId ||
+        stored.attachment_id || stored.path !== record.path) return null;
+    const root = typeof this.dataRoot === 'function' ? this.dataRoot() : this.dataRoot;
+    if (record.account_key !== resolveWorkstationAccountKey(root)) return null;
+    return normalizeUiPackMeta(record.ui_pack);
+  }
+
+  project(row, userName = this.currentUserName(), checkAvailability = true) {
     const message = rowMessage(row, userName);
     if (!message) return null;
-    if (!message.senderName && message.senderId && message.senderId !== 'user' && message.senderId !== 'system') {
+    if (checkAvailability && !message.senderName && message.senderId && message.senderId !== 'user' && message.senderId !== 'system') {
       const live = this.store.get('platform-bots', message.senderId);
       message.senderName = live?.name || this.deletedName(message.senderId) || null;
     }
     message.attachments = message.attachments.map(file => {
       if (!file.url) return file;
       if (file.url.startsWith('/api/files/')) {
+        const record = this.store.get(UI_PACK_RECORDS, file.id);
+        if (!record && !checkAvailability) return file;
         const stored = this.platformFile(file.id);
-        return stored ? file : { ...file, unavailable: true };
+        if (!stored) return { ...file, unavailable: true };
+        const verifiedPack = this.#verifiedUiPack(message, file, stored, record);
+        if (verifiedPack) {
+          return {
+            ...file,
+            url: `/api/files/${encodeURIComponent(file.id)}/download?revision=${file.revision}`,
+            ui_pack: verifiedPack,
+          };
+        }
+        return file;
       }
+      if (!checkAvailability) return file;
       const stored = this.attachments.find(file.id);
       return stored ? file : { ...file, unavailable: true };
     });

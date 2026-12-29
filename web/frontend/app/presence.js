@@ -820,6 +820,7 @@ export function readPendingVisibilityMap() {
 }
 
 function isChatSurfaceBlocked() {
+  if (ui.languagePreviewCovered) return true;
   if ($('.app-shell')?.inert) return true;
   if ($('#modal')?.open) return true;
   if ($('#lightbox:not([hidden])')) return true;

@@ -17,23 +17,33 @@ class SummonApiException(message: String, val status: Int? = null, val code: Str
     val interruptsProtocol: Boolean get() = status == 426 || status == 503 && code == "updating"
 
     companion object {
-        val invalidURL = SummonApiException("请输入完整的 Summon Bot 服务地址，例如 https://summon.example.com。")
-        val noConnection = SummonApiException("请先在设置中连接 Summon Bot 服务。")
-        val invalidResponse = SummonApiException("服务返回了无法读取的内容，请确认地址指向 Summon Bot 服务。")
-        val invalidReceipt = SummonApiException("消息尚未确认送达，请手动重试确认。")
-        val attachmentTooLarge = SummonApiException("附件不能超过 20 MB。")
-        val tooManyAttachments = SummonApiException("每条消息最多附加 8 个文件。")
-        val missingAttachment = SummonApiException("本机暂存的附件已不可用。")
+        val invalidURL get() = SummonApiException(tr("mobile.error.invalid_url"))
+        val noConnection get() = SummonApiException(tr("mobile.error.no_connection"))
+        val invalidResponse get() = SummonApiException(tr("mobile.error.invalid_response"))
+        val invalidReceipt get() = SummonApiException(tr("mobile.error.invalid_receipt"))
+        val attachmentTooLarge get() = SummonApiException(tr("mobile.error.attachment_too_large"))
+        val tooManyAttachments get() = SummonApiException(tr("mobile.error.too_many_attachments"))
+        val missingAttachment get() = SummonApiException(tr("mobile.error.missing_staged_attachment"))
 
         fun http(status: Int, message: String, code: String? = null): SummonApiException =
             SummonApiException(when {
-                status in 300..399 -> "服务返回重定向，请在设置中填写最终服务地址。"
-                message.isEmpty() -> "请求失败（$status）"
+                status in 300..399 -> tr("mobile.error.redirect_not_allowed")
+                message.isEmpty() -> tr("mobile.error.http_status", "status" to status.toString())
                 else -> message
             }, status, code)
 
-        fun fromResponse(status: Int, error: SummonJson?): SummonApiException =
-            http(status, error?.get("error")?.stringValue.orEmpty(), error?.get("code")?.string)
+        fun fromResponse(status: Int, error: SummonJson?): SummonApiException {
+            val detail = error?.get("error")?.stringValue.orEmpty()
+            val code = error?.get("code")?.string
+            val text = when {
+                status == 401 && code == "unauthorized" -> tr("error.unauthorized")
+                status == 403 -> tr("error.forbidden")
+                status == 404 -> tr("error.not_found")
+                detail.isNotBlank() -> tr("error.generic_with_detail", "detail" to detail)
+                else -> tr("mobile.error.http_status", "status" to status.toString())
+            }
+            return http(status, text, code)
+        }
     }
 }
 
@@ -165,7 +175,7 @@ class SummonApiClient(val baseURL: URI, private val token: String, val nodeID: S
             }
             val root = File(context.cacheDir, "SummonDownloads/${UUID.randomUUID()}").apply { mkdirs() }
             val safe = name.replace(Regex("""[/\\]"""), "_").replace(Regex("""[\u0000-\u001F]"""), "")
-            val fileName = if (safe.isEmpty() || safe == "." || safe == "..") "附件" else safe
+            val fileName = if (safe.isEmpty() || safe == "." || safe == "..") "attachment" else safe
             val file = File(root, fileName)
             response.body?.byteStream()?.use { input -> file.outputStream().use { input.copyTo(it) } }
                 ?: throw SummonApiException.invalidResponse
@@ -367,7 +377,7 @@ object SummonKeystore {
     fun save(context: Context, token: String, endpoint: String) {
         val editor = prefs(context).edit()
         if (token.isEmpty()) editor.remove(endpoint) else editor.putString(endpoint, token)
-        if (!editor.commit()) throw SummonApiException("无法保存连接凭据，请在设备解锁后重试。")
+        if (!editor.commit()) throw SummonApiException(tr("mobile.error.keychain_save"))
     }
 
     private fun prefs(context: Context) = EncryptedSharedPreferences.create(
@@ -389,5 +399,5 @@ fun displayName(context: Context, uri: Uri): String {
             if (index >= 0) cursor.getString(index)?.takeIf { it.isNotBlank() }?.let { return it }
         }
     }
-    return uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { null } ?: "附件"
+    return uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { null } ?: "attachment"
 }

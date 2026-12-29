@@ -161,6 +161,10 @@
 
   async function closeDialog(dialog) {
     if (!dialog.open) return;
+    if (dialog.classList.contains('lang-preview-modal')) {
+      if (window.SummonI18n?.languageCommitLocked()) { dialog.style.transform = ''; return; }
+      window.SummonLanguageUI?.cancelLanguagePreview({ closeDialog: false });
+    }
     const old = dialogRuns.get(dialog); old?.animation?.cancel(); dialog.classList.remove('motion-opening'); dialog.classList.add('motion-closing');
     const start = getComputedStyle(dialog).transform;
     dialog.style.transform = '';

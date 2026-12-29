@@ -15,3 +15,16 @@ export function replaceExactOnce(content, fileLabel, stepLabel, target, replacem
   }
   return content.slice(0, firstIdx) + normReplacement + content.slice(firstIdx + normTarget.length);
 }
+
+// Keep localized labels out of build anchors. Both boundaries are source
+// structure, and replaceExactOnce still guards against ambiguous edits.
+export function replaceSection(code, label, step, start, end, replacement) {
+  const first = code.indexOf(start);
+  const last = code.indexOf(end, first + start.length);
+  if (first < 0 || last < 0 || first !== code.lastIndexOf(start)) {
+    throw new Error(`[lite-frontend-build] Invalid section in ${label} (${step})`);
+  }
+  const section = code.slice(first, last);
+  const next = typeof replacement === 'function' ? replacement(section) : replacement;
+  return replaceExactOnce(code, label, step, section, next);
+}

@@ -1,7 +1,10 @@
 package org.lin0.relay
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -56,10 +59,11 @@ internal fun ChatRoomContext.RoomSpeedSheet(onDismiss: () -> Unit) {
 
     val chatSupported = ready && chat?.supported == true
     val chatOn = chatSupported && chat?.enabled == true
+    val chatReason = chat?.displayReason()
     val chatSubtitle = when {
-        !ready && loading -> "正在读取…"
-        !chatSupported -> chat?.reason?.takeIf { it.isNotBlank() } ?: "当前模型不支持加速"
-        !chatOn && chat?.paused == true && !chat.reason.isNullOrBlank() -> chat.reason
+        !ready && loading -> tr("common.loading")
+        !chatSupported -> chatReason?.takeIf { it.isNotBlank() } ?: tr("mobile.protect.speed.unsupported_model")
+        !chatOn && chat?.paused == true && !chatReason.isNullOrBlank() -> chatReason
         else -> chat?.modelId?.takeIf { it.isNotBlank() }
     }
 
@@ -82,13 +86,13 @@ internal fun ChatRoomContext.RoomSpeedSheet(onDismiss: () -> Unit) {
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    "加速设置",
+                    tr("protect.billing.speed.title"),
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                 )
                 IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
                     Icon(
                         Icons.Filled.Close,
-                        contentDescription = "关闭",
+                        contentDescription = tr("protect.billing.speed.close"),
                         tint = palette.textSecondary,
                         modifier = Modifier.size(18.dp),
                     )
@@ -103,7 +107,7 @@ internal fun ChatRoomContext.RoomSpeedSheet(onDismiss: () -> Unit) {
             ) {
                 Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                     SpeedSwitchRow(
-                        title = "聊天",
+                        title = tr("protect.billing.speed.target_chat"),
                         subtitle = chatSubtitle,
                         paidBadge = chatSupported && chat?.requiresExplicitCostAuth == true,
                         checked = chatOn,
@@ -120,8 +124,8 @@ internal fun ChatRoomContext.RoomSpeedSheet(onDismiss: () -> Unit) {
                     when {
                         !ready && loading -> {
                             SpeedSwitchRow(
-                                title = "工作引擎",
-                                subtitle = "正在读取…",
+                                title = tr("protect.billing.speed.target_engines"),
+                                subtitle = tr("common.loading"),
                                 paidBadge = false,
                                 checked = false,
                                 enabled = false,
@@ -130,7 +134,7 @@ internal fun ChatRoomContext.RoomSpeedSheet(onDismiss: () -> Unit) {
                         }
                         engines.isNotEmpty() -> {
                             Text(
-                                "工作引擎",
+                                tr("protect.billing.speed.target_engines"),
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                 color = palette.textSecondary,
                                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 2.dp),
@@ -138,9 +142,10 @@ internal fun ChatRoomContext.RoomSpeedSheet(onDismiss: () -> Unit) {
                             engines.forEachIndexed { index, eng ->
                                 val engSupported = eng.supported
                                 val engOn = engSupported && eng.enabled
+                                val engReason = eng.displayReason()
                                 val engSub = when {
-                                    !engSupported -> eng.reason?.takeIf { it.isNotBlank() } ?: "当前不支持加速"
-                                    !engOn && eng.paused && !eng.reason.isNullOrBlank() -> eng.reason
+                                    !engSupported -> engReason?.takeIf { it.isNotBlank() } ?: tr("mobile.work.speed_unsupported_short")
+                                    !engOn && eng.paused && !engReason.isNullOrBlank() -> engReason
                                     else -> eng.modelId?.takeIf { it.isNotBlank() }
                                 }
                                 SpeedSwitchRow(
@@ -168,8 +173,8 @@ internal fun ChatRoomContext.RoomSpeedSheet(onDismiss: () -> Unit) {
                         }
                         else -> {
                             SpeedSwitchRow(
-                                title = "工作引擎",
-                                subtitle = "暂无可设置加速的工作引擎",
+                                title = tr("protect.billing.speed.target_engines"),
+                                subtitle = tr("mobile.protect.speed.no_engines"),
                                 paidBadge = false,
                                 checked = false,
                                 enabled = false,
@@ -203,6 +208,9 @@ private fun ChatRoomContext.SpeedSwitchRow(
     enabled: Boolean,
     onToggle: () -> Unit,
 ) {
+    val badge = if (paidBadge) tr("protect.billing.speed.paid_badge") else null
+    val notice = if (paidBadge && !checked) tr("protect.billing.speed.cost_notice") else null
+    val spoken = listOfNotNull(title, badge, subtitle, notice).joinToString(" · ")
     val switchColors = SwitchDefaults.colors(
         checkedThumbColor = if (palette.isDark) Color(0xFF191B22) else Color.White,
         checkedTrackColor = palette.warn,
@@ -215,20 +223,15 @@ private fun ChatRoomContext.SpeedSwitchRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .then(
-                if (enabled) {
-                    Modifier.clickable(role = Role.Switch, onClick = onToggle)
-                } else {
-                    Modifier
-                }
-            )
+            .toggleable(checked, enabled = enabled, role = Role.Switch) { onToggle() }
+            .semantics { contentDescription = spoken }
             .alpha(if (enabled) 1f else 0.48f)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Column(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).clearAndSetSemantics {},
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Row(
@@ -241,13 +244,13 @@ private fun ChatRoomContext.SpeedSwitchRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (paidBadge) {
+                if (badge != null) {
                     Surface(
                         shape = CircleShape,
                         color = palette.warn.copy(alpha = 0.16f),
                     ) {
                         Text(
-                            "另行计费",
+                            badge,
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                             color = palette.warn,
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
@@ -260,9 +263,10 @@ private fun ChatRoomContext.SpeedSwitchRow(
                     subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
+            }
+            if (notice != null) {
+                Text(notice, style = MaterialTheme.typography.bodySmall, color = palette.warn)
             }
         }
         Switch(

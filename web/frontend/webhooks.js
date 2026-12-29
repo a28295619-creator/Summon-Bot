@@ -1,4 +1,11 @@
+import { t as tr, translatedHtml as th } from './app/i18n.js';
 'use strict';
+
+const lite = Boolean(window.SummonLite?.isLite);
+const localRoute = path => lite ? path : location.origin + path;
+document.addEventListener('click', event => {
+  if (event.target.matches?.('.webhook-created-box [readonly]')) event.target.select();
+});
 
 globalThis.SummonWebhooks = function createWebhookControls({
   roomPath, roomById, isArchivedRoom, botById, nameOf, field, selectField, esc, formatTime,
@@ -7,24 +14,24 @@ globalThis.SummonWebhooks = function createWebhookControls({
 
   function preferredUrl(item) {
     if (item?.hub_url) return item.hub_url;
-    if (item?.short_path) return `${location.origin}${item.short_path}`;
-    if (item?.ingest_path) return `${location.origin}${item.ingest_path}`;
+    if (item?.short_path) return localRoute(item.short_path);
+    if (item?.ingest_path) return localRoute(item.ingest_path);
     return '';
   }
 
   function openToken(openModal, res, title) {
     const hook = res?.webhook || {};
-    const primaryUrl = res?.hub_url || preferredUrl(hook) || `${location.origin}${res?.ingest_path || ''}`;
-    const localUrl = res?.ingest_path ? `${location.origin}${res.ingest_path}` : '';
-    const curlExample = res?.curl_example || `curl -X POST "${primaryUrl}" -H "Content-Type: application/json" -H "X-Webhook-Token: ${res.token}" -H "X-Idempotency-Key: evt-001" -d '{"title":"测试通知","body":"已接入 Summon Bot"}'`;
-    const urlLabel = res?.hub_url ? '公网中枢短链（推荐 · 离线自动补推）' : '入站短链地址（绑定云端中枢后自动获得公网短链）';
+    const primaryUrl = res?.hub_url || preferredUrl(hook) || localRoute(res?.ingest_path || '');
+    const localUrl = !lite && res?.ingest_path ? `${location.origin}${res.ingest_path}` : '';
+    const curlExample = ((!lite || res?.hub_url) && res?.curl_example) || `curl -X POST "${primaryUrl}" -H "Content-Type: application/json" -H "X-Webhook-Token: ${res.token}" -H "X-Idempotency-Key: evt-001" -d '{"title":"Test","body":"Summon Bot"}'`;
+    const urlLabel = res?.hub_url ? tr('web.hooks.hub_short_url_recommended_queued_while') : tr('web.hooks.inbound_url_link_the_hub_to');
     openModal(title, hook.name || '', `
       <div class="webhook-created-box">
-        <label class="form-field"><span>${urlLabel}</span><input type="text" readonly value="${esc(primaryUrl)}" onclick="this.select()"></label>
-        <label class="form-field"><span>独立 Token（支持 X-Webhook-Token / Bearer / ?token=）</span><input type="text" readonly value="${esc(res.token)}" onclick="this.select()"></label>
-        <label class="form-field"><span>调用示例（兼容 JSON 与纯文本）</span><textarea rows="4" readonly onclick="this.select()">${esc(curlExample)}</textarea></label>
-        ${res?.hub_url && localUrl ? `<label class="form-field"><span>本机直连地址（可选）</span><input type="text" readonly value="${esc(localUrl)}" onclick="this.select()"></label>` : ''}
-      </div>`, async () => {}, '我已保存');
+        <label class="form-field"><span>${urlLabel}</span><input type="text" readonly value="${esc(primaryUrl)}"></label>
+        <label class="form-field"><span>${th('web.hooks.token_x_webhook_token_bearer_token')}</span><input type="text" readonly value="${esc(res.token)}"></label>
+        <label class="form-field"><span>${th('web.hooks.request_example_json_or_text')}</span><textarea rows="4" readonly>${esc(curlExample)}</textarea></label>
+        ${res?.hub_url && localUrl ? `<label class="form-field"><span>${th('web.hooks.local_url_optional')}</span><input type="text" readonly value="${esc(localUrl)}"></label>` : ''}
+      </div>`, async () => {}, tr('web.hooks.i_saved_it'));
   }
 
   function formHtml(room, initial = {}) {
@@ -32,25 +39,25 @@ globalThis.SummonWebhooks = function createWebhookControls({
     const modeVal = initial.mode || 'notify';
     const botVal = Object.hasOwn(initial, 'bot_id') ? (initial.bot_id || '') : (room.lead_bot_id || '');
     const pushChecked = initial.push_apns !== false ? ' checked' : '';
-    const modeField = selectField('入站模式', 'mode', [
-      { value: 'notify', label: '静默通知（notify · 直入群并推送手机，不唤醒 Bot）' },
-      { value: 'event', label: 'AI 事件（event · 私密投递给指定 Bot 提炼后发群）' },
+    const modeField = selectField(tr('web.hooks.inbound_mode'), 'mode', [
+      { value: 'notify', label: tr('web.hooks.silent_notification_notify_group_and_mobile') },
+      { value: 'event', label: tr('web.hooks.ai_event_event_selected_bot_privately') },
     ], modeVal);
-    const botField = selectField('归属 / 处理 Bot', 'bot_id', [
-      { value: '', label: '默认（notify 用系统名义，event 用群主控）' },
+    const botField = selectField(tr('web.hooks.owner_processing_bot'), 'bot_id', [
+      { value: '', label: tr('web.hooks.default_system_for_notify_group_lead') },
       ...botOptions,
     ], botVal);
-    const pushField = `<label class="form-field member-choice"><input type="checkbox" name="push_apns"${pushChecked}><span>静默通知同时触发手机 APNs 推送</span></label>`;
-    const hintField = `<label class="form-field"><span>AI 处理说明（仅 event 模式生效，可选）</span><textarea name="instructions" rows="3" maxlength="1000" placeholder="例如：把 TeslaMate 行程 JSON 总结成自然口语发到群里，重点提起终点、耗时和续航达成率">${esc(initial.instructions || '')}</textarea></label>`;
-    return field('名称', 'name', initial.name || '', { required: true, placeholder: '例如：TeslaMate 行程入站 / CI 构建通知' }) + modeField + botField + pushField + hintField;
+    const pushField = `<label class="form-field member-choice"><input type="checkbox" name="push_apns"${pushChecked}><span>${th('web.hooks.also_send_silent_notifications_via_apns')}</span></label>`;
+    const hintField = `<label class="form-field"><span>${th('web.hooks.ai_instructions_event_only_optional')}</span><textarea name="instructions" rows="3" maxlength="1000" placeholder="${th('web.hooks.e_g_summarize_teslamate_trip_json')}">${esc(initial.instructions || '')}</textarea></label>`;
+    return field(tr('web.model.name'), 'name', initial.name || '', { required: true, placeholder: tr('web.hooks.e_g_teslamate_trips_ci_builds') }) + modeField + botField + pushField + hintField;
   }
 
   function openEditor(roomId, item, { openModal, api, toast, loadCurrent, render }) {
     const room = roomById(roomId);
     if (!room || isArchivedRoom(room)) return;
     const meta = item ? `<div class="webhook-edit-meta">
-      <div class="webhook-url-line"><span>短链地址</span><code>${esc(preferredUrl(item))}</code></div>
-      <div class="webhook-url-line"><span>Token 预览</span><code>${esc(item.token_preview || 'whk_****')}</code></div>
+      <div class="webhook-url-line"><span>${th('web.hooks.short_url')}</span><code>${esc(preferredUrl(item))}</code></div>
+      <div class="webhook-url-line"><span>${th('web.hooks.token_preview')}</span><code>${esc(item.token_preview || 'whk_****')}</code></div>
     </div>` : '';
     const save = async data => {
       const payload = {
@@ -63,20 +70,20 @@ globalThis.SummonWebhooks = function createWebhookControls({
       const res = item
         ? await api(hookPath(room.id, item.id), 'PATCH', payload)
         : await api(`${roomPath(room.id)}/webhooks`, 'POST', payload);
-      if (item) toast('已保存 Webhook 配置');
+      if (item) toast(tr('web.hooks.webhook_settings_saved'));
       await loadCurrent();
       render();
-      if (!item && res?.token) setTimeout(() => openToken(openModal, res, 'Webhook 已创建（Token 仅显示一次）'), 60);
+      if (!item && res?.token) setTimeout(() => openToken(openModal, res, tr('web.hooks.webhook_created_token_shown_once')), 60);
     };
-    openModal(item ? '编辑入站 Webhook' : '新建入站 Webhook', item ? item.name : room.name,
-      meta + formHtml(room, item), save, item ? '保存修改' : '创建 Webhook');
+    openModal(item ? tr('web.hooks.edit_inbound_webhook') : tr('web.hooks.new_inbound_webhook'), item ? item.name : room.name,
+      meta + formHtml(room, item), save, item ? tr('web.model.save_changes') : tr('web.hooks.create_webhook'));
   }
 
   async function openLogs(roomId, item, { api, openModal }) {
     const res = await api(`${hookPath(roomId, item.id)}/logs?limit=20`);
     const logs = Array.isArray(res?.items) ? res.items : [];
-    const sourceLabel = src => ({ hub: '中枢直达', hub_replay: '中枢补推', local: '本机直连', test: '测试' }[src] || src || '本机');
-    const statusLabel = row => row.status === 'ok' ? '成功' : row.status === 'deduplicated' ? '已去重' : `失败（${row.error_code || row.http_status || 'error'}）`;
+    const sourceLabel = src => ({ hub: tr('web.hooks.direct_via_hub'), hub_replay: tr('web.hooks.hub_replay'), local: tr('web.hub.direct_local_connection'), test: tr('web.hooks.test') }[src] || src || tr('web.hooks.local'));
+    const statusLabel = row => row.status === 'ok' ? tr('web.hooks.succeeded') : row.status === 'deduplicated' ? tr('web.hooks.duplicate_skipped') : tr('web.hooks.failed', { value: row.error_code || row.http_status || 'error' });
     const rowsHtml = logs.length
       ? `<div class="webhook-logs-list">${logs.map(row => `<div class="webhook-log-item is-${esc(row.status || 'ok')}">
           <div class="webhook-log-head">
@@ -84,49 +91,53 @@ globalThis.SummonWebhooks = function createWebhookControls({
             <strong class="webhook-log-status">${esc(statusLabel(row))}</strong>
             <span class="webhook-log-time">${esc(formatTime(row.at, true))}</span>
           </div>
-          ${row.queued_at ? `<div class="webhook-log-sub">离线暂存于 ${esc(formatTime(row.queued_at, true))}，上线后自动补推</div>` : ''}
+          ${row.queued_at ? `<div class="webhook-log-sub">${th('web.hooks.queued_offline_at_will_resend_on', { value: formatTime(row.queued_at, true) })}</div>` : ''}
           ${row.error_message ? `<div class="webhook-log-err">${esc(row.error_message)}</div>` : ''}
           ${row.preview ? `<code class="webhook-log-preview">${esc(row.preview)}</code>` : ''}
         </div>`).join('')}</div>`
-      : '<p class="panel-empty">暂无触发记录</p>';
-    openModal('最近触发记录', `${item.name} · ${item.short_id || ''}`, rowsHtml, async () => {}, '关闭');
+      : '<p class="panel-empty">' + th('web.hooks.no_triggers_yet') + '</p>';
+    openModal(tr('web.hooks.recent_triggers'), `${item.name} · ${item.short_id || ''}`, rowsHtml, async () => {}, tr('common.close'));
   }
 
   function rotateToken(roomId, { id, name }, { openModal, api, loadCurrent, render }) {
-    openModal('轮换 Webhook Token', name, '<p>轮换后旧 Token 将立即失效（中枢路由同步更新），新 Token 仅显示一次。</p>', async () => {
+    openModal(tr('protect.webhook.rotate.title'), name, '<p>' + th('protect.webhook.rotate.body') + '</p>', async () => {
       const res = await api(hookPath(roomId, id), 'PATCH', { rotate: true });
       await loadCurrent();
       render();
-      if (res?.token) setTimeout(() => openToken(openModal, res, 'Token 已轮换（仅显示一次）'), 60);
-    }, '确认轮换');
+      if (res?.token) setTimeout(() => openToken(openModal, res, tr('web.hooks.token_rotated_shown_once')), 60);
+    }, tr('protect.webhook.rotate.confirm'), {
+      cancelLabel: tr('protect.webhook.rotate.cancel'), danger: true, dialogAriaLabel: tr('protect.webhook.rotate.title'),
+    });
   }
 
   async function sendTest(roomId, item, { api, toast, loadCurrent, render }) {
     const res = await api(`${hookPath(roomId, item.id)}/test`, 'POST', {});
-    toast(res?.mode === 'event' ? '已发送测试事件，等待 Bot 处理' : '已发送测试通知到本群');
+    toast(res?.mode === 'event' ? tr('web.hooks.test_event_sent_waiting_for_bot') : tr('web.hooks.test_notification_sent_to_this_group'));
     await loadCurrent();
     return render();
   }
 
   async function toggle(roomId, item, { api, toast, loadCurrent, render }) {
     await api(hookPath(roomId, item.id), 'PATCH', { enabled: !item.enabled });
-    toast(item.enabled ? 'Webhook 已停用' : 'Webhook 已启用');
+    toast(item.enabled ? tr('web.hooks.webhook_disabled') : tr('web.hooks.webhook_enabled'));
     await loadCurrent();
     return render();
   }
 
   function remove(roomId, { id, name }, { openModal, api, toast, loadCurrent }) {
-    openModal('删除入站 Webhook', name, '<p>删除后该外部推送地址和独立 Token 将立即失效，中枢未补推的离线队列也将一并清理。</p>', async () => {
+    openModal(tr('protect.webhook.delete.title'), name, '<p>' + th('protect.webhook.delete.body') + '</p>', async () => {
       await api(hookPath(roomId, id), 'DELETE', {});
-      toast('已删除 Webhook');
+      toast(tr('web.hooks.webhook_deleted'));
       await loadCurrent();
-    }, '确认删除');
+    }, tr('protect.webhook.delete.confirm'), {
+      cancelLabel: tr('protect.webhook.delete.cancel'), danger: true, dialogAriaLabel: tr('protect.webhook.delete.title'),
+    });
   }
 
   async function copyUrl({ url, path }, { toast }) {
-    const fullUrl = url || (path ? `${location.origin}${path}` : '');
+    const fullUrl = url || (path ? localRoute(path) : '');
     if (!fullUrl) return;
-    try { await navigator.clipboard.writeText(fullUrl); toast('已复制钩子地址'); }
+    try { await navigator.clipboard.writeText(fullUrl); toast(tr('web.hooks.webhook_url_copied')); }
     catch { toast(fullUrl); }
   }
 
@@ -153,26 +164,26 @@ globalThis.SummonWebhooks = function createWebhookControls({
   function cards(roomId, items, { hub = false } = {}) {
     return (items || []).map(item => {
       const url = preferredUrl(item);
-      const mode = item.mode === 'event' ? 'AI 事件' : hub ? '通知卡' : '静默通知';
+      const mode = item.mode === 'event' ? tr('web.hooks.ai_event') : hub ? tr('web.hooks.notification_card') : tr('web.hooks.silent_notification');
       const owner = !hub && item.bot_id ? ` · ${esc(nameOf(item.bot_id))}` : '';
-      const last = !hub && item.last_triggered_at ? ` · 最近 ${esc(formatTime(item.last_triggered_at, true))}` : '';
+      const last = !hub && item.last_triggered_at ? ` ${th('web.hooks.last', { value: formatTime(item.last_triggered_at, true) })}` : '';
       const target = `data-room="${esc(roomId)}" data-id="${esc(item.id)}"`;
-      const copyLabel = hub ? '复制' : item.hub_url ? '复制短链' : '复制地址';
+      const copyLabel = hub ? tr('web.hub.copy') : item.hub_url ? tr('web.hooks.copy_short_url') : tr('web.hooks.copy_url');
       const controls = hub ? '' : `
-          <button type="button" class="text-button" data-action="webhook-logs" ${target}>记录</button>
-          <button type="button" class="text-button" data-action="edit-webhook" ${target}>编辑</button>
-          <button type="button" class="text-button" data-action="rotate-webhook-token" ${target}>换 Token</button>
-          <button type="button" class="text-button" data-action="toggle-webhook" ${target}>${item.enabled ? '停用' : '启用'}</button>`;
+          <button type="button" class="text-button" data-action="webhook-logs" ${target}>${th('web.hooks.history')}</button>
+          <button type="button" class="text-button" data-action="edit-webhook" ${target}>${th('web.vault.edit_detail')}</button>
+          <button type="button" class="text-button" data-action="rotate-webhook-token" ${target}>${th('protect.webhook.rotate.trigger')}</button>
+          <button type="button" class="text-button" data-action="toggle-webhook" ${target}>${item.enabled ? tr('web.model.disable') : tr('web.model.enable')}</button>`;
       return `<div class="wakeup-row webhook-card">
         <div class="wakeup-copy">
           <strong>${esc(item.name)} <span class="settings-pill">${mode}</span></strong>
-          <small>${item.enabled ? '已启用' : '已停用'}${owner} · 触发 ${item.trigger_count || 0} 次${last}</small>
+          <small>${item.enabled ? tr('web.hooks.enabled') : tr('web.model.inactive')}${owner} ${th('web.hooks.triggers', { value: item.trigger_count || 0 })}${last}</small>
           ${url ? `<code class="webhook-card-url">${esc(url)}</code>` : ''}
         </div>
         <div class="webhook-card-actions">
           <button type="button" class="text-button" data-action="copy-webhook-url" data-url="${esc(url)}" data-path="${esc(item.short_path || item.ingest_path)}">${copyLabel}</button>
-          <button type="button" class="text-button" data-action="test-webhook" ${target}>测试</button>${controls}
-          <button type="button" class="text-button danger-text" data-action="delete-webhook" ${target}>删除</button>
+          <button type="button" class="text-button" data-action="test-webhook" ${target}>${th('web.hooks.test')}</button>${controls}
+          <button type="button" class="text-button danger-text" data-action="delete-webhook" ${target}>${th('protect.webhook.delete.trigger')}</button>
         </div>
       </div>`;
     }).join('');

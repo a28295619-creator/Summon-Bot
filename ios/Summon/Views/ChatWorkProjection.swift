@@ -39,29 +39,32 @@ struct ChatWorkProjection {
 
     static let liveExecutionStatuses: Set<String> = ["opening", "running", "submitted", "waiting", "queued", "needs_input", "awaiting_input"]
 
-    private static func executionEngineLabel(_ exec: SummonJSONValue) -> String {
-        if exec["kind"].string == "conversation" { return "内部对话" }
+    private static func executionEngineLabel(_ exec: SummonJSONValue, i18n: SummonI18n = .active) -> String {
+        if exec["kind"].string == "conversation" { return i18n.t("mobile.work.internal_chat") }
         let engine = (exec["engine"].string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        return engine.isEmpty ? "执行" : engine
+        return engine.isEmpty ? i18n.t("mobile.work.execution_short") : engine
     }
 
     private func makeLiveExecItem(_ ex: SummonJSONValue, speeds: [SummonReference: WorkSpeed]) -> WorkLiveExecItem {
+        let i18n = SummonI18n.active
         let ref = SummonReference(ex["execution_ref"])
         let exID = ex["execution_ref"]["id"].string ?? ex["id"].string ?? UUID().uuidString
         let botID = ex["execution_actor"]["id"].string ?? ex["bot_id"].string
-        let eng = Self.executionEngineLabel(ex)
+        let eng = Self.executionEngineLabel(ex, i18n: i18n)
         let actorName = botID.map { store.name(for: $0) } ?? eng
         let status = ex["status"].stringValue
         let isWait = ["needs_input", "awaiting_input"].contains(status)
         let summaryText: String = {
             if isWait {
+                if let approval = ex.pendingApprovalText(i18n) { return approval }
                 if let r = ex["waiting_reason"].string, !r.isEmpty { return r }
                 if let q = ex["pending_requests"].array?.first?["question"].string, !q.isEmpty { return q }
-                return "等待输入"
+                return i18n.t("activity.waiting_input_short")
             }
+            if let progress = ex["ui_hint"].packProgress(i18n) { return progress }
             if let ws = ex["work_summary"].string?.trimmingCharacters(in: .whitespacesAndNewlines), !ws.isEmpty { return ws }
             if let lp = ex["live_progress"].string?.trimmingCharacters(in: .whitespacesAndNewlines), !lp.isEmpty { return lp }
-            return "\(eng) 运行中"
+            return i18n.t("mobile.work.engine_running", ["engine": eng])
         }()
         let isHeavy = ex["is_heavy"].bool ?? true
         let startedAtMs = SummonDate.parse(ex["created_at"].string).map { $0.timeIntervalSince1970 * 1000 }

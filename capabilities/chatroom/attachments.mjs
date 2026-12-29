@@ -136,6 +136,9 @@ export const MAX_ATTACHMENT_REQUEST_BYTES = Math.ceil(MAX_ATTACHMENT_BYTES / 3) 
 const validId = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
 const MESSAGE_ATTACHMENTS = 8;
+export function checkAttachmentCapacity(input = [], reserved = 0) {
+  if (!Array.isArray(input) || input.length + reserved > MESSAGE_ATTACHMENTS) fail(`每条消息最多附加 ${MESSAGE_ATTACHMENTS} 个文件`);
+}
 const openable = name => ['.html', '.htm', '.txt', '.md', '.csv', '.json'].includes(extname(name).toLowerCase());
 
 export function rasterType(bytes) {
@@ -327,7 +330,7 @@ export class AttachmentStore {
 
   resolve(input, resolveFile) {
     if (input === undefined) return [];
-    if (!Array.isArray(input) || input.length > MESSAGE_ATTACHMENTS) fail(`每条消息最多附加 ${MESSAGE_ATTACHMENTS} 个文件`);
+    checkAttachmentCapacity(input);
     const ids = new Set();
     return input.map(item => {
       if (!item || typeof item !== 'object' || Array.isArray(item)) fail('附件格式无效');

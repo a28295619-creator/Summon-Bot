@@ -3,6 +3,7 @@ import UIKit
 
 struct MessageRow: View {
     @Environment(SummonStore.self) private var store
+    @Environment(\.summonI18n) private var i18n
     let message: SummonMessage
     let roomID: String
     let previousID: String?
@@ -51,11 +52,11 @@ struct MessageRow: View {
         }
         .contextMenu {
             if let room = store.room(id: roomID), !room.isArchived, pending == nil || pending?.status == "sent" {
-                Button("回复", systemImage: "arrowshape.turn.up.left", action: onReply)
+                Button(i18n.t("chat.reply"), systemImage: "arrowshape.turn.up.left", action: onReply)
                 if store.protocolReady {
                     let ref = SummonReference(kind: "event", id: message.id)
                     let pinned = room.pins?.contains(ref) == true
-                    Button(pinned ? "取消置顶" : "置顶", systemImage: "pin") {
+                    Button(pinned ? i18n.t("room.unpin") : i18n.t("room.pinned"), systemImage: "pin") {
                         Task {
                             do { try await store.setPin(ref, in: room, remove: pinned); failure = nil }
                             catch { failure = error.localizedDescription }
@@ -64,7 +65,7 @@ struct MessageRow: View {
                 }
             }
             if !message.content.isEmpty {
-                Button("复制", systemImage: "doc.on.doc") { UIPasteboard.general.string = message.content }
+                Button(i18n.t("common.copy"), systemImage: "doc.on.doc") { UIPasteboard.general.string = message.content }
                 ShareLink(item: message.content)
             }
         }
@@ -97,7 +98,7 @@ struct MessageRow: View {
                     Capsule()
                         .fill(SummonTheme.ok)
                         .frame(width: 2.5)
-                    Text("\(store.name(for: quoted))：\(quoted.previewText)")
+                    Text("\(store.name(for: quoted))：\(quoted.previewText(using: i18n))")
                         .summonFont(.caption)
                         .lineLimit(3)
                         .foregroundStyle(.secondary)
@@ -107,7 +108,7 @@ struct MessageRow: View {
                 .padding(.vertical, 8)
                 .background(SummonTheme.quoteBackground, in: RoundedRectangle(cornerRadius: 12))
             } else {
-                Button("查看引用的消息") { reference = SummonReference(kind: "event", id: replyID) }.summonFont(.caption)
+                Button(i18n.t("mobile.chat.view_quoted_message")) { reference = SummonReference(kind: "event", id: replyID) }.summonFont(.caption)
             }
         }
     }
@@ -169,7 +170,9 @@ struct MessageRow: View {
                 mentionPill(for: topMentions[0])
             } else if !expandMentions {
                 let firstName = store.name(for: topMentions[0])
-                let label = isAllMembers ? "@全体成员（\(topMentions.count) 人）" : "@\(firstName) 等 \(topMentions.count) 人"
+                let label = isAllMembers
+                    ? i18n.t("mobile.chat.mention_all", ["count": "\(topMentions.count)"])
+                    : i18n.t("mobile.chat.mention_group", ["name": firstName, "count": "\(topMentions.count)"])
                 Button {
                     withAnimation(.easeInOut(duration: 0.18)) { expandMentions = true }
                 } label: {
@@ -208,7 +211,7 @@ struct MessageRow: View {
                         withAnimation(.easeInOut(duration: 0.18)) { expandMentions = false }
                     } label: {
                         HStack(spacing: 3) {
-                            Text("收起")
+                            Text(i18n.t("common.collapse"))
                                 .summonFont(.caption2, weight: .medium)
                             Image(systemName: "chevron.up")
                                 .font(.system(size: 8.5, weight: .semibold))
@@ -235,7 +238,10 @@ struct MessageRow: View {
         )
         VStack(alignment: .leading, spacing: 8) {
             if message.compact == true && message.prompt == nil {
-                let compactTitle = message.isOwn ? "画布 / 页面调整指令" : "\(store.name(for: message)) · 页面操作记录"
+                let compactTitle = message.isOwn
+                    ? i18n.t("mobile.chat.canvas_command_own")
+                    : i18n.t("mobile.chat.canvas_log_bot", ["name": store.name(for: message)])
+                let previewText = message.previewText(using: i18n)
                 Button {
                     withAnimation(.easeInOut(duration: 0.18)) { showCompactBody.toggle() }
                 } label: {
@@ -244,8 +250,8 @@ struct MessageRow: View {
                             .font(.system(size: 10, weight: .semibold))
                         Text(compactTitle)
                             .summonFont(.caption, weight: .semibold)
-                        if !showCompactBody, !message.previewText.isEmpty {
-                            Text("· \(message.previewText)")
+                        if !showCompactBody, !previewText.isEmpty {
+                            Text("· \(previewText)")
                                 .summonFont(.caption)
                                 .lineLimit(1)
                                 .truncationMode(.tail)
@@ -256,7 +262,9 @@ struct MessageRow: View {
                 }
                 .buttonStyle(.plain)
                 if showCompactBody {
-                    if !message.content.isEmpty {
+                    if let platformText = message.platformBody(i18n) {
+                        Text(verbatim: platformText).summonFont(.body)
+                    } else if !message.content.isEmpty {
                         MessageContentView(text: message.content, isOwn: message.isOwn, mentionTargets: allMentionTargets)
                             .equatable()
                     }
@@ -268,7 +276,9 @@ struct MessageRow: View {
                     }
                 }
             } else {
-                if !message.content.isEmpty {
+                if let platformText = message.platformBody(i18n) {
+                    Text(verbatim: platformText).summonFont(.body)
+                } else if !message.content.isEmpty {
                     MessageContentView(text: message.content, isOwn: message.isOwn, mentionTargets: allMentionTargets)
                         .equatable()
                 }
@@ -280,7 +290,7 @@ struct MessageRow: View {
                         HStack(spacing: 4) {
                             Image(systemName: showDetails ? "chevron.down" : "chevron.right")
                                 .font(.system(size: 10, weight: .semibold))
-                            Text(showDetails ? "收起技术明细" : "展开技术明细")
+                            Text(showDetails ? i18n.t("mobile.chat.details_collapse") : i18n.t("mobile.chat.details_expand"))
                                 .summonFont(.caption2)
                         }
                         .foregroundStyle(.secondary)
@@ -316,7 +326,7 @@ struct MessageRow: View {
                         Image(systemName: "checkmark")
                             .font(.system(size: 9, weight: .bold))
                             .foregroundStyle(SummonTheme.ok)
-                        Text(ack.label ?? "收到")
+                        Text(ack.label ?? i18n.t("mobile.chat.ack_received"))
                             .summonFont(.caption2, weight: .semibold)
                             .foregroundStyle(SummonTheme.ok)
                         Text(store.name(for: ack.botId))
@@ -341,7 +351,7 @@ struct MessageRow: View {
                     HStack(spacing: 4) {
                         Image(systemName: showHandoffs ? "chevron.down" : "chevron.right")
                             .font(.system(size: 10, weight: .semibold))
-                        Text("协作过程（\(attachedHandoffs.count) 条内部交接）")
+                        Text(i18n.t("mobile.chat.handoffs_count", ["count": "\(attachedHandoffs.count)"]))
                             .summonFont(.caption2)
                     }
                     .foregroundStyle(.secondary)
@@ -377,14 +387,14 @@ struct MessageRow: View {
     private func messageAttachments(hasBubbleContent: Bool) -> some View {
         Group {
             let mediaItems = ChatMediaItem.extract(from: message)
-            let fileAttachments = message.attachments.filter { !$0.isImage || $0.resolvedPreviewPath == nil }
+            let fileAttachments = message.attachments.filter { $0.uiPack != nil || !$0.isImage || $0.resolvedPreviewPath == nil }
             let nonImageRefs = message.references.filter { ref in
                 !(ref.kind == "workspace_file" && ref.filePath.map(SummonAttachment.isImageFileName) == true && ref.path != nil)
             }
             if !mediaItems.isEmpty {
                 ChatMediaGalleryView(items: mediaItems)
             }
-            ForEach(fileAttachments) { attachment in AttachmentRow(attachment: attachment) }
+            ForEach(fileAttachments) { attachment in AttachmentRow(attachment: attachment, message: message) }
             ForEach(nonImageRefs, id: \.self) { ref in
                 Button { reference = ref } label: {
                     Label(store.label(ref), systemImage: "link")
@@ -409,18 +419,18 @@ struct MessageRow: View {
                 SendingProgressBar()
             } else {
                 VStack(alignment: .trailing, spacing: 6) {
-                    Text(pending.error ?? "保存状态待确认").summonFont(.caption2).foregroundStyle(SummonTheme.warn)
+                    Text(pending.error ?? i18n.t("mobile.chat.pending_receipt_unconfirmed")).summonFont(.caption2).foregroundStyle(SummonTheme.warn)
                     HStack(spacing: 8) {
                         if pending.status == "rejected" {
-                            Button("转回草稿") {
+                            Button(i18n.t("mobile.chat.restore_to_draft")) {
                                 do { try store.restoreRejectedMessage(pending) }
                                 catch { failure = error.localizedDescription }
                             }.summonFont(.caption).buttonStyle(.glass)
                         } else {
-                            Button("查询并重试") { Task { await store.retryMessage(clientID: pending.clientID) } }
+                            Button(i18n.t("mobile.chat.check_and_retry")) { Task { await store.retryMessage(clientID: pending.clientID) } }
                                 .summonFont(.caption).buttonStyle(.glass).disabled(!store.protocolReady || store.sendingRoomIDs.contains(roomID))
                         }
-                        Button("取消") {
+                        Button(i18n.t("common.cancel")) {
                             store.discardPendingMessage(pending)
                         }
                         .summonFont(.caption)
@@ -435,6 +445,7 @@ struct MessageRow: View {
 
 private struct SendingProgressBar: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.summonI18n) private var i18n
     private let trackWidth: CGFloat = 76
     private let indicatorWidth: CGFloat = 28
 
@@ -461,7 +472,7 @@ private struct SendingProgressBar: View {
         .frame(width: trackWidth, height: 3)
         .clipShape(Capsule())
         .padding(.top, 2)
-        .accessibilityLabel("正在发送")
+        .accessibilityLabel(i18n.t("mobile.chat.sending_a11y"))
     }
 }
 

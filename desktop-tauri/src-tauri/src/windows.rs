@@ -16,6 +16,7 @@ use std::os::windows::process::CommandExt;
 
 use crate::boot::spawn_boot_local_instance;
 use crate::files::handle_native_drop;
+use crate::menus::refresh_menus;
 use crate::session::is_web_origin;
 use crate::state::{AppState, RectPx};
 
@@ -153,6 +154,10 @@ pub(super) fn create_or_show_intro_window(
         .into(),
     );
 
+    let boot_lang_json = serde_json::to_string(&state.language.boot_payload())
+        .unwrap_or_else(|_| r#"{"epoch":0,"mode":"system","locale":"en","strings":{}}"#.to_string())
+        .replace("</", "<\\/");
+
     let builder = WebviewWindowBuilder::new(app, "intro", url)
         .title("Summon Bot")
         .decorations(false)
@@ -162,7 +167,7 @@ pub(super) fn create_or_show_intro_window(
         .always_on_top(true)
         .visible(false)
         .initialization_script(format!(
-            "window.__SUMMON_TAURI_WINDOW__ = 'intro';\n{BRIDGE_JS}"
+            "window.__SUMMON_TAURI_WINDOW__ = 'intro';\nwindow.__SUMMON_BOOT_I18N__ = Object.freeze({boot_lang_json});\n{BRIDGE_JS}"
         ));
 
     let win = builder.build().map_err(|e| e.to_string())?;
@@ -242,6 +247,13 @@ fn watch_main_window(app: &AppHandle, win: &WebviewWindow) {
     win.on_window_event(move |event| match event {
         WindowEvent::Focused(active) => {
             let _ = win_for_events.emit("summon:window-active", *active);
+            if *active {
+                let st = app_for_events.state::<AppState>();
+                if let Some(changed) = st.language.check_system_locale_change() {
+                    refresh_menus(&st);
+                    let _ = win_for_events.emit("summon:language-changed", changed);
+                }
+            }
             // Only clear occlusion when window becomes focused & visible; NEVER mark occluded
             // on blur so visible unfocused windows keep 100% of bot avatars & animations alive.
             if *active

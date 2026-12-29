@@ -6,7 +6,9 @@ import { act } from './app/dispatch.js';
 import { renderPageNavBar, toast } from './app/dom.js';
 import { installEditorEvents } from './app/editor-events.js';
 import { installForms } from './app/forms.js';
+import { resolveCurrentAccountScope, syncLanguageScope, t } from './app/i18n.js';
 import { saveLocalProfile } from './app/identity.js';
+import { installLanguageUI } from './app/language-preview.js';
 import { installMedia } from './app/media.js';
 import { closeFloatingMenus, installMenus } from './app/menus.js';
 import { openModal } from './app/modals.js';
@@ -40,6 +42,7 @@ installForms();
 installWorkBand();
 installAvatarEditor();
 installViewport();
+installLanguageUI();
 
 window.SummonOpenSettings = openSettingsModal;
 document.addEventListener('summon-desktop-update', event => {
@@ -63,6 +66,7 @@ const hubCallbacks = {
     if (!window.SummonHub.onlineNodes().length) render();
   },
   onActiveNodeChanged: nextNodeId => {
+    void syncLanguageScope(resolveCurrentAccountScope(), nextNodeId || '');
     resetNodeView(nextNodeId);
     render();
     if (nextNodeId && ui.cacheReady) void refresh(true);
@@ -81,6 +85,7 @@ const hubCallbacks = {
     if (connected) syncActiveView();
   },
   onAuthSuccess: () => {
+    void syncLanguageScope(resolveCurrentAccountScope(), window.SummonHub?.state?.activeNodeId || '');
     ui.stateSnapshot = null;
     ui.stateCursor = null;
     ui.lastSidebarHtml = null;
@@ -89,9 +94,10 @@ const hubCallbacks = {
   },
   onChooseLocal: () => {
     saveLocalProfile({ localAccepted: true });
+    void syncLanguageScope(resolveCurrentAccountScope(), window.SummonHub?.state?.activeNodeId || '');
     ui.lastSidebarHtml = null;
     renderTopbar();
-    toast('已切换为本地账户，随时可点左下角头像登录云端');
+    toast(t('web.shell.switched_local_account'));
   },
 };
 
@@ -104,11 +110,14 @@ async function enterOnboardingRoom() {
 async function startApp() {
   if (window.SummonHub) {
     const initResult = await window.SummonHub.init(hubCallbacks);
+    await syncLanguageScope(resolveCurrentAccountScope(), window.SummonHub?.state?.activeNodeId || '');
     if (initResult?.requiresAuth) {
       ui.loading = false;
       render();
       return;
     }
+  } else {
+    await syncLanguageScope('local', '');
   }
   window.SummonSecretInput?.configure?.({
     api,
@@ -135,7 +144,7 @@ async function startApp() {
 
 void startApp();
 setInterval(() => { if (!ui.streamConnected && navigator.onLine && !document.hidden) syncActiveView(); }, 3000);
-window.addEventListener('offline', () => { setProtocol(false, '当前离线。草稿和待确认的发送已保留。'); persistClientSession(); });
+window.addEventListener('offline', () => { setProtocol(false, () => t('web.shell.offline_notice')); persistClientSession(); });
 window.addEventListener('online', () => {
   syncActiveView();
   flushAllPendingVisibility();

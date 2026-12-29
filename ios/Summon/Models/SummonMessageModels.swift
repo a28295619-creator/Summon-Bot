@@ -1,5 +1,29 @@
 import Foundation
 
+struct SummonUIPackMeta: Codable, Equatable, Hashable, Sendable {
+    var format: Int
+    var version: String
+    var locale: String
+    var catalog: Int
+
+    var isSupportedV1: Bool {
+        format == 1
+            && UUID(uuidString: version) != nil
+            && SummonLanguageMatcher.normalizeBCP47(locale) != nil
+            && catalog >= 1
+    }
+
+    var validated: SummonUIPackMeta? {
+        guard format >= 1,
+              UUID(uuidString: version) != nil,
+              SummonLanguageMatcher.normalizeBCP47(locale) != nil,
+              catalog >= 1 else {
+            return nil
+        }
+        return self
+    }
+}
+
 struct SummonAttachment: Codable, Identifiable, Equatable, Sendable {
     var id: String
     var name: String
@@ -10,8 +34,97 @@ struct SummonAttachment: Codable, Identifiable, Equatable, Sendable {
     var previewUrl: String?
     var unavailable: Bool?
     var staged: Bool?
+    var uiPack: SummonUIPackMeta? = nil
 
-    var formattedSize: String { size.map { ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .file) } ?? "" }
+    private enum CodingKeys: String, CodingKey {
+        case id, name, mimeType, size, revision, url, previewUrl, unavailable, staged
+        case uiPack = "ui_pack"
+    }
+
+    init(
+        id: String,
+        name: String,
+        mimeType: String? = nil,
+        size: Int? = nil,
+        revision: Int? = nil,
+        url: String? = nil,
+        previewUrl: String? = nil,
+        unavailable: Bool? = nil,
+        staged: Bool? = nil,
+        uiPack: SummonUIPackMeta? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.mimeType = mimeType
+        self.size = size
+        self.revision = revision
+        self.url = url
+        self.previewUrl = previewUrl
+        self.unavailable = unavailable
+        self.staged = staged
+        self.uiPack = uiPack
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? SummonI18n.active.t("mobile.chat.attachment_default_name")
+        mimeType = try c.decodeIfPresent(String.self, forKey: .mimeType)
+        size = try c.decodeIfPresent(Int.self, forKey: .size)
+        revision = try? c.decodeIfPresent(Int.self, forKey: .revision)
+        url = try c.decodeIfPresent(String.self, forKey: .url)
+        previewUrl = try c.decodeIfPresent(String.self, forKey: .previewUrl)
+        unavailable = try c.decodeIfPresent(Bool.self, forKey: .unavailable)
+        staged = try c.decodeIfPresent(Bool.self, forKey: .staged)
+        uiPack = (try? c.decodeIfPresent(SummonUIPackMeta.self, forKey: .uiPack))?.validated
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(name, forKey: .name)
+        try c.encodeIfPresent(mimeType, forKey: .mimeType)
+        try c.encodeIfPresent(size, forKey: .size)
+        try c.encodeIfPresent(revision, forKey: .revision)
+        try c.encodeIfPresent(url, forKey: .url)
+        try c.encodeIfPresent(previewUrl, forKey: .previewUrl)
+        try c.encodeIfPresent(unavailable, forKey: .unavailable)
+        try c.encodeIfPresent(staged, forKey: .staged)
+        try c.encodeIfPresent(uiPack, forKey: .uiPack)
+    }
+
+    func uiPackDescriptor(
+        accountId: String,
+        nodeId: String?,
+        roomId: String,
+        messageId: String,
+        requiresNodeId: Bool
+    ) -> (source: SummonLanguagePackSource, meta: SummonUIPackMeta)? {
+        guard unavailable != true,
+              staged != true,
+              let meta = uiPack,
+              meta.isSupportedV1,
+              let rev = revision,
+              rev >= 1 else {
+            return nil
+        }
+        let resolvedNode = (nodeId ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if requiresNodeId && resolvedNode.isEmpty {
+            return nil
+        }
+        let source = SummonLanguagePackSource(
+            accountId: accountId,
+            nodeId: resolvedNode,
+            roomId: roomId,
+            messageId: messageId,
+            fileId: id,
+            revision: rev
+        )
+        guard source.isStructurallyValid else { return nil }
+        return (source, meta)
+    }
+
+    var formattedSize: String { size.map { Int64($0).formatted(.byteCount(style: .file).locale(SummonI18n.active.foundationLocale)) } ?? "" }
     var downloadPath: String {
         if let url, url.hasPrefix("/api/files/") { return url }
         return "/api/attachments/\(SummonAPIClient.component(id))"
@@ -73,6 +186,7 @@ struct SummonMessage: Codable, Identifiable, Equatable, Sendable {
     var prompt: SummonJSONValue?
     var promptResponse: SummonJSONValue?
     var promptAnswer: SummonJSONValue?
+    var ui_hint: SummonJSONValue? = nil
     var card: SummonJSONValue? = nil
     var delivery_meta: SummonDeliveryMeta? = nil
     var delivery_metas: [SummonDeliveryMeta]? = nil
@@ -129,6 +243,10 @@ struct SummonMessage: Codable, Identifiable, Equatable, Sendable {
 
     var isOwn: Bool { senderId == "user" }
     var previewText: String {
+        previewText(using: SummonI18n.active)
+    }
+    func previewText(using i18n: SummonI18n) -> String {
+        if let text = platformBody(i18n) { return text }
         if let card {
             let summary = SummonMarkdown.stripMarkdown(card["summary"].string ?? card["title"].string ?? content, singleLine: true)
             if !summary.isEmpty { return summary }
@@ -143,8 +261,10 @@ struct SummonMessage: Codable, Identifiable, Equatable, Sendable {
             let cleanLabel = SummonMarkdown.stripMarkdown(label, singleLine: true)
             if !cleanLabel.isEmpty { return cleanLabel }
         }
-        if !attachments.isEmpty { return "[附件] " + attachments.map(\.name).joined(separator: "、") }
-        return references.isEmpty ? "消息" : "共享了引用"
+        if !attachments.isEmpty {
+            return i18n.t("mobile.chat.attachment_summary_prefix", ["names": attachments.map(\.name).joined(separator: ", ")])
+        }
+        return references.isEmpty ? i18n.t("chat.message_fallback") : i18n.t("chat.shared_reference")
     }
     var stableListID: String { isOwn ? (clientId ?? id) : id }
     var trimmedDetails: String? {
@@ -218,6 +338,7 @@ struct SummonMessage: Codable, Identifiable, Equatable, Sendable {
             ?? stored.decodeIfPresent(Bool.self, forKey: .awaiting_reply)
         acks = try c.decodeIfPresent([SummonMessageAck].self, forKey: .acks)
         prompt = try c.decodeIfPresent(SummonJSONValue.self, forKey: .prompt)
+        ui_hint = try c.decodeIfPresent(SummonJSONValue.self, forKey: .ui_hint)
         promptResponse = try c.decodeIfPresent(SummonJSONValue.self, forKey: .promptResponse)
         promptAnswer = try c.decodeIfPresent(SummonJSONValue.self, forKey: .promptAnswer)
         card = try c.decodeIfPresent(SummonJSONValue.self, forKey: .card)

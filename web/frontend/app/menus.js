@@ -3,6 +3,7 @@ import { act, render, renderTopbar, toast } from './commands.js';
 import { buildHomeEntries, focusNotePreview, roomUnreadInfo } from './conversation-list.js';
 import { $, esc, icon } from './dom.js';
 import { closeDigest, digestMessage } from './hub-digest.js';
+import { currentLocale, t } from './i18n.js';
 import { navigate } from './navigation.js';
 import { folderIdForEntry, homeOrg } from './session.js';
 import { isArchivedRoom, mergedRoomMessages, roomById, state, ui } from './state.js';
@@ -46,13 +47,13 @@ export function openMessageContextMenu(messageId, x, y) {
   const isRelay = card?.kind === 'relay';
   const canJumpSource = Boolean(isRelay && card.source_room_id && card.source_room_id !== room.id && roomById(card.source_room_id));
   const extraItems = [
-    canJumpSource ? `<button type="button" class="floating-menu-item" data-action="jump-card-source" data-room="${esc(card.source_room_id)}" data-msg-id="${esc(card.source_message_id || '')}">${icon('link', 15)}<span>去原群</span></button>` : '',
+    canJumpSource ? `<button type="button" class="floating-menu-item" data-action="jump-card-source" data-room="${esc(card.source_room_id)}" data-msg-id="${esc(card.source_message_id || '')}">${icon('link', 15)}<span>${esc(t('chat.jump_source'))}</span></button>` : '',
     isRelay && (card.status || 'open') === 'open'
-      ? `<button type="button" class="floating-menu-item" data-action="hub-card-action" data-id="${esc(message.id)}" data-card-action="less_like_this">${icon('close', 15)}<span>少推这类</span></button>`
+      ? `<button type="button" class="floating-menu-item" data-action="hub-card-action" data-id="${esc(message.id)}" data-card-action="less_like_this">${icon('close', 15)}<span>${esc(t('web.menus.less_like_this'))}</span></button>`
       : '',
   ].filter(Boolean).join('');
   openFloatingContextMenu(x, y, `
-    <button type="button" class="floating-menu-item" data-action="reply-message" data-id="${esc(message.id)}" data-room="${esc(room.id)}">${icon('back', 15)}<span>回复</span></button>
+    <button type="button" class="floating-menu-item" data-action="reply-message" data-id="${esc(message.id)}" data-room="${esc(room.id)}">${icon('back', 15)}<span>${esc(t('chat.reply'))}</span></button>
     ${extraItems}
   `, 'is-compact');
 }
@@ -65,9 +66,10 @@ export function openFocusRailMenu(anchorEl) {
   const hubEntry = visibleEntries.find(entry => entry.isHub && (!activeNodeId || entry.nodeId === activeNodeId))
     || visibleEntries.find(entry => entry.isHub)
     || null;
+  const sortLocale = currentLocale() || 'en';
   const focusEntries = visibleEntries
     .filter(entry => entry.isFocus && (!hubEntry?.nodeId || !entry.nodeId || entry.nodeId === hubEntry.nodeId))
-    .sort((a, b) => String(b.sortDate).localeCompare(String(a.sortDate)) || a.title.localeCompare(b.title, 'zh-Hans-CN'));
+    .sort((a, b) => String(b.sortDate).localeCompare(String(a.sortDate)) || a.title.localeCompare(b.title, sortLocale));
   if (!focusEntries.length) return;
   const rect = anchorEl?.getBoundingClientRect?.() || { right: 78, top: 84 };
   const itemsHtml = focusEntries.map(entry => {
@@ -77,8 +79,8 @@ export function openFocusRailMenu(anchorEl) {
     const unread = roomUnreadInfo(entry.room);
     const dotClass = isConfirm ? 'is-confirm' : isPending ? 'is-pending' : entry.running ? 'is-running' : unread.hasUnread ? 'is-unread' : 'is-idle';
     const pendingTag = pp
-      ? (isConfirm ? '<span class="contact-pending-tag is-confirm">待确认</span>' : '<span class="contact-pending-tag is-reply">等你回复</span>')
-      : (entry.hasWaitingInput ? '<span class="contact-pending-tag is-reply">等你回复</span>' : '');
+      ? (isConfirm ? `<span class="contact-pending-tag is-confirm">${esc(t('room.pending_confirm'))}</span>` : `<span class="contact-pending-tag is-reply">${esc(t('room.pending_reply'))}</span>`)
+      : (entry.hasWaitingInput ? `<span class="contact-pending-tag is-reply">${esc(t('room.pending_reply'))}</span>` : '');
     const unreadHtml = unread.html
       ? (isConfirm ? unread.html.replace('class="unread-count"', 'class="unread-count is-confirm"') : unread.html)
       : '';
@@ -92,7 +94,7 @@ export function openFocusRailMenu(anchorEl) {
     </button>`;
   }).join('');
   openFloatingContextMenu(rect.right + 8, rect.top, `
-    <div class="focus-rail-menu-head"><strong>轻量对话</strong><span>${focusEntries.length}</span></div>
+    <div class="focus-rail-menu-head"><strong>${esc(t('room.focus_talks'))}</strong><span>${focusEntries.length}</span></div>
     <div class="focus-rail-menu-list">${itemsHtml}</div>
   `, 'focus-rail-popover');
 }
@@ -121,8 +123,8 @@ export function openHomeEntryContextMenu(key, x, y) {
         <div class="floating-menu-preview-head">${avatarHtml}<strong>${esc(entry.title)}</strong></div>
         <div class="floating-menu-preview-bubble">${esc(entry.fullPreview)}</div>
       </div>
-      <button type="button" class="floating-menu-item" data-action="home-details" data-room="${esc(entry.roomId)}"${nodeAttr}>${icon('info', 16)}<span>提醒与偏好</span></button>
-      <button type="button" class="floating-menu-item" data-action="open-settings" data-tab="wakeups">${icon('settings', 16)}<span>勿扰与主动设置</span></button>
+      <button type="button" class="floating-menu-item" data-action="home-details" data-room="${esc(entry.roomId)}"${nodeAttr}>${icon('info', 16)}<span>${esc(t('web.menus.hub_reminders_prefs'))}</span></button>
+      <button type="button" class="floating-menu-item" data-action="open-settings" data-tab="wakeups">${icon('settings', 16)}<span>${esc(t('web.menus.quiet_proactive_settings'))}</span></button>
     `);
     return;
   }
@@ -132,9 +134,9 @@ export function openHomeEntryContextMenu(key, x, y) {
         <div class="floating-menu-preview-head">${avatarHtml}<strong>${esc(entry.title)}</strong></div>
         <div class="floating-menu-preview-bubble">${esc(entry.fullPreview)}</div>
       </div>
-      <button type="button" class="floating-menu-item" data-action="restore-room" data-id="${esc(entry.roomId)}"${nodeAttr}>${icon('archiveRestore', 16)}<span>移出停用</span></button>
-      <button type="button" class="floating-menu-item" data-action="open-room-chat-only" data-room="${esc(entry.roomId)}"${nodeAttr}>${icon('chat', 16)}<span>仅用群聊打开</span></button>
-    <button type="button" class="floating-menu-item" data-action="home-details" data-room="${esc(entry.roomId)}"${nodeAttr}>${icon('info', 16)}<span>群聊详情</span></button>
+      <button type="button" class="floating-menu-item" data-action="restore-room" data-id="${esc(entry.roomId)}"${nodeAttr}>${icon('archiveRestore', 16)}<span>${esc(t('room.restore'))}</span></button>
+      <button type="button" class="floating-menu-item" data-action="open-room-chat-only" data-room="${esc(entry.roomId)}"${nodeAttr}>${icon('chat', 16)}<span>${esc(t('web.menus.open_chat_only'))}</span></button>
+    <button type="button" class="floating-menu-item" data-action="home-details" data-room="${esc(entry.roomId)}"${nodeAttr}>${icon('info', 16)}<span>${esc(t('web.menus.group_details'))}</span></button>
     `);
     return;
   }
@@ -145,14 +147,14 @@ export function openHomeEntryContextMenu(key, x, y) {
         <div class="floating-menu-preview-head">${avatarHtml}<strong>${esc(entry.title)}</strong></div>
         <div class="floating-menu-preview-bubble">${esc(entry.fullPreview)}</div>
       </div>
-      <button type="button" class="floating-menu-item ${promoteAccent}" data-action="promote-room" data-id="${esc(entry.roomId)}"${nodeAttr}>${icon('spark', 16)}<span>升级为正式群聊</span></button>
+      <button type="button" class="floating-menu-item ${promoteAccent}" data-action="promote-room" data-id="${esc(entry.roomId)}"${nodeAttr}>${icon('spark', 16)}<span>${esc(t('room.promote'))}</span></button>
       ${entry.shelved
-        ? `<button type="button" class="floating-menu-item" data-action="unshelve-room" data-id="${esc(entry.roomId)}"${nodeAttr}>${icon('archiveRestore', 16)}<span>拉回轻量对话</span></button>`
-        : `<button type="button" class="floating-menu-item" data-action="shelve-room" data-id="${esc(entry.roomId)}"${nodeAttr}>${icon('archive', 16)}<span>收下并收纳进群助手</span></button>`}
-      <button type="button" class="floating-menu-item" data-action="open-room-chat-only" data-room="${esc(entry.roomId)}"${nodeAttr}>${icon('chat', 16)}<span>仅用群聊打开</span></button>
-      <button type="button" class="floating-menu-item" data-action="home-details" data-room="${esc(entry.roomId)}"${nodeAttr}>${icon('info', 16)}<span>主题详情</span></button>
+        ? `<button type="button" class="floating-menu-item" data-action="unshelve-room" data-id="${esc(entry.roomId)}"${nodeAttr}>${icon('archiveRestore', 16)}<span>${esc(t('room.unshelve_focus'))}</span></button>`
+        : `<button type="button" class="floating-menu-item" data-action="shelve-room" data-id="${esc(entry.roomId)}"${nodeAttr}>${icon('archive', 16)}<span>${esc(t('web.menus.shelve_focus'))}</span></button>`}
+      <button type="button" class="floating-menu-item" data-action="open-room-chat-only" data-room="${esc(entry.roomId)}"${nodeAttr}>${icon('chat', 16)}<span>${esc(t('web.menus.open_chat_only'))}</span></button>
+      <button type="button" class="floating-menu-item" data-action="home-details" data-room="${esc(entry.roomId)}"${nodeAttr}>${icon('info', 16)}<span>${esc(t('web.menus.topic_details'))}</span></button>
       ${entry.room.archivable ? `<div class="floating-menu-sep"></div>
-      <button type="button" class="floating-menu-item" data-action="archive-room" data-id="${esc(entry.roomId)}"${nodeAttr}>${icon('pause', 16)}<span>停用并封存</span></button>` : ''}
+      <button type="button" class="floating-menu-item" data-action="archive-room" data-id="${esc(entry.roomId)}"${nodeAttr}>${icon('pause', 16)}<span>${esc(t('protect.room.archive.trigger'))}</span></button>` : ''}
     `);
     return;
   }
@@ -162,12 +164,12 @@ export function openHomeEntryContextMenu(key, x, y) {
         <div class="floating-menu-preview-head">${avatarHtml}<strong>${esc(entry.title)}</strong></div>
         <div class="floating-menu-preview-bubble">${esc(entry.fullPreview)}</div>
       </div>
-      <button type="button" class="floating-menu-item" data-action="unshelve-room" data-id="${esc(entry.roomId)}"${nodeAttr}>${icon('archiveRestore', 16)}<span>拉回主列表</span></button>
-      <button type="button" class="floating-menu-item" data-action="home-pin" data-key="${esc(key)}" data-id="${esc(entry.roomId)}"${nodeAttr}>${icon('pin', 16)}<span>置顶常驻</span></button>
-      <button type="button" class="floating-menu-item" data-action="open-room-chat-only" data-room="${esc(entry.roomId)}"${nodeAttr}>${icon('chat', 16)}<span>仅用群聊打开</span></button>
-    <button type="button" class="floating-menu-item" data-action="home-details" data-room="${esc(entry.roomId)}"${nodeAttr}>${icon('info', 16)}<span>群聊详情</span></button>
+      <button type="button" class="floating-menu-item" data-action="unshelve-room" data-id="${esc(entry.roomId)}"${nodeAttr}>${icon('archiveRestore', 16)}<span>${esc(t('room.unshelve'))}</span></button>
+      <button type="button" class="floating-menu-item" data-action="home-pin" data-key="${esc(key)}" data-id="${esc(entry.roomId)}"${nodeAttr}>${icon('pin', 16)}<span>${esc(t('room.pin_always'))}</span></button>
+      <button type="button" class="floating-menu-item" data-action="open-room-chat-only" data-room="${esc(entry.roomId)}"${nodeAttr}>${icon('chat', 16)}<span>${esc(t('web.menus.open_chat_only'))}</span></button>
+    <button type="button" class="floating-menu-item" data-action="home-details" data-room="${esc(entry.roomId)}"${nodeAttr}>${icon('info', 16)}<span>${esc(t('web.menus.group_details'))}</span></button>
       ${entry.room.archivable ? `<div class="floating-menu-sep"></div>
-      <button type="button" class="floating-menu-item" data-action="archive-room" data-id="${esc(entry.roomId)}"${nodeAttr}>${icon('pause', 16)}<span>停用并封存</span></button>` : ''}
+      <button type="button" class="floating-menu-item" data-action="archive-room" data-id="${esc(entry.roomId)}"${nodeAttr}>${icon('pause', 16)}<span>${esc(t('protect.room.archive.trigger'))}</span></button>` : ''}
     `);
     return;
   }
@@ -175,35 +177,35 @@ export function openHomeEntryContextMenu(key, x, y) {
   const currentFolder = folderIdForEntry(key);
   const folderOptions = `
     <button type="button" class="floating-menu-sub-item" data-action="home-move" data-key="${esc(key)}" data-folder="">
-      ${icon('folder', 15)}<span>群聊</span>${currentFolder === null ? icon('check', 15) : ''}
+      ${icon('folder', 15)}<span>${esc(t('room.groups'))}</span>${currentFolder === null ? icon('check', 15) : ''}
     </button>
     ${homeOrg.folders.map(f => `<button type="button" class="floating-menu-sub-item" data-action="home-move" data-key="${esc(key)}" data-folder="${esc(f.id)}">
       ${icon('folder', 15)}<span>${esc(f.name)}</span>${currentFolder === f.id ? icon('check', 15) : ''}
     </button>`).join('')}
     <button type="button" class="floating-menu-sub-item accent" data-action="home-new-folder" data-key="${esc(key)}">
-      ${icon('folderPlus', 15)}<span>新建分组</span>
+      ${icon('folderPlus', 15)}<span>${esc(t('room.new_folder'))}</span>
     </button>`;
   openFloatingContextMenu(x, y, `
     <div class="floating-menu-preview">
       <div class="floating-menu-preview-head">${avatarHtml}<strong>${esc(entry.title)}</strong></div>
       <div class="floating-menu-preview-bubble">${esc(entry.fullPreview)}</div>
     </div>
-    <button type="button" class="floating-menu-item" data-action="home-pin" data-key="${esc(key)}" data-id="${esc(entry.roomId)}"${nodeAttr}>${icon('pin', 16)}<span>${pinned ? '取消置顶' : '置顶'}</span></button>
-    <button type="button" class="floating-menu-item" data-action="home-toggle-move">${icon('folder', 16)}<span>移动到</span>${icon('chevronDown', 15)}</button>
+    <button type="button" class="floating-menu-item" data-action="home-pin" data-key="${esc(key)}" data-id="${esc(entry.roomId)}"${nodeAttr}>${icon('pin', 16)}<span>${esc(pinned ? t('room.unpin') : t('room.pinned'))}</span></button>
+    <button type="button" class="floating-menu-item" data-action="home-toggle-move">${icon('folder', 16)}<span>${esc(t('room.move_to'))}</span>${icon('chevronDown', 15)}</button>
     <div class="floating-menu-sub" hidden>${folderOptions}</div>
-    <button type="button" class="floating-menu-item" data-action="open-room-chat-only" data-room="${esc(entry.roomId)}"${nodeAttr}>${icon('chat', 16)}<span>仅用群聊打开</span></button>
-    <button type="button" class="floating-menu-item" data-action="home-details" data-room="${esc(entry.roomId)}"${nodeAttr}>${icon('info', 16)}<span>群聊详情</span></button>
+    <button type="button" class="floating-menu-item" data-action="open-room-chat-only" data-room="${esc(entry.roomId)}"${nodeAttr}>${icon('chat', 16)}<span>${esc(t('web.menus.open_chat_only'))}</span></button>
+    <button type="button" class="floating-menu-item" data-action="home-details" data-room="${esc(entry.roomId)}"${nodeAttr}>${icon('info', 16)}<span>${esc(t('web.menus.group_details'))}</span></button>
     ${entry.room.archivable ? `<div class="floating-menu-sep"></div>
-    ${!pinned ? `<button type="button" class="floating-menu-item" data-action="shelve-room" data-id="${esc(entry.roomId)}"${nodeAttr}>${icon('archive', 16)}<span>收纳进群助手</span></button>` : ''}
-    <button type="button" class="floating-menu-item" data-action="archive-room" data-id="${esc(entry.roomId)}"${nodeAttr}>${icon('pause', 16)}<span>停用并封存</span></button>` : ''}
+    ${!pinned ? `<button type="button" class="floating-menu-item" data-action="shelve-room" data-id="${esc(entry.roomId)}"${nodeAttr}>${icon('archive', 16)}<span>${esc(t('room.shelve'))}</span></button>` : ''}
+    <button type="button" class="floating-menu-item" data-action="archive-room" data-id="${esc(entry.roomId)}"${nodeAttr}>${icon('pause', 16)}<span>${esc(t('protect.room.archive.trigger'))}</span></button>` : ''}
   `);
 }
 function openHomeFolderContextMenu(folderId, x, y) {
   const folder = homeOrg.folders.find(f => f.id === folderId);
   if (!folder) return;
   openFloatingContextMenu(x, y, `
-    <button type="button" class="floating-menu-item" data-action="folder-rename" data-id="${esc(folder.id)}">${icon('edit', 16)}<span>重命名分组</span></button>
-    <button type="button" class="floating-menu-item danger" data-action="folder-delete" data-id="${esc(folder.id)}">${icon('close', 16)}<span>删除分组</span></button>
+    <button type="button" class="floating-menu-item" data-action="folder-rename" data-id="${esc(folder.id)}">${icon('edit', 16)}<span>${esc(t('room.rename_folder'))}</span></button>
+    <button type="button" class="floating-menu-item danger" data-action="folder-delete" data-id="${esc(folder.id)}">${icon('close', 16)}<span>${esc(t('protect.folder.delete.trigger'))}</span></button>
   `);
 }
 

@@ -1,6 +1,7 @@
 import { saveProactiveSettingsPatch } from './attention.js';
 import { api, refreshOpenSettingsBody, render, scheduleRender, toast } from './commands.js';
 import { $ } from './dom.js';
+import { t } from './i18n.js';
 import { saveLocalProfile, userProfileErrorMessage } from './identity.js';
 import { closeModal } from './modals.js';
 import { navigate } from './navigation.js';
@@ -13,16 +14,16 @@ function saveLocalName(form) {
   if (ui.userProfileSaving) return;
   const displayName = String(form.elements.name?.value || '').trim();
   if (displayName.length < 1 || displayName.length > 24) {
-    toast('名字需要 1–24 个字', true);
+    toast(t('web.profile.err_name_length'), true);
     return;
   }
   if (!ui.protocolReady) {
-    toast('服务尚未连接，请稍后再试', true);
+    toast(t('error.service_not_ready'), true);
     return;
   }
   ui.userProfileSaving = true;
   const btn = form.querySelector('button[type="submit"]');
-  if (btn) { btn.disabled = true; btn.textContent = '保存中…'; }
+  if (btn) { btn.disabled = true; btn.textContent = t('common.saving'); }
   void api('/api/user-profile', 'PUT', { displayName })
     .then(saved => {
       state.userProfile = saved;
@@ -30,9 +31,9 @@ function saveLocalName(form) {
       ui.lastSidebarHtml = null;
       ui.lastMainHtml = null;
       render();
-      toast('名字已保存');
+      toast(t('web.forms.name_saved'));
     })
-    .catch(error => toast(userProfileErrorMessage(error, '保存名字失败，请稍后重试'), true))
+    .catch(error => toast(userProfileErrorMessage(error, t('web.forms.name_save_failed')), true))
     .finally(() => {
       ui.userProfileSaving = false;
       if (document.activeElement && form.contains(document.activeElement)) document.activeElement.blur();
@@ -45,15 +46,15 @@ function saveHostProfile(form) {
   const content = String(form.elements.content?.value || '');
   ui.hostProfileSaving = true;
   const btn = form.querySelector('button[type="submit"]');
-  if (btn) { btn.disabled = true; btn.textContent = '保存中…'; }
+  if (btn) { btn.disabled = true; btn.textContent = t('common.saving'); }
   const payload = { content, ...(typeof state.hostProfile?.mtime_ms === 'number' ? { expected_mtime_ms: state.hostProfile.mtime_ms } : {}) };
   void api('/api/host-profile', 'PUT', payload)
     .then(saved => {
       state.hostProfile = { content: String(saved?.content || ''), updated_at: saved?.updated_at || null, mtime_ms: Number(saved?.mtime_ms) || 0, loaded: true };
-      toast(state.hostProfile.content ? '我的画像已保存' : '我的画像已清空');
+      toast(state.hostProfile.content ? t('web.forms.host_profile_saved') : t('web.forms.host_profile_cleared'));
     })
     .catch(error => {
-      toast(error.message || '保存失败', true);
+      toast(error.message || t('error.generic'), true);
       if (error?.status === 409) void loadSettingsTabData('general');
     })
     .finally(() => {
@@ -70,7 +71,7 @@ function saveRoomMemory(form) {
   const content = String(form.elements.content?.value || '');
   ui.roomMemorySaving = true;
   const btn = form.querySelector('button[type="submit"]');
-  if (btn) { btn.disabled = true; btn.textContent = '保存中…'; }
+  if (btn) { btn.disabled = true; btn.textContent = t('common.saving'); }
   const payload = { content, ...(typeof loadedMem.mtime_ms === 'number' ? { expected_mtime_ms: loadedMem.mtime_ms } : {}) };
   void api(roomPath(targetRoomId) + '/memory', 'PUT', payload)
     .then(saved => {
@@ -83,10 +84,10 @@ function saveRoomMemory(form) {
         loaded: true,
       };
       ui.roomMemoryDraft = null;
-      toast(ui.roomMemory.content ? '项目活规矩已保存' : '项目活规矩已清空');
+      toast(ui.roomMemory.content ? t('web.forms.room_memory_saved') : t('web.forms.room_memory_cleared'));
     })
     .catch(error => {
-      toast(error.message || '保存项目活规矩失败', true);
+      toast(error.message || t('web.forms.room_memory_save_failed'), true);
       if (error?.status === 409) {
         ui.roomMemoryDraft = null;
         void loadRoomMemory(targetRoomId, { silent: true });

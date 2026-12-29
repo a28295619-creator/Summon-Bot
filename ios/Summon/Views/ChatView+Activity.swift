@@ -188,7 +188,7 @@ extension ChatView {
                             .foregroundStyle(.secondary)
                             .monospacedDigit()
                     }
-                    if let detail = summary?.detail, !detail.isEmpty {
+                    if let detail = summary?.ui_hint?.packProgress(i18n) ?? summary?.detail, !detail.isEmpty {
                         Text("·")
                             .summonFont(.caption)
                             .foregroundStyle(.tertiary)
@@ -270,8 +270,8 @@ struct WorkElapsedClockText: View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let sec = max(0, Int((context.date.timeIntervalSince1970 * 1000 - startedAtMs) / 1000))
             let text: String = sec >= 3600
-                ? String(format: "%d:%02d:%02d", sec / 3600, (sec % 3600) / 60, sec % 60)
-                : String(format: "%d:%02d", sec / 60, sec % 60)
+                ? String(format: "%d:%02d:%02d", locale: SummonI18n.active.foundationLocale, sec / 3600, (sec % 3600) / 60, sec % 60)
+                : String(format: "%d:%02d", locale: SummonI18n.active.foundationLocale, sec / 60, sec % 60)
             Text(text)
                 .summonFont(.caption2, weight: .medium)
                 .foregroundStyle(.secondary)

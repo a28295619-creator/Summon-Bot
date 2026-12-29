@@ -199,7 +199,7 @@ private fun RoomDetailsContext.DetailsHeader(room: SummonRoom?, canEdit: Boolean
                 modifier = Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onBack),
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(20.dp))
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("common.back"), tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(20.dp))
                 }
             }
             if (canEdit) {
@@ -211,7 +211,7 @@ private fun RoomDetailsContext.DetailsHeader(room: SummonRoom?, canEdit: Boolean
                     modifier = Modifier.clip(CircleShape).clickable { editing = editableRoom },
                 ) {
                     Text(
-                        "编辑",
+                        tr("common.edit"),
                         style = MaterialTheme.typography.labelLarge,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     )
@@ -236,7 +236,7 @@ private fun RoomDetailsContext.RoomSummary(room: SummonRoom, directBot: SummonBo
                 textAlign = TextAlign.Center,
             )
             Text(
-                if (room.isHub) "日常问答 · 动态卡片 · 定时提醒" else if (room.isGroup) "${room.members.size} 位成员" else if (directBot?.isPaused == true) "已暂停" else "私聊 · 启用",
+                if (room.isHub) tr("mobile.details.hub_subtitle_full") else if (room.isGroup) tr("mobile.details.member_count", "count" to room.members.size) else if (directBot?.isPaused == true) tr("work.paused") else tr("mobile.details.direct_active"),
                 style = MaterialTheme.typography.bodySmall,
                 color = palette.textSecondary,
             )
@@ -249,11 +249,11 @@ private fun RoomDetailsContext.RoomShortcuts(room: SummonRoom, directBot: Summon
     with(form) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (directBot != null) {
-                QuickActionTile("Bot 设置", Icons.Filled.Tune, Modifier.weight(1f)) { botID = directBot.id }
+                QuickActionTile(tr("mobile.details.bot_settings"), Icons.Filled.Tune, Modifier.weight(1f)) { botID = directBot.id }
             }
-            QuickActionTile(if (room.isGroup) "群资料" else "资料", Icons.Filled.Folder, Modifier.weight(1f)) { section = ResourceSection.Files }
-            QuickActionTile("提醒", Icons.Filled.Schedule, Modifier.weight(1f)) { section = ResourceSection.Wakeups }
-            QuickActionTile("执行", Icons.Filled.Terminal, Modifier.weight(1f)) { section = ResourceSection.Executions }
+            QuickActionTile(if (room.isGroup) tr("mobile.details.group_files") else tr("room.tab.library"), Icons.Filled.Folder, Modifier.weight(1f)) { section = ResourceSection.Files }
+            QuickActionTile(tr("chat.reminder_fallback"), Icons.Filled.Schedule, Modifier.weight(1f)) { section = ResourceSection.Wakeups }
+            QuickActionTile(tr("room.tab.executions"), Icons.Filled.Terminal, Modifier.weight(1f)) { section = ResourceSection.Executions }
             QuickActionTile("Webhook", Icons.Filled.Bolt, Modifier.weight(1f)) { showWebhooks = true }
         }
     }
@@ -264,7 +264,7 @@ private fun RoomDetailsContext.Members(room: SummonRoom, canEdit: Boolean) {
     with(form) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("成员", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold), color = palette.textSecondary)
+                Text(tr("room.tab.members"), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold), color = palette.textSecondary)
                 Text("${room.members.size}", style = MaterialTheme.typography.labelSmall, color = palette.textTertiary)
             }
             Surface(
@@ -306,9 +306,9 @@ private fun RowScope.MemberCell(details: RoomDetailsContext, room: SummonRoom, m
                         Modifier.size(48.dp).clip(CircleShape).background(palette.surface).border(1.dp, palette.hairline, CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Filled.Add, "管理成员", tint = palette.textSecondary, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Filled.Add, tr("mobile.details.manage_members_a11y"), tint = palette.textSecondary, modifier = Modifier.size(20.dp))
                     }
-                    Text("管理", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary, maxLines = 1)
+                    Text(tr("mobile.details.manage"), style = MaterialTheme.typography.labelSmall, color = palette.textSecondary, maxLines = 1)
                 }
             } else if (memberId == "user") {
                 Column(
@@ -357,9 +357,9 @@ private fun RoomDetailsContext.RoomWorkspaces(room: SummonRoom, canEdit: Boolean
     with(form) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("双工作区", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold), color = palette.textSecondary)
+                Text(tr("mobile.details.dual_workspaces"), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold), color = palette.textSecondary)
                 if (room.isGroup && canEdit) {
-                    TextButton(onClick = { editing = room }) { Text("配置") }
+                    TextButton(onClick = { editing = room }) { Text(tr("mobile.details.configure")) }
                 }
             }
             Surface(
@@ -371,16 +371,16 @@ private fun RoomDetailsContext.RoomWorkspaces(room: SummonRoom, canEdit: Boolean
                 Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     room.roomWorkspace?.let { rw ->
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("群默认工作区（文档/参考/产出）", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+                            Text(tr("mobile.details.default_ws_label"), style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
                             Text(rw.path, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                     if (room.isGroup) {
                         if (room.roomWorkspace != null) HorizontalDivider(thickness = 0.6.dp, color = palette.hairline)
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("附属项目工作区（代码/工程）", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+                            Text(tr("mobile.details.attached_ws_label"), style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
                             if (room.attachedWorkspaces.isEmpty()) {
-                                Text("未挂载（当前仅使用群默认工作区）", style = MaterialTheme.typography.bodySmall, color = palette.textTertiary)
+                                Text(tr("mobile.details.attached_ws_none"), style = MaterialTheme.typography.bodySmall, color = palette.textTertiary)
                             } else {
                                 room.attachedWorkspaces.forEach { ws ->
                                     Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
@@ -402,7 +402,7 @@ private fun RoomDetailsContext.Pins(room: SummonRoom) {
     with(form) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("置顶", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold), color = palette.textSecondary)
+                Text(tr("room.tab.pins"), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold), color = palette.textSecondary)
                 Text("${room.pins.size}", style = MaterialTheme.typography.labelSmall, color = palette.textTertiary)
             }
             Surface(
@@ -430,7 +430,7 @@ private fun RoomDetailsContext.Pins(room: SummonRoom) {
                                 },
                                 modifier = Modifier.size(32.dp),
                             ) {
-                                Icon(Icons.Filled.Close, "取消置顶", tint = palette.textTertiary, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Filled.Close, tr("room.unpin"), tint = palette.textTertiary, modifier = Modifier.size(16.dp))
                             }
                         }
                         if (idx < room.pins.lastIndex) {
@@ -471,7 +471,7 @@ internal fun SummonDetailsPage(title: String, onBack: () -> Unit, embedded: Bool
         else Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onBack) { Text("返回") }
+            TextButton(onClick = onBack) { Text(tr("common.back")) }
             Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 10.dp))
         }
         Column(

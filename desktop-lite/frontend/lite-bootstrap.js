@@ -1,6 +1,8 @@
 (() => {
   'use strict';
 
+  const tr = key => window.SummonI18n?.t(key) || 'Summon Lite';
+
   const BOOT_CONTEXT_KEY = 'summon-lite:boot-context:v1';
   const NODE_SCOPED_KEYS = new Set([
     'summon:update-drafts',
@@ -139,11 +141,11 @@
   }
 
   function forbiddenApiReason(parsed) {
-    if (!parsed) return '无效的请求地址';
-    if (parsed.origin !== location.origin) return 'Lite 仅允许访问同源中枢回环接口';
-    if (parsed.pathname === '/api/__lite_no_active_node__') return '当前账号尚未连接在线工作电脑';
+    if (!parsed) return tr('web.hub.invalid_request_url');
+    if (parsed.origin !== location.origin) return tr('web.hub.lite_requires_a_same_origin_hub');
+    if (parsed.pathname === '/api/__lite_no_active_node__') return tr('web.hub.no_online_computer_connected_to_this');
     if (parsed.pathname === '/api' || parsed.pathname.startsWith('/api/')) {
-      return 'Lite 禁止直接请求裸 /api/* 接口';
+      return tr('web.hub.lite_blocks_direct_api_requests');
     }
     return '';
   }
@@ -166,7 +168,7 @@
 
   window.fetch = function liteFetch(input, init) {
     if (freezing) {
-      return Promise.reject(new DOMException('正在切换会话或电脑节点', 'AbortError'));
+      return Promise.reject(new DOMException(tr('web.hub.switching_session_or_computer'), 'AbortError'));
     }
     const parsed = parseRequestUrl(input);
     const reason = forbiddenApiReason(parsed);
@@ -203,12 +205,13 @@
   }
 
   function closeAllStreamsAndRequests() {
+    window.SummonLanguageUI?.cancelLanguagePreview?.({ closeDialog: true });
     for (const sse of [...activeEventSources]) {
       try { sse.close(); } catch {}
     }
     activeEventSources.clear();
     if (!pageAbortController.signal.aborted) {
-      try { pageAbortController.abort(new DOMException('正在切换会话或电脑节点', 'AbortError')); } catch {}
+      try { pageAbortController.abort(new DOMException(tr('web.hub.switching_session_or_computer'), 'AbortError')); } catch {}
     }
   }
 
@@ -239,6 +242,10 @@
   }
 
   function beginReloadTransition(next) {
+    if (window.SummonI18n?.languageWritePending?.()) {
+      void window.SummonI18n.withLanguageContextChange(() => beginReloadTransition(next));
+      return;
+    }
     if (installing) {
       void updateDone.then(() => beginReloadTransition(next));
       return;
@@ -294,7 +301,7 @@
     }
     try {
       await navigator.clipboard.writeText(parsed.href);
-      window.SummonLiteNotify?.('已复制链接，请在系统浏览器中打开');
+      window.SummonLiteNotify?.(tr('web.hub.link_copied_open_it_in_your'));
     } catch { window.SummonLiteNotify?.(parsed.href); }
   });
 

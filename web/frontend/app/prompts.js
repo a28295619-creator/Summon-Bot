@@ -1,5 +1,7 @@
 import { api, render, scheduleRefresh, toast } from './commands.js';
 import { buildHubQuestionVirtual } from './hub-feed.js';
+import { findPromptAnswer } from './timeline.js';
+import { t } from './i18n.js';
 import { nameOf } from './identity.js';
 import { queueLocalMessage, sendLocalMessage } from './outbox.js';
 import { isInstantSingleChoicePrompt, isPromptReady } from './prompt-card.js';
@@ -17,7 +19,10 @@ export function resolvePromptTarget(msgId, explicitRoomId = null) {
   if (!explicitRoomId || explicitRoomId === ui.roomId) {
     const timeline = mergedRoomMessages(ui.roomId, ui.messages);
     const local = timeline.find(item => item.id === msgId);
-    if (local?.prompt) return { room: currentRoom, message: local, crossRoom: false };
+    if (local?.prompt) {
+      if (findPromptAnswer(local, timeline)) return null;
+      return { room: currentRoom, message: local, crossRoom: false };
+    }
   }
   for (const r of [...(state.rooms || []), ...(state.shelvedRooms || [])]) {
     if (explicitRoomId && r.id !== explicitRoomId) continue;
@@ -75,7 +80,7 @@ export function scheduleHubItemExit(key, { kind, item, statusText, tone = 'ok', 
     key,
     kind,
     item,
-    statusText: statusText || '已完成',
+    statusText: statusText || t('common.done'),
     tone,
     vanishing: false,
     timers: [],
@@ -156,7 +161,7 @@ export function openSecretPromptModal(msgId, targetRoomId = null) {
             scheduleHubItemExit(resolved.hubKey, {
               kind: 'question',
               item: resolved.hubItem,
-              statusText: `已安全提交至「${room.name || '群聊'}」`,
+              statusText: t('web.prompt.submitted_secret_to_room', { room: room.name || t('room.groups') }),
               tone: 'ok',
               holdMs: 1200,
             });
@@ -183,7 +188,7 @@ export async function submitPromptCard(msgId, targetRoomId = null) {
   if (!room || !prompt?.questions?.length) return;
   const draft = ui.promptDrafts.get(msgId) || {};
   if (!isPromptReady(prompt, draft)) {
-    toast('请先完成必选项', true);
+    toast(t('web.prompt.required_missing'), true);
     return;
   }
   const answers = [];
@@ -227,10 +232,13 @@ export async function submitPromptCard(msgId, targetRoomId = null) {
       clearRoomPendingPromptOptimistic(room.id, message.id);
       const compactAns = shortParts.filter(Boolean).join(' · ').slice(0, 60);
       if (resolved.hubKey && resolved.hubItem) {
+        const roomName = room.name || t('room.groups');
         scheduleHubItemExit(resolved.hubKey, {
           kind: 'question',
           item: resolved.hubItem,
-          statusText: compactAns ? `已提交至「${room.name || '群聊'}」：${compactAns}` : `已提交至「${room.name || '群聊'}」`,
+          statusText: compactAns
+            ? t('web.prompt.submitted_to_room_with_ans', { room: roomName, answer: compactAns })
+            : t('web.prompt.submitted_to_room', { room: roomName }),
           tone: 'ok',
           holdMs: 1200,
         });
@@ -275,10 +283,15 @@ export async function skipPromptCard(msgId, targetRoomId = null) {
       if (ui.activePromptMsgId === msgId) ui.activePromptMsgId = null;
       clearRoomPendingPromptOptimistic(room.id, message.id);
       if (resolved.hubKey && resolved.hubItem) {
+        const skipStatus = kind === 'secret'
+          ? t('protect.auth.secret.cancelled')
+          : (kind === 'permission' || kind === 'confirm')
+            ? t('protect.auth.grant.skipped')
+            : t('prompt.skipped');
         scheduleHubItemExit(resolved.hubKey, {
           kind: 'question',
           item: resolved.hubItem,
-          statusText: `${kind === 'secret' ? '已取消' : '已跳过'} · 「${room.name || '群聊'}」`,
+          statusText: `${skipStatus} · ${room.name || t('room.groups')}`,
           tone: 'muted',
           holdMs: 950,
         });

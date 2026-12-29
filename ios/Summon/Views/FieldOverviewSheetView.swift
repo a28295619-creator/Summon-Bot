@@ -2,6 +2,7 @@ import SwiftUI
 
 struct FieldOverviewSheetView: View {
     @Environment(SummonStore.self) private var store
+    @Environment(\.summonI18n) private var i18n
     @Environment(\.dismiss) private var dismiss
     var embedded = false
     var onOpenRoom: ((String) -> Void)? = nil
@@ -32,34 +33,34 @@ struct FieldOverviewSheetView: View {
 
     private func tensionTypeTitle(_ value: String) -> String {
         switch value {
-        case "cognitive": return "认知"
-        case "action": return "动作"
-        case "interaction": return "交互"
+        case "cognitive": return i18n.t("mobile.field.kind_cognitive")
+        case "action": return i18n.t("mobile.field.kind_action")
+        case "interaction": return i18n.t("mobile.field.kind_interaction")
         default: return ""
         }
     }
 
     private func mandateStatusTitle(_ value: String) -> String {
         switch value {
-        case "draft": return "待确认"
-        case "active": return "生效中"
-        case "paused": return "已暂停"
-        case "revoked": return "已撤销"
-        case "expired": return "已过期"
-        case "superseded": return "已替代"
-        default: return value.isEmpty ? "未知" : value
+        case "draft": return i18n.t("mobile.field.status_draft")
+        case "active": return i18n.t("mobile.field.status_active")
+        case "paused": return i18n.t("mobile.field.status_paused")
+        case "revoked": return i18n.t("mobile.field.status_revoked")
+        case "expired": return i18n.t("mobile.field.status_expired")
+        case "superseded": return i18n.t("mobile.field.status_superseded")
+        default: return value.isEmpty ? i18n.t("mobile.field.status_unknown") : value
         }
     }
 
     private func domainTitle(_ domain: String) -> String {
         switch domain {
-        case "external.watch": return "外部追踪"
-        case "capability": return "能力与引擎"
-        case "team.reflect": return "团队复盘"
-        case "personal.rhythm": return "个人节奏"
-        case "host.onboarding": return "初始配置"
-        case "room.work": return "群内协作"
-        default: return domain.isEmpty ? "事项" : domain
+        case "external.watch": return i18n.t("mobile.field.domain_watch")
+        case "capability": return i18n.t("mobile.field.domain_capability")
+        case "team.reflect": return i18n.t("mobile.field.domain_reflect")
+        case "personal.rhythm": return i18n.t("mobile.field.domain_rhythm")
+        case "host.onboarding": return i18n.t("mobile.field.domain_onboarding")
+        case "room.work": return i18n.t("mobile.field.domain_room_work")
+        default: return domain.isEmpty ? i18n.t("mobile.field.domain_fallback") : domain
         }
     }
 
@@ -87,7 +88,7 @@ struct FieldOverviewSheetView: View {
             subscriptionsSection
             decisionsSection
             if !pulse.isEmpty {
-                Section("脱敏跨群状态信号") {
+                Section(i18n.t("mobile.field.cross_room_signals")) {
                     ForEach(Array(pulse.enumerated()), id: \.offset) { _, item in
                         Text(item["summary"].string ?? item["tag"].string ?? "")
                             .summonFont(.footnote)
@@ -96,16 +97,17 @@ struct FieldOverviewSheetView: View {
                 }
             }
         }
-        .navigationTitle("后台运行诊断")
+        .navigationTitle(i18n.t("mobile.settings.diagnostics_entry"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if !embedded {
-                ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(i18n.t("common.close")) { dismiss() } }
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     Task { await reload() }
                 } label: { Image(systemName: "arrow.clockwise") }
+                .accessibilityLabel(i18n.t("common.refresh"))
                 .disabled(loading)
             }
         }
@@ -114,27 +116,32 @@ struct FieldOverviewSheetView: View {
 
     @ViewBuilder
     private var proactiveControls: some View {
-        Section("自主运行与勿扰控制") {
+        Section(i18n.t("mobile.field.autonomy_section")) {
             HStack {
-                Text("近 1 小时轻瞄")
+                Text(i18n.t("mobile.field.glances_1h"))
                 Spacer()
-                Text("\(wakeStats["glances_last_hour"].int ?? 0) 次").foregroundStyle(.secondary)
+                Text(i18n.t("mobile.field.count_times", ["count": wakeStats["glances_last_hour"].int ?? 0])).foregroundStyle(.secondary)
             }
             HStack {
-                Text("后台私有处理")
+                Text(i18n.t("mobile.field.private_mains_1h"))
                 Spacer()
-                Text("\(wakeStats["private_mains_last_hour"].int ?? 0) 次").foregroundStyle(.secondary)
+                Text(i18n.t("mobile.field.count_times", ["count": wakeStats["private_mains_last_hour"].int ?? 0])).foregroundStyle(.secondary)
             }
             HStack {
-                Text("熔断保护")
+                Text(i18n.t("mobile.field.circuit_breaker"))
                 Spacer()
-                Text(wakeStats["tripped"].bool == true ? "冷却中" : "正常")
+                Text(i18n.t(wakeStats["tripped"].bool == true ? "mobile.field.breaker_cooling" : "mobile.field.breaker_normal"))
                     .foregroundStyle(wakeStats["tripped"].bool == true ? .orange : .secondary)
             }
             HStack {
-                Text("分类统计")
+                Text(i18n.t("mobile.field.category_stats"))
                 Spacer()
-                Text("外部事件 \(cognitionSummary["external_event_tensions"].int ?? 0) · 跟进 \(cognitionSummary["followup_tensions"].int ?? 0) · 发现 \(cognitionSummary["autonomous_discoveries"].int ?? 0) · 影子 \(cognitionSummary["shadow_decisions"].int ?? 0)")
+                Text(i18n.t("mobile.field.category_line", [
+                    "ext": cognitionSummary["external_event_tensions"].int ?? 0,
+                    "followup": cognitionSummary["followup_tensions"].int ?? 0,
+                    "disc": cognitionSummary["autonomous_discoveries"].int ?? 0,
+                    "shadow": cognitionSummary["shadow_decisions"].int ?? 0,
+                ]))
                     .summonFont(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -142,13 +149,17 @@ struct FieldOverviewSheetView: View {
             let todayTokens = (budgetLedger["today"]["measured_tokens"].int ?? 0) + (budgetLedger["today"]["estimated_tokens"].int ?? 0)
             let activeRes = budgetLedger["active_autonomous_reservations"].int ?? 0
             HStack {
-                Text("今日自主消耗")
+                Text(i18n.t("mobile.field.today_budget_label"))
                 Spacer()
-                Text("\(todayCalls) 次 · \(todayTokens) tok · 预留 \(activeRes)")
+                Text(i18n.t("mobile.field.today_budget_line", [
+                    "calls": todayCalls,
+                    "tokens": todayTokens,
+                    "reserved": activeRes,
+                ]))
                     .summonFont(.caption)
                     .foregroundStyle(.secondary)
             }
-            Toggle("允许后台隐式发现与主动提醒", isOn: Binding(
+            Toggle(i18n.t("mobile.field.allow_discovery_full"), isOn: Binding(
                 get: { implicitEnabled },
                 set: { value in
                     Task {
@@ -157,7 +168,7 @@ struct FieldOverviewSheetView: View {
                     }
                 }
             ))
-            Toggle("L4 影子评估（严格只读，仅记录不执行不发言）", isOn: Binding(
+            Toggle(i18n.t("mobile.field.l4_shadow_toggle"), isOn: Binding(
                 get: { l4ShadowEnabled },
                 set: { value in
                     Task {
@@ -166,7 +177,7 @@ struct FieldOverviewSheetView: View {
                     }
                 }
             ))
-            Toggle("全局勿扰（\(quietStart)–\(quietEnd)）", isOn: Binding(
+            Toggle(i18n.t("mobile.settings.quiet_hours", ["start": quietStart, "end": quietEnd]), isOn: Binding(
                 get: { quietEnabled },
                 set: { value in
                     Task {
@@ -187,9 +198,9 @@ struct FieldOverviewSheetView: View {
 
     @ViewBuilder
     private var tensionsSection: some View {
-        Section("正在留心的事项（\(tensions.count)）") {
+        Section(i18n.t("mobile.field.tensions_section", ["count": tensions.count])) {
             if tensions.isEmpty {
-                Text(loading ? "正在读取…" : "当前没有在盯的后台事项，系统保持零定时静默待命。")
+                Text(i18n.t(loading ? "common.loading" : "mobile.field.tensions_empty"))
                     .foregroundStyle(.secondary)
                     .summonFont(.footnote)
             } else {
@@ -212,7 +223,7 @@ struct FieldOverviewSheetView: View {
                                 Text(subject).summonFont(.caption2).foregroundStyle(.secondary).lineLimit(1)
                             }
                             Spacer()
-                            Button("不再盯") {
+                            Button(i18n.t("mobile.field.stop_watching")) {
                                 busyID = id
                                 Task {
                                     defer { busyID = nil }
@@ -226,12 +237,12 @@ struct FieldOverviewSheetView: View {
                         }
                         Text(summary).summonFont(.subheadline)
                         if let waitReason = item["wait_reason"].string, !waitReason.isEmpty {
-                            Text("等待条件：\(waitReason)")
+                            Text(i18n.t("mobile.field.wait_condition", ["reason": waitReason]))
                                 .summonFont(.caption)
                                 .foregroundStyle(.secondary)
                         }
                         if let roomID, let room = store.room(id: roomID), let onOpenRoom {
-                            Button("群：\(room.name)") {
+                            Button(i18n.t("mobile.field.room_button", ["name": room.name])) {
                                 dismiss()
                                 onOpenRoom(roomID)
                             }
@@ -246,9 +257,9 @@ struct FieldOverviewSheetView: View {
 
     @ViewBuilder
     private var mandatesSection: some View {
-        Section("常驻自主授权 · Mandates（\(mandates.count)）") {
+        Section(i18n.t("mobile.field.mandates_section", ["count": mandates.count])) {
             if mandates.isEmpty {
-                Text("暂无常驻自主授权。")
+                Text(i18n.t("mobile.field.mandates_empty"))
                     .foregroundStyle(.secondary)
                     .summonFont(.footnote)
             } else {
@@ -263,19 +274,26 @@ struct FieldOverviewSheetView: View {
                     let maxCost = item["resources"]["max_cost_usd"].double ?? 0
                     let freqMax = item["frequency_limit"]["max_per_period"].int
                     let freqHrs = item["frequency_limit"]["period_hours"].int
-                    let freqLabel = (freqMax != nil && freqHrs != nil) ? "每 \(freqHrs!)h 最多 \(freqMax!) 次" : "不限频"
+                    let freqLabel = (freqMax != nil && freqHrs != nil)
+                        ? i18n.t("mobile.field.freq_limit", ["hours": freqHrs!, "max": freqMax!])
+                        : i18n.t("mobile.field.freq_unlimited")
                     let durLimit = item["duration_limit_minutes"].int
-                    let durLabel = durLimit.map { "单次≤\($0)m" } ?? "不限时"
+                    let durLabel = durLimit.map { i18n.t("mobile.field.dur_limit", ["minutes": $0]) } ?? i18n.t("mobile.field.dur_unlimited")
                     let validUntil = item["valid_until"].string ?? item["expires_at"].string ?? ""
-                    let expiryLabel = validUntil.isEmpty ? "长期有效" : "到期 \(String(validUntil.prefix(10)))"
+                    let expiryLabel = validUntil.isEmpty
+                        ? i18n.t("mobile.field.valid_long_term")
+                        : i18n.t("mobile.field.valid_until", ["date": SummonFormat.calendarDay(validUntil, i18n: i18n)])
                     let allowedList = (item["allowed_actions"].array ?? []).compactMap { $0.string }
                     let forbiddenList = (item["forbidden_actions"].array ?? []).compactMap { $0.string }
                     let deliveryTarget = item["delivery_target"].string ?? ""
                     let termsSummary = [
-                        allowedList.isEmpty ? "" : "允许：\(allowedList.joined(separator: "、"))",
-                        forbiddenList.isEmpty ? "" : "禁止：\(forbiddenList.joined(separator: "、"))",
-                        deliveryTarget.isEmpty ? "" : "交付至：\(deliveryTarget)",
+                        allowedList.isEmpty ? "" : i18n.t("mobile.field.allowed_list", ["items": allowedList.joined(separator: ", ")]),
+                        forbiddenList.isEmpty ? "" : i18n.t("mobile.field.forbidden_list", ["items": forbiddenList.joined(separator: ", ")]),
+                        deliveryTarget.isEmpty ? "" : i18n.t("mobile.field.deliver_to", ["target": deliveryTarget]),
                     ].filter { !$0.isEmpty }.joined(separator: " · ")
+                    let costLabel = maxCost > 0
+                        ? i18n.t("mobile.field.budget_cap", ["amount": String(format: "%.2f", locale: i18n.foundationLocale, maxCost)])
+                        : i18n.t("mobile.field.no_extra_paid")
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
                             Text(title).summonFont(.subheadline, weight: .semibold)
@@ -290,7 +308,14 @@ struct FieldOverviewSheetView: View {
                         if !termsSummary.isEmpty {
                             Text(termsSummary).summonFont(.caption2).foregroundStyle(.secondary)
                         }
-                        Text("已执行 \(runs) 次 · \(minutes) 分钟 · \(freqLabel) · \(durLabel) · \(expiryLabel) · \(maxCost > 0 ? String(format: "预算上限 $%.2f", maxCost) : "禁止额外付费")")
+                        Text(i18n.t("mobile.field.mandate_stats_line", [
+                            "runs": runs,
+                            "minutes": minutes,
+                            "freq": freqLabel,
+                            "dur": durLabel,
+                            "expiry": expiryLabel,
+                            "cost": costLabel,
+                        ]))
                             .summonFont(.caption2)
                             .foregroundStyle(.secondary)
                         mandateActions(id: id, status: status, version: version)
@@ -305,7 +330,7 @@ struct FieldOverviewSheetView: View {
     private func mandateActions(id: String, status: String, version: Int?) -> some View {
         HStack(spacing: 8) {
             if status == "draft" {
-                Button("确认授权") {
+                Button(i18n.t("mobile.protect.mandate.confirm")) {
                     busyID = id
                     Task {
                         defer { busyID = nil }
@@ -320,7 +345,7 @@ struct FieldOverviewSheetView: View {
                 .disabled(busyID == id)
             }
             if status == "active" {
-                Button("暂停") {
+                Button(i18n.t("mobile.protect.mandate.pause")) {
                     busyID = id
                     Task {
                         defer { busyID = nil }
@@ -335,7 +360,7 @@ struct FieldOverviewSheetView: View {
                 .disabled(busyID == id)
             }
             if status == "paused" {
-                Button("恢复") {
+                Button(i18n.t("mobile.protect.mandate.resume")) {
                     busyID = id
                     Task {
                         defer { busyID = nil }
@@ -350,7 +375,7 @@ struct FieldOverviewSheetView: View {
                 .disabled(busyID == id)
             }
             if status == "draft" || status == "active" || status == "paused" {
-                Button("撤销", role: .destructive) {
+                Button(i18n.t("mobile.protect.mandate.revoke"), role: .destructive) {
                     busyID = id
                     Task {
                         defer { busyID = nil }
@@ -369,23 +394,23 @@ struct FieldOverviewSheetView: View {
 
     @ViewBuilder
     private var ideasSection: some View {
-        Section("后台建议 · Ideas（\(ideas.count)）") {
+        Section(i18n.t("mobile.field.ideas_section", ["count": ideas.count])) {
             if ideas.isEmpty {
-                Text("暂无新的后台改进建议。")
+                Text(i18n.t("mobile.field.ideas_empty"))
                     .foregroundStyle(.secondary)
                     .summonFont(.footnote)
             } else {
                 ForEach(Array(ideas.enumerated()), id: \.offset) { _, item in
                     let id = item["id"].string ?? ""
-                    let title = item["title"].string ?? "协作建议"
+                    let title = item["title"].string ?? i18n.t("mobile.field.idea_fallback")
                     let summary = item["summary"].string ?? ""
                     let suggested = item["suggested_action"].string ?? ""
                     VStack(alignment: .leading, spacing: 6) {
                         Text(title).summonFont(.subheadline, weight: .semibold)
                         if !summary.isEmpty { Text(summary).summonFont(.footnote).foregroundStyle(.secondary) }
-                        if !suggested.isEmpty { Text("建议动作：\(suggested)").summonFont(.caption).foregroundStyle(.secondary) }
+                        if !suggested.isEmpty { Text(i18n.t("mobile.field.suggested_action", ["action": suggested])).summonFont(.caption).foregroundStyle(.secondary) }
                         HStack(spacing: 8) {
-                            Button("采纳并执行") {
+                            Button(i18n.t("mobile.field.adopt_and_run")) {
                                 busyID = id
                                 Task {
                                     defer { busyID = nil }
@@ -402,7 +427,7 @@ struct FieldOverviewSheetView: View {
                             .controlSize(.small)
                             .disabled(busyID == id)
 
-                            Button("稍后") {
+                            Button(i18n.t("mobile.hub.later")) {
                                 busyID = id
                                 Task {
                                     defer { busyID = nil }
@@ -414,7 +439,7 @@ struct FieldOverviewSheetView: View {
                             .controlSize(.small)
                             .disabled(busyID == id)
 
-                            Button("忽略") {
+                            Button(i18n.t("mobile.failure.ignore")) {
                                 busyID = id
                                 Task {
                                     defer { busyID = nil }
@@ -437,9 +462,9 @@ struct FieldOverviewSheetView: View {
     @ViewBuilder
     private var experimentsSection: some View {
         if !activeExperiments.isEmpty {
-            Section("L5 受托实验 · Experiments（\(activeExperiments.count)）") {
+            Section(i18n.t("mobile.field.experiments_section", ["count": activeExperiments.count])) {
                 ForEach(Array(activeExperiments.enumerated()), id: \.offset) { _, item in
-                    let title = item["title"].string ?? item["experiment_id"].string ?? "实验"
+                    let title = item["title"].string ?? item["experiment_id"].string ?? i18n.t("mobile.field.experiment_fallback")
                     let status = item["status"].string ?? ""
                     let verdict = item["evaluation_verdict"].string ?? ""
                     let objective = item["objective"].string ?? ""
@@ -453,7 +478,7 @@ struct FieldOverviewSheetView: View {
                                 .foregroundStyle(.secondary)
                         }
                         if !objective.isEmpty { Text(objective).summonFont(.footnote).foregroundStyle(.secondary) }
-                        if !observed.isEmpty { Text("实测：\(observed)").summonFont(.caption).foregroundStyle(.secondary) }
+                        if !observed.isEmpty { Text(i18n.t("mobile.field.observed_line", ["text": observed])).summonFont(.caption).foregroundStyle(.secondary) }
                     }
                     .padding(.vertical, 2)
                 }
@@ -464,7 +489,7 @@ struct FieldOverviewSheetView: View {
     @ViewBuilder
     private var followUpActionsSection: some View {
         if !followUpActions.isEmpty {
-            Section("可恢复后续动作（\(followUpActions.count)）") {
+            Section(i18n.t("mobile.field.followups_section", ["count": followUpActions.count])) {
                 ForEach(Array(followUpActions.enumerated()), id: \.offset) { _, item in
                     let id = item["id"].string ?? ""
                     let kind = item["action_kind"].string ?? "action"
@@ -477,7 +502,7 @@ struct FieldOverviewSheetView: View {
                             Text(status).summonFont(.caption2).foregroundStyle(.secondary)
                             Spacer()
                             if !id.isEmpty {
-                                Button("取消") {
+                                Button(i18n.t("common.cancel")) {
                                     busyID = id
                                     Task {
                                         defer { busyID = nil }
@@ -491,7 +516,7 @@ struct FieldOverviewSheetView: View {
                             }
                         }
                         if !summary.isEmpty { Text(summary).summonFont(.footnote).foregroundStyle(.secondary) }
-                        if !retryReason.isEmpty { Text("说明：\(retryReason)").summonFont(.caption2).foregroundStyle(.secondary) }
+                        if !retryReason.isEmpty { Text(i18n.t("mobile.field.note_line", ["text": retryReason])).summonFont(.caption2).foregroundStyle(.secondary) }
                     }
                     .padding(.vertical, 2)
                 }
@@ -502,7 +527,7 @@ struct FieldOverviewSheetView: View {
     @ViewBuilder
     private var subscriptionsSection: some View {
         if !subscriptions.isEmpty {
-            Section("外部来源订阅（\(subscriptions.count)）") {
+            Section(i18n.t("mobile.field.subscriptions_section", ["count": subscriptions.count])) {
                 ForEach(Array(subscriptions.enumerated()), id: \.offset) { _, item in
                     let sourceId = item["source_id"].string ?? ""
                     let sourceType = item["source_type"].string ?? ""
@@ -511,7 +536,7 @@ struct FieldOverviewSheetView: View {
                         HStack {
                             Text(sourceId).summonFont(.subheadline, weight: .medium)
                             Spacer()
-                            Text(item["enabled"].bool == false ? "已停用" : sourceType)
+                            Text(item["enabled"].bool == false ? i18n.t("common.disabled") : sourceType)
                                 .summonFont(.caption2)
                                 .foregroundStyle(.secondary)
                         }
@@ -526,7 +551,7 @@ struct FieldOverviewSheetView: View {
     @ViewBuilder
     private var decisionsSection: some View {
         if !recentDecisions.isEmpty {
-            Section("近期认知决策与校正（\(min(recentDecisions.count, 10))）") {
+            Section(i18n.t("mobile.field.decisions_section", ["count": min(recentDecisions.count, 10)])) {
                 ForEach(Array(recentDecisions.prefix(10).enumerated()), id: \.offset) { _, item in
                     let isShadow = item["shadow"].bool == true
                     let dType = item["decision_type"].string ?? "reflection"
@@ -534,10 +559,10 @@ struct FieldOverviewSheetView: View {
                     let outcomes = item["outcomes"].array?.count ?? 0
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
-                            Text("\(isShadow ? "影子" : "正式") · \(dType)").summonFont(.caption, weight: .semibold)
+                            Text("\(i18n.t(isShadow ? "mobile.field.mode_shadow" : "mobile.field.mode_live")) · \(dType)").summonFont(.caption, weight: .semibold)
                             Spacer()
                             if outcomes > 0 {
-                                Text("已校正 \(outcomes)").summonFont(.caption2).foregroundStyle(.secondary)
+                                Text(i18n.t("mobile.field.calibrated_count", ["count": outcomes])).summonFont(.caption2).foregroundStyle(.secondary)
                             }
                         }
                         if !rationale.isEmpty {

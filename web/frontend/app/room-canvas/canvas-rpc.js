@@ -13,11 +13,10 @@ import {
   collectThemeSnapshot, cacheKeyOf, activeMounts, clearPendingCanvasSend, pendingCanvasSendByRoom,
 } from './canvas-state.js';
 import { api, render } from '../commands.js';
+import { t } from '../i18n.js';
 import { isRoomCanvasActive } from './catalog.js';
 
 const SAFE_DATA_NAME_RE = /^[A-Za-z0-9._-]{1,120}$/;
-const DATA_MISSING = Symbol('missing');
-const dataRevisions = new Map(); // `${cacheKey}::${name}` -> number | DATA_MISSING
 
 export function resolveCanvasDesignLeadId(room) {
   if (!room) return null;
@@ -30,7 +29,7 @@ export function resolveCanvasDesignLeadId(room) {
   return null;
 }
 
-function buildRoomSnapshotForCanvas(room, loadedRoomFiles = null) {
+function buildRoomSnapshotForCanvas(room, loadedRoomFiles, mount) {
   const members = (room.members || []).filter(id => id !== 'user').map(id => {
     const bot = botById(id);
     return { id, name: bot?.name || nameOf(id), role_id: bot?.role_id || null, duty: bot?.public_duty || '' };
@@ -39,7 +38,7 @@ function buildRoomSnapshotForCanvas(room, loadedRoomFiles = null) {
   const workState = currentRoomWorkState(room);
   const pending = collectRoomPendingActions(room).map(it => ({
     type: it.type,
-    title: it.message?.prompt?.title || it.message?.title || (it.type === 'reply' ? `${it.message?.senderName || '伙伴'} 等你回复` : (it.task?.title || '待处理')),
+    title: it.message?.prompt?.title || it.message?.title || (it.type === 'reply' ? t('web.canvas.member_awaiting_reply', { name: it.message?.senderName || t('web.hub_feed.partner_fallback') }) : (it.task?.title || t('web.wakeups.outcome_pending'))),
     text: it.message?.content || it.message?.preview || it.task?.waiting_reason || '',
     messageId: it.message?.id || null,
     taskId: it.task?.id || null,
@@ -91,27 +90,27 @@ function buildRoomSnapshotForCanvas(room, loadedRoomFiles = null) {
     recentMessages,
     files: roomFiles,
     workspaces: [
-      { id: roomWorkspaceIdOf(room), role: 'room', name: room.room_workspace?.name || '群默认工作区' },
+      { id: roomWorkspaceIdOf(room), role: 'room', name: room.room_workspace?.name || t('web.canvas.default_room_ws') },
       ...(room.attached_workspaces || []).map(w => ({ id: w.id, role: 'attached', name: w.name || w.id })),
     ],
-    theme: collectThemeSnapshot(),
+    theme: collectThemeSnapshot(mount),
   };
 }
 
 export async function handleCanvasRpc(roomId, nodeId, mount, method, params = {}) {
   const key = cacheKeyOf(roomId, nodeId);
   if (activeMounts.get(key) !== mount || ui.nodeGeneration !== mount.nodeGen || activeNodeId() !== nodeId) {
-    throw new Error('画布实例已过期');
+    throw new Error(t('web.canvas.err_instance_expired'));
   }
   const room = roomById(roomId);
   if (!room || isSummonHubRoom(room) || isArchivedRoom(room)) {
-    throw new Error('当前群聊不可操作画布');
+    throw new Error(t('web.canvas.err_room_unavailable'));
   }
   const roomWsId = roomWorkspaceIdOf(room);
 
   if (method === 'getRoomState') {
     const files = await ensureRoomFilesLoaded(room, nodeId);
-    return { result: buildRoomSnapshotForCanvas(room, files) };
+    return { result: buildRoomSnapshotForCanvas(room, files, mount) };
   }
   if (method === 'listFiles') {
     const wsId = resolveAllowedWorkspace(room, params.ws || 'room');
@@ -131,75 +130,69 @@ export async function handleCanvasRpc(roomId, nodeId, mount, method, params = {}
     }
     const wsId = resolveAllowedWorkspace(room, params.ws || 'room');
     const relPath = String(params.path || '').trim();
-    if (!relPath) throw new Error('缺少文件路径');
+    if (!relPath) throw new Error(t('web.canvas.err_missing_file_path'));
     const { bytes, mimeType, size, revision } = await fetchWorkspaceRaw(wsId, relPath, nodeId, { preview: true });
     return { result: { path: relPath, mimeType, size, revision, bytes }, transfer: [bytes] };
   }
-  if (method === 'readData') return readCanvasData(roomWsId, key, params, nodeId);
-  if (method === 'writeData') return writeCanvasData(roomWsId, key, params, nodeId);
+  if (method === 'readData') return readCanvasData(roomWsId, params, nodeId);
+  if (method === 'writeData') return writeCanvasData(roomWsId, params, nodeId);
   if (method === 'sendToBot') return requestCanvasSend(room, key, params, nodeId);
-  throw new Error(`不支持的画布方法：${method}`);
+  throw new Error(t('web.canvas.err_unsupported_method', { method }));
 }
 
-async function readCanvasData(roomWsId, key, params, nodeId) {
+async function readCanvasData(roomWsId, params, nodeId) {
   const name = String(params.name || '').trim();
-  if (!SAFE_DATA_NAME_RE.test(name)) throw new Error('无效的数据文件名');
-  const dataKey = `${key}::${name}`;
+  if (!SAFE_DATA_NAME_RE.test(name)) throw new Error(t('web.canvas.err_invalid_data_name'));
   try {
     const { bytes, revision } = await fetchWorkspaceRaw(roomWsId, `canvas/data/${name}`, nodeId);
     const text = new TextDecoder().decode(bytes);
     const parsed = /\.json$/i.test(name) ? JSON.parse(text) : text;
-    if (revision != null) dataRevisions.set(dataKey, revision);
-    else dataRevisions.delete(dataKey);
-    return { result: parsed };
+    // Web-only envelope metadata. The public readData result is still the file body.
+    return { result: parsed, dataRevision: Number.isSafeInteger(revision) && revision >= 0 ? revision : undefined };
   } catch (err) {
     if (err?.status === 404) {
-      dataRevisions.set(dataKey, DATA_MISSING);
-      return { result: null };
+      return { result: null, dataRevision: null };
     }
     throw err;
   }
 }
 
-async function writeCanvasData(roomWsId, key, params, nodeId) {
+async function writeCanvasData(roomWsId, params, nodeId) {
   const name = String(params.name || '').trim();
-  if (!SAFE_DATA_NAME_RE.test(name)) throw new Error('无效的数据文件名（禁止路径分隔符）');
-  const dataKey = `${key}::${name}`;
+  if (!SAFE_DATA_NAME_RE.test(name)) throw new Error(t('web.canvas.err_invalid_data_name_path'));
   const content = typeof params.data === 'string' ? params.data : JSON.stringify(params.data ?? {}, null, 2);
-  let hasRevision = false;
-  let expectedRev = undefined;
-  if (params.revision !== undefined) {
-    hasRevision = true;
-    expectedRev = params.revision;
-  } else if (dataRevisions.has(dataKey)) {
-    hasRevision = true;
-    const tracked = dataRevisions.get(dataKey);
-    expectedRev = tracked === DATA_MISSING ? null : tracked;
+  // null is a conditional create. No read, a failed delivery or an invalid
+  // revision must never turn an implicit save into an unconditional overwrite.
+  const expectedRev = params.revision;
+  if (expectedRev !== null && (!Number.isSafeInteger(expectedRev) || expectedRev < 0)) {
+    throw new Error(t('web.canvas.err_data_revision'));
   }
   const saved = await api('/api/files', 'POST', {
     space: { kind: 'workspace', id: roomWsId },
     path: `canvas/data/${name}`,
     content_or_source: content,
-    ...(hasRevision ? { revision: expectedRev } : {}),
+    revision: expectedRev,
   }, { nodeId, clientId: newClientId() });
-  if (saved?.revision != null) dataRevisions.set(dataKey, saved.revision);
-  return { result: { ok: true, path: `canvas/data/${name}`, revision: saved?.revision ?? null, saved } };
+  return {
+    result: { ok: true, path: `canvas/data/${name}`, revision: saved?.revision ?? null, saved },
+    dataRevision: Number.isSafeInteger(saved?.revision) && saved.revision >= 0 ? saved.revision : undefined,
+  };
 }
 
 async function requestCanvasSend(room, key, params, nodeId) {
   if (document.hidden || ui.roomId !== room.id || activeNodeId() !== nodeId || !isRoomCanvasActive(room.id, nodeId)) {
-    throw new Error('当前画布未处于前台可见状态，已拒绝发送消息');
+    throw new Error(t('web.canvas.err_not_foreground'));
   }
   if (params.userActivated === false) {
-    throw new Error('仅允许由你的明确点击触发向伙伴发消息，已拦截页面自动发送');
+    throw new Error(t('web.canvas.err_user_gesture_required'));
   }
   const text = String(params.text || '').trim();
-  if (!text) throw new Error('消息内容不能为空');
+  if (!text) throw new Error(t('web.canvas.err_empty_message'));
   const tasks = currentRoomTasks(room).filter(t => ['active', 'waiting'].includes(t.status));
   let targetBotId = null;
   if (params.targetBot && params.targetBot !== 'auto') {
     if (!(room.members || []).includes(params.targetBot) || params.targetBot === 'user') {
-      throw new Error('指定的目标伙伴不在当前群聊中');
+      throw new Error(t('web.canvas.err_target_bot_not_in_room'));
     }
     targetBotId = params.targetBot;
   } else if (tasks.length === 1 && tasks[0].owner_bot_id && (room.members || []).includes(tasks[0].owner_bot_id)) {
@@ -208,11 +201,11 @@ async function requestCanvasSend(room, key, params, nodeId) {
     targetBotId = resolveCanvasDesignLeadId(room);
   }
   if (!targetBotId) {
-    throw new Error('当前群未找到可定向的负责伙伴，请改用底部输入框手动 @ 指定伙伴');
+    throw new Error(t('web.canvas.err_no_lead_bot_for_send'));
   }
   const targetName = nameOf(targetBotId);
   // Require a lightweight host-side confirmation click (or prefill into composer) so canvas scripts never silently speak as the user.
-  clearPendingCanvasSend(key, '已被新的发送请求替换');
+  clearPendingCanvasSend(key, t('web.canvas.err_send_replaced'));
   return await new Promise((resolve, reject) => {
     pendingCanvasSendByRoom.set(key, {
       id: newClientId(),

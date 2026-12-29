@@ -1,6 +1,8 @@
+import { reinviteView } from './ui-hints.js';
 import { esc } from './dom.js';
+import { t } from './i18n.js';
 import { stripMarkdown } from './markdown.js';
-import { botById, currentBot, roomById, state, ui } from './state.js';
+import { activeNodeId, botById, currentBot, isBotPaused, roomById, state, ui } from './state.js';
 
 const localProfileKey = 'summon:local-profile:v1';
 
@@ -40,9 +42,9 @@ function userProfileAvatarUrl(profile = serverUserProfile()) {
   return window.SummonHub?.apiPath?.(profile.avatarPath) || profile.avatarPath;
 }
 
-export function userProfileErrorMessage(error, fallback = '操作失败，请稍后重试') {
+export function userProfileErrorMessage(error, fallback = null) {
   const msg = typeof error?.message === 'string' ? error.message.trim() : '';
-  return msg || fallback;
+  return msg || fallback || t('error.generic');
 }
 
 export function ownerIdentity() {
@@ -53,11 +55,19 @@ export function ownerIdentity() {
   const serverProfile = serverUserProfile();
   const cloudName = String(hubUser?.displayName || hubUser?.username || '').trim();
   const serverName = serverProfile?.displayName || '';
-  const name = (signedIn ? (cloudName || serverName) : serverName) || cloudName || state.user?.name || state.owner?.name || '用户';
-  const hasCustomName = Boolean(name && name !== '用户');
+  const customRawName = String(
+    (signedIn ? (cloudName || serverName) : serverName)
+    || cloudName
+    || state.user?.name
+    || state.owner?.name
+    || '',
+  ).trim();
+  const hasCustomName = Boolean(customRawName);
+  const defaultUserLabel = t('account.default_user');
+  const name = customRawName || defaultUserLabel;
   const sidebarLabel = hasCustomName
-    ? name
-    : (signedIn ? (cloudName || serverName || '用户') : (profile.localAccepted ? (serverName || '用户') : '登录'));
+    ? customRawName
+    : (signedIn || profile.localAccepted ? defaultUserLabel : t('account.sign_in'));
   const cloudAvatar = hubUser?.avatarUrl || '';
   const localAvatar = userProfileAvatarUrl(serverProfile);
   const customAvatar = signedIn ? (cloudAvatar || localAvatar) : localAvatar;
@@ -65,6 +75,7 @@ export function ownerIdentity() {
     signedIn,
     username: hubUser?.username || '',
     name,
+    hasCustomName,
     sidebarLabel,
     customAvatar,
     hasServerAvatar: Boolean(customAvatar),
@@ -88,7 +99,7 @@ export function botAvatar(botOrId) {
 
 export function face(config, size = 60, options = {}) { return window.SummonAvatars ? window.SummonAvatars.render(config, size, options) : `<span class="face-fallback" style="width:${size}px;height:${size}px;background:${esc(config?.color || '#959595')}"></span>`; }
 
-export function nameOf(id) { return id === 'user' ? ownerName() : botById(id)?.name || (['system', 'platform'].includes(id) ? 'Summon 平台' : id || 'Summon 平台'); }
+export function nameOf(id) { return id === 'user' ? ownerName() : botById(id)?.name || (['system', 'platform'].includes(id) ? t('web.identity.platform_name') : id || t('web.identity.platform_name')); }
 
 export function currentAccent() { const bot = currentBot() || (roomById(ui.roomId)?.members || []).map(id => botById(id)).find(Boolean); return bot ? botAvatar(bot).color : '#222222'; }
 export function ownerName() { return ownerIdentity().name; }
@@ -96,24 +107,38 @@ export function ownerName() { return ownerIdentity().name; }
 export function messagePreview(message) {
   if (message?.card) {
     const c = message.card;
-    return stripMarkdown(c.summary || c.title || message.content || '动态') || '动态';
+    const feedFallback = t('chat.feed_fallback');
+    return stripMarkdown(c.summary || c.title || message.content || feedFallback) || feedFallback;
   }
-  return stripMarkdown(message?.content)
+  return reinviteView(message?.prompt)?.body
+    || stripMarkdown(message?.content)
     || stripMarkdown(message?.prompt?.title)
     || stripMarkdown(message?.prompt?.questions?.[0]?.label)
-    || message?.attachments?.map(file => file.name).join('、')
-    || (message?.references?.length ? '共享了引用' : '消息');
+    || message?.attachments?.map(file => file.name).join(', ')
+    || (message?.references?.length ? t('chat.shared_reference') : t('chat.message_fallback'));
 }
 
-export function botActivity(bot) {
-  if (!bot) return { kind:'idle', text:'在线', motion:'idle' };
-  if (bot.enabled === false || bot.activity === 'paused') return { kind:'paused', text:'已暂停', motion:'sleep' };
-  const execution = [...state.executions, ...(ui.roomExecutions || [])].find(item =>
-    (item.bot_id === bot.id || item.execution_actor?.id === bot.id) && ['running', 'submitted', 'waiting', 'queued', 'needs_input', 'awaiting_input'].includes(item.status));
-  if (execution || bot.activity === 'working') {
+export function avatarScope(room, id) {
+  return JSON.stringify([room?._nodeId || activeNodeId() || '', room?.id || '', id]);
+}
+
+export function avatarSlotKey(room, id, slot) {
+  return JSON.stringify([avatarScope(room, id), slot]);
+}
+
+export function botActivity(bot, room = roomById(ui.roomId)) {
+  if (!bot) return { kind: 'idle', text: t('common.online'), motion: 'idle' };
+  if (isBotPaused(bot)) return { kind: 'paused', text: t('work.paused'), motion: 'sleep' };
+  const current = room?.id === ui.roomId && (!room?._nodeId || room._nodeId === activeNodeId());
+  const executions = current ? ui.roomExecutions : room?.work_state?.live_executions;
+  const execution = executions?.find(item =>
+    (item.execution_actor?.id || item.bot_id) === bot.id &&
+    ['opening', 'running', 'submitted', 'waiting', 'queued', 'needs_input', 'awaiting_input'].includes(item.status));
+  const activities = current ? ui.roomActivities : room?.activities;
+  if (execution || activities?.some(item => item.bot_id === bot.id)) {
     const needsInput = execution && ['needs_input', 'awaiting_input'].includes(execution.status);
-    return { kind:'running', text: needsInput ? '等待输入' : '工作中', motion:'work' };
+    return { kind: 'running', text: needsInput ? t('web.identity.bot_waiting_input') : t('activity.working'), motion: 'work' };
   }
-  if (bot.activity === 'error') return { kind:'error', text:'运行异常', motion:'failed' };
-  return { kind:'idle', text:'在线', motion:'idle' };
+  if (bot.activity === 'error') return { kind: 'error', text: t('web.identity.bot_error'), motion: 'failed' };
+  return { kind: 'idle', text: t('common.online'), motion: 'idle' };
 }

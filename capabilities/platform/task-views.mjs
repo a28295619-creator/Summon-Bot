@@ -61,6 +61,9 @@ export function roomWorkItems(platform, roomId, context, shared) {
     sender_name: p.sender_name,
     title: p.title,
     preview: p.preview,
+    ...(p.kind === 'confirm' && p.prompt?.reinvite_bot_id && p.prompt.ui_hint?.kind === 'reinvite' &&
+        typeof p.prompt.ui_hint.name === 'string' && p.prompt.ui_hint.name.trim()
+      ? { ui_hint: { kind: 'reinvite', name: p.prompt.ui_hint.name } } : {}),
     ...(p.task_id ? { task_id: p.task_id } : {}),
   }));
 

@@ -14,7 +14,7 @@ export class RoomMessageTool {
 
   #findRecentDuplicateReply(roomId, actor, args, context) {
     if (actor.kind !== 'bot') return null;
-    if (args.prompt || args.awaiting_reply === true || args.attachments?.length || args.references?.length || args.card
+    if (args.ui_pack || args.prompt || args.awaiting_reply === true || args.attachments?.length || args.references?.length || args.card
       || args.presentation || args.supersedes || args.directed || args.compact) return null;
     const rawText = typeof args.text === 'string' ? args.text.trim() : '';
     const rawDetails = typeof args.details === 'string' ? args.details.trim() : '';
@@ -317,7 +317,7 @@ export class RoomMessageTool {
   #reminder(id, args, context) {
     const { actor } = context;
     let reminderCard = null;
-    if (actor.kind === 'bot' && id === summonHubRoomId && typeof args.text === 'string' && args.text.trim() && !args.prompt && Array.isArray(context.origin?.event_ids)) {
+    if (actor.kind === 'bot' && id === summonHubRoomId && typeof args.text === 'string' && args.text.trim() && !args.prompt && !args.ui_pack && !args.attachments?.length && Array.isArray(context.origin?.event_ids)) {
       const timeEvent = context.origin.event_ids
         .map(evId => this.store.get('platform-events', evId))
         .find(ev => ev?.type === 'wakeup.time');

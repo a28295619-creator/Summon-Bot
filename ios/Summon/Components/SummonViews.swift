@@ -77,13 +77,14 @@ struct MemberAvatar: View {
     var motion: String? = nil
     var animated: Bool = false
     var groupOutline: Color? = nil
+    var onIdleSettled: (() -> Void)? = nil
 
     var body: some View {
         let avatar = bot?.resolvedAvatar ?? SummonAvatar()
         let resolvedMotion: String? = motion ?? bot.map { store?.botMotion(for: $0.id) ?? ($0.isPaused ? "asleep" : "idle") }
         BotAvatar(shape: avatar.shape, color: avatar.color,
                   size: size, secondary: avatar.secondary, ink: avatar.ink, paper: avatar.paper,
-                  motion: resolvedMotion, animated: animated, groupOutline: groupOutline, identity: bot?.id ?? "")
+                  motion: resolvedMotion, animated: animated, groupOutline: groupOutline, identity: bot?.id ?? "", onIdleSettled: onIdleSettled)
             .id(bot?.id)
     }
 }
@@ -152,8 +153,21 @@ struct RoomAvatar: View {
         return store?.workingBotIDsForRoom(room.id) ?? []
     }
 
-    private var members: [String] {
-        let botsOnly = room.members.filter { id in resolvedBots.contains { $0.id == id } }
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    private struct Overflow: Equatable {
+        let roomID: String
+        let generation: Int
+        let roster: [String]
+        var slots: [String: Int] = [:]
+
+        func matches(_ other: Overflow) -> Bool {
+            roomID == other.roomID && generation == other.generation && roster == other.roster
+        }
+    }
+    @State private var shown: Overflow?
+
+    private func projectedMembers(_ botsOnly: [String], working: Set<String>) -> [String] {
         if room.isHub {
             let specialists = botsOnly.filter { id in
                 resolvedBots.first(where: { $0.id == id })?.role_id != "eggbot"
@@ -162,7 +176,6 @@ struct RoomAvatar: View {
         }
         if !botsOnly.isEmpty {
             var visible = Array(botsOnly.prefix(4))
-            let working = resolvedWorkingIDs
             if botsOnly.count > 4, !working.isEmpty {
                 let extraWorking = botsOnly.dropFirst(4).filter { working.contains($0) }
                 if !extraWorking.isEmpty {
@@ -180,8 +193,48 @@ struct RoomAvatar: View {
         return Array(room.members.filter { $0 == "user" }.prefix(1))
     }
 
+    // Keep only the visible workers and their unfinished transitions, keyed by Bot.
+    private func displaySlots(working: Set<String>) -> (members: [String], overflow: Overflow) {
+        let roster = room.members.filter { id in resolvedBots.contains { $0.id == id } }
+        let projected = projectedMembers(roster, working: working)
+        var members = projected
+        var next = Overflow(roomID: room.id, generation: store?.nodeGeneration ?? 0, roster: roster)
+        guard !room.isArchived, !reduceMotion, scenePhase == .active, projected.count == 4, roster.count > 4 else {
+            return (members, next)
+        }
+        let previous = shown.flatMap { $0.matches(next) ? $0.slots : nil } ?? [:]
+        let front = roster.prefix(4)
+        func paused(_ id: String) -> Bool { resolvedBots.contains { $0.id == id && $0.isPaused } }
+        // Pin continuing overflow workers without displacing paused or working front members.
+        for id in projected where working.contains(id) && !front.contains(id) {
+            guard let old = previous[id], let current = members.firstIndex(of: id), old != current else { continue }
+            let occupant = members[old]
+            guard !paused(occupant), !(front.contains(occupant) && working.contains(occupant)) else { continue }
+            members.swapAt(current, old)
+        }
+        var free = members.indices.filter { index in
+            let id = members[index]
+            return !working.contains(id) && previous[id] == nil && !paused(id)
+        }
+        var displaced: [String] = []
+        for (id, old) in previous.sorted(by: { $0.value < $1.value }) {
+            guard !members.contains(id), !working.contains(id), !paused(id) else { continue }
+            if let position = free.firstIndex(of: old) {
+                members[free.remove(at: position)] = id
+            } else { displaced.append(id) }
+        }
+        // Reserve everyone's old position before borrowing another idle slot.
+        for (id, index) in zip(displaced, free.reversed()) { members[index] = id }
+        for (index, id) in members.enumerated() {
+            if working.contains(id) || (previous[id] != nil && !paused(id)) { next.slots[id] = index }
+        }
+        return (members, next)
+    }
+
     var body: some View {
         let working = resolvedWorkingIDs
+        let display = displaySlots(working: working)
+        let members = display.members
         let allowIdleMotion = animated && !room.isArchived
         ZStack {
             if members.isEmpty {
@@ -209,29 +262,35 @@ struct RoomAvatar: View {
                             MemberAvatar(bot: memberBot, size: child,
                                          motion: memberMotion,
                                          animated: allowIdleMotion,
-                                         groupOutline: showOutline ? background : nil)
+                                         groupOutline: showOutline ? background : nil,
+                                         onIdleSettled: memberMotion == "idle" && display.overflow.slots[id] != nil ? {
+                                             if shown?.matches(display.overflow) == true { shown?.slots[id] = nil }
+                                         } : nil)
                         }
                     }
-                    .offset(x: xOffset(index), y: yOffset(index))
+                    .offset(x: xOffset(index, count: members.count), y: yOffset(index, count: members.count))
                     .zIndex(Double(index))
                 }
             }
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
+        .id(room.id)
+        .id(display.overflow.generation)
+        .onChange(of: display.overflow, initial: true) { _, next in shown = next }
     }
 
-    private func xOffset(_ index: Int) -> CGFloat {
-        if members.count == 1 { return 0 }
-        if members.count == 2 { return size * (index == 0 ? -0.17 : 0.17) }
-        if members.count == 3 && index == 0 { return 0 }
+    private func xOffset(_ index: Int, count: Int) -> CGFloat {
+        if count == 1 { return 0 }
+        if count == 2 { return size * (index == 0 ? -0.17 : 0.17) }
+        if count == 3 && index == 0 { return 0 }
         return size * (index % 2 == 0 ? -0.21 : 0.21)
     }
 
-    private func yOffset(_ index: Int) -> CGFloat {
-        if members.count == 1 { return 0 }
-        if members.count == 2 { return size * (index == 0 ? -0.17 : 0.17) }
-        return size * (index < (members.count == 4 ? 2 : 1) ? -0.21 : 0.21)
+    private func yOffset(_ index: Int, count: Int) -> CGFloat {
+        if count == 1 { return 0 }
+        if count == 2 { return size * (index == 0 ? -0.17 : 0.17) }
+        return size * (index < (count == 4 ? 2 : 1) ? -0.21 : 0.21)
     }
 
 }
@@ -252,54 +311,75 @@ struct InlineError: View {
 
 @MainActor
 enum SummonFormat {
-    private static let todayFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "zh_CN")
-        f.dateFormat = "HH:mm"
-        return f
-    }()
-    private static let weekdayFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "zh_CN")
-        f.dateFormat = "EEEE"
-        return f
-    }()
-    private static let monthDayFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "zh_CN")
-        f.dateFormat = "M月d日"
-        return f
-    }()
-
-    static func time(_ value: String?) -> String {
-        guard let date = SummonDate.parse(value) else { return "" }
-        let calendar = Calendar.current
-        if calendar.isDateInToday(date) { return todayFormatter.string(from: date) }
-        if calendar.isDateInYesterday(date) { return "昨天" }
-        if let weekAgo = calendar.date(byAdding: .day, value: -6, to: calendar.startOfDay(for: Date())), date >= weekAgo {
-            return weekdayFormatter.string(from: date)
-        }
-        return monthDayFormatter.string(from: date)
+    private struct LocaleFormatters {
+        let today: DateFormatter
+        let weekday: DateFormatter
+        let monthDay: DateFormatter
     }
 
-    static func dividerTime(_ value: String?) -> String {
+    private static var cache: [String: LocaleFormatters] = [:]
+
+    private static func formatters(for localeTag: String) -> LocaleFormatters {
+        if let hit = cache[localeTag] { return hit }
+        let loc = Locale(identifier: localeTag)
+        let today = DateFormatter()
+        today.locale = loc
+        today.setLocalizedDateFormatFromTemplate("HHmm")
+        let weekday = DateFormatter()
+        weekday.locale = loc
+        weekday.setLocalizedDateFormatFromTemplate("EEEE")
+        let monthDay = DateFormatter()
+        monthDay.locale = loc
+        monthDay.setLocalizedDateFormatFromTemplate("MMMd")
+        let built = LocaleFormatters(today: today, weekday: weekday, monthDay: monthDay)
+        if cache.count >= 16 { cache.removeAll() }
+        cache[localeTag] = built
+        return built
+    }
+
+    static func time(_ value: String?, i18n: SummonI18n = .active) -> String {
         guard let date = SummonDate.parse(value) else { return "" }
-        let hm = todayFormatter.string(from: date)
+        let fmt = formatters(for: i18n.locale)
+        let calendar = Calendar.current
+        if calendar.isDateInToday(date) { return fmt.today.string(from: date) }
+        if calendar.isDateInYesterday(date) { return i18n.t("time.yesterday") }
+        if let weekAgo = calendar.date(byAdding: .day, value: -6, to: calendar.startOfDay(for: Date())), date >= weekAgo {
+            return fmt.weekday.string(from: date)
+        }
+        return fmt.monthDay.string(from: date)
+    }
+
+    static func calendarDay(_ value: String, i18n: SummonI18n) -> String {
+        // Preserve the date supplied by the node, including near a time zone boundary.
+        let parser = DateFormatter()
+        parser.locale = Locale(identifier: "en_US_POSIX")
+        parser.timeZone = TimeZone(secondsFromGMT: 0)
+        parser.dateFormat = "yyyy-MM-dd"
+        guard let day = value.split(separator: "T").first,
+              let date = parser.date(from: String(day)) else { return value }
+        let display = DateFormatter()
+        display.locale = i18n.foundationLocale
+        display.timeZone = parser.timeZone
+        display.setLocalizedDateFormatFromTemplate("yMMMd")
+        return display.string(from: date)
+    }
+
+    static func dividerTime(_ value: String?, i18n: SummonI18n = .active) -> String {
+        guard let date = SummonDate.parse(value) else { return "" }
+        let fmt = formatters(for: i18n.locale)
+        let hm = fmt.today.string(from: date)
         let calendar = Calendar.current
         if calendar.isDateInToday(date) { return hm }
-        if calendar.isDateInYesterday(date) { return "昨天 \(hm)" }
+        if calendar.isDateInYesterday(date) { return i18n.t("mobile.time.yesterday_hm", ["time": hm]) }
         if let weekAgo = calendar.date(byAdding: .day, value: -6, to: calendar.startOfDay(for: Date())), date >= weekAgo {
-            return "\(weekdayFormatter.string(from: date)) \(hm)"
+            return "\(fmt.weekday.string(from: date)) \(hm)"
         }
-        return "\(monthDayFormatter.string(from: date)) \(hm)"
+        return "\(fmt.monthDay.string(from: date)) \(hm)"
     }
 
-    static func status(_ value: String) -> String {
-        ["queued": "等待投递", "pending": "等待确认", "submitted": "已提交", "accepted": "已受理",
-         "received": "Bot 已接收", "processed": "本轮已处理", "access_revoked": "访问已撤销",
-         "rejected": "未受理", "running": "运行中", "waiting": "等待结果", "needs_input": "待输入",
-         "completed": "执行已结束", "failed": "失败", "cancelled": "已取消", "active": "启用", "suspended": "运行已挂起",
-         "paused": "已暂停", "stopping": "停止中", "stopped": "已停止", "idle": "空闲",
-         "unknown": "状态未知", "unsupported": "连接不支持"][value] ?? value
+    static func status(_ value: String, i18n: SummonI18n = .active) -> String {
+        let key = "mobile.status.\(value)"
+        let resolved = i18n.t(key)
+        return resolved == key ? value : resolved
     }
 }

@@ -9,6 +9,7 @@ import { createThumbnailBuffer } from '../chatroom/attachments.mjs';
 import { mediaKindOf, prepareImageForModel, probeImageDimensions, rasterType } from '../shared/media-image.mjs';
 import { getVisualShelfSummary } from '../platform/visual-shelf.mjs';
 import { assertRevision, keyOf, reject, sameRef } from '../platform/contract.mjs';
+import { TRUSTED_UI_PACK_SAVE, UI_PACK_RECORDS, normalizeUiPackMeta } from '../shared/ui-pack.mjs';
 
 export const files = 'platform-files';
 export const fileRevisions = 'platform-file-revisions';
@@ -77,6 +78,30 @@ export class Files {
   }
 
   get(id) { return this.store.get(files, id); }
+
+  requireUiPackSource(id, context, revision, { roomId, messageId }) {
+    if (!roomId || !messageId || !Number.isSafeInteger(revision) || revision < 1 || !this.canRead(id, context)) {
+      reject('file_not_found', 'UI language pack is unavailable', 404);
+    }
+    this.room.room(roomId, context.actor);
+    // getMessage re-derives the mark from the workstation account, original
+    // delivery record and the actual platform file on each read.
+    const message = this.room.getMessage(messageId);
+    const attachment = message?.attachments?.find(item => item.id === id && item.revision === revision);
+    if (message?.id !== messageId || message.roomId !== roomId || !attachment?.ui_pack || attachment.unavailable) {
+      reject('file_not_found', 'Original UI language pack attachment is unavailable', 404);
+    }
+    return attachment.ui_pack;
+  }
+
+  writeBlobWithStatusSync(bytes) {
+    const buf = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes, 'utf8');
+    const sha256 = createHash('sha256').update(buf).digest('hex');
+    const target = this.blobPath(sha256);
+    const existed = existsSync(target);
+    this.writeBlobSync(buf);
+    return { sha256, createdBlobPath: existed ? null : target };
+  }
 
   blobPath(sha256) {
     if (typeof sha256 !== 'string' || !SHA256_RE.test(sha256)) {
@@ -469,7 +494,8 @@ export class Files {
     const { id, space, path, revision, size, author, sources, createdAt, updatedAt } = file;
     const deletedRoom = space?.kind === 'room' && !this.store.get('rooms', space.id) && Boolean(this.store.get('deleted-rooms', space.id));
     const isHistorical = latestRevision !== undefined && latestRevision !== revision;
-    const url = `/api/files/${encodeURIComponent(id)}/download${isHistorical ? `?revision=${revision}` : ''}`;
+    const fixedRevision = isHistorical || Boolean(this.store.get(UI_PACK_RECORDS, id));
+    const url = `/api/files/${encodeURIComponent(id)}/download${fixedRevision ? `?revision=${revision}` : ''}`;
     return { kind: 'file', id, ref: { kind: 'file', id }, name: posix.basename(path), path, space, revision,
       ...(isHistorical ? { latest_revision: latestRevision } : {}),
       size, author, sources: this.projectSources(sources, context),
@@ -713,7 +739,20 @@ export class Files {
     const { space } = args;
     const path = filePath(args.path);
     if (!this.canWriteSpace(context.actor, space, context)) reject('file_write_forbidden', 'File space is unavailable for writing', 403);
+    const isUiPackNamespace = path === 'ui-packs' || path.startsWith('ui-packs/');
+    const trustedUiPack = collected?.trustedUiPack === TRUSTED_UI_PACK_SAVE
+      ? normalizeUiPackMeta(collected.uiPackMeta)
+      : null;
+    if (isUiPackNamespace && !trustedUiPack) {
+      reject('file_write_forbidden', 'The ui-packs/ directory is reserved for platform-generated UI language packs', 403);
+    }
     const before = (this._cachedMetadata().bySpace.get(`${space.kind}:${space.id}`) || []).find(file => file.path === path);
+    if (before && (isUiPackNamespace || Boolean(this.store.get(UI_PACK_RECORDS, before.id)))) {
+      reject('file_write_forbidden', 'Personal UI language pack files are immutable and cannot be overwritten', 403);
+    }
+    if (trustedUiPack && (before || this.get(callId))) {
+      reject('file_write_forbidden', 'Personal UI language pack requires a brand-new file path and file ID', 409);
+    }
     if (before) {
       if (!this.canRead(before.id, context)) reject('file_write_forbidden', 'File is outside the execution’s resource scope', 403);
       assertRevision(before.revision, args.revision);
@@ -728,6 +767,7 @@ export class Files {
     }
     let content = typeof supplied === 'string' ? supplied : supplied.text;
     let attachment_id = null, blob_sha256 = null, blob_encoding = null;
+    let createdBlobPath = null;
     let source_ref = null;
     let size;
     if (source) {
@@ -735,7 +775,9 @@ export class Files {
         if (!sameRef(source, collected?.source) || supplied.path !== collected.path) reject('workspace_forbidden', 'The workspace file was not collected', 403);
         size = collected.bytes.length;
         if (!Number.isSafeInteger(size) || size > maximumFileBytes) rejectFileSize(size);
-        blob_sha256 = this.writeBlobSync(collected.bytes);
+        const blob = this.writeBlobWithStatusSync(collected.bytes);
+        blob_sha256 = blob.sha256;
+        createdBlobPath = blob.createdBlobPath;
         content = null;
         source_ref = {
           kind: 'workspace_file',
@@ -765,7 +807,9 @@ export class Files {
       size = Buffer.byteLength(content);
       if (!Number.isSafeInteger(size) || size > maximumFileBytes) rejectFileSize(size);
       if (size > INLINE_TEXT_MAX_BYTES) {
-        blob_sha256 = this.writeBlobSync(Buffer.from(content, 'utf8'));
+        const blob = this.writeBlobWithStatusSync(Buffer.from(content, 'utf8'));
+        blob_sha256 = blob.sha256;
+        createdBlobPath = blob.createdBlobPath;
         blob_encoding = 'utf8';
         content = null;
       }
@@ -778,19 +822,36 @@ export class Files {
       created_in: before?.created_in ?? (context.session ? { kind: 'session', id: context.session.id } : null), call_id: callId });
     this.store.save(fileRevisions, { ...saved, id: keyOf(id, revision), file_id: id });
     this._metaCache = null;
-    this.notify({ id: keyOf('file', id, revision), kind: 'event', type: 'file.revised', space, ref: { kind: 'file', id }, author: context.actor,
-      previous_revision: before?.revision ?? null, revision, call_id: callId, time: new Date().toISOString() });
+    const notifyEvent = { id: keyOf('file', id, revision), kind: 'event', type: 'file.revised', space, ref: { kind: 'file', id }, author: context.actor,
+      previous_revision: before?.revision ?? null, revision, call_id: callId, time: new Date().toISOString() };
+    if (typeof collected?.onPreparedSave === 'function') {
+      collected.onPreparedSave({ notifyEvent, createdBlobPath });
+    } else {
+      this.notify(notifyEvent);
+    }
     return this.view(saved);
   }
 
-  async download(id, context, revision = undefined, { preview = false, thumb = false } = {}) {
+  async download(id, context, revision = undefined, { preview = false, thumb = false, uiPackSource } = {}) {
+    const packRec = this.store.get(UI_PACK_RECORDS, id);
+    if (packRec && (!Number.isSafeInteger(revision) || revision < 1)) {
+      if (!this.canRead(id, context)) reject('file_not_found', 'File is unavailable', 404);
+      reject('revision_required', 'Personal UI language pack download requires an explicit positive integer revision', 400);
+    }
+    if (uiPackSource) this.requireUiPackSource(id, context, revision, uiPackSource);
     const { file } = this.getProjection(id, context, revision);
+    const uiPack = normalizeUiPackMeta(packRec?.ui_pack);
+    if (packRec && (!uiPack || packRec.file_id !== id || packRec.revision !== revision ||
+        file?.revision !== revision || file.space?.kind !== 'room' || file.space.id !== packRec.room_id)) {
+      reject('file_revision_not_found', 'Personal UI language pack record does not match stored file revision', 404);
+    }
     if (!file || file.attachment_id) {
       const value = await this.attachments.read(file?.attachment_id || id, preview, { thumb });
       if (!this.canRead(id, context)) reject('file_not_found', 'File is unavailable', 404);
       return value;
     }
     const bytes = file.blob_sha256 ? await this.readBlob(file.blob_sha256) : Buffer.from(file.content ?? '', 'utf8');
+    if (uiPackSource) this.requireUiPackSource(id, context, revision, uiPackSource);
     const name = encodeURIComponent(posix.basename(file.path)).replace(/['()*]/g, char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
     const detected = preview ? rasterType(bytes) : null;
     if (preview && detected) {
@@ -815,8 +876,16 @@ export class Files {
         'Referrer-Policy': 'no-referrer',
       } };
     }
-    return { bytes, headers: { 'Content-Type': 'application/octet-stream', 'Content-Length': bytes.length,
-      'Content-Disposition': `attachment; filename="file"; filename*=UTF-8''${name}`, 'Content-Security-Policy': "sandbox; default-src 'none'" } };
+    return {
+      bytes,
+      headers: {
+        'Content-Type': uiPack ? 'application/json; charset=utf-8' : 'application/octet-stream',
+        'Content-Length': String(bytes.length),
+        'Content-Disposition': `attachment; filename="file"; filename*=UTF-8''${name}`,
+        ...(uiPack ? { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' } : {}),
+        'Content-Security-Policy': "sandbox; default-src 'none'",
+      },
+    };
   }
 
   async materializeToHostPath(id, context, destDir, revision = undefined) {

@@ -298,7 +298,9 @@ private class PaperPainter {
         paint.shader = null
         paint.style = android.graphics.Paint.Style.FILL
         paint.color = android.graphics.Color.rgb(106, 146, 186)
+        paint.alpha = (displayed.notificationAlpha * 255f).roundToInt().coerceIn(0, 255)
         c.drawCircle(n[0], n[1], n[2], paint)
+        paint.alpha = 255
     }
     drawArcs(c, arcs, decoColor, true)
     }

@@ -8,6 +8,7 @@ import {
 } from './composer.js';
 import { $, $$ } from './dom.js';
 import { submitExecPromptCard } from './execution-prompts.js';
+import { t } from './i18n.js';
 import { composerFormOf, getComposerText, isRichComposer, readComposerEditor, resizeComposer } from './input-size.js';
 import { reportComposingSignal } from './presence.js';
 import { isPromptReady } from './prompt-card.js';
@@ -279,12 +280,12 @@ async function onEditorNativeFileDrop(payload) {
     const wsRef = meta?.path ? matchAuthorizedWorkspaceFile(meta.path) : null;
     if (wsRef) {
       addDraftReference(roomId, wsRef);
-      toast(`已关联工作区活文件：${wsRef.path}`);
+      toast(t('web.attachments.linked_ws_file', { path: wsRef.path }));
       linkedAny = true;
       continue;
     }
     if (Number(meta?.size) > attachmentMaxBytes) {
-      toast(`${meta?.name || '文件'} 超过 100 MB，请选择小一些的文件。`, true);
+      toast(t('web.attachments.size_exceeded_100mb', { name: meta?.name || t('composer.attach_file') }), true);
       continue;
     }
     try {
@@ -294,7 +295,7 @@ async function onEditorNativeFileDrop(payload) {
       window.SummonDesktop.registerFilePath?.(file, meta.path || '');
       filesToUpload.push(file);
     } catch (error) {
-      toast(error?.message || `读取 ${meta?.name || '文件'} 失败`, true);
+      toast(error?.message || t('web.attachments.read_named_failed', { name: meta?.name || t('composer.attach_file') }), true);
     }
   }
   if (linkedAny && !filesToUpload.length) {

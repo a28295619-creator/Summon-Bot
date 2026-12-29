@@ -24,9 +24,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private val digestTabs = listOf(
-    "current" to "当前", "question" to "待处理", "idea" to "建议",
-    "relay" to "通知", "reminder" to "提醒", "history" to "历史",
+private val digestTabs get() = listOf(
+    "current" to tr("mobile.hub.tab_current"), "question" to tr("mobile.hub.tab_question"), "idea" to tr("mobile.hub.tab_idea"),
+    "relay" to tr("mobile.hub.tab_relay"), "reminder" to tr("mobile.hub.tab_reminder"), "history" to tr("mobile.hub.tab_history"),
 )
 private data class HubTarget(val source: String?, val part: String?, val version: String?)
 private fun SummonJson.target() = HubTarget(this["source"].string, this["part"].string, this["version"].string)
@@ -66,14 +66,14 @@ private fun ChatRoomContext.DigestPanel(onJumpRoom: ((String) -> Unit)?) {
                 retry++
             }
         } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { error = "未能更新动态" }
+        catch (_: Exception) { error = tr("mobile.hub.error_update_digest") }
     }
     LaunchedEffect(tab, revision, retry, ready, connected) {
         if (tab != "history" || !ready) return@LaunchedEffect
         try {
             history = load(true)["history"].array.orEmpty()
         } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { error = "无法加载动态历史" }
+        catch (_: Exception) { error = tr("mobile.hub.error_load_history") }
     }
     fun visible(row: SummonJson) = row.targets.none { it.target() in cleared }
     val current = panel["current"].array.orEmpty().filter(::visible)
@@ -89,13 +89,13 @@ private fun ChatRoomContext.DigestPanel(onJumpRoom: ((String) -> Unit)?) {
                 retry++
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) {
-                if (ui.hubSheet.isEmpty()) ui.localError = "清除失败，请重试" else error = "清除失败，请重试"
+                if (ui.hubSheet.isEmpty()) ui.localError = tr("mobile.hub.error_clear_failed") else error = tr("mobile.hub.error_clear_failed")
             } finally { busy = false }
         }
     }
     val lines = current.firstOrNull()?.let { first ->
-        listOf(first["text"].string ?: first["title"].string ?: "Summon 动态",
-            current.getOrNull(1)?.get("text")?.string ?: first["detail"].string ?: first["title"].string ?: "Summon 动态")
+        listOf(first["text"].string ?: first["title"].string ?: tr("mobile.hub.summon_feed"),
+            current.getOrNull(1)?.get("text")?.string ?: first["detail"].string ?: first["title"].string ?: tr("mobile.hub.summon_feed"))
     }.orEmpty()
     if (lines.isNotEmpty()) {
         Surface(
@@ -115,10 +115,10 @@ private fun ChatRoomContext.DigestPanel(onJumpRoom: ((String) -> Unit)?) {
                         Text(lines[1], maxLines = 1, overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
                     }
-                    Icon(Icons.Filled.ExpandMore, "展开动态", Modifier.size(16.dp))
+                    Icon(Icons.Filled.ExpandMore, tr("mobile.hub.expand_feed_a11y"), Modifier.size(16.dp))
                 }
                 TextButton(enabled = !busy, onClick = { dismiss(panel.targets, true) }) {
-                    Text("全部清除", style = MaterialTheme.typography.labelMedium)
+                    Text(tr("mobile.hub.clear_all"), style = MaterialTheme.typography.labelMedium)
                 }
             }
         }
@@ -145,18 +145,18 @@ private fun ChatRoomContext.DigestPanel(onJumpRoom: ((String) -> Unit)?) {
             LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false),
                 contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (error != null || (tab != "history" && panel["failed"].bool == true)) {
-                    item { TextButton(onClick = { error = null; retry++ }) { Text((error ?: "暂时无法整理动态") + " · 重试") } }
+                    item { TextButton(onClick = { error = null; retry++ }) { Text(error?.let { it + " · " + tr("common.retry") } ?: tr("mobile.hub.digest_retry")) } }
                 } else if (if (tab == "history") history == null else panel == SummonJson.Null) {
                     item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
                 } else if (rows.isEmpty()) {
-                    item { Text("目前没有需要关注的动态", color = palette.textSecondary) }
+                    item { Text(tr("mobile.hub.empty_digest"), color = palette.textSecondary) }
                 }
                 itemsIndexed(rows, key = { _, row -> row["source"].string.orEmpty() + row.targets.map { it.target() } }) { _, row ->
                     DigestRow(row, jump)
                     val targets = row.targets.filterNot { it.target() in cleared }
                     if (targets.isNotEmpty()) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            OutlinedButton(enabled = !busy, onClick = { dismiss(targets) }) { Text("知道了") }
+                            OutlinedButton(enabled = !busy, onClick = { dismiss(targets) }) { Text(tr("mobile.hub.got_it")) }
                         }
                     }
                     HorizontalDivider()
@@ -164,15 +164,15 @@ private fun ChatRoomContext.DigestPanel(onJumpRoom: ((String) -> Unit)?) {
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Summon 整理", color = palette.textSecondary, modifier = Modifier.weight(1f))
+            Text(tr("mobile.hub.organized_by_summon"), color = palette.textSecondary, modifier = Modifier.weight(1f))
             if (lines.isNotEmpty() && current.take(2).none { it["privateItem"].bool == true }) {
                 TextButton(onClick = {
                     val quote = lines.joinToString("\n") { "> $it" }
                     store.setDraft(quote + "\n\n" + store.draft(roomID), roomID)
                     ui.hubSheet = ""
-                }) { Text("引用") }
+                }) { Text(tr("mobile.hub.quote")) }
             }
-            TextButton(onClick = { ui.hubSheet = "" }) { Text("收起") }
+            TextButton(onClick = { ui.hubSheet = "" }) { Text(tr("common.collapse")) }
         }
     }
 }
@@ -190,7 +190,7 @@ private fun ChatRoomContext.DigestRow(row: SummonJson, jump: ((String) -> Unit)?
             if (summarized) {
                 Text(row["title"].string ?: "Summon", fontWeight = FontWeight.SemiBold)
                 Text(row["text"].string.orEmpty(), color = palette.textSecondary)
-                TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "收起原文" else "查看原文") }
+                TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) tr("mobile.hub.hide_original") else tr("mobile.hub.view_original")) }
             }
             if (expanded || !summarized) {
                 row["cards"].array.orEmpty().forEach { raw ->

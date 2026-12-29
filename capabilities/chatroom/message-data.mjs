@@ -311,6 +311,7 @@ export function rowMessage(row, userName) {
     ...(promptResponse ? { promptResponse } : {}),
     ...(promptAnswer ? { promptAnswer } : {}),
     ...(Array.isArray(message.acks) && message.acks.length ? { acks: message.acks } : {}),
+    // Never copy ui_pack from a stored attachment. MessageAccess verifies the original delivery on each projection.
     attachments: (message.attachments ?? []).map(({ id: fileId, name, mimeType, size, revision, url, previewUrl, openUrl, unavailable }) =>
       enrichAttachmentMedia({ id: fileId, ref: { kind: 'file', id: fileId }, name, mimeType, size, ...(revision !== undefined ? { revision } : {}), url, previewUrl, openUrl, unavailable })),
     references: message.references ?? [], mentions: message.mentions ?? [] };

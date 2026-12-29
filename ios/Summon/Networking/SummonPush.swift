@@ -7,7 +7,9 @@ import UserNotifications
 @Observable
 final class SummonPush {
     static let shared = SummonPush()
-    private(set) var status = "尚未启用"
+    private(set) var statusKey = "ios.push.not_enabled"
+    var status: String { SummonI18n.active.t(statusKey) }
+    func localizedStatus(using i18n: SummonI18n) -> String { i18n.t(statusKey) }
     var destinationRoomID: String?
     var destinationNodeID: String?
     private var client: SummonAPIClient?
@@ -37,7 +39,7 @@ final class SummonPush {
             UIApplication.shared.registerForRemoteNotifications()
             await synchronize()
         } else {
-            status = "系统通知已关闭，可在 iPhone 设置中开启"
+            statusKey = "ios.push.system_disabled"
             try? await unregister()
         }
         if pendingDeviceID == deviceID, let room = pendingRoomID {
@@ -52,10 +54,10 @@ final class SummonPush {
         do {
             let granted = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
             if granted {
-                status = "正在注册推送…"
+                statusKey = "ios.push.registering"
                 UIApplication.shared.registerForRemoteNotifications()
-            } else { status = "系统通知已关闭，可在 iPhone 设置中开启" }
-        } catch { status = "无法申请通知权限，请稍后重试" }
+            } else { statusKey = "ios.push.system_disabled" }
+        } catch { statusKey = "ios.push.permission_error" }
     }
 
     func registered(_ data: Data) {
@@ -63,7 +65,7 @@ final class SummonPush {
         Task { await synchronize() }
     }
 
-    func failed() { status = "推送注册失败，请检查网络后重新打开 App" }
+    func failed() { statusKey = "ios.push.register_failed" }
 
     private func synchronize() async {
         guard syncingRevision != revision, let client, let deviceToken else { return }
@@ -80,10 +82,10 @@ final class SummonPush {
                 try? await unregister(from: client, id: registration)
                 return
             }
-            status = result["configured"].bool == true ? "已启用新消息推送" : "设备已登记，服务端推送待配置"
+            statusKey = result["configured"].bool == true ? "ios.push.enabled" : "ios.push.pending_server"
         } catch {
             guard generation == revision else { return }
-            status = "设备推送登记失败，下次连接时重试"
+            statusKey = "ios.push.sync_failed"
         }
     }
 

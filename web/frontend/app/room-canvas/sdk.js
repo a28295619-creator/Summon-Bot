@@ -9,6 +9,9 @@ function buildSdkBody(mountIdExpr, themeExpr, transportExpr) {
   let port = null;
   let seq = 0;
   const pending = new Map();
+  // Private to this iframe. Native transports already track delivery tickets.
+  const delivered = new Map();
+  const objectBases = new WeakMap();
   const chunkBuffers = new Map();
   const listeners = new Set();
   const readyQueue = [];
@@ -57,7 +60,19 @@ function buildSdkBody(mountIdExpr, themeExpr, transportExpr) {
   function callHost(method, params) {
     return new Promise((resolve, reject) => {
       const id = 'rc-' + (++seq);
-      pending.set(id, { resolve, reject });
+      const entry = { resolve, reject };
+      if (TRANSPORT === 'iframe' && (method === 'readData' || method === 'writeData')) {
+        entry.name = String(params.name || '').trim();
+        entry.writing = method === 'writeData';
+        if (entry.writing) {
+          entry.body = params.data;
+          const basis = objectBases.get(entry.body);
+          if (params.revision === undefined) {
+            params.revision = basis && basis.name === entry.name ? basis.revision : delivered.get(entry.name);
+          }
+        }
+      }
+      pending.set(id, entry);
       sendRaw({ kind: 'rpc', id, method, params });
     });
   }
@@ -88,9 +103,19 @@ function buildSdkBody(mountIdExpr, themeExpr, transportExpr) {
           const { chunkedBase64, ...rest } = result;
           result = { ...rest, bytesBase64: chunks.join('') };
         }
+        if (entry.name !== undefined) {
+          // Promote only a result actually received by this SDK. Preserve an
+          // older object's own basis even after the next read of the same file.
+          const revision = msg.dataRevision;
+          delivered.set(entry.name, revision);
+          const body = entry.writing ? entry.body : result;
+          if (body && typeof body === 'object') objectBases.set(body, { name: entry.name, revision });
+        }
         entry.resolve(result);
       } else {
-        entry.reject(new Error(msg.error || 'Canvas host request failed'));
+        const error = new Error(msg.error || 'Canvas host request failed');
+        if (Number.isInteger(msg.status)) error.status = msg.status;
+        entry.reject(error);
       }
       return;
     }

@@ -1,7 +1,8 @@
 import { render, toast } from '../commands.js';
 import { $ } from '../dom.js';
-import { isExecPromptSecret, skipExecPromptCard, submitExecPromptCard } from '../execution-prompts.js';
+import { activeRoomPendingRequests, isExecPromptSecret, skipExecPromptCard, submitExecPromptCard } from '../execution-prompts.js';
 import { openDigestMessage } from '../hub-digest.js';
+import { t } from '../i18n.js';
 import { getPromptDraft, openSecretPromptModal, resolvePromptTarget, skipPromptCard, submitPromptCard } from '../prompts.js';
 import { loadOlderMessages } from '../room-data.js';
 import { ui } from '../state.js';
@@ -27,6 +28,9 @@ export const promptActions = {
   'prompt-toggle'({ element }) {
     const msgId = element.dataset.msgId, qid = element.dataset.qid, optId = element.dataset.optId, mode = element.dataset.mode;
     if (!msgId || !qid || !optId) return;
+    const target = resolvePromptTarget(msgId, element.dataset.targetRoom || null);
+    const question = target?.message?.prompt?.questions?.find(q => q.id === qid);
+    if (!question?.options?.some(o => o.id === optId)) return;
     const instant = element.dataset.instant === '1' && mode !== 'multi';
     const draft = getPromptDraft(msgId);
     const qDraft = draft[qid] || { selected: [], custom: '' };
@@ -88,7 +92,7 @@ export const promptActions = {
       anchor.classList.add('is-flash-highlight');
       setTimeout(() => anchor.classList.remove('is-flash-highlight'), 1400);
     } else {
-      toast(ui.historyCursor ? '目标消息在更早历史中，请继续点击「更早的消息」加载' : '未在当前群历史中找到该消息');
+      toast(ui.historyCursor ? t('web.prompt.jump_in_older_history') : t('web.prompt.jump_not_found'));
     }
     return;
   },
@@ -104,7 +108,8 @@ export const promptActions = {
   'exec-prompt-toggle-secret'({ element }) {
     const key = element.dataset.execKey;
     if (!key) return;
-    const next = !isExecPromptSecret(key, element.dataset.question || '');
+    const hit = activeRoomPendingRequests().find(entry => entry.key === key);
+    const next = !isExecPromptSecret(key, hit?.req || null);
     ui.execPromptMasked.set(key, next);
     return render();
   },

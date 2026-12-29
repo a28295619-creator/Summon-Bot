@@ -1,3 +1,4 @@
+import { t as tr } from '../app/i18n.js';
 import { MAX_INITIAL_ITEMS, botCacheKey, botRoleBadge, botRoleOrder, ctx, cv } from './state.js';
 
 function collectData() {
@@ -160,7 +161,7 @@ function buildRoomNode(room, data) {
       kind: 'category',
       w: 224,
       h: 58,
-      data: { catType: 'rfiles', icon: 'knowledge', title: '群共享资料', count: roomFiles.length },
+      data: { catType: 'rfiles', icon: 'knowledge', title: tr('web.overview.group_resources'), count: roomFiles.length },
       children: fileChildren,
     });
   }
@@ -200,7 +201,7 @@ function buildTree() {
       kind: 'category',
       w: 224,
       h: 58,
-      data: { catType: 'dfiles', icon: 'archive', title: '已删群资料', count: data.deletedRoomFiles.length },
+      data: { catType: 'dfiles', icon: 'archive', title: tr('web.overview.deleted_group_resources'), count: data.deletedRoomFiles.length },
       children: data.deletedRoomFiles.slice(0, MAX_INITIAL_ITEMS).map(file => ({
         id: `file:${catId}:${file.id}`,
         kind: 'file',
@@ -297,7 +298,7 @@ function executionCategory(room, roomId, bot, execs, liveExecs, needsInput) {
     data: {
       catType: 'execs',
       icon: 'computer',
-      title: '执行对话',
+      title: tr('web.overview.work_session'),
       count: execs.length,
       liveCount: liveExecs.length,
       needsInput,
@@ -333,7 +334,7 @@ function memoryCategory(room, roomId, bot, mems) {
     kind: 'category',
     w: 224,
     h: 58,
-    data: { catType: 'mems', icon: 'spark', title: '沉淀记忆', count: mems.length },
+    data: { catType: 'mems', icon: 'spark', title: tr('web.overview.saved_memory'), count: mems.length },
     children: memChildren,
   };
 }
@@ -365,7 +366,7 @@ function fileCategory(room, roomId, bot, privateFiles) {
     kind: 'category',
     w: 224,
     h: 58,
-    data: { catType: 'bfiles', icon: 'knowledge', title: '私有资料', count: privateFiles.length },
+    data: { catType: 'bfiles', icon: 'knowledge', title: tr('web.overview.private_resources'), count: privateFiles.length },
     children: fileChildren,
   };
 }

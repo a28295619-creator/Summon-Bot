@@ -35,7 +35,7 @@ object PaperLibrary {
     }
 
     val ids = listOf("cercle", "galet", "squircle", "capsule", "triangle", "hexagone", "nuage", "goutte")
-    val names = listOf("圆形", "卵石", "圆角方形", "胶囊", "三角形", "六边形", "云朵", "水滴")
+    val names get() = ids.map { tr("avatar.shape.$it") }
     val defaultColors = listOf("#7D824B", "#648468", "#B2634F", "#BC8053", "#A87932", "#597C91",
         "#867399", "#AF7286", "#4D5C69", "#927057", "#898B80", "#DED1B2")
     private var loaded: JSONObject? = null
@@ -72,6 +72,7 @@ object PaperLibrary {
         val arcs: List<Arc> = emptyList(),
         val notification: FloatArray? = null,
         val outlinePath: Path? = outline?.let { buildOutlinePath(it) },
+        val notificationAlpha: Float = if (notification == null) 0f else 1f,
     ) {
         val isIdentityBody: Boolean =
             body.size >= 6 &&
@@ -86,13 +87,22 @@ object PaperLibrary {
             val mixedOutline = outline?.let { to -> from.outline?.let { mix(it, to) } ?: to }
             return Frame(
                 body = mix(from.body, body),
-                eyes = List(eyes.size) { i -> if (i < from.eyes.size) mix(from.eyes[i], eyes[i]) else eyes[i] },
+                eyes = List(max(eyes.size, from.eyes.size)) { i ->
+                    val src = from.eyes.getOrNull(i)
+                    val dst = eyes.getOrNull(i)
+                    if (src != null && dst != null) mix(src, dst)
+                    else (src ?: requireNotNull(dst)).copyOf().apply { this[10] *= if (src == null) k else 1f - k }
+                },
                 alpha = from.alpha + (alpha - from.alpha) * k,
                 outline = mixedOutline,
-                dots = dots,
-                dotsBehind = dotsBehind,
-                arcs = arcs,
-                notification = notification,
+                dots = from.dots.map { it.copy(alpha = it.alpha * (1f - k)) } +
+                    dots.map { it.copy(alpha = it.alpha * k) },
+                dotsBehind = if (dots.isEmpty()) from.dotsBehind else dotsBehind,
+                arcs = from.arcs.map { it.copy(alpha = it.alpha * (1f - k)) } +
+                    arcs.map { it.copy(alpha = it.alpha * k) },
+                notification = if (notification != null && from.notification != null) mix(from.notification, notification)
+                    else notification ?: from.notification,
+                notificationAlpha = from.notificationAlpha + (notificationAlpha - from.notificationAlpha) * k,
                 outlinePath = mixedOutline?.let { buildOutlinePath(it) },
             )
         }
@@ -126,6 +136,7 @@ object PaperLibrary {
         val clips: Map<String, Clip>,
     )
     data class Model(
+        val role: String,
         val outline: FloatArray,
         val clips: Map<String, Clip>,
         val work: Work?,
@@ -189,8 +200,8 @@ object PaperLibrary {
                 for (coordinate in 1 until command.length()) add(command.getDouble(coordinate).toFloat())
             }
         }.toFloatArray()
-        Model(outline, (clips.keys().asSequence().toList() + shared.keys().asSequence().toList()).associateWith { key ->
-            parseClip(shared.optJSONObject(key) ?: clips.getJSONObject(key))
+        Model(role, outline, (clips.keys().asSequence().toList() + shared.keys().asSequence().toList()).associateWith { key ->
+            parseClip(clips.optJSONObject(key) ?: shared.getJSONObject(key))
         }, work, work?.clips?.get(role))
     }
     fun frame(model: Model, state: String, time: Double): Frame {

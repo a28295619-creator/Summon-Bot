@@ -1,23 +1,16 @@
+import { t as tr, translatedHtml as th } from '../app/i18n.js';
 import './isolated-storage.js';
 import '../model-icons.js';
 import '../avatars.js';
 import { brandFace } from '../summon-brand.js';
 import { icon } from '../app/dom.js';
 import { story, recipe } from './templates.js';
-import {
-  stories,
-  setLessonSpeed,
-  responseAvatar,
-  gameRequest,
-  dispatch,
-  dinnerRequest,
-  evening,
-  change,
-  talk,
-  iconsDemo,
-} from './scenes.js';
+import { createScenes } from './scenes.js';
+import { refreshLanguageMarkup } from '../app/i18n.js';
 
 function startGuide(host) {
+  let { stories, setLessonSpeed, responseAvatar, gameRequest, dispatch, dinnerRequest, evening, change, talk, iconsDemo } = createScenes();
+  let refreshRecipe;
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const $ = (node, s) => node.querySelector(s);
   const many = (node, s) => Array.from(node.querySelectorAll(s));
@@ -94,30 +87,32 @@ function startGuide(host) {
       message = find('.rc-saved');
     function update() {
       heart.hidden = !options.custom;
-      find('[data-food=收藏]').hidden = !options.custom;
+      find('[data-food=favorites]').hidden = !options.custom;
       heart.setAttribute('aria-pressed', String(options.liked));
       find('[data-heart] svg').setAttribute('fill', options.liked ? 'currentColor' : 'none');
-      find('[data-heart] span').textContent = options.liked ? '已收藏' : '还想吃';
-      message.textContent = options.liked ? '已加入「还想吃」' : '已记录';
+      find('[data-heart] span').textContent = options.liked ? tr('web.tour.favorited') : tr('web.setup.make_again');
+      message.textContent = options.liked ? tr('web.tour.added_to_favorites') : tr('web.setup.saved');
       const text = options.query || '';
-      const ok = options.only ? options.liked : '番茄滑蛋盖饭 鸡蛋 西红柿 米饭 家常菜'.includes(text.trim());
+      const ok = options.only ? options.liked : [...root.querySelectorAll('h2,h3,article,[data-food]')].some(el =>
+        el.textContent.toLocaleLowerCase().includes(text.trim().toLocaleLowerCase()));
       find('article').hidden = !ok;
       find('.rc-empty').hidden = ok;
-      find('.rc-count').textContent = ok ? '共 1 道' : '没有匹配';
+      find('.rc-count').textContent = ok ? tr('web.setup.1_dish') : tr('web.tour.no_matches');
       root
         .querySelectorAll('[data-food]')
-        .forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.food === (options.only ? '收藏' : text))));
+        .forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.food === (options.only ? 'favorites' : options.food || ''))));
       steps.hidden = !options.open;
-      expand.textContent = options.open ? '收起做法　↑' : '展开做法　↓';
+      expand.textContent = options.open ? tr('web.tour.hide_steps') : tr('web.setup.show_recipe');
       expand.setAttribute('aria-expanded', String(options.open));
       const n = options.people;
-      find('[data-serves]').textContent = n + ' 人份';
+      find('[data-serves]').textContent = tr('web.setup.servings', { count: n });
       find('.rc-ingredients').textContent =
-        '番茄 ' + n + ' 个 · 鸡蛋 ' + Math.ceil(1.5 * n) + ' 个 · 米饭 ' + n + ' 碗';
+        tr('web.setup.serving_amounts', { count: n, eggs: Math.ceil(1.5 * n) });
     }
     search.value = options.query || '';
     search.oninput = () => {
       options.only = false;
+      options.food = '';
       options.query = search.value;
       update();
     };
@@ -134,8 +129,9 @@ function startGuide(host) {
         notify?.('opened');
       }
       if (b.dataset.food !== undefined) {
-        options.only = b.dataset.food === '收藏';
-        options.query = options.only ? '' : b.dataset.food;
+        options.only = b.dataset.food === 'favorites';
+        options.food = b.dataset.food;
+        options.query = !options.only && options.food ? b.textContent : '';
         search.value = options.query;
       }
       if (b.dataset.delta) options.people = Math.min(12, Math.max(1, options.people + Number(b.dataset.delta)));
@@ -147,6 +143,12 @@ function startGuide(host) {
           else steps.scrollIntoView({ block: 'nearest' });
         });
     });
+    refreshRecipe = () => {
+      if (!target.isConnected) return;
+      refreshLanguageMarkup(root, recipe());
+      update();
+      notify(options.open ? 'opened' : '');
+    };
     update();
   }
 
@@ -165,247 +167,248 @@ function startGuide(host) {
     dinnerRow = '[data-id=sample-dinner][data-action=select-room]';
   const arrow =
     '<svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>';
-  const book = [
+  const readBook = () => [
     [],
     [
       {
         scene: 'begin',
         point: sendButton,
-        title: '零散的事，先在主群聊',
-        body: '左边的 <strong>Summon</strong> 就是主群。随口一问也从这里开始，不用先建群、配 Bot。点 ↑ 问问周末去哪儿。',
+        get title() { return tr('web.tour.start_in_the_main_room'); },
+        get body() { return tr('web.tour.summon_on_the_left_is_your'); },
         draft: talk[0][1],
-        go: '问问周末去哪儿',
+        get go() { return tr('web.tour.ask_about_the_weekend'); },
       },
       {
         scene: 'weekend',
         point: sendButton,
-        title: '看樱花不错，带爸妈呢？',
-        body: '它先推荐了去处和吃的，还准备了雨天的备选。顺着最感兴趣的一条，把想带谁去也告诉它。',
+        get title() { return tr('web.tour.blossoms_sound_good_can_my_parents'); },
+        get body() { return tr('web.tour.you_have_a_destination_food_and'); },
         draft: talk[2][1],
-        go: '问问哪一段好走',
+        get go() { return tr('web.tour.ask_for_an_easy_walk'); },
       },
       {
         scene: 'bloom',
         point: sendButton,
-        title: '避开上坡，再安排一顿饭',
-        body: '长椅边就能看花，爸妈少走一段。再定下时间，顺便把早午饭安排进去。',
+        get title() { return tr('web.tour.skip_the_hill_and_add_brunch'); },
+        get body() { return tr('web.tour.enjoy_the_view_by_the_benches'); },
         draft: talk[4][1],
-        go: '定在周六上午',
+        get go() { return tr('web.tour.set_saturday_morning'); },
       },
       {
         scene: 'separated',
         point: travel,
-        title: '聊深入了，就有了轻量话题',
-        body: '聊了几轮，或看出你特别在意这件事，Summon 就会把相关消息整理成<strong>轻量对话</strong>。像开发工具里的一条独立会话，点「周末赏樱」接着聊。',
-        go: '打开周末赏樱',
+        get title() { return tr('web.tour.a_topic_becomes_a_thread'); },
+        get body() { return tr('web.tour.after_a_few_turns_or_when'); },
+        get go() { return tr('web.tour.open_weekend_blossoms'); },
       },
       {
         scene: 'walk',
         point: sendButton,
-        title: '它还想到了出门提醒',
-        body: '刚才说的爸妈、长椅和早午饭都跟过来了。路线排好了，请它明早提醒你带水。',
+        get title() { return tr('web.tour.a_reminder_to_leave'); },
+        get body() { return tr('web.tour.your_parents_the_benches_and_brunch'); },
         draft: talk[6][1],
-        go: '约好明早 8 点',
+        get go() { return tr('web.tour.set_it_for_8_tomorrow'); },
       },
       {
         scene: 'promise',
         point: hub,
-        title: '话题会收起，也能再找回来',
-        body: '一阵子没聊的话题会自动收起。在主群问“上次赏樱的路线呢？”就能找回。快到约好的时间，它也可能自己浮上来。点 Summon 回主群。',
-        go: '回主群，等到明早',
-        cut: ['周五 18:00', '14 小时后', '周六 08:00', '带爸妈去看樱花', 'bloom'],
+        get title() { return tr('web.tour.find_folded_threads_anytime'); },
+        get body() { return tr('web.tour.idle_threads_fold_away_ask_for'); },
+        get go() { return tr('web.tour.return_and_wait_until_morning'); },
+        cut: [tr('web.tour.fri_18_00'), tr('web.tour.14_hours_later'), tr('web.tour.sat_08_00'), tr('web.tour.see_the_blossoms_with_your_parents'), 'bloom'],
       },
       {
         scene: 'alarm',
         point: '[data-card-action=ack]',
-        title: '周六 08:00，出门的提醒到了',
-        body: '路线和要带的东西一起送到了主群。点「知道了」，陪爸妈出门吧。',
-        go: '知道了，出发',
-        cut: ['周六 08:00', '6 小时后', '周六 14:00', '从公园回家，打开游戏工程', 'play'],
+        get title() { return tr('web.tour.sat_08_00_time_to_leave'); },
+        get body() { return tr('web.tour.the_route_and_packing_reminder_arrived'); },
+        get go() { return tr('web.tour.got_it_lets_go'); },
+        cut: [tr('web.tour.sat_08_00'), tr('web.tour.6_hours_later'), tr('web.tour.sat_14_00'), tr('web.tour.get_home_and_open_the_game'), 'play'],
       },
     ],
     [
       {
         scene: 'afternoon',
         point: sendButton,
-        title: '回到主群，试试做一关游戏',
-        body: '手头有个横版跳跃游戏，需要有人懂关卡、有人懂代码。在主群说说想做的玩法，看看 Summon 怎么安排。',
+        get title() { return tr('web.tour.back_in_the_main_room_try'); },
+        get body() { return tr('web.tour.your_platformer_needs_design_and_code'); },
         draft: gameRequest,
-        go: '设计一关熔岩城堡',
+        get go() { return tr('web.tour.design_lava_castle'); },
       },
       {
         scene: 'request',
         point: '.prompt-option[data-opt-id=start]',
-        title: '先确认工程和读取范围',
-        body: '这次要参考本地代码。确认示例目录后，队友只读工程、先给方案。这里是练习，不会访问你的文件。',
-        go: '就用这个目录，先做设计',
+        get title() { return tr('web.tour.confirm_the_project_and_read_access'); },
+        get body() { return tr('web.tour.confirm_the_sample_folder_to_plan'); },
+        get go() { return tr('web.tour.use_this_folder_and_plan_first'); },
       },
       {
         scene: 'project',
         point: projectRow,
-        title: '需要几位队友，就开正式群聊',
-        body: '工程任务重、需要多人协作时，Summon 可以把轻量话题升级为<strong>正式群聊</strong>。这次需求一开始就很明确，它直接建好了「游戏关卡设计」。',
-        go: '看看群里的队友',
+        get title() { return tr('web.tour.create_a_room_for_teamwork'); },
+        get body() { return tr('web.tour.summon_can_turn_a_thread_into'); },
+        get go() { return tr('web.tour.meet_the_team'); },
       },
       {
         scene: 'game',
         point: '.chat-title-pill',
-        title: '队友已经自动配好了',
-        body: '<strong>关卡设计师</strong>安排跳跃路线，<strong>玩法程序员</strong>检查存档和城门。Summon 已经把目标和分工告诉了他们。点群名看看。',
-        go: '看看群成员',
+        get title() { return tr('web.tour.your_team_is_ready'); },
+        get body() { return tr('web.tour.the_designer_plans_jumps_and_the'); },
+        get go() { return tr('web.tour.view_members'); },
       },
       {
         scene: 'details',
         point: '.profile-members',
-        title: '换个群，还是熟悉你的队友',
-        body: 'Bot 可以在多个群工作。下个项目也需要关卡设计师时，Summon 会优先请回这位队友。你偏爱怎样的难度，他还记得，各群的任务分开跟进。',
-        go: '再看工程目录',
+        get title() { return tr('web.tour.familiar_teammates_across_rooms'); },
+        get body() { return tr('web.tour.bots_can_join_several_rooms_summon'); },
+        get go() { return tr('web.tour.view_the_project_folder'); },
       },
       {
         scene: 'details',
         point: '.room-workspaces-card',
-        title: '工作区也挂好了',
-        body: '群工作区用来收方案和资料，附属工作区指向原来的游戏工程。这次只读分析，代码留在原处。',
-        go: '回群看任务进度',
+        get title() { return tr('web.tour.workspaces_are_connected'); },
+        get body() { return tr('web.tour.plans_and_references_go_in_the'); },
+        get go() { return tr('web.tour.return_to_see_progress'); },
       },
       {
         scene: 'game',
         point: '.cwb-main',
-        title: '同时做两项工作',
-        body: '现在输入框上方有两项进度。点开就能看到各自在查什么。',
-        go: '展开任务进度',
+        get title() { return tr('web.tour.two_tasks_at_once'); },
+        get body() { return tr('web.tour.open_the_two_progress_items_above'); },
+        get go() { return tr('web.tour.expand_progress'); },
       },
       {
         scene: 'concurrent',
         point: '.work-loose-list',
-        title: '两项工作正在并行',
-        body: '关卡设计师在用 AGY 量跳跃距离，玩法程序员同时用 Claude Code 查存档和开门逻辑。引擎在忙，你还可以接着聊。',
-        go: '收起进度，补个要求',
+        get title() { return tr('web.tour.two_tasks_in_parallel'); },
+        get body() { return tr('web.tour.the_designer_uses_agy_to_measure'); },
+        get go() { return tr('web.tour.collapse_and_add_a_request'); },
       },
       {
         scene: 'game',
         point: sendButton,
-        title: '掉进岩浆，要从头跑吗？',
-        body: '如果想让新手也能玩得开心，直接在群里补充要求，不必等队友完成。',
+        get title() { return tr('web.tour.fall_in_lava_and_start_over'); },
+        get body() { return tr('web.tour.want_to_help_beginners_tell_the'); },
         draft: dispatch,
-        go: '给新手留条退路',
+        get go() { return tr('web.tour.help_beginners_recover'); },
       },
       {
         scene: 'clue',
         point: '.chat-message.incoming .message-bubble',
-        title: '工作没停，新要求也传到了',
-        body: '存档旗要放在哪儿，复活后哪些星星要保留？Summon 已经把新要求分别交给两位队友了。',
-        go: '看看关卡草图',
-        cut: ['周六 14:04', '6 分钟后', '周六 14:10', '熔岩城堡，第一版关卡设计出炉', 'castle'],
+        get title() { return tr('web.tour.new_instructions_reached_the_team'); },
+        get body() { return tr('web.tour.where_should_the_flag_go_which'); },
+        get go() { return tr('web.tour.view_the_sketch'); },
+        cut: [tr('web.tour.sat_14_04'), tr('web.tour.6_minutes_later'), tr('web.tour.sat_14_10'), tr('web.tour.lava_castle_first_design_ready'), 'castle'],
       },
       {
         scene: 'result',
         point: '.composer-plus',
-        title: '周六 14:10，试走这条路线',
-        body: '从第一颗星跳到存档旗，再搭石台去开门。想给队友补张手绘草图？点输入框左边的 <strong>＋</strong>。',
-        go: '看附件入口',
+        get title() { return tr('web.tour.sat_14_10_try_the_route'); },
+        get body() { return tr('web.tour.jump_from_the_first_star_to'); },
+        get go() { return tr('web.tour.see_attachments'); },
       },
       {
         scene: 'attach',
         point: '.composer-attach-menu',
-        title: '草图和参考图都能发',
-        body: '可以把你想改的地方画出来，发给队友一起看。示例不会打开本机文件。',
-        go: '再看闪电按钮',
+        get title() { return tr('web.tour.send_sketches_and_references'); },
+        get body() { return tr('web.tour.draw_your_changes_for_the_team'); },
+        get go() { return tr('web.tour.see_the_lightning_button'); },
       },
       {
         scene: 'result',
         point: '.composer-speed-btn',
         onlySpeed: true,
-        title: '闪电可以加快回复速度',
-        body: '点闪电查看这个群的加速开关。能否加速，取决于当前模型和接入的 API 或导入的订阅。',
-        go: '查看加速开关',
+        get title() { return tr('web.tour.the_lightning_button_speeds_up_replies'); },
+        get body() { return tr('web.tour.tap_the_lightning_bolt_for_room'); },
+        get go() { return tr('web.tour.view_speed_settings'); },
       },
       {
         scene: 'speed',
         point: '.speed-popover',
         onlySpeed: true,
-        title: '需要快一点时再开启',
-        body: '「聊天」开关可以让主模型更快回复，工作引擎可以单独设置。加速可能多用订阅额度或产生额外费用。这里的演示不会改动你的设置。',
-        go: '回主群，准备晚饭',
-        cut: ['周六 14:10', '4 小时后', '周六 18:10', '冰箱里还有什么？', 'kitchen'],
+        get title() { return tr('web.tour.turn_it_on_when_needed'); },
+        get body() { return tr('web.tour.chat_speeds_up_main_model_replies'); },
+        get go() { return tr('web.tour.return_to_plan_dinner'); },
+        cut: [tr('web.tour.sat_14_10'), tr('web.tour.4_hours_later'), tr('web.tour.sat_18_10'), tr('web.tour.whats_in_the_fridge'), 'kitchen'],
       },
     ],
     [
       {
         scene: 'eveningHub',
         point: sendButton,
-        title: '周六 18:10，想把好菜攒起来',
-        body: '这次你已经知道要单独留个地方。直接在主群说“帮我建个吃饭群”，Summon 就知道怎么办。',
+        get title() { return tr('web.tour.sat_18_10_save_your_best'); },
+        get body() { return tr('web.tour.you_know_you_want_a_dedicated'); },
         draft: dinnerRequest,
-        go: '请 Summon 帮我安排',
+        get go() { return tr('web.tour.ask_summon_to_arrange_it'); },
       },
       {
         scene: 'family',
         point: dinnerRow,
-        title: '吃饭群也自动建好了',
-        body: '点左边的「吃饭群」。它不需要工程目录，也不用为一顿饭专门组队。',
-        go: '进吃饭群',
+        get title() { return tr('web.tour.the_food_room_is_ready'); },
+        get body() { return tr('web.tour.tap_food_on_the_left_no'); },
+        get go() { return tr('web.tour.open_food'); },
       },
       {
         scene: 'dinner',
         point: sendButton,
-        title: '今晚吃什么？',
-        body: '告诉它冰箱里有番茄、鸡蛋和剩米饭，看看怎么搭成一顿晚饭。',
+        get title() { return tr('web.tour.whats_for_dinner'); },
+        get body() { return tr('web.tour.mention_the_tomatoes_eggs_and_leftover'); },
         draft: evening[1][1],
-        go: '问问今晚做什么',
+        get go() { return tr('web.tour.ask_about_dinner'); },
       },
       {
         scene: 'recipe',
         point: '.chat-message.incoming .message-bubble',
-        title: '周六 18:13，试试番茄滑蛋盖饭',
-        body: '两人份的用量和做法都有了。先照着做，等吃完再决定要不要留着这道菜。',
-        go: '开饭',
-        cut: ['周六 18:13', '30 分钟后', '周六 18:43', '这碗盖饭，下次还想吃', 'meal'],
+        get title() { return tr('web.tour.sat_18_13_try_tomato_and'); },
+        get body() { return tr('web.tour.you_have_ingredients_and_steps_for'); },
+        get go() { return tr('web.tour.lets_eat'); },
+        cut: [tr('web.tour.sat_18_13'), tr('web.tour.30_minutes_later'), tr('web.tour.sat_18_43'), tr('web.tour.make_this_bowl_again'), 'meal'],
       },
       {
         scene: 'recipe',
         point: sendButton,
-        title: '周六 18:43，吃完了，留给下次',
-        body: '不用整理格式，告诉 Summon 想记下这道菜，看看它还会建议什么。',
+        get title() { return tr('web.tour.sat_18_43_save_it_for'); },
+        get body() { return tr('web.tour.just_ask_summon_to_remember_the'); },
         draft: evening[3][1],
-        go: '记下这道菜',
+        get go() { return tr('web.tour.save_this_dish'); },
       },
       {
         scene: 'suggest',
         point: '.chat-message.incoming .message-bubble',
-        title: '菜谱已经记下，要做个面板吗？',
-        body: 'Summon 听出你以后还要查找，主动提出做一个能按食材搜索的面板。是否生成，由你决定。',
-        go: '好，做一个面板',
-        alt: '只记菜谱就好',
+        get title() { return tr('web.tour.recipe_saved_want_a_panel'); },
+        get body() { return tr('web.tour.summon_suggests_a_panel_you_can'); },
+        get go() { return tr('web.tour.create_a_panel'); },
+        alt: tr('web.tour.just_keep_the_recipe'),
         action: 'offer',
       },
       {
         scene: 'built',
         point: '[data-action=canvas-mode-canvas]',
-        title: '你的面板在「画布」里',
-        body: '群里的自定义页面叫作画布。点右上角「画布」，打开刚才那道菜。',
-        go: '打开我家菜谱',
+        get title() { return tr('web.tour.your_panel_is_in_canvas'); },
+        get body() { return tr('web.tour.custom_room_pages_are_called_canvases'); },
+        get go() { return tr('web.tour.open_family_recipes'); },
       },
       { scene: 'built', canvas: true },
       {
         scene: 'built',
         point: sendButton,
-        title: '面板也能继续改',
-        body: '回到群聊，把想增加的功能说出来。稍后在同一个画布里就能看到变化。',
+        get title() { return tr('web.tour.keep_refining_your_panel'); },
+        get body() { return tr('web.tour.return_to_chat_and_ask_for'); },
         draft: change[1],
-        go: '加上收藏按钮',
+        get go() { return tr('web.tour.add_a_favorite_button'); },
       },
       {
         scene: 'change',
         point: '[data-action=canvas-mode-canvas]',
-        title: '改好了，回画布看看',
-        body: '原来的菜谱还在。打开画布，点新出现的爱心，把这道菜放进「还想吃」。',
-        go: '查看新面板',
+        get title() { return tr('web.tour.updated_check_canvas_again'); },
+        get body() { return tr('web.tour.the_recipe_is_still_there_tap'); },
+        get go() { return tr('web.tour.view_updated_panel'); },
       },
       { scene: 'change', canvas: true, custom: true },
     ],
   ];
-  const allProjectSteps = book[2].slice();
+  let book = readBook();
+  let allProjectSteps = book[2].slice();
   const offerAt = book[3].findIndex((s) => s.action === 'offer'),
     editAt = book[3].findIndex((s) => s.scene === 'built' && s.draft),
     newAt = book[3].findIndex((s) => s.scene === 'change');
@@ -447,7 +450,7 @@ function startGuide(host) {
   function enter() {
     applySpeedSupport();
     if (!guide) {
-      guide = newNode(story);
+      guide = newNode(story());
       sheet.insertBefore(guide, outer.app);
       sheet.classList.add('learn-active');
       caption = $(guide, '.learn-hint');
@@ -481,7 +484,7 @@ function startGuide(host) {
     const enter = $(panel, '[data-practice]');
     $(panel, '[data-login-later]').hidden = signedIn;
     $(panel, '.we-signed-in').hidden = !signedIn;
-    enter.textContent = signedIn ? '去主群聊聊周末 →' : '先在本机体验 →';
+    enter.textContent = signedIn ? tr('web.tour.talk_about_the_weekend') : tr('web.tour.try_locally');
   }
   function showRemotePage() {
     const panel = $(guide, '.we-remote');
@@ -813,7 +816,7 @@ function startGuide(host) {
       forward();
       return;
     }
-    status(f, '这是练习，消息不会发送。回到主群就能开始真实对话。');
+    status(f, tr('web.tour.practice_only_messages_arent_sent_return'));
   }
   function explore() {
     if (!guide || !phase) return;
@@ -848,17 +851,17 @@ function startGuide(host) {
       ? {
           scene: 'paused',
           point: '.chat-message.incoming .message-bubble',
-          title: '没有建群，也没读取工程',
-          body: '范围由你决定。现在留在主群，只聊关卡玩法。也可以回去重新看示例目录。',
-          go: '再看示例目录',
+          get title() { return tr('web.tour.no_room_created_or_project_accessed'); },
+          get body() { return tr('web.tour.you_control_the_scope_stay_here'); },
+          get go() { return tr('web.tour.review_the_sample_folder'); },
         }
       : declined
         ? {
             scene: 'later',
             point: '.chat-message.incoming .message-bubble',
-            title: '菜谱还在，面板可以以后再做',
-            body: '以后直接回吃饭群问「那碗番茄盖饭怎么做？」就能接着找。你也可以随时再说“做个菜谱面板吧”。',
-            go: '现在做个面板',
+            get title() { return tr('web.tour.the_recipe_is_saved_add_a'); },
+            get body() { return tr('web.tour.ask_food_how_to_make_the'); },
+            get go() { return tr('web.tour.create_a_panel_now'); },
           }
         : book[phase][page];
     outer.app.classList.remove('sidebar-collapsed');
@@ -918,7 +921,7 @@ function startGuide(host) {
       `<g transform="translate(${x} ${y})"><g data-pickup="${id}"><g class="we-loot" style="animation-delay:-${id * 0.4}s"><circle r="20" fill="#ffdd65" opacity=".15"/><path d="M0-15 5-6 15-4 8 4 9 14 0 9 -10 14 -8 4 -15-4 -5-6Z" fill="#ffcf43" stroke="#fff4a5" stroke-width="2.5"/><path d="M0-10 0 1 -10-3 -4-3Z" fill="#fffee2"/></g></g></g>`;
     const tower = (x, y, w) =>
       `<g transform="translate(${x} ${y})"><path d="M0 0v-9h${w / 5}v9h${w / 5}v-9h${w / 5}v9h${w / 5}v-9h${w / 5}v210H0Z" fill="#382847"/><rect x="-3" width="${w + 6}" height="8" fill="#512f56"/><path d="M${w / 2 - 3} 32v-13l3-4 3 4v13z" fill="#f69b6e"/></g>`;
-    return `<svg class="we-level" viewBox="0 0 640 228" role="img" aria-label="第二关熔岩城堡。跳过熔岩，点亮存档旗，搭移动石台收集星星开门。" xmlns="http://www.w3.org/2000/svg">
+    return `<svg class="we-level" viewBox="0 0 640 228" role="img" aria-label="${th('web.tour.level_two_lava_castle_jump_over')}" xmlns="http://www.w3.org/2000/svg">
   <rect width="640" height="228" fill="#33294f"/>
   ${repeatArt(12, (i) => `<rect y="${i * 12 + 24}" width="640" height="12" fill="#ed8268" opacity="${0.017 * (i + 2)}"/>`)}
   <circle cx="451" cy="75" r="64" fill="#fbaa73" opacity=".08"/><circle cx="451" cy="75" r="50" fill="#ffc480" opacity=".13"/><circle cx="451" cy="75" r="37" fill="#ffcd8f"/>
@@ -1011,69 +1014,71 @@ function startGuide(host) {
 
   let slideNumber = 0,
     finished = false;
-  const introSlides = [
+  const readIntroSlides = () => [
     {
-      name: '认识 Summon',
-      title: '你好，我是 Summon',
-      detail: '这是你和一群 AI 队友一起做事的地方。群里的每位队友叫作 Bot，我是你遇到的第一位。把想做的事告诉我就好，需要帮手时，我会找来合适的队友一起做。',
-      go: '认识一位 Bot',
+      name: tr('web.tour.meet_summon'),
+      get title() { return tr('web.tour.hi_im_summon'); },
+      detail: tr('web.tour.work_here_with_ai_teammates_called'),
+      get go() { return tr('web.tour.meet_a_bot'); },
     },
     {
-      name: 'Bot 怎样分工和积累经验',
-      title: '出行规划师怎样越聊越懂你？',
-      detail: '你在群里只和一位出行规划师打交道。它能一边听你补充要求，一边查路线，还能从上次出行中吸取经验。每个 Bot 背后都有<strong>一组精心设计、各有分工的对话</strong>，一起帮它做好自己的工作。',
-      note: '就拿这次赏樱来说，<strong>快读</strong>判断该不该接话，<strong>主对话</strong>跟你商量行程，需要核实路况时再交给<strong>研究对话</strong>。回来后，你随口说一句「爸妈走得很舒服」，它就有机会通过<strong>反思</strong>，把这次选路的经验记下来。',
-      go: '主模型做了什么？',
+      name: tr('web.tour.how_bots_share_work_and_learn'),
+      get title() { return tr('web.tour.how_does_a_trip_planner_get'); },
+      detail: tr('web.tour.one_planner_listens_checks_routes_and'),
+      note: tr('web.tour.quick_read_decides_whether_to_reply'),
+      get go() { return tr('web.tour.what_does_the_main_model_do'); },
     },
     {
-      name: '主模型与上下文',
-      title: '主模型怎么听懂「还按上次的来」？',
-      detail: '「还按上次的来」，指的是再去东门，还是尽量走平路？在主对话里，负责读懂你的意思、判断接下来该问什么或做什么的 AI，就是<strong>主模型</strong>。',
-      note: '每次接话前，Summon 都会为这位 Bot 整理相关的群消息、偏好和工作进展。这些随问题一起交给模型的信息，就叫<strong>上下文</strong>。对话太长时，Summon 会把前文压缩成摘要，需要细节时还能翻回原记录。',
-      go: '哪些订阅能接？',
+      name: tr('web.tour.main_model_and_context'),
+      get title() { return tr('web.tour.how_does_it_understand_like_last'); },
+      detail: tr('web.tour.do_you_mean_the_east_gate'),
+      note: tr('web.tour.summon_gives_the_model_relevant_messages'),
+      get go() { return tr('web.tour.which_subscriptions_work'); },
     },
     {
-      name: '订阅与模型 API',
-      title: '有 Claude Code，为什么还要接主模型？',
-      detail: '要让每位 Bot 带着自己的记忆接话，Summon 需要在每一轮都能<strong>自己准备上下文，直接调用模型</strong>。目前支持的 Codex、Grok 订阅和兼容的模型 API 都能这样用。',
-      note: '登录 Claude Code（CC）或 Antigravity（AGY）后，订阅额度要由工具自己发起任务才能使用。Summon 可以把任务交给它们，但群聊里的 Bot 不能直接借用这份登录。若账号另有 API 额度，可以用对应的密钥单独接入。',
-      go: '聊天和工作为什么要分开？',
+      name: tr('web.tour.subscriptions_and_model_apis'),
+      get title() { return tr('web.tour.why_add_a_main_model_if'); },
+      detail: tr('web.tour.for_each_bot_to_reply_with'),
+      note: tr('web.tour.claude_code_cc_and_antigravity_agy'),
+      get go() { return tr('web.tour.why_separate_chat_and_work'); },
     },
     {
-      name: '聊天与工作并行',
-      title: '关卡还在改，群里照样聊',
-      detail: '群里几位队友轮流发言，如果每一句都要深思几分钟，你连补个要求都得等。所以<strong>聊天讲求及时</strong>。日常对话可以选反应快的主模型，调低思考深度，和队友边聊边定方向。',
-      note: '真正改关卡，要读代码、算跳跃距离、反复试跑。Bot 会把这些费时的工作交给<strong>工作引擎</strong>深入处理，自己留在群里。你中途改了主意，它能接着协调正在做的事。',
-      go: '多段对话会更费 Token 吗？',
+      name: tr('web.tour.chat_while_work_continues'),
+      get title() { return tr('web.tour.chat_while_the_level_changes'); },
+      detail: tr('web.tour.if_every_teammate_thought_for_minutes'),
+      note: tr('web.tour.engines_handle_slow_work_like_reading'),
+      get go() { return tr('web.tour.does_this_use_more_tokens'); },
     },
     {
-      name: '内部对话与 Token 用量',
-      title: '分成这么多段对话，划算吗？',
-      detail: '<strong>Token</strong> 是计算模型读写用量的单位。每个 Bot 内部的对话各管一件事。你补一句「从小旗子复活」，只要相关的队友接着处理就好。大多数辅助对话只需要一小段上下文，快读和进度检查默认优先用模型支持的<strong>最低思考档</strong>。',
-      note: '连续聊时，快读把新消息接在已有内容后面。开头越稳定，模型就越容易<strong>命中缓存</strong>，复用之前的计算。多一次快读也会消耗 Token，但能省去其他队友反复读完项目、深入推敲的工夫。这样，聊天能跟得上，试跳、改存档也能做得细。',
-      go: '看看工作引擎怎样分工',
+      name: tr('web.tour.internal_conversations_and_tokens'),
+      get title() { return tr('web.tour.are_multiple_conversations_worth_it'); },
+      detail: tr('web.tour.tokens_measure_model_input_and_output'),
+      note: tr('web.tour.quick_read_appends_messages_to_a'),
+      get go() { return tr('web.tour.see_how_engines_share_work'); },
     },
     {
-      name: '工作引擎与并行调度',
-      title: '工作引擎分头做，关键选择你来定',
-      detail: 'AGY 调好了平台间距，Claude Code 也改好了存档逻辑。其他关卡还在赶工，你不用挨个盯着。<strong>Summon 会分派工作、跟进进度，把需要你拍板的事带回群里。</strong>比如这一关，留点挑战，还是让新手更容易过？',
-      note: 'Claude Code、AGY、Codex 这些开发工具接入后就是<strong>工作引擎</strong>，能在你授权的项目里读代码、改文件、跑命令。Summon 可以同时管理几十甚至上百个工作对话，实际并发量取决于设备、服务和额度。支持 ACP 协议的工具也能接入，比如配好适配器的 WorkBuddy。',
-      go: '看看我该怎么配',
+      name: tr('web.tour.engines_and_parallel_work'),
+      get title() { return tr('web.tour.engines_work_together_you_make_key'); },
+      detail: tr('web.tour.agy_adjusted_platform_spacing_and_claude'),
+      note: tr('web.tour.connected_engines_such_as_claude_code'),
+      get go() { return tr('web.tour.see_setup_options'); },
     },
     {
-      name: '接入前的准备',
-      title: '先接主模型，工作引擎可以稍后加',
-      detail: '下一步先选群聊用的主模型。Summon 会检查它能不能正常回复、看懂图片。通过后，群里的 Bot 就能和你聊了。',
-      note: '接下来会列出本机检测到的工作引擎。要让队友动手做项目，就启用已经装好、登录过的工具。现在只想聊聊，直接跳过也行。',
-      go: '接入主模型',
+      name: tr('web.tour.before_connecting'),
+      get title() { return tr('web.tour.start_with_chat_add_engines_later'); },
+      detail: tr('web.tour.choose_a_main_model_summon_checks'),
+      note: tr('web.tour.next_youll_see_engines_found_on'),
+      get go() { return tr('web.tour.connect_a_main_model'); },
     },
   ];
+  let introSlides = readIntroSlides();
 
-  const connectionExamples = [
-    ['有 Codex 或 Grok 订阅', '选对应的订阅，按提示登录。如果这台电脑上已经登录过，看看能否直接导入。'],
-    ['有模型 API 密钥', '选服务商，填入密钥并指定模型。比如想用 Claude 聊天，可以在这里选择 Anthropic API。'],
-    ['只有 CC 或 AGY', '这份登录留给工作引擎用。群聊还需要一条模型连接。可以先看看自己的账号有没有单独的 API 额度。'],
+  const readConnectionExamples = () => [
+    [tr('web.tour.i_subscribe_to_codex_or_grok'), tr('web.tour.choose_the_subscription_and_sign_in')],
+    [tr('web.tour.i_have_a_model_api_key'), tr('web.tour.choose_a_provider_enter_the_key')],
+    [tr('web.tour.i_only_have_cc_or_agy'), tr('web.tour.keep_that_login_for_the_engine')],
   ];
+  let connectionExamples = readConnectionExamples();
   let exampleIndex = 0;
   function chooseExample(deck, index) {
     if (!connectionExamples[index] || index === exampleIndex) return;
@@ -1098,23 +1103,24 @@ function startGuide(host) {
         !enabled && s.scene === 'attach'
           ? {
               ...s,
-              body: '截图可以指明想改的地方，日志能帮队友查问题。示例不会打开本机文件。先回主群准备晚饭吧。',
-              go: '回主群，准备晚饭',
+              get body() { return tr('web.tour.screenshots_show_what_to_change_and'); },
+              get go() { return tr('web.tour.return_to_plan_dinner'); },
               cut: allProjectSteps.at(-1).cut,
             }
           : s,
       );
   }
-  const tripStages = [
-    ['快读', '判断该不该接话', '有人在问出行路线。出行规划师接下这条消息，其他队友可以继续忙自己的事。'],
-    ['主对话', '弄清你说的「轻松」', '上次你说爸妈走坡路很累。规划师请研究对话查一查，哪条路平坦、沿途还能歇脚。'],
-    ['研究对话', '对照两条路线', '西门近，却要爬台阶。东门到樱花堤一路平坦，还有长椅。主对话把东门路线推荐给你。'],
-    ['记忆与反思', '记住这次为什么选对了', '陪爸妈出门，优先找有长椅的平路。下次换个群找这位规划师，它也能用上这条经验。'],
+  const readTripStages = () => [
+    [tr('web.model.quick_read'), tr('web.tour.decide_whether_to_reply'), tr('web.tour.someone_asks_about_a_trip_the')],
+    [tr('web.composer.main_thread'), tr('web.tour.understand_easy'), tr('web.tour.your_parents_found_hills_tiring_the')],
+    [tr('web.tour.research'), tr('web.tour.compare_two_routes'), tr('web.tour.the_west_gate_is_closer_but')],
+    [tr('web.tour.memory_and_reflection'), tr('web.tour.remember_what_worked'), tr('web.tour.prefer_flat_paths_with_benches_for')],
   ];
+  let tripStages = readTripStages();
   function tripIllustration() {
     return `<div class="we-specialist">
-      <div class="we-speech we-you" data-trip-request>周六带爸妈去赏樱，找条轻松点的路吧。</div>
-      <div class="we-trip-steps" role="group" aria-label="出行规划师的内部对话，选择任一步查看，选择快读重播">
+      <div class="we-speech we-you" data-trip-request>${th('web.tour.find_an_easy_walk_to_see')}</div>
+      <div class="we-trip-steps" role="group" aria-label="${th('web.tour.trip_planner_conversations_pick_a_step')}">
         <span class="we-trip-path" aria-hidden="true"><i></i></span>
         ${tripStages.map(([name], i) => `<button type="button" data-trip-step="${i}" aria-pressed="${!i}">
           <i aria-hidden="true"></i>${name}</button>`).join('')}
@@ -1151,7 +1157,7 @@ function startGuide(host) {
         ], { duration: 510, easing: 'ease-in-out' });
       }
       if (index === end || current === end) {
-        request.textContent = index === end ? '刚从东门回来，爸妈说一路都很好走！' : original;
+        request.textContent = index === end ? tr('web.tour.just_back_from_the_east_gate') : original;
         reveal(request, 0, 270);
       }
       $(result, 'strong').textContent = action;
@@ -1167,22 +1173,22 @@ function startGuide(host) {
 
   // Rounded historical input cache hits, by purpose. See docs/REAL_WORLD_CASES.zh-CN.md.
   function tokenIllustration() {
-    const prefix = '<span class="we-cached"><span>角色职责</span><span>群内约定</span><span>第一跳简单点</span></span>';
-    return `<div class="we-token-example" aria-label="同一位 Bot 在群里连续两次快读的简化示意">
-      <div class="we-read-row"><strong>上次快读</strong>${prefix}</div>
-      <div class="we-read-row"><strong>这次快读</strong>${prefix}<span class="we-added">从旗子复活</span></div>
-      <div class="we-read-row we-read-legend"><span>前面相同，可复用缓存</span><span>新增要求</span></div>
-      <small class="we-cache-sample">单机历史样本（4,118 次调用）中，快读约有 <b>52%</b> 的输入 Token 命中缓存，全部用途合计约 <b>92%</b>。实际命中率随模型和任务变化。</small>
+    const prefix = '<span class="we-cached"><span>' + th('web.tour.role') + '</span><span>' + th('web.tour.room_rules') + '</span><span>' + th('web.tour.make_the_first_jump_easier') + '</span></span>';
+    return `<div class="we-token-example" aria-label="${th('web.tour.two_successive_quick_reads_by_one')}">
+      <div class="we-read-row"><strong>${th('web.tour.previous_read')}</strong>${prefix}</div>
+      <div class="we-read-row"><strong>${th('web.tour.current_read')}</strong>${prefix}<span class="we-added">${th('web.tour.respawn_at_the_flag')}</span></div>
+      <div class="we-read-row we-read-legend"><span>${th('web.tour.same_prefix_reusable_cache')}</span><span>${th('web.tour.new_request')}</span></div>
+      <small class="we-cache-sample">${th('web.tour.in_a_sample_of_4_118')}</small>
     </div>`;
   }
 
   function engineIllustration() {
     // Nine sample levels, each with twelve jobs. This is a local illustration.
     const jobs = [
-      ['AGY', '校准第一跳'], ['Claude Code', '写入存档点'], ['Codex', '检查碰撞范围'],
-      ['AGY', '试跑新手路线'], ['Codex', '检查开门条件'], ['Claude Code', '修复重生位置'],
-      ['Codex', '测算移动周期'], ['AGY', '测试连续跳跃'], ['Claude Code', '调整镜头跟随'],
-      ['AGY', '检查落脚范围'], ['Claude Code', '同步星星数量'], ['Codex', '回放通关路线'],
+      ['AGY', tr('web.tour.tune_first_jump')], ['Claude Code', tr('web.tour.save_checkpoint')], ['Codex', tr('web.tour.check_collisions')],
+      ['AGY', tr('web.tour.run_beginner_route')], ['Codex', tr('web.tour.check_gate_rules')], ['Claude Code', tr('web.tour.fix_respawn_point')],
+      ['Codex', tr('web.tour.time_platform_movement')], ['AGY', tr('web.tour.try_consecutive_jumps')], ['Claude Code', tr('web.tour.tune_camera_follow')],
+      ['AGY', tr('web.tour.check_landing_area')], ['Claude Code', tr('web.tour.sync_stars')], ['Codex', tr('web.tour.replay_route')],
     ];
     const rooms = Array.from({ length: 9 * jobs.length }, (_, i) => {
       const level = i % 9;
@@ -1198,13 +1204,13 @@ function startGuide(host) {
     return `<div class="we-workshop">
       ${lane(0)}${lane(1)}
       <div class="we-deck-game">
-        <div class="we-job-count">示例 · 后台正在协调 ${rooms.length} 个工作对话</div>
-        <div class="we-deck-scene">${castleLevel()}<b>2-1　熔岩城堡</b></div>
+        <div class="we-job-count">${th('web.tour.demo_coordinating_sessions_in_the_background', { value: rooms.length })}</div>
+        <div class="we-deck-scene">${castleLevel()}<b>${th('web.tour.lava_castle')}</b></div>
         <div class="we-decision">
-          <div aria-live="polite">第一跳和存档都改好了。几颗星能开门？</div>
-          <div class="we-goals" role="group" aria-label="选择示例关卡的开门条件">
-            <button type="button" data-unlock="1" aria-pressed="false">1 颗就能过</button>
-            <button type="button" data-unlock="3" aria-pressed="false">集齐 3 颗</button>
+          <div aria-live="polite">${th('web.tour.jump_and_checkpoint_updated_how_many')}</div>
+          <div class="we-goals" role="group" aria-label="${th('web.tour.choose_the_demo_gate_rule')}">
+            <button type="button" data-unlock="1" aria-pressed="false">${th('web.tour.just_one_star')}</button>
+            <button type="button" data-unlock="3" aria-pressed="false">${th('web.tour.all_three_stars')}</button>
           </div>
         </div>
       </div>
@@ -1225,8 +1231,8 @@ function startGuide(host) {
       const stars = Number(button.dataset.unlock);
       for (const item of buttons) item.setAttribute('aria-pressed', String(item === button));
       reply.textContent = stars === 1
-        ? '好，第一颗星开门，另外两颗留给想挑战的人。'
-        : '好，三颗星都拿到，大门才会打开。';
+        ? tr('web.tour.one_star_opens_the_gate_the')
+        : tr('web.tour.the_gate_opens_only_with_all');
       reveal(reply, 0, 260);
       replay(stars);
     }));
@@ -1240,49 +1246,49 @@ function startGuide(host) {
  <span class="we-mascot">${avatarGreeting('intro', 202)}</span>
  <div class="we-track">
   <svg class="we-path" aria-hidden="true"><ellipse cx="50%" cy="50%" rx="50%" ry="50%" stroke="#93ae9b" stroke-dasharray="3 7" stroke-width="1.2"/></svg>
-  <span class="we-satellite"><span class="we-cloud">周末去哪儿好？</span></span>
-  <span class="we-satellite"><span class="we-cloud we-play">帮我设计一关游戏</span></span>
-  <span class="we-satellite"><span class="we-cloud we-dish">记住这道菜</span></span>
+  <span class="we-satellite"><span class="we-cloud">${th('web.tour.where_should_we_go_this_weekend')}</span></span>
+  <span class="we-satellite"><span class="we-cloud we-play">${th('web.tour.design_a_game_level')}</span></span>
+  <span class="we-satellite"><span class="we-cloud we-dish">${th('web.tour.remember_this_dish')}</span></span>
  </div></div>`;
     if (n === 1) return tripIllustration();
     if (n === 2)
       return `<div class="we-context">
-        <div class="we-speech we-you">这周带爸妈去植物园，还按上次的来。</div>
+        <div class="we-speech we-you">${th('web.tour.botanical_garden_with_my_parents_this')}</div>
         <div class="we-recall">
-          <span><b>上次的行程</b>赏樱走了东门那条平路</span>
-          <span><b>记住的偏好</b>陪爸妈出门尽量少爬坡</span>
+          <span><b>${th('web.tour.last_trip')}</b>${th('web.tour.flat_east_gate_path_for_blossoms')}</span>
+          <span><b>${th('web.tour.saved_preference')}</b>${th('web.tour.avoid_hills_with_my_parents')}</span>
         </div>
-        <div class="we-speech we-me">${teamFace('travel', 40)}<span>好，还是选平路。植物园北门到温室这段没有坡，中间还有长椅，累了可以歇会儿。</span></div>
+        <div class="we-speech we-me">${teamFace('travel', 40)}<span>${th('web.tour.a_flat_route_again_from_the')}</span></div>
       </div>`;
     if (n === 3)
       return `<div class="we-routes">
         <div class="we-route">
           <div class="we-route-icon">${teamFace('chat', 46)}</div>
-          <div><strong>Summon 调用模型</strong><small>带上每位 Bot 的上下文</small></div>
+          <div><strong>${th('web.tour.summon_calls_the_model')}</strong><small>${th('web.tour.with_each_bots_context')}</small></div>
           <span class="we-bridge" aria-hidden="true"></span>
-          <div><strong>用作群聊主模型</strong><small>Codex、Grok 订阅或模型 API</small></div>
+          <div><strong>${th('web.tour.main_chat_model')}</strong><small>${th('web.tour.codex_or_grok_subscription_or_model')}</small></div>
         </div>
         <div class="we-route">
           <div class="we-route-icon we-tools">${iconsDemo.Antigravity}${iconsDemo.Claude}</div>
-          <div><strong>工具自己调用模型</strong><small>由工具管理自己的工作会话</small></div>
+          <div><strong>${th('web.tour.the_tool_calls_the_model')}</strong><small>${th('web.tour.it_manages_its_own_sessions')}</small></div>
           <span class="we-bridge" aria-hidden="true"></span>
-          <div><strong>用作工作引擎</strong><small>Claude Code、AGY 的订阅登录</small></div>
+          <div><strong>${th('web.tour.work_engine')}</strong><small>${th('web.tour.claude_code_or_agy_subscription_login')}</small></div>
         </div>
       </div>`;
     if (n === 4)
       return `<div class="we-parallel">
-        <div class="we-speech we-you">第二关太难了，帮我把第一跳改简单点。</div>
-        <div class="we-speech we-me">${teamFace('chat', 36)}<span>好，我让关卡设计师试跳，程序员一起检查复活点。</span></div>
+        <div class="we-speech we-you">${th('web.tour.level_two_is_too_hard_make')}</div>
+        <div class="we-speech we-me">${teamFace('chat', 36)}<span>${th('web.tour.ill_ask_the_designer_to_try')}</span></div>
         <div class="we-running">
-          <div><i>${iconsDemo.Antigravity}</i><b>AGY 正在调整平台间距</b><span></span></div>
-          <div><i>${iconsDemo.Claude}</i><b>Claude Code 正在检查存档</b><span></span></div>
+          <div><i>${iconsDemo.Antigravity}</i><b>${th('web.tour.agy_is_adjusting_the_platforms')}</b><span></span></div>
+          <div><i>${iconsDemo.Claude}</i><b>${th('web.tour.claude_code_is_checking_saves')}</b><span></span></div>
         </div>
-        <div class="we-speech we-you">对了，掉进岩浆后，让我从小旗子那儿接着玩。</div>
+        <div class="we-speech we-you">${th('web.tour.also_let_me_resume_at_the')}</div>
       </div>`;
     if (n === 5) return tokenIllustration();
     if (n === 6) return engineIllustration();
     return `<div class="we-prep">
-      <div class="we-examples" role="group" aria-label="按已有账号查看接入方法">
+      <div class="we-examples" role="group" aria-label="${th('web.tour.setup_by_account_type')}">
         ${connectionExamples.map(([label], i) =>
           `<button type="button" data-example="${i}" aria-pressed="${i === exampleIndex}">${label}</button>`).join('')}
       </div>
@@ -1382,7 +1388,7 @@ function startGuide(host) {
   </div>
  </div>
  <div class="we-slide-actions">
- ${slideNumber ? '<button type="button" class="story-link-btn" data-act="back">← 上一页</button>' : ''}
+ ${slideNumber ? '<button type="button" class="story-link-btn" data-act="back">' + th('web.tour.previous') + '</button>' : ''}
  <button type="button" data-act="next" class="story-primary">${current.go} ${arrow}</button></div>`;
     setHydrated(host);
     playSlide(host);
@@ -1399,7 +1405,7 @@ function startGuide(host) {
     if (!contents || contents.querySelector('.we-stage-plan')) return;
     const figure = document.createElement('figure');
     figure.className = 'we-stage-plan';
-    figure.innerHTML = `<div class="we-map-title"><strong>2-1　熔岩城堡</strong><span>横版跳跃游戏 · 关卡草图</span></div>${castleLevel()}<figcaption>起跳练习　→　存档旗　→　移动石台　→　三星开门</figcaption>`;
+    figure.innerHTML = `<div class="we-map-title"><strong>${th('web.tour.lava_castle')}</strong><span>${th('web.tour.platformer_level_sketch')}</span></div>${castleLevel()}<figcaption>${th('web.tour.practice_flag_platform_three_star_gate')}</figcaption>`;
     contents.prepend(figure);
     runLevel(figure);
   }
@@ -1514,7 +1520,7 @@ function startGuide(host) {
     const el = $(guide, '.we-ending');
     setNight(el, 'finish');
     if (!host.connection())
-      $(el, '.we-final-copy p').textContent = '示例体验完成。回到主群，点「接入 AI」就能开始真实对话。';
+      $(el, '.we-final-copy p').textContent = tr('web.tour.demo_complete_return_to_the_main');
     $(el, '.we-last-mark').innerHTML = avatarGreeting('finish', 99);
     el.hidden = false;
     outer.app.inert = true;
@@ -1715,23 +1721,24 @@ function startGuide(host) {
   }
 
   // Explicit demo events. Product chat does not use this clock.
-  const replyBeats = {
-    weekend: [2, 810, '正在想周末去哪儿'],
-    bloom: [2, 880, '正在看哪段路好走'],
-    separated: [3, 730, '正在整理行程'],
-    promise: [2, 680, '正在安排提醒'],
-    request: [3, 790, '正在核对工作区'],
-    project: [3, 850, '正在安排队友'],
-    paused: [2, 650, '正在回复'],
-    clue: [2, 815, '正在更新关卡要求'],
-    family: [2, 850, '正在准备吃饭群'],
-    recipe: [3, 760, '正在搭配晚饭'],
-    suggest: [2, 875, '正在整理菜谱'],
-    later: [2, 670, '正在回复'],
-    built: [3, 870, '正在制作菜谱画布'],
-    change: [3, 810, '正在添加收藏按钮'],
-    faq: [2, 830, '正在思考'],
-  };
+  const readReplyBeats = () => ({
+    weekend: [2, 810, tr('web.tour.finding_weekend_ideas')],
+    bloom: [2, 880, tr('web.tour.finding_an_easy_walk')],
+    separated: [3, 730, tr('web.tour.planning_the_trip')],
+    promise: [2, 680, tr('web.tour.setting_the_reminder')],
+    request: [3, 790, tr('web.tour.checking_the_workspace')],
+    project: [3, 850, tr('web.tour.inviting_teammates')],
+    paused: [2, 650, tr('web.tour.replying')],
+    clue: [2, 815, tr('web.tour.updating_level_requirements')],
+    family: [2, 850, tr('web.tour.preparing_food')],
+    recipe: [3, 760, tr('web.tour.planning_dinner')],
+    suggest: [2, 875, tr('web.tour.saving_the_recipe')],
+    later: [2, 670, tr('web.tour.replying')],
+    built: [3, 870, tr('web.tour.creating_the_recipe_canvas')],
+    change: [3, 810, tr('web.tour.adding_favorites')],
+    faq: [2, 830, tr('activity.thinking')],
+  });
+  let replyBeats = readReplyBeats();
   let pendingTurn = null,
     quietHint = null;
   function cancelHintDelay() {
@@ -1755,7 +1762,7 @@ function startGuide(host) {
     if (turn.send) turn.send.disabled = turn.disabled;
     for (const el of turn.worked) el.classList.remove('is-working');
     if (turn.guide === guide) {
-      turn.skip.textContent = '继续';
+      turn.skip.textContent = tr('web.tour.continue');
       turn.skip.hidden = true;
       turn.skip.dataset.act = 'resume';
     }
@@ -1808,12 +1815,12 @@ function startGuide(host) {
     }
     // Live chat may defer rendering the badge. The sample owns its receipt
     // clock and must not skip the wait just because a saved badge is absent.
-    const ack = $(bubble, '.message-acks') || newNode(`<div class="message-acks" aria-label="快捷确认">
-      <span class="message-ack-pill"><span class="message-ack-badge">${icon('check', 11)}收到</span>
+    const ack = $(bubble, '.message-acks') || newNode(`<div class="message-acks" aria-label="${th('web.timeline.acks_a11y')}">
+      <span class="message-ack-pill"><span class="message-ack-badge">${icon('check', 11)}${th('web.timeline.ack_received')}</span>
       <span class="message-ack-sep"></span>${brandAvatar(15)}<span class="message-ack-name">Summon</span></span></div>`);
     cancelHintDelay();
     clearGuide();
-    const [turns, period, label] = replyBeats[target] || [2, 820, '正在思考'];
+    const [turns, period, label] = replyBeats[target] || [2, 820, tr('activity.thinking')];
     const time = $(bubble, '.outgoing-time');
     const skip = $(guide, '.learn-resume');
     const box = $ui('#message-input'),
@@ -1866,7 +1873,7 @@ function startGuide(host) {
     write('');
     if (box) box.setAttribute('contenteditable', 'false');
     if (send) send.disabled = true;
-    skip.textContent = '跳过等待';
+    skip.textContent = tr('web.tour.skip_wait');
     skip.dataset.act = 'finish-turn';
     skip.hidden = false;
     sheet.classList.add('demo-turn-pending');
@@ -1933,15 +1940,15 @@ function startGuide(host) {
     if (anchor && !anchor.getClientRects().length) anchor = null;
     if (anchor && !faq) anchor.classList.add('learn-target');
     if (faq) anchor = null;
-    const label = ['', '周末赏樱', '游戏关卡设计', '晚餐食谱'][phase];
-    const meta = paused ? '未接入' : declined ? '已记录' : page + 1 + ' / ' + book[phase].length;
-    const prev = phase === 1 && page === 0 ? '先看分工' : '上一步';
+    const label = ['', tr('web.tour.weekend_blossoms'), tr('web.story.game_level_design'), tr('web.tour.dinner_recipes')][phase];
+    const meta = paused ? tr('models.not_connected') : declined ? tr('web.setup.saved') : page + 1 + ' / ' + book[phase].length;
+    const prev = phase === 1 && page === 0 ? tr('web.tour.see_roles_first') : tr('web.tour.back');
     let optional = '';
-    if (item.action === 'offer') optional = '<button type="button" data-act="decline">只记录，先不做面板</button>';
+    if (item.action === 'offer') optional = '<button type="button" data-act="decline">' + th('web.tour.save_only_skip_the_panel') + '</button>';
     else if ((phase === 1 && [0, 3, 4].includes(page)) || (phase === 2 && [0, 3, 4, 8, 10, 12].includes(page)))
-      optional = '<button data-act="faq">在群里问问 Summon</button>';
+      optional = '<button data-act="faq">' + th('web.tour.ask_summon_in_the_room') + '</button>';
     if (phase === 2 && page >= 11 && page < book[2].length - 1)
-      optional += '<button type="button" data-part="3">跳到晚餐</button>';
+      optional += '<button type="button" data-part="3">' + th('web.tour.skip_to_dinner') + '</button>';
     if (paused || declined) optional = '';
     const top =
       '<div class="learn-line">' +
@@ -1950,7 +1957,7 @@ function startGuide(host) {
       label +
       '</span><span class="learn-progress">' +
       meta +
-      '</span><button class="learn-hide" type="button" data-act="hide" title="自由探索" aria-label="收起指引">' +
+      '</span><button class="learn-hide" type="button" data-act="hide" title="' + th('web.tour.explore_freely') + '" aria-label="' + th('web.tour.hide_tips') + '">' +
       icons.close +
       '</button></div>';
     const back = '<button type="button" class="learn-prev" data-act="back">' + prev + '</button>';
@@ -1958,15 +1965,15 @@ function startGuide(host) {
     if (faq) {
       caption.innerHTML =
         top +
-        '<h2>在当前群里就能问</h2><p>选一句放到输入框，再点发送看示例回答。</p><div class="learn-picks"><button data-ask="why">为什么 CC、AGY 能干活，却不能直接当主模型？' +
+        '<h2>' + th('web.tour.ask_in_this_room') + '</h2><p>' + th('web.tour.pick_a_question_and_send_it') + '</p><div class="learn-picks"><button data-ask="why">' + th('web.tour.why_can_cc_and_agy_work') + '' +
         arrow +
-        '</button><button data-ask="bot">需要自己建 Bot 吗？' +
+        '</button><button data-ask="bot">' + th('web.tour.do_i_create_bots_myself') + '' +
         arrow +
-        '</button><button data-ask="what">快读和主对话有什么区别？' +
+        '</button><button data-ask="what">' + th('web.tour.quick_read_or_main_chat') + '' +
         arrow +
-        '</button><button data-ask="where">主群和其他群怎么选？' +
+        '</button><button data-ask="where">' + th('web.tour.which_room_should_i_use') + '' +
         arrow +
-        '</button></div><footer><button data-act="resume" class="learn-prev">继续刚才的练习</button></footer>';
+        '</button></div><footer><button data-act="resume" class="learn-prev">' + th('web.tour.resume_practice') + '</button></footer>';
     } else {
       caption.innerHTML =
         top +
@@ -2004,9 +2011,9 @@ function startGuide(host) {
       scene: 'asking',
       point: sendButton,
       draft: txt,
-      title: '直接在这里问',
-      body: '这句话已经放进示例输入框。发送后看看 Summon 的解释。',
-      go: '查看示例回答',
+      get title() { return tr('web.tour.ask_here'); },
+      get body() { return tr('web.tour.the_question_is_in_the_sample'); },
+      get go() { return tr('web.tour.view_sample_reply'); },
     };
     changed = false;
     write(txt);
@@ -2022,9 +2029,9 @@ function startGuide(host) {
     item = {
       scene: 'answered',
       point: '.chat-message.incoming .message-bubble',
-      title: '不懂时，随时可以问',
-      body: '可以问按钮怎么用，也可以问模型为什么这样分工。',
-      go: '继续刚才的练习',
+      get title() { return tr('web.tour.ask_anytime'); },
+      get body() { return tr('web.tour.ask_how_a_button_works_or'); },
+      get go() { return tr('web.tour.resume_practice'); },
     };
     extra = 'answer';
     drawHint(true);
@@ -2033,10 +2040,10 @@ function startGuide(host) {
     if (!guideOn() || !item?.draft || changed) return;
     changed = true;
     const p = $(caption, 'p');
-    if (p) p.textContent = '这里演示的是预设情况，修改后的文字不会发给模型。可以恢复示例接着看。';
+    if (p) p.textContent = tr('web.tour.this_demo_is_scripted_your_edits');
     const go = $(caption, '.learn-go');
     if (go) {
-      go.textContent = '恢复示例';
+      go.textContent = tr('web.tour.restore_sample');
       go.dataset.act = 'restore';
     }
     track();
@@ -2072,16 +2079,16 @@ function startGuide(host) {
     function notify(event) {
       const liked = custom && currentMeal.liked;
       line.textContent = custom
-        ? (liked ? '已收藏。' : '点爱心收藏。') + '想进群就看菜谱？右上角「⋯」可以把画布设为本端首页。'
+        ? (liked ? tr('web.tour.favorited_detail') : tr('web.tour.tap_the_heart_to_favorite')) + tr('web.tour.want_recipes_first_use_at_the')
         : event === 'opened'
-          ? '可以调整人数，食材分量会跟着变。'
-          : '试着搜“鸡蛋”，再展开做法。想改画布，在群里说就行。';
+          ? tr('web.tour.change_servings_to_adjust_quantities')
+          : tr('web.tour.search_for_egg_and_show_the');
       actions.innerHTML = custom
-        ? '<button type="button" data-panel="finish">完成指引 →</button>'
-        : '<button type="button" data-panel="customize">回群聊，加个收藏按钮 →</button>';
+        ? '<button type="button" data-panel="finish">' + th('web.tour.finish_guide') + '</button>'
+        : '<button type="button" data-panel="customize">' + th('web.tour.return_and_add_favorites') + '</button>';
     }
     notify();
-    installRecipe($(stage, '.story-canvas-host'), recipe, currentMeal, notify);
+    installRecipe($(stage, '.story-canvas-host'), recipe(), currentMeal, notify);
     reveal(stage);
   }
   function canvasButtons(b) {
@@ -2111,7 +2118,7 @@ function startGuide(host) {
     if (act === 'canvas-set-home') {
       home = !home;
       drawCanvas(item.custom);
-      status(outer, home ? '仅在本次示例中，吃饭群将优先打开菜谱。' : '示例已恢复为群聊首页。');
+      status(outer, home ? tr('web.tour.food_will_open_recipes_first_in') : tr('web.tour.chat_is_the_demo_home_again'));
       return true;
     }
     if (act === 'canvas-reload' || act === 'canvas-mode-canvas') {
@@ -2241,7 +2248,7 @@ function startGuide(host) {
       const base = stories[paused ? 'paused' : declined ? 'later' : book[phase]?.[page]?.scene];
       let snap;
       if (a === 'new-room') {
-        status(f, '这次在主群说出需求，Summon 会帮你建好群。');
+        status(f, tr('web.tour.tell_summon_what_you_need_in'));
         return;
       } else if (painted?.room === GM && phase === 2) {
         const current = base.peers[GM];
@@ -2255,7 +2262,7 @@ function startGuide(host) {
         else if (a === 'close-details' || a === 'close-speed-popover') snap = current;
       }
       if (!snap) {
-        status(f, '在「游戏关卡设计」里可以跟着任务试用这些按钮。');
+        status(f, tr('web.tour.try_these_buttons_while_working_in'));
         return;
       }
       if (guideOn()) explore();
@@ -2268,7 +2275,7 @@ function startGuide(host) {
       drawCanvas(item.custom);
       return;
     }
-    status(f, '这里只展示界面，没有提交实际操作。');
+    status(f, tr('web.tour.demo_only_no_action_was_submitted'));
   }
   function keyListener(e) {
     if (e.defaultPrevented || e.isComposing || e.altKey || e.metaKey || e.ctrlKey) return;
@@ -2359,6 +2366,47 @@ function startGuide(host) {
   if (document.hidden) document.addEventListener('visibilitychange', refreshWelcome, { once: true });
   motion.addEventListener('change', refreshWelcome);
   return {
+    refreshLanguage() {
+      if (!guide) return;
+      ({ stories, setLessonSpeed, responseAvatar, gameRequest, dispatch, dinnerRequest, evening, change, talk, iconsDemo } = createScenes());
+      book = readBook();
+      allProjectSteps = book[2].slice();
+      applySpeedSupport();
+      introSlides = readIntroSlides();
+      connectionExamples = readConnectionExamples();
+      tripStages = readTripStages();
+      replyBeats = readReplyBeats();
+      refreshLanguageMarkup(guide, newNode(story()).innerHTML);
+      outer.side.setAttribute('aria-label', tr('web.setup.demo_groups'));
+      if (!phase) {
+        if (account === 'roles') drawDeck();
+        if (account === 'remote') updateRemotePage();
+        return;
+      }
+      // Keep the current exercise, its DOM, drafts and reply timers alive.
+      if (painted?.key) {
+        const key = painted.key;
+        if (key.includes('--')) void stories[key.split('--')[0]];
+        const scene = stories[key];
+        if (scene) {
+          painted = scene;
+          refreshLanguageMarkup(outer.side, scene.side);
+          refreshLanguageMarkup(outer.main, scene.body, { scripted: true });
+        }
+      }
+      if (canvasShown) refreshRecipe?.();
+      if (item && !paused && !declined && !extra && book[phase][page]?.scene === item.scene)
+        Object.assign(item, { draft: book[phase][page].draft, cut: book[phase][page].cut });
+      if (!passage && !quietHint && guideOn()) {
+        if (!changed && item?.draft && !$ui('#message-input:focus')) write(item.draft);
+        drawHint(false);
+        if (changed) {
+          changed = false;
+          edited();
+        }
+      }
+      track();
+    },
     connected() {
       if (phase || account !== 'connect') return;
       account = 'ready';

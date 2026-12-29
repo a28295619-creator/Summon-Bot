@@ -69,13 +69,13 @@ fun CreateBotSheet(store: SummonStore, onCreated: (SummonBot) -> Unit = {}, onDi
     var error by remember { mutableStateOf<String?>(null) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = palette.background) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("创建新 Bot", style = MaterialTheme.typography.titleMedium)
+            Text(tr("mobile.bot.create_title"), style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(16.dp))
             GreetingAvatar(avatar)
             val title = name.trim()
-            OutlinedTextField(name, { name = it }, placeholder = { Text("为 Bot 取个名字") },
+            OutlinedTextField(name, { name = it }, placeholder = { Text(tr("mobile.bot.name_placeholder")) },
                 modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp))
-            if (title.length > 100) Text("Bot 名称不能超过 100 个字符。", color = palette.warn)
+            if (title.length > 100) Text(tr("mobile.bot.name_too_long"), color = palette.warn)
             AvatarPicker(avatar) { avatar = it }
             error?.let { Text(it, color = palette.warn) }
             Button(onClick = {
@@ -89,7 +89,7 @@ fun CreateBotSheet(store: SummonStore, onCreated: (SummonBot) -> Unit = {}, onDi
                 }
             }, enabled = !busy && store.protocolReady && title.isNotEmpty() && title.length <= 100,
                 modifier = Modifier.fillMaxWidth().padding(top = 18.dp)) {
-                Text("创建")
+                Text(tr("common.create"))
             }
             Spacer(Modifier.height(24.dp))
         }
@@ -115,7 +115,7 @@ fun AvatarPicker(avatar: SummonAvatar, showSummonPreset: Boolean = false, onChan
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             MemberAvatar(bot = null, size = 34.dp)
-            Text("Summon 蓝 · 云朵", modifier = Modifier.weight(1f))
+            Text(tr("mobile.bot.preset_summon_cloud"), modifier = Modifier.weight(1f))
             if (isSummon) Text("✓", color = palette.ok)
         }
     }
@@ -128,23 +128,23 @@ fun AvatarPicker(avatar: SummonAvatar, showSummonPreset: Boolean = false, onChan
             }
         }
     }
-    Text("配色模板",modifier=Modifier.padding(top=12.dp,bottom=8.dp))
+    Text(tr("avatar.style.palettes"),modifier=Modifier.padding(top=12.dp,bottom=8.dp))
     FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         for(i in 0 until templates.length()) {
             val t=templates.getJSONObject(i)
             val selected=avatar.color.equals(t.getString("color"),true) && avatar.secondary.equals(t.getString("secondary"),true)
             Column(Modifier.width(68.dp).clip(RoundedCornerShape(8.dp)).background(if(selected) palette.selectionBg else Color.Transparent).border(if(selected) 1.5.dp else 0.dp, if(selected) palette.ok else Color.Transparent, RoundedCornerShape(8.dp)).summonPress { onChange(avatar.copy(color=t.getString("color"),secondary=t.getString("secondary"),ink=t.getString("ink"),paper=t.getString("paper"))) }.padding(4.dp)) {
                 Row(Modifier.clip(RoundedCornerShape(5.dp))) { Box(Modifier.weight(1f).height(24.dp).background(summonColor(t.getString("color"))));Box(Modifier.weight(1f).height(24.dp).background(summonColor(t.getString("secondary")))) }
-                Text(t.getString("name"),style=MaterialTheme.typography.labelSmall)
+                Text(tr("avatar.color." + t.getString("id")),style=MaterialTheme.typography.labelSmall)
             }
         }
     }
-    TextButton(onClick={custom=!custom}) { Text(if(custom) "收起自定义颜色 ▴" else "展开自定义颜色 ▾") }
+    TextButton(onClick={custom=!custom}) { Text(if(custom) tr("avatar.style.custom_colors") + " ▴" else tr("avatar.style.custom_colors") + " ▾") }
     if(custom) {
-        PaperColorField("纸片颜色",avatar.color) { onChange(avatar.copy(color=it)) }
-        PaperColorField("衬纸颜色",avatar.secondary ?: "#E6DDC8") { onChange(avatar.copy(secondary=it)) }
-        PaperColorField("边线颜色",avatar.ink ?: "#414A3C") { onChange(avatar.copy(ink=it)) }
-        PaperColorField("眼睛留白",avatar.paper ?: "#FFFBF0") { onChange(avatar.copy(paper=it)) }
+        PaperColorField(tr("avatar.field.color"),avatar.color) { onChange(avatar.copy(color=it)) }
+        PaperColorField(tr("avatar.field.secondary"),avatar.secondary ?: "#E6DDC8") { onChange(avatar.copy(secondary=it)) }
+        PaperColorField(tr("avatar.field.ink"),avatar.ink ?: "#414A3C") { onChange(avatar.copy(ink=it)) }
+        PaperColorField(tr("avatar.field.paper"),avatar.paper ?: "#FFFBF0") { onChange(avatar.copy(paper=it)) }
     }
 }
 
@@ -152,7 +152,7 @@ fun AvatarPicker(avatar: SummonAvatar, showSummonPreset: Boolean = false, onChan
 private fun PaperColorField(label:String,value:String,onChange:(String)->Unit) {
     var text by remember(value) { mutableStateOf(value) }
     val valid=Regex("#[0-9a-fA-F]{6}").matches(text)
-    OutlinedTextField(text,{ text=it; if(Regex("#[0-9a-fA-F]{6}").matches(it)) onChange(it.uppercase()) },label={Text(label)},supportingText={Text("HEX 颜色，如 #FFC18E")},isError=!valid,singleLine=true,leadingIcon={Box(Modifier.size(22.dp).background(summonColor(value)))},modifier=Modifier.fillMaxWidth())
+    OutlinedTextField(text,{ text=it; if(Regex("#[0-9a-fA-F]{6}").matches(it)) onChange(it.uppercase()) },label={Text(label)},supportingText={Text(tr("mobile.bot.hex_hint"))},isError=!valid,singleLine=true,leadingIcon={Box(Modifier.size(22.dp).background(summonColor(value)))},modifier=Modifier.fillMaxWidth())
     val rgb=value.removePrefix("#").toLongOrNull(16) ?: 0L
     listOf("R","G","B").forEachIndexed { i,name ->
         val shift=(2-i)*8
@@ -171,7 +171,7 @@ fun shareText(context: android.content.Context, text: String) {
         type = "text/plain"
         putExtra(Intent.EXTRA_TEXT, text)
     }
-    context.startActivity(Intent.createChooser(intent, "分享"))
+    context.startActivity(Intent.createChooser(intent, tr("mobile.chat.share")))
 }
 
 fun shareFile(context: android.content.Context, file: java.io.File, mime: String) {
@@ -181,7 +181,7 @@ fun shareFile(context: android.content.Context, file: java.io.File, mime: String
         putExtra(Intent.EXTRA_STREAM, uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    context.startActivity(Intent.createChooser(intent, "分享文件"))
+    context.startActivity(Intent.createChooser(intent, tr("mobile.chat.share_file")))
 }
 
 @Composable
@@ -225,14 +225,14 @@ internal suspend fun encodeUserAvatarDataUrl(context: Context, uri: Uri): String
         canvas.drawBitmap(source, matrix, paint)
         val jpegBytes = ByteArrayOutputStream().use { out ->
             if (!outputBitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)) {
-                throw SummonApiException("无法压缩所选图片，请换一张。")
+                throw SummonApiException(tr("mobile.error.image_compress_failed"))
             }
             out.toByteArray()
         }
         val encoded = android.util.Base64.encodeToString(jpegBytes, android.util.Base64.NO_WRAP)
         val dataUrl = "data:image/jpeg;base64,$encoded"
         if (jpegBytes.size > 1024 * 1024 || dataUrl.length > 1_500_000) {
-            throw SummonApiException("头像太大了，换一张", 413)
+            throw SummonApiException(tr("android.home.avatar_large"), 413)
         }
         dataUrl
     } finally {
@@ -244,12 +244,12 @@ internal suspend fun encodeUserAvatarDataUrl(context: Context, uri: Uri): String
 private fun decodeLegacyAvatar(context: Context, uri: Uri, targetSide: Int): Bitmap {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw SummonApiException("无法读取所选图片，请换一张。")
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw SummonApiException(tr("mobile.error.image_unreadable"))
     var sample = 1
     while (minOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= targetSide) sample *= 2
     val options = BitmapFactory.Options().apply { inSampleSize = sample }
     val decoded = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
-        ?: throw SummonApiException("无法读取所选图片，请换一张。")
+        ?: throw SummonApiException(tr("mobile.error.image_unreadable"))
     val orientation = runCatching {
         context.contentResolver.openInputStream(uri)?.use {
             ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)

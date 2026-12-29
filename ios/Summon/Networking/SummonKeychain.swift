@@ -42,6 +42,6 @@ enum SummonKeychain {
 
     private struct KeychainError: LocalizedError {
         let status: OSStatus
-        var errorDescription: String? { "无法保存连接凭据（\(status)），请在设备解锁后重试。" }
+        var errorDescription: String? { "\(SummonI18n.active.t("mobile.error.keychain_save")) (\(status))" }
     }
 }

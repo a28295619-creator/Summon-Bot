@@ -1,3 +1,5 @@
+import { approvalQuestion, packProgress } from '../app/ui-hints.js';
+import { currentLocale, t as tr } from '../app/i18n.js';
 const COL_GAP = 78;
 const ROW_GAP = 14;
 const ROOT_GAP = 22;
@@ -46,12 +48,12 @@ function relativeTime(iso) {
   const ms = Date.parse(iso);
   if (!Number.isFinite(ms)) return '';
   const diff = Date.now() - ms;
-  if (diff < 60000) return '刚刚';
-  if (diff < 3600000) return `${Math.floor(diff / 60000)} 分钟前`;
-  if (diff < 86400000) return `${Math.floor(diff / 3600000)} 小时前`;
+  if (diff < 60000) return tr('web.overview.just_now');
+  if (diff < 3600000) return tr('web.overview.minutes_ago', { value: Math.floor(diff / 60000) });
+  if (diff < 86400000) return tr('web.overview.hours_ago', { value: Math.floor(diff / 3600000) });
   const days = Math.floor(diff / 86400000);
-  if (days < 7) return `${days} 天前`;
-  return new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric' }).format(new Date(ms));
+  if (days < 7) return tr('web.overview.days_ago', { value: days });
+  return new Intl.DateTimeFormat(currentLocale(), { month: 'numeric', day: 'numeric' }).format(new Date(ms));
 }
 
 function cleanSummary(raw, fallback = '') {
@@ -63,7 +65,7 @@ function cleanSummary(raw, fallback = '') {
       const parsed = JSON.parse(text);
       const extracted = parsed?.summary || parsed?.title || parsed?.message || parsed?.text || parsed?.result || '';
       if (typeof extracted === 'string' && extracted.trim()) text = extracted.replace(/\s+/g, ' ').trim();
-      else return fallback || '结构化执行输出（点开可查看详情）';
+      else return fallback || tr('web.overview.structured_output_open_for_details');
     } catch { /* keep text */ }
   }
   return text.length > 110 ? text.slice(0, 108) + '…' : text;
@@ -77,9 +79,9 @@ function memoryText(item) {
 function executionSummary(item) {
   const isLive = ctx.LIVE_EXEC_STATUSES.has(item.status);
   const needsInput = ['needs_input', 'awaiting_input'].includes(item.status);
-  const fallback = `${ctx.executionLabel(item)} · ${ctx.labels[item.status] || item.status || '未知'}`;
-  if (needsInput) return cleanSummary(item.pending_requests?.[0]?.question || item.live_progress || item.work_summary, '等待你的确认或回复');
-  if (isLive) return cleanSummary(item.live_progress || item.work_summary, '正在执行任务…');
+  const fallback = `${ctx.executionLabel(item)} · ${ctx.labels[item.status] || item.status || tr('common.unknown')}`;
+  if (needsInput) return approvalQuestion(item.pending_requests?.[0]) || cleanSummary(item.pending_requests?.[0]?.question || item.live_progress || item.work_summary, tr('web.overview.awaiting_your_confirmation_or_reply'));
+  if (isLive) return packProgress(item) || cleanSummary(item.live_progress || item.work_summary, tr('web.overview.running_task'));
   if (item.status === 'failed' && item.last_error?.message) {
     return cleanSummary(item.work_summary || item.last_error.message, fallback);
   }
@@ -93,8 +95,8 @@ function botRoleOrder(room, bot) {
 }
 
 function botRoleBadge(room, bot) {
-  if (room?.lead_bot_id === bot.id || bot.role_id === 'group-lead') return '主控';
-  if (bot.role_id === 'eggbot') return '孵化';
+  if (room?.lead_bot_id === bot.id || bot.role_id === 'group-lead') return tr('web.room_edit.role_lead');
+  if (bot.role_id === 'eggbot') return tr('web.room_details.role_hatch_short');
   return '';
 }
 

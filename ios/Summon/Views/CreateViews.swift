@@ -3,6 +3,7 @@ import UIKit
 
 struct CreateBotView: View {
     @Environment(SummonStore.self) private var store
+    @Environment(\.summonI18n) private var i18n
     @Environment(\.dismiss) private var dismiss
     let onCreated: (SummonBot) -> Void
     @State private var name = ""
@@ -38,13 +39,13 @@ struct CreateBotView: View {
                 VStack(spacing: 28) {
                     GreetingAvatar(avatar: avatar)
                         .padding(.top, 28).padding(.bottom, 10)
-                    TextField("为 Bot 取个名字", text: $name)
+                    TextField(i18n.t("mobile.bot.name_placeholder"), text: $name)
                         .summonFont(.title3, weight: .medium).multilineTextAlignment(.center)
                         .padding(18)
                         .background(SummonTheme.surface, in: RoundedRectangle(cornerRadius: 22))
                         .overlay { RoundedRectangle(cornerRadius: 22).stroke(SummonTheme.bubbleStroke, lineWidth: 0.8) }
                     if name.trimmingCharacters(in: .whitespacesAndNewlines).utf16.count > 100 {
-                        InlineError(message: "Bot 名称不能超过 100 个字符。")
+                        InlineError(message: i18n.t("mobile.bot.name_too_long"))
                     }
                     AvatarPicker(avatar: $avatar)
                     if let errorMessage { InlineError(message: errorMessage) }
@@ -56,7 +57,7 @@ struct CreateBotView: View {
                 } label: {
                     HStack(spacing: 10) {
                         if busy { ProgressView().tint(buttonForeground) }
-                        Text("创建").summonFont(.headline)
+                        Text(i18n.t("common.create")).summonFont(.headline)
                     }
                     .frame(maxWidth: .infinity, minHeight: 54)
                     .foregroundStyle(buttonForeground)
@@ -67,10 +68,10 @@ struct CreateBotView: View {
                 .disabled(!canSubmit)
                 .padding(.horizontal, 28).padding(.bottom, 12)
             }
-            .navigationTitle("创建新 Bot")
+            .navigationTitle(i18n.t("mobile.bot.create_title"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("关闭", systemImage: "xmark") { dismiss() }.labelStyle(.iconOnly) }
+                ToolbarItem(placement: .cancellationAction) { Button(i18n.t("common.close"), systemImage: "xmark") { dismiss() }.labelStyle(.iconOnly) }
             }
         }
     }
@@ -88,6 +89,7 @@ struct CreateBotView: View {
 
 struct AvatarPicker: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.summonI18n) private var i18n
     @Namespace private var selection
     @Binding var avatar: SummonAvatar
     var showSummonPreset = false
@@ -98,7 +100,7 @@ struct AvatarPicker: View {
                 Button { avatar = .summon } label: {
                     HStack(spacing: 10) {
                         MemberAvatar(bot: nil, size: 34)
-                        Text("Summon 蓝 · 云朵").summonFont(.subheadline)
+                        Text(i18n.t("mobile.bot.preset_summon_cloud")).summonFont(.subheadline)
                         Spacer()
                         if avatar == .summon { Image(systemName: "checkmark") }
                     }
@@ -109,11 +111,11 @@ struct AvatarPicker: View {
                 .accessibilityAddTraits(avatar == .summon ? .isSelected : [])
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 12) {
-                ForEach(AvatarPalette.shapes, id: \.id) { shape in
+                ForEach(AvatarPalette.shapes(using: i18n), id: \.id) { shape in
                     Button { avatar.shape = shape.id } label: {
                         VStack(spacing:4) {
                             BotAvatar(shape:shape.id,color:avatar.color,size:43,secondary:avatar.secondary,ink:avatar.ink,paper:avatar.paper,animated:false)
-                            Text(shape.label).summonFont(.caption2)
+                            Text(shape.label).summonFont(.caption2).lineLimit(1).minimumScaleFactor(0.8)
                         }.padding(5).background {
                             if PaperLibrary.role(avatar.shape) == shape.id {
                                 RoundedRectangle(cornerRadius:12).stroke(Color.primary,lineWidth:2).matchedGeometryEffect(id:"shape",in:selection)
@@ -126,25 +128,26 @@ struct AvatarPicker: View {
             LazyVGrid(columns:Array(repeating:GridItem(.flexible()),count:4),spacing:10) {
                 ForEach(PaperLibrary.templates.indices, id: \.self) { index in
                     let template = PaperLibrary.templates[index]
+                    let paletteLabel = PaperLibrary.localizedTemplateName(template, i18n: i18n)
                     Button {
                         avatar.color=template["color"]!;avatar.secondary=template["secondary"];avatar.ink=template["ink"];avatar.paper=template["paper"]
                     } label: {
                         VStack(spacing:4) {
                             HStack(spacing:0) { Color(summonHex:template["color"]!);Color(summonHex:template["secondary"]!) }.frame(height:26).clipShape(RoundedRectangle(cornerRadius:7))
-                            Text(template["name"]!).font(.system(size:10))
+                            Text(paletteLabel).font(.system(size:10)).lineLimit(1).minimumScaleFactor(0.8)
                         }.padding(3).overlay {
                             if avatar.color.uppercased() == template["color"] && avatar.secondary?.uppercased() == template["secondary"] {
                                 RoundedRectangle(cornerRadius:9).stroke(Color.primary,lineWidth:2).matchedGeometryEffect(id:"palette",in:selection)
                             }
                         }
-                    }.buttonStyle(SummonPressStyle(compact:true))
+                    }.buttonStyle(SummonPressStyle(compact:true)).accessibilityLabel(paletteLabel)
                 }
             }
-            DisclosureGroup("自定义颜色",isExpanded:$custom) {
-                ColorPicker("纸片颜色",selection:binding("color"),supportsOpacity:false)
-                ColorPicker("衬纸颜色",selection:binding("secondary"),supportsOpacity:false)
-                ColorPicker("边线颜色",selection:binding("ink"),supportsOpacity:false)
-                ColorPicker("眼睛留白",selection:binding("paper"),supportsOpacity:false)
+            DisclosureGroup(i18n.t("avatar.style.custom_colors"),isExpanded:$custom) {
+                ColorPicker(i18n.t("avatar.field.color"),selection:binding("color"),supportsOpacity:false)
+                ColorPicker(i18n.t("avatar.field.secondary"),selection:binding("secondary"),supportsOpacity:false)
+                ColorPicker(i18n.t("avatar.field.ink"),selection:binding("ink"),supportsOpacity:false)
+                ColorPicker(i18n.t("avatar.field.paper"),selection:binding("paper"),supportsOpacity:false)
             }
         }
         .animation(reduceMotion ? nil : .spring(response:0.34,dampingFraction:0.8),value:avatar.shape)
@@ -165,40 +168,41 @@ struct AvatarPicker: View {
 
 private struct NewGroupSuggestion: Identifiable {
     let id: String
-    let title: String
-    let desc: String
+    let titleKey: String
+    let descKey: String
     let prompt: String
 }
 
 private let newGroupSuggestions: [NewGroupSuggestion] = [
     NewGroupSuggestion(
         id: "dev",
-        title: "软件与网页开发",
-        desc: "写代码、做网页或应用，按需配前端与测试专员",
+        titleKey: "mobile.new_group.tpl_dev_title",
+        descKey: "mobile.new_group.tpl_dev_desc",
         prompt: "我想建一个软件与网页开发群，用来推进架构、代码和界面实现，先帮我配好团队并确认要绑定的项目目录。"
     ),
     NewGroupSuggestion(
         id: "schedule",
-        title: "个人日程与事务",
-        desc: "排差旅、管待办，个人习惯说一遍永久记住",
+        titleKey: "mobile.new_group.tpl_schedule_title",
+        descKey: "mobile.new_group.tpl_schedule_desc",
         prompt: "我想建一个个人日程与日常事务群，帮我整理待办、规划行程并长期记住我的习惯偏好。"
     ),
     NewGroupSuggestion(
         id: "ops",
-        title: "服务器运维排障",
-        desc: "查日志、盯告警，高风险操作主动拦住",
+        titleKey: "mobile.new_group.tpl_ops_title",
+        descKey: "mobile.new_group.tpl_ops_desc",
         prompt: "我想建一个线上服务运维与排障群，负责查日志、处理故障并长期维护运维手册。"
     ),
     NewGroupSuggestion(
         id: "research",
-        title: "专题研究与写作",
-        desc: "查资料、磨方案，把讨论沉淀成活文档",
+        titleKey: "mobile.new_group.tpl_research_title",
+        descKey: "mobile.new_group.tpl_research_desc",
         prompt: "我想建一个专题研究与方案写作群，用来收集资料、推演方案并长期维护专业文档。"
     ),
 ]
 
 struct NewGroupDraftView: View {
     @Environment(SummonStore.self) private var store
+    @Environment(\.summonI18n) private var i18n
     let onCreated: (SummonRoom) -> Void
     @State private var draftText = ""
     @State private var workspaces: [SummonJSONValue] = []
@@ -226,9 +230,9 @@ struct NewGroupDraftView: View {
         let names = selectedWorkspaceIDs.compactMap { id in
             writableWorkspaces.first { $0["id"].stringValue == id }?["name"].string
         }
-        if names.isEmpty { return "挂载附属工作区（可选）" }
-        if names.count == 1 { return "附属工作区：\(names[0])" }
-        return "附属工作区：\(names[0]) 等 \(names.count) 个"
+        if names.isEmpty { return i18n.t("mobile.new_group.ws_optional") }
+        if names.count == 1 { return i18n.t("mobile.new_group.ws_single", ["name": names[0]]) }
+        return i18n.t("mobile.new_group.ws_multi", ["name": names[0], "count": names.count])
     }
 
     private var canSend: Bool {
@@ -244,14 +248,14 @@ struct NewGroupDraftView: View {
                     .padding(.top, 20)
 
                 VStack(spacing: 8) {
-                    Text("\(eggBot?.name ?? "Summon") · 团队统筹")
+                    Text(i18n.t("mobile.role.coordinator", ["name": eggBot?.name ?? "Summon"]))
                         .summonFont(.caption, weight: .semibold)
                         .foregroundStyle(Color(summonHex: eggAvatar.color))
-                    Text(busy ? "正在为你建群并安排伙伴…" : "你想要建一个什么群呢？")
+                    Text(i18n.t(busy ? "mobile.new_group.heading_busy" : "mobile.new_group.heading_idle"))
                         .summonFont(.title3, weight: .bold)
                         .foregroundStyle(.primary)
                         .multilineTextAlignment(.center)
-                    Text(busy ? "Summon 正在就位，马上进入对话。" : "直接告诉我你想推进的项目、长期事务或想要的专员，我会立刻建群、命名并为你配齐团队。")
+                    Text(i18n.t(busy ? "mobile.new_group.desc_busy" : "mobile.new_group.desc_idle"))
                         .summonFont(.subheadline)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -268,10 +272,10 @@ struct NewGroupDraftView: View {
                             Task { await startGroup(text: item.prompt) }
                         } label: {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(item.title)
+                                Text(i18n.t(item.titleKey))
                                     .summonFont(.subheadline, weight: .semibold)
                                     .foregroundStyle(.primary)
-                                Text(item.desc)
+                                Text(i18n.t(item.descKey))
                                     .summonFont(.caption)
                                     .foregroundStyle(.secondary)
                                     .multilineTextAlignment(.leading)
@@ -317,7 +321,7 @@ struct NewGroupDraftView: View {
                             }
                             if !selectedWorkspaceIDs.isEmpty {
                                 Divider()
-                                Button("清空附属工作区", role: .destructive) { selectedWorkspaceIDs.removeAll() }
+                                Button(i18n.t("mobile.new_group.ws_clear"), role: .destructive) { selectedWorkspaceIDs.removeAll() }
                             }
                         } label: {
                             Label(selectedWorkspaceLabel, systemImage: "folder")
@@ -334,7 +338,7 @@ struct NewGroupDraftView: View {
                 }
 
                 HStack(alignment: .bottom, spacing: 10) {
-                    TextField("说说想建什么群、要做什么事…", text: $draftText, axis: .vertical)
+                    TextField(i18n.t("mobile.new_group.input_placeholder"), text: $draftText, axis: .vertical)
                         .lineLimit(1...5)
                         .focused($inputFocused)
                         .disabled(busy)
@@ -359,7 +363,7 @@ struct NewGroupDraftView: View {
                     }
                     .buttonStyle(SummonPressStyle(compact: true))
                     .disabled(!canSend)
-                    .accessibilityLabel("创建并发送")
+                    .accessibilityLabel(i18n.t("mobile.new_group.create_and_send"))
                 }
             }
             .padding(.horizontal, 16)
@@ -367,7 +371,7 @@ struct NewGroupDraftView: View {
             .padding(.bottom, 12)
             .background(SummonTheme.background.opacity(0.96))
         }
-        .navigationTitle("新建群聊")
+        .navigationTitle(i18n.t("room.new_group"))
         .navigationBarTitleDisplayMode(.inline)
         .task {
             if let list = try? await store.list("/api/workspaces") {

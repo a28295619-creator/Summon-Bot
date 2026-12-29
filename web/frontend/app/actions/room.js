@@ -2,8 +2,9 @@ import { openBotEdit, openCreateBot } from '../avatars.js';
 import {
   checkWorkEngine, editWorkspace, kickBotConfirm, openEngineFileModal, openEngineFilesModal, openFileEdit,
 } from '../bot-editor.js';
-import { api, loadCurrent, refresh, render, toast } from '../commands.js';
-import { $ } from '../dom.js';
+import { api, loadCurrent, openModal, refresh, render, toast } from '../commands.js';
+import { $, esc } from '../dom.js';
+import { t } from '../i18n.js';
 import { navigate, openNewGroupDraft, selectRoom, submitDraftGroupMessage } from '../navigation.js';
 import { openReference } from '../references.js';
 import { loadOlderMessages, loadRoomExecutionPage, loadSummonDetail } from '../room-data.js';
@@ -94,7 +95,7 @@ export const resourcesActions = {
         await window.SummonDesktop.openAttachment({ url, name });
       } catch (error) {
         const message = String(error?.message || '').replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/i, '').trim();
-        toast(message || '无法使用默认程序打开文件', true);
+        toast(message || t('web.actions.open_attachment_failed'), true);
       }
       return;
     }
@@ -114,15 +115,23 @@ export const resourcesActions = {
     if ($('#modal')?.open && $('#modal')?.classList.contains('settings-modal') && ui.settingsTab === 'wakeups') void loadSettingsTabData('wakeups');
     return;
   },
-  async 'delete-wakeup'({ id }) {
+  'delete-wakeup'({ id }) {
     const item = wakeupById(id) || (ui.summonDetail?.upcoming_reminders || []).find(w => w.id === id);
-    if (!item || !confirm('确认删除这条订阅/提醒规则？')) return;
-    await api('/api/wakeups/' + encodeURIComponent(item.id), 'DELETE', { revision: item.revision });
-    toast('订阅规则已删除');
-    await refresh();
-    if ($('#modal')?.open && $('#modal')?.classList.contains('settings-modal') && ui.settingsTab === 'wakeups') void loadSettingsTabData('wakeups');
-    if (ui.detailOpen && isSummonHubRoom(ui.roomId)) void loadSummonDetail({ silent: true });
-    return;
+    if (!item) return;
+    return openModal(
+      t('protect.wakeup.delete.title'),
+      '',
+      `<p>${esc(t('protect.wakeup.delete.body'))}</p>`,
+      async () => {
+        await api('/api/wakeups/' + encodeURIComponent(item.id), 'DELETE', { revision: item.revision });
+        toast(t('web.actions.wakeup_deleted'));
+        await refresh();
+        if ($('#modal')?.open && $('#modal')?.classList.contains('settings-modal') && ui.settingsTab === 'wakeups') void loadSettingsTabData('wakeups');
+        if (ui.detailOpen && isSummonHubRoom(ui.roomId)) void loadSummonDetail({ silent: true });
+      },
+      t('protect.wakeup.delete.confirm'),
+      { cancelLabel: t('protect.wakeup.delete.cancel'), danger: true },
+    );
   },
   async 'more-list'({ element, kind }) {
     const page = ui.listPages[kind], endpoint = element.dataset.endpoint, navigation = ui.navigationSeq;

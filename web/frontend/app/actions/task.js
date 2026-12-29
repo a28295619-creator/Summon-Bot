@@ -1,6 +1,7 @@
 import { api, openModal, refresh, render, scheduleRefresh, toast } from '../commands.js';
-import { $ } from '../dom.js';
+import { $, esc } from '../dom.js';
 import { buildHubQuestionVirtual } from '../hub-feed.js';
+import { t } from '../i18n.js';
 import { clearRoomPendingPromptOptimistic, scheduleHubItemExit } from '../prompts.js';
 import { openReference } from '../references.js';
 import { applyRoomWorkState } from '../room-data.js';
@@ -28,13 +29,14 @@ function stopRoomTaskAction({ element }) {
   const targetTask = currentRoomTasks(room).find(t => t.id === taskId);
   const isIdleWaiting = Boolean(targetTask && targetTask.status === 'waiting' && !targetTask.gate?.locked && !(targetTask.liveness?.live_session_count > 0));
   const targetRoomId = ui.roomId;
+  const taskTitle = targetTask?.title || t('web.composer.task_badge');
   ui.workMenuOpen = false;
   return openModal(
-    `${isIdleWaiting ? '关闭' : '取消'}「${targetTask?.title || '此任务'}」？`,
-    '',
     isIdleWaiting
-      ? '<p>将从任务面板移除此搁置任务，不影响群内其他对话。</p>'
-      : '<p>将立刻停止关联进程并移除此任务。</p>',
+      ? t('web.actions.task_close_title', { title: taskTitle })
+      : t('web.actions.task_cancel_title', { title: taskTitle }),
+    '',
+    `<p>${esc(isIdleWaiting ? t('web.actions.task_close_body') : t('web.actions.task_cancel_body'))}</p>`,
     async () => {
       const result = await api(roomPath(targetRoomId) + '/tasks/' + encodeURIComponent(taskId), 'POST', { action: 'cancel' });
       const key = composerKey(targetRoomId);
@@ -42,9 +44,12 @@ function stopRoomTaskAction({ element }) {
       if (ui.draftTaskByRoom[key]?.id === taskId) delete ui.draftTaskByRoom[key];
       if (result?.work_state) applyRoomWorkState(targetRoomId, result.work_state);
       render();
-      toast(`已${isIdleWaiting ? '关闭' : '取消'}「${targetTask?.title || '任务'}」`);
+      toast(isIdleWaiting
+        ? t('web.actions.task_closed_toast', { title: taskTitle })
+        : t('web.actions.task_cancelled_toast', { title: taskTitle }));
     },
-    isIdleWaiting ? '关闭' : '停止',
+    isIdleWaiting ? t('common.close') : t('protect.room.stop.confirm'),
+    isIdleWaiting ? {} : { cancelLabel: t('protect.room.stop.cancel'), danger: true },
   );
 }
 
@@ -60,14 +65,14 @@ export const taskActions = {
   async 'retry-suspended'({ element }) {
     const conversationId = element.dataset.conversation, runId = element.dataset.run;
     await api('/api/executions/retry', 'POST', { target: { kind: 'conversation', id: conversationId }, run_id: runId });
-    toast('已重新排队重试');
+    toast(t('web.actions.suspended_retried'));
     return refresh();
   },
   async 'dismiss-suspended'({ element }) {
     if (!ui.roomId) return;
     const runId = element.dataset.run || undefined, botId = element.dataset.bot || undefined;
     await api(roomPath(ui.roomId) + '/suspended/dismiss', 'POST', { ...(runId ? { run_id: runId } : {}), ...(botId ? { bot_id: botId } : {}) });
-    toast('已忽略挂起提示');
+    toast(t('web.actions.suspended_dismissed'));
     return refresh();
   },
   'open-execution'({ ref }) { return openReference(ref); },
@@ -115,7 +120,7 @@ export const taskActions = {
     });
     if (result?.work_state) applyRoomWorkState(targetRoomId, result.work_state);
     ui.workMenuOpen = false;
-    toast('已继续下一阶段');
+    toast(t('web.actions.gate_approved'));
     return render();
   },
   async 'pause-room-wakeup'({ element }) {
@@ -131,7 +136,7 @@ export const taskActions = {
         active_wakeups: (ui.roomWorkState.active_wakeups || []).filter(w => w.id !== wakeupId),
       };
     }
-    toast('已关闭定时提醒');
+    toast(t('web.actions.wakeup_paused'));
     render();
     return refresh();
   },
@@ -139,7 +144,7 @@ export const taskActions = {
     if (!ui.roomId) return;
     const targetRoomId = ui.roomId;
     const taskObj = element.dataset.taskId
-      ? (roomById(targetRoomId)?.tasks || []).find(t => t.id === element.dataset.taskId)
+      ? (roomById(targetRoomId)?.tasks || []).find(tk => tk.id === element.dataset.taskId)
       : selectedRoomTask(roomById(targetRoomId));
     const taskId = element.dataset.taskId || taskObj?.id;
     if (!taskId) return;
@@ -150,7 +155,7 @@ export const taskActions = {
     });
     if (result?.work_state) applyRoomWorkState(targetRoomId, result.work_state);
     ui.workMenuOpen = false;
-    toast('已继续推进');
+    toast(t('web.actions.task_resumed'));
     return render();
   },
   'stop-room-task': stopRoomTaskAction,
@@ -191,7 +196,7 @@ export const taskActions = {
           scheduleHubItemExit(hubKey, {
             kind: 'question',
             item: buildHubQuestionVirtual(targetRoom, prevHit),
-            statusText: `已关闭等待 · 「${targetRoom.name || '群聊'}」`,
+            statusText: t('web.actions.dismissed_wait_room', { room: targetRoom.name || t('room.groups') }),
             tone: 'muted',
             holdMs: 900,
           });

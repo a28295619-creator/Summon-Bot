@@ -1,3 +1,4 @@
+import { refreshLanguageMarkup, onI18nChange, t as tr, translatedHtml as th } from '../app/i18n.js';
 export const esc = (value) =>
   String(value ?? '').replace(
     /[&<>"']/g,
@@ -8,8 +9,8 @@ const PROVIDERS = [
   {
     id: 'codex',
     kind: 'codex',
-    name: 'Codex 订阅',
-    subtitle: 'ChatGPT 账号授权',
+    get name() { return tr('web.model.codex_subscription'); },
+    get subtitle() { return tr('web.setup.authorize_chatgpt_account'); },
     provider: 'openai-codex',
     api: 'openai-codex-responses',
     baseUrl: 'https://chatgpt.com/backend-api',
@@ -18,8 +19,8 @@ const PROVIDERS = [
   {
     id: 'grok',
     kind: 'grok',
-    name: 'Grok 订阅',
-    subtitle: 'Grok 账号授权',
+    get name() { return tr('web.model.grok_subscription'); },
+    get subtitle() { return tr('web.setup.authorize_grok_account'); },
     provider: 'xai',
     api: 'openai-responses',
     baseUrl: 'https://cli-chat-proxy.grok.com/v1',
@@ -29,7 +30,7 @@ const PROVIDERS = [
     id: 'opencode-go',
     kind: 'api',
     name: 'OpenCode Go',
-    subtitle: 'OpenCode 订阅套餐',
+    get subtitle() { return tr('web.setup.opencode_plan'); },
     provider: 'opencode-go',
     api: 'openai-completions',
     baseUrl: 'https://opencode.ai/inference/go/v1',
@@ -39,7 +40,7 @@ const PROVIDERS = [
     id: 'deepseek',
     kind: 'api',
     name: 'DeepSeek',
-    subtitle: '只需 API Key',
+    get subtitle() { return tr('web.setup.api_key_only'); },
     provider: 'deepseek',
     api: 'openai-completions',
     baseUrl: 'https://api.deepseek.com/v1',
@@ -49,7 +50,7 @@ const PROVIDERS = [
     id: 'openai',
     kind: 'api',
     name: 'OpenAI',
-    subtitle: '只需 API Key',
+    get subtitle() { return tr('web.setup.api_key_only'); },
     provider: 'openai',
     api: 'openai-responses',
     baseUrl: 'https://api.openai.com/v1',
@@ -69,7 +70,7 @@ const PROVIDERS = [
     id: 'openrouter',
     kind: 'api',
     name: 'OpenRouter',
-    subtitle: '多模型聚合 Key',
+    get subtitle() { return tr('web.setup.multi_model_key'); },
     provider: 'openrouter',
     api: 'openai-completions',
     baseUrl: 'https://openrouter.ai/api/v1',
@@ -78,8 +79,8 @@ const PROVIDERS = [
   {
     id: 'openai-compatible',
     kind: 'api',
-    name: '自定义 API',
-    subtitle: 'Token Plan / 本机',
+    get name() { return tr('web.vault.custom_api'); },
+    get subtitle() { return tr('web.setup.token_plan_local'); },
     provider: 'openai-compatible',
     api: 'openai-completions',
     baseUrl: '',
@@ -163,7 +164,7 @@ export function mountConnection(stage, { api, catalog, onConnected, onBack, desk
       ]);
       if (!active(op)) return;
       if (catalogResult.status === 'fulfilled') ob.catalog = catalogResult.value;
-      if (!ob.catalog) throw Error('无法读取连接列表，请稍后重试。');
+      if (!ob.catalog) throw Error(tr('web.setup.cant_load_connections_try_later'));
       const local = localResult.status === 'fulfilled' ? localResult.value : ob.catalog.localSubscriptions;
       ob.localSources = (local?.sources || []).filter((s) => s.available);
       ob.localLoaded = true;
@@ -171,7 +172,7 @@ export function mountConnection(stage, { api, catalog, onConnected, onBack, desk
     } catch {
       if (!active(op)) return;
       stage.innerHTML =
-        '<div class="ob-status is-error" role="alert">暂时无法读取本机连接。<button type="button" class="ob-secondary-btn" data-ob-action="redetect-local">重试</button></div>';
+        '<div class="ob-status is-error" role="alert">' + th('web.setup.local_connections_unavailable') + '<button type="button" class="ob-secondary-btn" data-ob-action="redetect-local">' + th('web.updates.retry') + '</button></div>';
     }
   }
   function busy(phase, text) {
@@ -214,23 +215,23 @@ export function mountConnection(stage, { api, catalog, onConnected, onBack, desk
     const hasLocalGrok = ob.localSources.some((s) => s.kind === 'grok');
 
     if (!ob.localLoaded)
-      return '<div class="ob-status is-info" role="status"><span class="ob-spinner"></span>正在读取本机可用的账号和模型…</div>';
+      return '<div class="ob-status is-info" role="status"><span class="ob-spinner"></span>' + th('web.setup.finding_local_accounts_and_models') + '</div>';
     const existing = activeExisting
-      ? `<div class="ob-preview-existing"><span>当前主模型 <strong>${esc(activeExisting.name)} · ${esc(activeExisting.model)}</strong></span>
-  <button type="button" class="ob-secondary-btn" data-ob-action="back">继续使用</button></div>`
+      ? `<div class="ob-preview-existing"><span>${th('web.setup.current_main_model')} <strong>${esc(activeExisting.name)} · ${esc(activeExisting.model)}</strong></span>
+  <button type="button" class="ob-secondary-btn" data-ob-action="back">${th('web.setup.keep_using')}</button></div>`
       : '';
     const available = (ob.catalog.connections || []).filter((c) => c.configured && c.id !== activeExisting?.id);
     const saved = available.length
-      ? `<details class="ob-advanced"><summary>使用已保存的连接（${available.length}）</summary>
-    <div class="ob-advanced-body">${available.map((c) => `<button type="button" class="ob-secondary-btn" data-ob-action="use-saved" data-id="${esc(c.id)}" ${ob.busy ? 'disabled' : ''}>检查并使用 ${esc(c.name)} · ${esc(c.model)}</button>`).join('')}</div></details>`
+      ? `<details class="ob-advanced"><summary>${th('web.setup.saved_connections', { value: available.length })}</summary>
+    <div class="ob-advanced-body">${available.map((c) => `<button type="button" class="ob-secondary-btn" data-ob-action="use-saved" data-id="${esc(c.id)}" ${ob.busy ? 'disabled' : ''}>${th('web.setup.check_and_use')} ${esc(c.name)} · ${esc(c.model)}</button>`).join('')}</div></details>`
       : '';
-    const providerGrid = `<div class="ob-provider-grid" role="tablist" aria-label="选择 AI 服务商">${PROVIDERS.map(
+    const providerGrid = `<div class="ob-provider-grid" role="tablist" aria-label="${th('web.setup.choose_an_ai_provider')}">${PROVIDERS.map(
       (item) => {
         const detected = (item.id === 'codex' && hasLocalCodex) || (item.id === 'grok' && hasLocalGrok);
         return `
       <button type="button" role="tab" aria-selected="${item.id === ob.selectedProvider}" class="ob-provider-tile ${item.id === ob.selectedProvider ? 'is-selected' : ''} ${detected ? 'has-local' : ''}" data-ob-action="pick-provider" data-provider="${esc(item.id)}" ${ob.busy && !ob.oauthState ? 'disabled' : ''}>
         <span class="ob-provider-head">${renderProviderIcon(item)}<strong>${esc(item.name)}</strong></span>
-        <small>${esc(detected ? '已登录 · 直接复用' : item.subtitle)}</small>
+        <small>${esc(detected ? tr('web.setup.signed_in_reuse_session') : item.subtitle)}</small>
       </button>`;
       },
     ).join('')}</div>`;
@@ -242,36 +243,36 @@ export function mountConnection(stage, { api, catalog, onConnected, onBack, desk
       const waiting = ob.oauthState && ['starting', 'waiting'].includes(ob.oauthState.status);
       if (waiting) {
         formBody = `<div class="ob-oauth-box">
-          <small>${ob.oauthState.status === 'starting' ? '正在获取授权信息…' : '打开登录页面，输入下方设备码完成授权。'}</small>
+          <small>${ob.oauthState.status === 'starting' ? tr('web.setup.getting_authorization_details') : tr('web.setup.open_the_sign_in_page_and')}</small>
           ${ob.oauthState.userCode ? `<div class="ob-device-code">${esc(ob.oauthState.userCode)}</div>` : ''}
           <div class="ob-oauth-actions">
-            ${loginUrl(ob.oauthState.verificationUri) ? `<a class="ob-primary-btn" href="${esc(loginUrl(ob.oauthState.verificationUri))}" target="_blank" rel="noopener noreferrer">打开登录页面</a>` : ''}
-            <button type="button" class="ob-secondary-btn" data-ob-action="cancel-oauth">取消</button>
+            ${loginUrl(ob.oauthState.verificationUri) ? `<a class="ob-primary-btn" href="${esc(loginUrl(ob.oauthState.verificationUri))}" target="_blank" rel="noopener noreferrer">${th('web.setup.open_sign_in_page')}</a>` : ''}
+            <button type="button" class="ob-secondary-btn" data-ob-action="cancel-oauth">${th('protect.preview.cancel')}</button>
           </div>
         </div>`;
       } else if (!ob.localLoaded) {
         formBody = `<div class="ob-oauth-box">
-          <small class="ob-detecting"><span class="ob-spinner"></span>正在检测本机 ${subLabel} 登录态…</small>
+          <small class="ob-detecting"><span class="ob-spinner"></span>${th('web.setup.checking_local_sign_in', { value: subLabel })}</small>
         </div>`;
       } else if (hasLocal) {
         formBody = `<div class="ob-oauth-box is-detected">
           <div class="ob-oauth-detected-head">
-            <strong>检测到本机已有 ${subLabel} 订阅</strong>
-            <small>将导入这台电脑上的登录并检查聊天与图片能力。</small>
+            <strong>${th('web.setup.local_subscription_found', { value: subLabel })}</strong>
+            <small>${th('web.setup.import_this_computers_sign_in_and')}</small>
           </div>
           <div class="ob-oauth-actions">
             <button type="button" class="ob-primary-btn" data-ob-action="import-local" data-kind="${esc(def.kind)}" ${ob.busy ? 'disabled' : ''}>
-              ${ob.busy && ob.phase !== 'idle' ? '<span class="ob-spinner"></span>正在接入…' : '导入并检查'}
+              ${ob.busy && ob.phase !== 'idle' ? '<span class="ob-spinner"></span>' + th('web.setup.connecting') + '' : tr('web.setup.import_and_check')}
             </button>
-            <button type="button" class="ob-secondary-btn" data-ob-action="start-sub-oauth" data-kind="${esc(def.kind)}" ${ob.busy ? 'disabled' : ''}>改用其他账号</button>
+            <button type="button" class="ob-secondary-btn" data-ob-action="start-sub-oauth" data-kind="${esc(def.kind)}" ${ob.busy ? 'disabled' : ''}>${th('web.setup.use_another_account')}</button>
           </div>
         </div>`;
       } else {
         formBody = `<div class="ob-oauth-box">
-          <small>未检测到本机 ${subLabel} 登录，你可以登录 ${subLabel} 订阅账号，或在上方改用 DeepSeek / OpenAI / Anthropic / 自定义 API Key。</small>
+          <small>${th('web.setup.no_local_sign_in_sign_in', { value: subLabel })}</small>
           <div class="ob-oauth-actions">
-            <button type="button" class="ob-primary-btn" data-ob-action="start-sub-oauth" data-kind="${esc(def.kind)}" ${ob.busy ? 'disabled' : ''}>登录 ${subLabel} 订阅</button>
-            <button type="button" class="ob-secondary-btn" data-ob-action="redetect-local" ${ob.busy || ob.localLoading ? 'disabled' : ''}>重新检测</button>
+            <button type="button" class="ob-primary-btn" data-ob-action="start-sub-oauth" data-kind="${esc(def.kind)}" ${ob.busy ? 'disabled' : ''}>${th('web.setup.sign_in_subscription', { name: subLabel })}</button>
+            <button type="button" class="ob-secondary-btn" data-ob-action="redetect-local" ${ob.busy || ob.localLoading ? 'disabled' : ''}>${th('web.model.scan_again')}</button>
           </div>
         </div>`;
       }
@@ -282,8 +283,8 @@ export function mountConnection(stage, { api, catalog, onConnected, onBack, desk
         ${
           isCustom
             ? `
-          <label class="ob-field"><span>API 地址</span><input name="baseUrl" type="url" required value="${esc(ob.draft.baseUrl)}" placeholder="https://api.example.com/v1" autocomplete="off" spellcheck="false"></label>
-          <label class="ob-field"><span>接口协议</span><select name="api">
+          <label class="ob-field"><span>${th('web.model.api_url')}</span><input name="baseUrl" type="url" required value="${esc(ob.draft.baseUrl)}" placeholder="https://api.example.com/v1" autocomplete="off" spellcheck="false"></label>
+          <label class="ob-field"><span>${th('web.setup.api_protocol')}</span><select name="api">
             <option value="openai-completions" ${ob.draft.api === 'openai-completions' ? 'selected' : ''}>OpenAI Chat Completions</option>
             <option value="openai-responses" ${ob.draft.api === 'openai-responses' ? 'selected' : ''}>OpenAI Responses</option>
             <option value="anthropic-messages" ${ob.draft.api === 'anthropic-messages' ? 'selected' : ''}>Anthropic Messages</option>
@@ -292,23 +293,23 @@ export function mountConnection(stage, { api, catalog, onConnected, onBack, desk
             : ''
         }
         <label class="ob-field">
-          <span>API Key${isCustom ? '（本机服务无需密钥可勾选下方）' : ''}</span>
-          <input name="apiKey" type="password" ${!canReuse && (!isCustom || !ob.draft.allowNoKey) ? 'required' : ''} placeholder="${canReuse ? '已保存，留空可复用密钥' : '粘贴你的 ' + esc(def.name) + ' API Key'}" autocomplete="new-password" spellcheck="false">
+          <span>API Key${isCustom ? tr('web.setup.check_below_for_keyless_local_services') : ''}</span>
+          <input name="apiKey" type="password" ${!canReuse && (!isCustom || !ob.draft.allowNoKey) ? 'required' : ''} placeholder="${canReuse ? tr('web.setup.saved_leave_blank_to_reuse') : th('web.setup.paste_your', { name: def.name })}" autocomplete="new-password" spellcheck="false">
         </label>
         <label class="ob-field">
-          <span>默认模型</span>
-          <input name="model" list="${datalistId}" required value="${esc(ob.draft.model)}" placeholder="填写或选择模型 ID" autocomplete="off" spellcheck="false">
+          <span>${th('web.setup.default_model')}</span>
+          <input name="model" list="${datalistId}" required value="${esc(ob.draft.model)}" placeholder="${th('web.setup.enter_or_choose_a_model_id')}" autocomplete="off" spellcheck="false">
           <datalist id="${datalistId}">${choices.map((m) => `<option value="${esc(m.id)}">${esc(m.name || m.id)}</option>`).join('')}</datalist>
         </label>
         ${
           isCustom
-            ? `<label class="ob-checkbox"><input type="checkbox" name="allowNoKey" ${ob.draft.allowNoKey ? 'checked' : ''}>此服务无需 API Key（例如本机 Ollama / LM Studio）</label>`
+            ? `<label class="ob-checkbox"><input type="checkbox" name="allowNoKey" ${ob.draft.allowNoKey ? 'checked' : ''}>${th('web.setup.no_api_key_required_e_g')}</label>`
             : `
           <details class="ob-advanced">
-            <summary>自定义代理地址或协议</summary>
+            <summary>${th('web.setup.custom_proxy_url_or_protocol')}</summary>
             <div class="ob-advanced-body">
-              <label class="ob-field"><span>API 地址</span><input name="baseUrl" type="url" value="${esc(ob.draft.baseUrl)}" placeholder="${esc(def.baseUrl)}"></label>
-              <label class="ob-field"><span>接口协议</span><select name="api">
+              <label class="ob-field"><span>${th('web.model.api_url')}</span><input name="baseUrl" type="url" value="${esc(ob.draft.baseUrl)}" placeholder="${esc(def.baseUrl)}"></label>
+              <label class="ob-field"><span>${th('web.setup.api_protocol')}</span><select name="api">
                 <option value="openai-completions" ${ob.draft.api === 'openai-completions' ? 'selected' : ''}>OpenAI Chat Completions</option>
                 <option value="openai-responses" ${ob.draft.api === 'openai-responses' ? 'selected' : ''}>OpenAI Responses</option>
                 <option value="anthropic-messages" ${ob.draft.api === 'anthropic-messages' ? 'selected' : ''}>Anthropic Messages</option>
@@ -318,9 +319,9 @@ export function mountConnection(stage, { api, catalog, onConnected, onBack, desk
         `
         }
         <div class="ob-actions">
-          <span style="font-size:12px;color:var(--muted)">密钥仅保存在你这台电脑本地</span>
+          <span style="font-size:12px;color:var(--muted)">${th('web.setup.your_key_stays_on_this_computer')}</span>
           <button type="submit" class="ob-primary-btn" ${ob.busy ? 'disabled' : ''}>
-            ${ob.phase === 'testing' ? '<span class="ob-spinner"></span>正在检测…' : ob.phase === 'saving' ? '<span class="ob-spinner"></span>正在保存…' : '保存并检查'}
+            ${ob.phase === 'testing' ? '<span class="ob-spinner"></span>' + th('web.setup.checking') + '' : ob.phase === 'saving' ? '<span class="ob-spinner"></span>' + th('web.setup.saving') + '' : tr('web.setup.save_and_check')}
           </button>
         </div>
       </form>`;
@@ -329,39 +330,39 @@ export function mountConnection(stage, { api, catalog, onConnected, onBack, desk
     const statusBar = ob.statusText
       ? `<div class="ob-status ${ob.phase === 'success' ? 'is-ok' : ob.phase === 'error' ? 'is-error' : 'is-info'}" role="status">
           ${ob.phase === 'testing' || ob.phase === 'saving' || ob.phase === 'oauth' ? '<span class="ob-spinner"></span>' : ''}
-          <span>${esc(ob.statusText)}</span>
+          <span>${th(ob.statusText)}</span>
         </div>`
       : '';
 
     return `<div class="ob-model-scroll">
-       <header class="ob-hero"><h1>${activeExisting ? '更换主模型' : '接入聊天主模型'}</h1>
-       <p>${activeExisting ? '通过检查后才会更换当前连接，其他分工保持原设置。' : '选择已登录的订阅，或接入模型 API。'}</p></header>
+       <header class="ob-hero"><h1>${activeExisting ? tr('web.setup.change_main_model') : tr('web.setup.connect_main_chat_model')}</h1>
+       <p>${activeExisting ? tr('web.setup.the_connection_changes_only_after_checks') : tr('web.setup.choose_a_signed_in_subscription_or')}</p></header>
        ${existing}${saved}${providerGrid}${formBody}${statusBar}
-       ${savedId && !ob.busy && ob.phase === 'error' ? '<button class="ob-secondary-btn" type="button" data-ob-action="retry">用已保存的连接重新检查</button>' : ''}
-       ${desktop ? '' : '<button class="ob-secondary-btn" type="button" data-ob-action="back">回到主群</button>'}
+       ${savedId && !ob.busy && ob.phase === 'error' ? '<button class="ob-secondary-btn" type="button" data-ob-action="retry">' + th('web.setup.recheck_saved_connection') + '</button>' : ''}
+       ${desktop ? '' : '<button class="ob-secondary-btn" type="button" data-ob-action="back">' + th('web.setup.back_to_main_group') + '</button>'}
     </div>`;
   }
 
   async function verify(op, id) {
     if (!active(op)) return;
     savedId = id;
-    busy('testing', '配置已保存，正在检查聊天连接和图片能力…');
+    busy('testing', 'web.setup.saved_checking_chat_and_image_support');
     let test;
     try {
       test = await api(connectionPath(id) + '/test', 'POST', {});
     } catch {
-      return failure(op, '连接检查未通过。请检查账号授权、API 地址、密钥和网络，再重新检查。');
+      return failure(op, 'web.setup.connection_check_failed_check_authorization_api');
     }
     if (!active(op)) return;
     if (test?.ok !== true || test.vision?.status !== 'supported') {
       return failure(
         op,
         test?.vision?.status === 'unsupported'
-          ? '文字可以接通，但这个模型不能看图。主对话需要图片能力，请换一个模型。'
-          : '暂时无法确认图片能力。配置已保留，可以重试或换模型。',
+          ? 'web.setup.text_works_but_main_chat_needs'
+          : 'web.setup.image_support_unknown_settings_saved_retry',
       );
     }
-    busy('testing', '连接与图片检查通过，正在启用主模型…');
+    busy('testing', 'web.setup.chat_and_images_verified_enabling_main');
     let result;
     try {
       result = await api('/api/onboarding/start', 'POST', { connectionId: id, skipEngine: true, deferWelcome: Boolean(desktop) });
@@ -378,7 +379,7 @@ export function mountConnection(stage, { api, catalog, onConnected, onBack, desk
         return;
       }
     } catch {}
-    failure(op, '连接已保存，暂时未能确认启用结果。可使用已保存的连接重试。');
+    failure(op, 'web.setup.connection_saved_activation_unconfirmed_retry_with');
   }
 
   async function authorize(op, id) {
@@ -398,16 +399,16 @@ export function mountConnection(stage, { api, catalog, onConnected, onBack, desk
         }
         if (!['starting', 'waiting'].includes(status.status)) {
           loginId = null;
-          return failure(op, '订阅授权没有完成，请重新登录。');
+          return failure(op, 'web.setup.authorization_incomplete_sign_in_again');
         }
         ob.oauthState = status;
-        busy('oauth', '等待授权。完成后会自动检查主模型，无需重复登录。');
+        busy('oauth', 'web.setup.waiting_for_authorization_the_model_will');
         timer = setTimeout(() => void poll(), 2000);
       } catch {
         if (!active(op)) return;
         if (loginId) void api(url, 'DELETE', {}).catch(() => {});
         loginId = null;
-        failure(op, '无法获取授权状态，请检查网络后重新登录。');
+        failure(op, 'web.setup.cant_check_authorization_check_network_and');
       }
     };
     await poll(true);
@@ -425,7 +426,7 @@ export function mountConnection(stage, { api, catalog, onConnected, onBack, desk
     if (kind === 'retry') return verify(op, savedId);
     busy(
       'saving',
-      kind === 'login' ? '正在申请订阅授权…' : kind === 'local' ? '正在导入本机登录…' : '正在保存模型配置…',
+      kind === 'login' ? 'web.setup.requesting_subscription_access' : kind === 'local' ? 'web.setup.importing_local_session' : 'web.setup.saving_model_settings',
     );
     try {
       if (kind === 'local') {
@@ -450,7 +451,7 @@ export function mountConnection(stage, { api, catalog, onConnected, onBack, desk
       if (kind === 'login') return authorize(op, id);
       return verify(op, id);
     } catch {
-      failure(op, '未能保存连接。请核对服务商、模型与登录信息后重试。');
+      failure(op, 'web.setup.cant_save_check_provider_model_and');
     }
   }
 
@@ -504,8 +505,17 @@ export function mountConnection(stage, { api, catalog, onConnected, onBack, desk
   stage.addEventListener('click', click);
   stage.addEventListener('input', changed);
   stage.addEventListener('submit', submit);
+  const unlisten = onI18nChange(() => {
+    if (disposed || !stage.childElementCount) return;
+    const error = stage.querySelector(':scope > .ob-status.is-error');
+    if (error) {
+      error.firstChild.textContent = tr('web.setup.local_connections_unavailable');
+      error.querySelector('button').textContent = tr('web.updates.retry');
+    } else if (ob.catalog) refreshLanguageMarkup(stage, renderModelStage());
+  });
   void load();
   return () => {
+    unlisten();
     disposed = true;
     cancel();
     stage.removeEventListener('click', click);

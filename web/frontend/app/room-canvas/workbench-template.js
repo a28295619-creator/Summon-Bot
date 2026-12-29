@@ -1,10 +1,16 @@
 // Built-in starter Workbench canvas (single self-contained HTML powered by window.SummonCanvas).
-export const DEFAULT_WORKBENCH_HTML = `<!doctype html>
-<html lang="zh-CN">
+export const WORKBENCH_PREFIX = 'web.workbench.';
+
+// Keep the shared file independent of its creator's device, account and personal pack.
+export function buildLocalizedWorkbenchHtml(builtinStrings) {
+  if (!builtinStrings?.en?.title) throw new Error('Missing built-in workbench strings');
+  const strings = JSON.stringify(builtinStrings).replace(/</g, '\\u003c');
+  return `<!doctype html>
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>群工作台</title>
+<title>Summon Bot</title>
 <style>
   :root {
     --bg: #f8f6f1; --surface: #ffffff; --ink: #1f1d1a; --muted: #6f6a61;
@@ -75,40 +81,40 @@ export const DEFAULT_WORKBENCH_HTML = `<!doctype html>
 <body>
 <div class="wrap">
   <div class="head">
-    <h1 id="room-title">群工作台</h1>
-    <small id="room-meta">正在读取群状态…</small>
+    <h1 id="room-title" data-wb-i18n="title"></h1>
+    <small id="room-meta" data-wb-i18n="loading_state"></small>
   </div>
   <div id="decisions-card" class="card" hidden>
-    <h2>需要你决定</h2>
+    <h2 data-wb-i18n="decisions_heading"></h2>
     <div id="decisions-list" class="wrap" style="gap:8px"></div>
   </div>
   <div class="grid">
     <div class="wrap" style="gap:16px">
       <div class="card">
         <div class="row" style="justify-content:space-between">
-          <h2>产物与工作区文件</h2>
-          <button type="button" class="btn" id="btn-refresh">刷新</button>
+          <h2 data-wb-i18n="files_heading"></h2>
+          <button type="button" class="btn" id="btn-refresh" data-wb-i18n="refresh"></button>
         </div>
         <div id="files-grid" class="files"></div>
         <div id="preview-box" class="preview-box" hidden></div>
       </div>
       <div class="card">
-        <h2>最近关键结论</h2>
+        <h2 data-wb-i18n="recent_heading"></h2>
         <div id="recent-list" class="wrap" style="gap:8px"></div>
       </div>
     </div>
     <div class="wrap" style="gap:16px">
       <div class="card">
-        <h2>正在推进</h2>
+        <h2 data-wb-i18n="tasks_heading"></h2>
         <div id="tasks-list" class="wrap" style="gap:8px"></div>
       </div>
       <div class="card">
-        <h2>批注与临时备忘</h2>
+        <h2 data-wb-i18n="notes_heading"></h2>
         <div id="notes-list" class="wrap" style="gap:6px"></div>
-        <textarea id="note-input" placeholder="记一条审稿批注或修改要求…"></textarea>
+        <textarea id="note-input" data-wb-placeholder="note_placeholder"></textarea>
         <div class="row">
-          <button type="button" class="btn" id="btn-save-note">保存批注</button>
-          <button type="button" class="btn primary" id="btn-send-notes">按批注让团队修改</button>
+          <button type="button" class="btn" id="btn-save-note" data-wb-i18n="save_note"></button>
+          <button type="button" class="btn primary" id="btn-send-notes" data-wb-i18n="send_notes"></button>
         </div>
         <small id="note-status" style="color:var(--muted)"></small>
       </div>
@@ -117,6 +123,52 @@ export const DEFAULT_WORKBENCH_HTML = `<!doctype html>
 </div>
 <script>
 (() => {
+  const STRINGS = ${strings};
+
+  function matchLocale(tag) {
+    const parts = String(tag || '').trim().replace(/_/g, '-').split('-').filter(Boolean);
+    if (!parts.length) return null;
+    const lang = parts[0].toLowerCase();
+    if (lang === 'en') return 'en';
+    if (lang === 'ja') return 'ja';
+    if (lang === 'ko') return 'ko';
+    if (lang === 'zh') {
+      let script = '', region = '';
+      for (let i = 1; i < parts.length; i++) {
+        const p = parts[i];
+        if (p.length === 1) break;
+        if (p.length === 4 && !script) script = p[0].toUpperCase() + p.slice(1).toLowerCase();
+        else if ((p.length === 2 || /^\\d{3}$/.test(p)) && !region) region = p.toUpperCase();
+      }
+      if (script === 'Hans') return 'zh-Hans';
+      if (script) return null;
+      if (region === 'CN' || region === 'SG' || region === 'MY') return 'zh-Hans';
+    }
+    return null;
+  }
+
+  let curLocale;
+  let localStrings = {};
+  let statusMessage;
+  let localeRevision = 0;
+  let roomSnapshot = null;
+  function tr(key, args) {
+    const table = STRINGS[curLocale] || STRINGS.en;
+    const tpl = Object.prototype.hasOwnProperty.call(localStrings, key) && typeof localStrings[key] === 'string'
+      ? localStrings[key] : table[key] || STRINGS.en[key] || key;
+    if (!args) return tpl;
+    return tpl.replace(/\\{([A-Za-z0-9_]+)\\}/g, (m, k) => Object.prototype.hasOwnProperty.call(args, k) ? String(args[k] ?? '') : m);
+  }
+  function applyStaticLocale() {
+    document.documentElement.lang = curLocale;
+    document.title = tr('title');
+    for (const el of document.querySelectorAll('[data-wb-i18n]')) {
+      el.textContent = tr(el.getAttribute('data-wb-i18n'));
+    }
+    for (const el of document.querySelectorAll('[data-wb-placeholder]')) {
+      el.setAttribute('placeholder', tr(el.getAttribute('data-wb-placeholder')));
+    }
+  }
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' })[c]);
   const blobUrls = [];
@@ -162,17 +214,36 @@ export const DEFAULT_WORKBENCH_HTML = `<!doctype html>
   function renderNotes() {
     const host = $('notes-list');
     if (notesError) {
-      host.innerHTML = '<div class="empty">批注读取失败：' + esc(notesError) + '（已暂停写入以保护原文件，请点刷新重试）</div>';
+      host.innerHTML = '<div class="empty">' + esc(tr('notes_err', { err: notesError })) + '</div>';
       return;
     }
-    if (!notes.length) { host.innerHTML = '<div class="empty">还没有保存批注。</div>'; return; }
+    if (!notes.length) { host.innerHTML = '<div class="empty">' + esc(tr('notes_empty')) + '</div>'; return; }
     host.innerHTML = notes.map(n =>
       '<div class="item"><p>' + esc(n.text) + '</p><small style="color:var(--muted)">' + esc(n.at || '') +
-      ' · <a href="#" data-del="' + esc(n.id) + '" style="color:inherit">删除</a></small></div>'
+      ' · <a href="#" data-del="' + esc(n.id) + '" style="color:inherit">' + esc(tr('delete')) + '</a></small></div>'
     ).join('');
   }
 
-  async function loadNotes() {
+  // Only notes.json is serialized. Room, file and theme updates stay independent.
+  let notesTail = Promise.resolve();
+  let queuedRefresh = null;
+  function queueNotes(operation) {
+    const task = notesTail.then(operation);
+    notesTail = task.catch(() => {});
+    return task;
+  }
+
+  function loadNotes() {
+    if (!queuedRefresh) {
+      queuedRefresh = queueNotes(() => {
+        queuedRefresh = null;
+        return readNotes();
+      });
+    }
+    return queuedRefresh;
+  }
+
+  async function readNotes() {
     try {
       const data = await window.SummonCanvas.readData('notes.json');
       notes = normalizeNotes(data?.items);
@@ -180,8 +251,8 @@ export const DEFAULT_WORKBENCH_HTML = `<!doctype html>
       notesError = '';
     } catch (err) {
       notesLoaded = false;
-      notesError = err?.message || '无法读取 canvas/data/notes.json';
-      $('note-status').textContent = '读取失败：' + notesError;
+      notesError = err?.message || 'canvas/data/notes.json';
+      showNoteStatus('read_failed', { err: notesError });
     }
     renderNotes();
   }
@@ -197,9 +268,9 @@ export const DEFAULT_WORKBENCH_HTML = `<!doctype html>
         return nextNotes;
       } catch (err) {
         lastErr = err;
-        const msg = String(err?.message || '');
-        if (attempt === 0 && /409|conflict|changed/i.test(msg)) {
-          await loadNotes();
+        if (attempt === 0 && err?.status === 409) {
+          // Consume the fresh body in this mutation before rebasing it once.
+          await readNotes();
           if (!notesLoaded) throw err;
           continue;
         }
@@ -212,13 +283,13 @@ export const DEFAULT_WORKBENCH_HTML = `<!doctype html>
   async function previewFile(target, name) {
     const box = $('preview-box');
     box.hidden = false;
-    box.innerHTML = '<div class="empty">正在读取 ' + esc(name || target.path || '') + '…</div>';
+    box.innerHTML = '<div class="empty">' + esc(tr('loading_file', { name: name || target.path || '' })) + '</div>';
     clearBlobs();
     try {
       const file = target.kind === 'file'
         ? await window.SummonCanvas.readFile({ kind: 'file', id: target.id, revision: target.revision })
         : await window.SummonCanvas.readFile(target.ws || 'room', target.path || '');
-      const label = name || target.path || target.id || '文件';
+      const label = name || target.path || target.id || tr('file_fallback');
       if (file?.blob && isImagePreviewable(file.mimeType, label)) {
         const url = URL.createObjectURL(file.blob);
         blobUrls.push(url);
@@ -226,39 +297,40 @@ export const DEFAULT_WORKBENCH_HTML = `<!doctype html>
       } else if (file?.blob && isTextPreviewable(file.mimeType, label)) {
         const text = await file.blob.text();
         const truncated = text.length > 12000;
-        box.innerHTML = '<div class="row" style="justify-content:space-between"><strong>' + esc(label) + '</strong><small style="color:var(--muted)">' + esc(formatBytes(file.size)) + (truncated ? ' · 预览前 12000 字' : '') + '</small></div><pre>' + esc(text.slice(0, 12000)) + '</pre>';
+        box.innerHTML = '<div class="row" style="justify-content:space-between"><strong>' + esc(label) + '</strong><small style="color:var(--muted)">' + esc(formatBytes(file.size)) + (truncated ? '<span data-wb-i18n="truncated_12k">' + esc(tr('truncated_12k')) + '</span>' : '') + '</small></div><pre>' + esc(text.slice(0, 12000)) + '</pre>';
       } else {
-        box.innerHTML = '<div class="row" style="justify-content:space-between"><strong>' + esc(label) + '</strong><small style="color:var(--muted)">' + esc(file?.mimeType || 'binary') + ' · ' + esc(formatBytes(file?.size)) + '</small></div><div class="empty">该文件为二进制格式，暂不支持直接文本预览。</div>';
+        box.innerHTML = '<div class="row" style="justify-content:space-between"><strong>' + esc(label) + '</strong><small style="color:var(--muted)">' + esc(file?.mimeType || 'binary') + ' · ' + esc(formatBytes(file?.size)) + '</small></div><div class="empty" data-wb-i18n="binary_no_preview">' + esc(tr('binary_no_preview')) + '</div>';
       }
     } catch (err) {
-      box.innerHTML = '<div class="empty">读取失败：' + esc(err?.message || '未知错误') + '</div>';
+      box.innerHTML = '<div class="empty">' + esc(tr('read_failed', { err: err?.message || tr('unknown_err') })) + '</div>';
     }
   }
 
-  async function renderAll() {
-    const snap = await window.SummonCanvas.getRoomState();
-    $('room-title').textContent = (snap.room?.name || '群聊') + ' · 工作台';
+  function renderRoom(snap) {
+    $('room-title').textContent = (snap.room?.name || tr('room_fallback')) + ' · ' + tr('workbench_suffix');
     const memberCount = (snap.members || []).length;
     const activeCount = (snap.tasks || []).filter(t => ['active', 'waiting'].includes(t.status)).length;
-    $('room-meta').textContent = memberCount + ' 位伙伴 · ' + (activeCount ? activeCount + ' 项进行中' : '当前空闲');
+    $('room-meta').textContent = activeCount
+      ? tr('meta_active', { members: memberCount, active: activeCount })
+      : tr('meta_idle', { members: memberCount });
 
     const decisions = [];
     for (const p of (snap.openPrompts || [])) {
-      decisions.push({ title: p.title || '待回复问题', detail: p.text || '', tone: 'warn' });
+      decisions.push({ title: p.title || tr('pending_reply'), detail: p.text || '', tone: 'warn' });
     }
     for (const t of (snap.tasks || [])) {
-      if (t.gate?.locked) decisions.push({ title: '阶段门禁 · ' + t.title, detail: t.gate.reason || '等待你确认放行下一阶段', tone: 'warn' });
+      if (t.gate?.locked) decisions.push({ title: tr('gate_prefix', { title: t.title }), detail: t.gate.reason || tr('gate_default'), tone: 'warn' });
     }
     $('decisions-card').hidden = !decisions.length;
     $('decisions-list').innerHTML = decisions.map(d =>
-      '<div class="item"><span class="badge warn">待决定</span><strong>' + esc(d.title) + '</strong><p>' + esc(d.detail) + '</p></div>'
+      '<div class="item"><span class="badge warn">' + esc(tr('pending_badge')) + '</span><strong>' + esc(d.title) + '</strong><p>' + esc(d.detail) + '</p></div>'
     ).join('');
 
     const tasks = (snap.tasks || []).filter(t => ['active', 'waiting'].includes(t.status));
     $('tasks-list').innerHTML = tasks.length
-      ? tasks.map(t => '<div class="item"><span class="badge">' + esc(t.status) + '</span><strong>' + esc(t.title) + '</strong>' +
+      ? tasks.map(t => '<div class="item"><span class="badge">' + esc(tr(t.status === 'active' ? 'task_active' : 'task_waiting')) + '</span><strong>' + esc(t.title) + '</strong>' +
           (t.live_summary || t.waiting_reason ? '<p>' + esc(t.live_summary || t.waiting_reason) + '</p>' : '') + '</div>').join('')
-      : '<div class="empty">当前没有进行中的任务。直接用下方输入框交代即可。</div>';
+      : '<div class="empty">' + esc(tr('tasks_empty')) + '</div>';
 
     const allRecent = snap.recentMessages || [];
     const supersededIds = new Set(allRecent.map(m => m?.supersedes).filter(Boolean));
@@ -268,8 +340,41 @@ export const DEFAULT_WORKBENCH_HTML = `<!doctype html>
       .reverse();
     $('recent-list').innerHTML = botMsgs.length
       ? botMsgs.map(m => '<div class="item"><strong>' + esc(m.senderName || m.senderId) + '</strong><p>' + esc(String(m.content).slice(0, 320)) + '</p></div>').join('')
-      : '<div class="empty">暂无近期有效结论。</div>';
+      : '<div class="empty">' + esc(tr('recent_empty')) + '</div>';
 
+  }
+
+  function showNoteStatus(key, args) {
+    statusMessage = { key, args };
+    $('note-status').textContent = tr(key, args);
+  }
+
+  function setWorkbenchTheme(theme) {
+    const locale = matchLocale(theme?.locale) || 'en';
+    const next = theme?.workbenchStrings || {};
+    if (curLocale === locale && JSON.stringify(localStrings) === JSON.stringify(next)) return false;
+    curLocale = locale;
+    // Replacement also clears removed entries when both packs use the same language.
+    localStrings = next;
+    applyStaticLocale();
+    if (statusMessage) showNoteStatus(statusMessage.key, statusMessage.args);
+    renderNotes();
+    return true;
+  }
+
+  async function renderAll() {
+    const revision = localeRevision;
+    let snap;
+    try {
+      snap = await window.SummonCanvas.getRoomState();
+    } catch (err) {
+      if (!curLocale) setWorkbenchTheme(null);
+      throw err;
+    }
+    // A theme event may have superseded the snapshot while the request was in flight.
+    if (revision === localeRevision && (!curLocale || snap?.theme?.locale)) setWorkbenchTheme(snap?.theme);
+    roomSnapshot = snap;
+    renderRoom(snap);
     let artifactItems = [];
     try {
       const listing = await window.SummonCanvas.listFiles('room', 'artifacts');
@@ -283,7 +388,7 @@ export const DEFAULT_WORKBENCH_HTML = `<!doctype html>
     }
     const filesHost = $('files-grid');
     if (!artifactItems.length) {
-      filesHost.innerHTML = '<div class="empty">房间工作区 artifacts/ 与群文件暂无条目。你可以点顶栏「改页面」让 AI 把这里改造成任意定制工具。</div>';
+      filesHost.innerHTML = '<div class="empty" data-wb-i18n="files_empty">' + esc(tr('files_empty')) + '</div>';
     } else {
       filesHost.innerHTML = artifactItems.map((f, idx) =>
         '<button type="button" class="file-tile" data-idx="' + idx + '"><div class="file-name">' + esc(f.name) + '</div></button>'
@@ -295,71 +400,94 @@ export const DEFAULT_WORKBENCH_HTML = `<!doctype html>
     }
   }
 
-  $('notes-list').addEventListener('click', async e => {
+  $('notes-list').addEventListener('click', e => {
     const a = e.target.closest('a[data-del]');
     if (!a) return;
     e.preventDefault();
-    if (!notesLoaded) { $('note-status').textContent = '请先刷新成功读取原批注后再删除'; return; }
     const delId = String(a.dataset.del || '');
-    $('note-status').textContent = '正在更新…';
-    try {
-      await saveNotesMutation(current => current.filter(item => item.id !== delId));
-      $('note-status').textContent = '已更新 canvas/data/notes.json';
-    } catch (err) {
-      $('note-status').textContent = '删除失败：' + (err?.message || '写入异常');
-    }
-  });
-
-  $('btn-save-note').addEventListener('click', async () => {
-    const txt = $('note-input').value.trim();
-    if (!txt) return;
-    if (!notesLoaded) { $('note-status').textContent = '原批注未成功读取，已阻止覆盖；请先点刷新重试'; return; }
-    $('note-status').textContent = '正在保存…';
-    const entry = { id: newNoteId(), text: txt, at: new Date().toLocaleTimeString() };
-    try {
-      await saveNotesMutation(current => [...current, entry]);
-      $('note-input').value = '';
-      $('note-status').textContent = '已保存到 canvas/data/notes.json（AI 可直接读取）';
-    } catch (err) {
-      $('note-status').textContent = '保存失败：' + (err?.message || '写入异常');
-    }
-  });
-
-  $('btn-send-notes').addEventListener('click', async () => {
-    const extra = $('note-input').value.trim();
-    let savedToFile = notesLoaded && notes.length > 0;
-    if (extra && notesLoaded) {
-      const entry = { id: newNoteId(), text: extra, at: new Date().toLocaleTimeString() };
+    void queueNotes(async () => {
+      if (!notesLoaded) { showNoteStatus('refresh_before_del'); return; }
+      if (!notes.some(item => item.id === delId)) return;
+      showNoteStatus('updating');
       try {
-        await saveNotesMutation(current => [...current, entry]);
-        $('note-input').value = '';
-        savedToFile = true;
+        await saveNotesMutation(current => current.filter(item => item.id !== delId));
+        showNoteStatus('updated_notes');
       } catch (err) {
-        $('note-status').textContent = '保存新批注失败，未发送：' + (err?.message || '写入异常');
-        return;
+        showNoteStatus('del_failed', { err: err?.message || tr('write_err') });
       }
-    }
-    const lines = notes.map((n, i) => (i + 1) + '. ' + n.text);
-    if (extra && !notesLoaded) lines.push((lines.length + 1) + '. ' + extra);
-    if (!lines.length) { $('note-status').textContent = '请先写一条批注或修改要求'; return; }
-    $('note-status').textContent = '请在顶部确认发送给团队…';
-    const header = savedToFile
-      ? '请按以下工作台批注修改（详情已存于 canvas/data/notes.json）：'
-      : '请按以下工作台返修要求修改：';
-    try {
-      await window.SummonCanvas.sendToBot({
-        text: header + '\\n' + lines.join('\\n'),
-      });
-      if (!notesLoaded) $('note-input').value = '';
-      $('note-status').textContent = '已定向发送给负责伙伴';
-    } catch (err) {
-      $('note-status').textContent = '未发送：' + (err?.message || '已取消');
-    }
+    });
   });
+
+  const noteInput = $('note-input');
+  const saveButton = $('btn-save-note');
+  const sendButton = $('btn-send-notes');
+  let draftGeneration = 0;
+  noteInput.addEventListener('input', () => { draftGeneration++; });
+  noteInput.addEventListener('compositionstart', () => { draftGeneration++; });
+
+  async function submitNotes(send) {
+    if (saveButton.disabled) return;
+    const original = noteInput.value;
+    const extra = original.trim();
+    if (!extra && !send) return;
+    const generation = draftGeneration;
+    const clearSubmittedDraft = () => {
+      if (extra && generation === draftGeneration && noteInput.value === original) {
+        noteInput.value = '';
+        draftGeneration++;
+      }
+    };
+    saveButton.disabled = sendButton.disabled = true;
+    try {
+      const request = await queueNotes(async () => {
+        if (!send && !notesLoaded) { showNoteStatus('refresh_before_save'); return; }
+        if (extra && notesLoaded) {
+          showNoteStatus('saving');
+          const entry = { id: newNoteId(), text: extra, at: new Date().toLocaleTimeString(curLocale) };
+          try {
+            await saveNotesMutation(current => [...current, entry]);
+            clearSubmittedDraft();
+          } catch (err) {
+            showNoteStatus(send ? 'save_new_failed' : 'save_failed', { err: err?.message || tr('write_err') });
+            return;
+          }
+        }
+        if (!send) { showNoteStatus('saved_notes'); return; }
+        const lines = notes.map((n, i) => (i + 1) + '. ' + n.text);
+        if (extra && !notesLoaded) lines.push((lines.length + 1) + '. ' + extra);
+        if (!lines.length) { showNoteStatus('write_note_first'); return; }
+        const header = notesLoaded && notes.length > 0
+          ? '请按以下工作台批注修改（详情已存于 canvas/data/notes.json）：'
+          : '请按以下工作台返修要求修改：';
+        return { text: header + '\\n' + lines.join('\\n'), unsaved: !notesLoaded };
+      });
+      // Confirmation can stay open while automatic refreshes continue.
+      if (request) {
+        showNoteStatus('confirm_top');
+        try {
+          await window.SummonCanvas.sendToBot({ text: request.text });
+          if (request.unsaved) clearSubmittedDraft();
+          showNoteStatus('sent_to_partner');
+        } catch (err) {
+          showNoteStatus('not_sent', { err: err?.message || tr('cancelled') });
+        }
+      }
+    } finally {
+      saveButton.disabled = sendButton.disabled = false;
+    }
+  }
+
+  saveButton.addEventListener('click', () => { void submitNotes(false); });
+  sendButton.addEventListener('click', () => { void submitNotes(true); });
 
   $('btn-refresh').addEventListener('click', () => { void renderAll(); void loadNotes(); });
   window.SummonCanvas.onRoomChange(ev => {
-    if (ev?.type !== 'theme.changed') {
+    if (ev?.type === 'theme.changed') {
+      if (ev.payload?.locale) {
+        localeRevision++;
+        if (setWorkbenchTheme(ev.payload) && roomSnapshot) renderRoom(roomSnapshot);
+      }
+    } else {
       void renderAll();
       void loadNotes();
     }
@@ -367,6 +495,7 @@ export const DEFAULT_WORKBENCH_HTML = `<!doctype html>
   void renderAll();
   void loadNotes();
 })();
-</script>
+</` + `script>
 </body>
 </html>`;
+}

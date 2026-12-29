@@ -69,6 +69,22 @@ export function sendPlatformArgs(args) {
   if (flat.canvas_design !== undefined) flat.canvas_design = coerceBoolIfString(flat.canvas_design);
   if (flat.end_turn !== undefined) flat.end_turn = coerceBoolIfString(flat.end_turn);
   if (flat.surface_to_summon !== undefined) flat.surface_to_summon = coerceBoolIfString(flat.surface_to_summon);
+  if (flat.ui_pack !== undefined) {
+    const rawUiPack = parseJsonIfString(flat.ui_pack);
+    if (rawUiPack && typeof rawUiPack === 'object' && !Array.isArray(rawUiPack)) {
+      const nextUiPack = { ...rawUiPack };
+      if (nextUiPack.fileId === undefined && nextUiPack.file_id !== undefined) {
+        nextUiPack.fileId = nextUiPack.file_id;
+      }
+      delete nextUiPack.file_id;
+      if (typeof nextUiPack.revision === 'string' && /^\d+$/.test(nextUiPack.revision.trim())) {
+        nextUiPack.revision = Number(nextUiPack.revision.trim());
+      }
+      flat.ui_pack = nextUiPack;
+    } else {
+      flat.ui_pack = rawUiPack;
+    }
+  }
   return flat;
 }
 

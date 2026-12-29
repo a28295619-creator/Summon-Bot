@@ -14,6 +14,7 @@ struct SummonPressStyle: ButtonStyle {
 
 struct GreetingAvatar: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.summonI18n) private var i18n
     let avatar: SummonAvatar
     @State private var appeared = false
     @State private var expression = "expression:heureux"
@@ -27,7 +28,7 @@ struct GreetingAvatar: View {
                 .animation(reduceMotion ? nil : .spring(response: 0.7, dampingFraction: 0.58), value: appeared)
         }
         .buttonStyle(SummonPressStyle(compact: true))
-        .accessibilityLabel("和 Bot 打招呼")
+        .accessibilityLabel(i18n.t("mobile.bot.greet_a11y"))
         .task(id: "\(greeting)-\(reduceMotion)") {
             guard !reduceMotion else { appeared = true; expression = "idle"; return }
             do {

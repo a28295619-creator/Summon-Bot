@@ -9,9 +9,10 @@ const frontend = new URL('../../web/frontend/', import.meta.url);
 
 test('the HTML loads Webhooks before both module entry points and serves the declared assets', () => {
   const html = readFileSync(new URL('index.html', frontend), 'utf8');
-  const scripts = Array.from(html.matchAll(/<script\s+(defer|type="module") src="\/([^"]+)"/g), match => match.slice(1));
+  const scripts = Array.from(html.matchAll(/<script\s+(?:(defer|type="module") )?src="\/([^"]+)"/g), match => match.slice(1));
+  assert.deepEqual(scripts[0], [undefined, 'i18n-boot.js']);
   assert.deepEqual(scripts.slice(-3), [
-    ['defer', 'webhooks.js'], ['type="module"', 'app.js'], ['type="module"', 'clients.js'],
+    ['type="module"', 'webhooks.js'], ['type="module"', 'app.js'], ['type="module"', 'clients.js'],
   ]);
   for (const [, file] of scripts) assert.deepEqual(frontendAssets.get('/' + file), [file, 'text/javascript']);
   for (const [path, [file]] of frontendAssets) {
@@ -25,7 +26,8 @@ test('desktop and Relay allow every module reachable from a page, with no cycles
   const html = readFileSync(new URL('index.html', frontend), 'utf8');
   const entries = Array.from(html.matchAll(/<script type="module" src="\/([^"]+)"/g), m => m[1]);
   assert.deepEqual(entries, [
-    'onboarding.js', 'secret-input.js', 'avatars.js', 'summon-brand.js', 'models.js', 'canvas-overview.js', 'app.js', 'clients.js',
+    'hub.js', 'onboarding.js', 'secret-input.js', 'avatars.js', 'summon-brand.js', 'cache.js',
+    'usage.js', 'model-icons.js', 'models.js', 'canvas-overview.js', 'webhooks.js', 'app.js', 'clients.js',
   ]);
   const guideEntry = readFileSync(new URL('onboarding.js', frontend), 'utf8').match(/script\.src = '\/([^']+)'/)[1];
   assert.equal(guideEntry, 'onboarding/guide.js');

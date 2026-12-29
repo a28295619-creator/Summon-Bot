@@ -1,7 +1,8 @@
 import { TAU, clamp, ease, lerp } from './appearance.js';
 import {
-  BASE_GAZE, BASE_SPLIT, EYE_H, EYE_W, cometMinScale, cometSeeds, deg2rad, notifBaseR, notifDist,
-  notifNotchGap, notifPop, orbitSeeds, playSeeds, sampleBurstDots, thinkBaseR, thinkPeak, thinkXs,
+  BASE_GAZE, BASE_SPLIT, EYE_H, EYE_W, THINK_SPLIT, cometMinScale, cometSeeds, deg2rad, notifBaseR,
+  notifDist, notifNotchGap, notifPop, orbitSeeds, playSeeds, sampleBurstDots, thinkBaseR, thinkLift,
+  thinkPeak,
 } from './expressions.js';
 import { capsulePoly, circleSil, raycastPoly, silFromPreset } from './shapes.js';
 
@@ -9,8 +10,8 @@ const pairEyes = (w, h) => [{ w, h, open: 1 }, { w, h, open: 1 }];
 function makePose(overrides = {}) {
   return {
     sil: circleSil(1), offX: 0, offY: 0, gaze: { ...BASE_GAZE }, split: BASE_SPLIT,
-    eyes: pairEyes(EYE_W, EYE_H), eyeAlpha: 1, bodyAlpha: 1, dots: [], arcs: [],
-    notif: null, dotsBehind: false, ...overrides,
+    eyes: pairEyes(EYE_W, EYE_H), eyeAlpha: 1, blinkMix: 1, bodyAlpha: 1, faceDots: [], dots: [],
+    arcs: [], notif: null, dotsBehind: false, ...overrides,
   };
 }
 
@@ -21,6 +22,7 @@ const exclaimSil = (ov = {}) => ({ radii: [...exclaimRadii], rot: 0, cx: 0, cy: 
 const alertBarSil = (ov = {}) => ({ radii: [...alertBarRadii], rot: 0, cx: 0, cy: 0, sx: 1, sy: 1, ...ov });
 const alertDotPts = capsulePoly(0, 0, 0.118, 0, 0.172, 0.012);
 const alertDotPath2D = (() => {
+  if (typeof Path2D !== 'function') return null;
   const path = new Path2D();
   for (let i = 0; i < alertDotPts.length; i++) {
     const pt = alertDotPts[i];
@@ -32,24 +34,35 @@ const alertDotPath2D = (() => {
 })();
 const triOrbit = rot => silFromPreset('triangle', { rot, cx: -0.213 * Math.sin(rot), cy: 0.213 * Math.cos(rot) });
 const thinkPulse = (t, i) => {
-  const p = ((((t - i * 0.5) / 1.5) % 1) + 1) % 1;
-  return clamp((p < 0.5 ? 0.5 - 0.5 * Math.cos(p * TAU) : 0) * 2);
+  const local = t - 0.12 - i * 0.2;
+  if (local < 0) return 0;
+  const p = (((local / 1.24) % 1) + 1) % 1;
+  return p < 0.54 ? Math.sin((p / 0.54) * Math.PI) ** 2 : 0;
 };
 
 const posesList = [
   { id: 'idle', duration: 2.4, morph: 0.45, blinkIn: false, baseFace: true, baseBody: true, pose: () => makePose() },
   {
-    id: 'thinking', duration: 2.6, morph: 0.4, baseFace: false, baseBody: false, blinkIn: true,
+    id: 'thinking', duration: 2.6, morph: 0.4, baseFace: false, baseBody: true, blinkIn: false,
+    samples: [0.455, 0.655, 0.855],
     pose: t => {
-      const mid = thinkPulse(t, 1);
-      const spread = 0.3 + 0.7 * ease.easeOutCubic(clamp(t / 0.3));
+      const k0 = thinkPulse(t, 0), k1 = thinkPulse(t, 1), k2 = thinkPulse(t, 2);
+      const r0 = thinkBaseR * (1 + (thinkPeak - 1) * k0);
+      const r1 = thinkBaseR * (1 + (thinkPeak - 1) * k1);
+      const r2 = thinkBaseR * (1 + (thinkPeak - 1) * k2);
+      const midEnv = ease.easeOutCubic(clamp((t - 0.12) / 0.2)) * ease.easeInOutCubic(clamp((2.52 - t) / 0.24));
+      const yBase = 0.03;
       return makePose({
-        sil: circleSil(thinkBaseR * (1 + (thinkPeak - 1) * mid), { cx: thinkXs[1] }),
-        eyeAlpha: 0,
-        dots: [0, 2].map(idx => {
-          const k = thinkPulse(t, idx);
-          return { x: thinkXs[idx] * spread, y: 0, r: thinkBaseR * (1 + (thinkPeak - 1) * k), opacity: 0.55 + 0.45 * k };
-        }),
+        gaze: { yaw: 0, pitch: 0, roll: 0 },
+        split: THINK_SPLIT,
+        blinkMix: 0,
+        eyes: [
+          { w: r0 * 2, h: r0 * 2, tilt: 0, open: 1, dy: yBase - thinkLift * k0, alpha: 0.58 + 0.42 * k0, planar: 1 },
+          { w: r2 * 2, h: r2 * 2, tilt: 0, open: 1, dy: yBase - thinkLift * k2, alpha: 0.58 + 0.42 * k2, planar: 1 },
+        ],
+        faceDots: midEnv > 0.005
+          ? [{ x: 0, y: yBase - thinkLift * k1, r: r1, opacity: midEnv * (0.58 + 0.42 * k1) }]
+          : [],
       });
     },
   },
@@ -95,8 +108,20 @@ const posesList = [
     pose: () => makePose({ sil: exclaimSil(), eyeAlpha: 0, dots: [{ x: -0.012, y: 0.526, r: 0.113, opacity: 1 }] }),
   },
   {
-    id: 'sleep', duration: 2.4, morph: 0.5, baseFace: false, baseBody: false, blinkIn: false,
-    pose: t => makePose({ sil: circleSil(0.1585, { cy: 0.11 + Math.sin((TAU / 0.6) * t) * 0.19 }), eyeAlpha: 0 }),
+    id: 'sleep', duration: 2.4, morph: 0.5, baseFace: false, baseBody: true, blinkIn: false,
+    samples: [0, 0.6, 1.8],
+    pose: t => {
+      const phase = (t / 2.4) * TAU;
+      const waveY = Math.sin(phase);
+      const breath = Math.cos(phase);
+      return makePose({
+        sil: circleSil(1, { rot: waveY * 0.022, sx: 1 - breath * 0.012, sy: 1 + breath * 0.012 }),
+        offY: 0.018 + waveY * 0.032,
+        gaze: { yaw: 6, pitch: -9, roll: -3 },
+        split: 16,
+        eyes: [{ w: 0.2, h: 0.42, tilt: 0, open: 0.34 }, { w: 0.2, h: 0.42, tilt: 0, open: 0.34 }],
+      });
+    },
   },
   {
     id: 'egg', duration: 1.8, morph: 0.4, baseFace: false, baseBody: false, blinkIn: true,
@@ -117,21 +142,30 @@ const posesList = [
     },
   },
   {
-    id: 'orbit', duration: 3.4, minDuration: 2.5, morph: 0.6, baseFace: false, baseBody: false, blinkIn: false,
+    id: 'orbit', duration: 3.4, minDuration: 2.5, morph: 0.6, baseFace: false, baseBody: true, blinkIn: false,
+    samples: [0, 0.3, 0.85, 1.4, 2.0, 3.4],
     pose: t => {
-      const spinRamp = ease.easeInOutCubic(clamp(t / 0.35));
-      const rot = -TAU * 1.25 * t * spinRamp;
-      const backToCircle = ease.easeInOutCubic(clamp((t - 1.6) / 0.9));
-      const tri = triOrbit(rot), cir = circleSil(1, { rot });
-      const sil = {
-        radii: tri.radii.map((r, i) => r + (cir.radii[i] - r) * backToCircle),
-        rot, cx: tri.cx * (1 - backToCircle), cy: tri.cy * (1 - backToCircle), sx: 1, sy: 1,
-      };
+      const rampIn = ease.easeInOutCubic(clamp(t / 0.35));
+      const settle = ease.easeInOutCubic(clamp((t - 1.8) / 0.9));
+      const active = rampIn * (1 - settle);
+      const phase = t * 5.6;
+      const sweepX = Math.sin(phase);
+      const sweepY = Math.cos(phase);
       const env = clamp(t / 0.8) * clamp((3.6 - t) / 0.9);
       return makePose({
-        sil,
-        gaze: { yaw: BASE_GAZE.yaw + Math.sin(t * 6.5) * 65 * (1 - backToCircle), pitch: -4 + backToCircle * 32, roll: -13 },
-        eyes: pairEyes(0.18, 0.34 + backToCircle * 0.07),
+        sil: circleSil(1, {
+          rot: sweepX * 0.052 * active,
+          sx: 1 + sweepY * 0.014 * active,
+          sy: 1 - sweepY * 0.014 * active,
+        }),
+        offX: sweepX * 0.024 * active,
+        offY: -sweepY * 0.016 * active,
+        gaze: {
+          yaw: lerp(0, BASE_GAZE.yaw, settle) + sweepX * 34 * active,
+          pitch: lerp(-4 + sweepY * 14, BASE_GAZE.pitch, settle),
+          roll: lerp(-6 + sweepX * -5, BASE_GAZE.roll, settle),
+        },
+        eyes: pairEyes(lerp(0.195, EYE_W, settle), lerp(0.36, EYE_H, settle)),
         arcs: orbitSeeds.map((seed, i) => ({ id: `rg${i}`, seed, t, opacity: env * clamp((t - i * 0.13) / 0.3) })),
       });
     },
@@ -143,11 +177,29 @@ const posesList = [
     }),
   },
   {
-    id: 'burst', duration: 2.6, minDuration: 2.4, morph: 0.4, baseFace: false, baseBody: false, blinkIn: false,
+    id: 'burst', duration: 2.6, minDuration: 2.4, morph: 0.4, baseFace: false, baseBody: true, blinkIn: false,
+    samples: [0, 0.48, 0.85, 2.6],
     pose: t => {
-      const shrink = 1 - 0.834 * ease.easeOutQuint(clamp(t / 0.7));
-      const expand = ease.easeOutQuint(clamp((t - 1.7) / 0.7));
-      return makePose({ sil: circleSil(shrink + (1 - shrink) * expand), eyeAlpha: clamp((t - 1.85) / 0.4), dots: sampleBurstDots(t, 1), dotsBehind: true });
+      const gather = ease.easeInOutCubic(clamp(t / 0.44)) * (1 - ease.easeOutQuint(clamp((t - 0.44) / 0.34)));
+      const pop = Math.sin(clamp((t - 0.44) / 0.46) * Math.PI) * (1 - clamp((t - 0.9) / 0.4));
+      const scale = 1 - 0.17 * gather + 0.055 * pop;
+      const settle = ease.easeInOutCubic(clamp((t - 1.55) / 0.75));
+      const excite = clamp(t / 0.25) * (1 - settle);
+      return makePose({
+        sil: circleSil(1, { sx: scale, sy: scale }),
+        gaze: {
+          yaw: lerp(6, BASE_GAZE.yaw, 1 - excite),
+          pitch: lerp(4 - pop * 12, BASE_GAZE.pitch, 1 - excite),
+          roll: lerp(-5, BASE_GAZE.roll, 1 - excite),
+        },
+        split: lerp(BASE_SPLIT, 17.2, excite),
+        eyes: [
+          { w: lerp(EYE_W, 0.24, excite), h: lerp(EYE_H, 0.36 - 0.14 * gather + 0.1 * pop, excite), open: 1 },
+          { w: lerp(EYE_W, 0.24, excite), h: lerp(EYE_H, 0.36 - 0.14 * gather + 0.1 * pop, excite), open: 1 },
+        ],
+        dots: sampleBurstDots(t, 1),
+        dotsBehind: true,
+      });
     },
   },
   {

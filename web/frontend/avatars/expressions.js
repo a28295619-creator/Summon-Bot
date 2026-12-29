@@ -55,22 +55,31 @@ const playSeeds = Array.from({ length: 4 }, (_, i) => ({
   speed: 0.3, phase: 0.06 * i, sweep: 0.4, hue: 95 + i * 62, hueSpan: 100,
   width: 0.05, cx: 0, cy: -0.12,
 }));
-const thinkXs = [-0.557, -0.013, 0.532], thinkBaseR = 0.165, thinkPeak = 1.25;
+const THINK_SPLIT = 19.88;
+const thinkSpan = Math.sin((THINK_SPLIT * Math.PI) / 180);
+const thinkXs = [-thinkSpan, 0, thinkSpan], thinkBaseR = 0.088, thinkPeak = 1.2, thinkLift = 0.115;
 const rndBurst = mulberry32(48879);
-const burstSeeds = Array.from({ length: 5 }, (_, i) => ({ birth: i * 0.2, angle: rndBurst() * TAU, rho: 0.58 + rndBurst() * 0.18 }));
+const burstSeeds = Array.from({ length: 6 }, (_, i) => ({
+  birth: 0.14 + i * 0.17,
+  angle: (i / 6) * TAU + (rndBurst() - 0.5) * 0.44,
+  rho0: 1.03 + rndBurst() * 0.07,
+  rho1: 1.28 + rndBurst() * 0.13,
+}));
 function sampleBurstDots(t, scale) {
   const out = [];
   for (const s of burstSeeds) {
     const age = t - s.birth;
-    if (age < 0 || age > 0.62) continue;
-    const r = s.rho * 0.75 ** (age * 10);
-    const ang = s.angle + (age * 100 * Math.PI) / 180;
+    if (age < 0 || age > 0.72) continue;
+    const p = clamp(age / 0.72);
+    const easeOut = 1 - (1 - p) ** 3;
+    const r = lerp(s.rho0, s.rho1, easeOut);
+    const ang = s.angle + age * 0.52;
     out.push({
       x: Math.cos(ang) * r * scale,
       y: Math.sin(ang) * r * scale,
-      r: (0.04 + 0.028 * clamp(age / 0.55)) * scale,
-      depth: clamp(1 - r / 0.8),
-      opacity: clamp(age / 0.06) * clamp((0.62 - age) / 0.08),
+      r: (0.046 + 0.024 * Math.sin(p * Math.PI)) * scale,
+      depth: clamp(1 - (r - 1) / 0.5),
+      opacity: clamp(age / 0.09) * clamp((0.72 - age) / 0.16),
     });
   }
   return out;
@@ -164,7 +173,16 @@ const expressionsList = [
   { id: 'somnolent', gaze: { yaw: 6, pitch: -9, roll: -3 }, split: 16, eyes: symEyes(0.2, 0.42, 0, 0.42) },
 ];
 const expressionsMap = new Map(expressionsList.map(item => [item.id, item]));
-const lerpEye = (a, b, t) => ({ w: lerp(a.w, b.w, t), h: lerp(a.h, b.h, t), tilt: lerp(a.tilt ?? 0, b.tilt ?? 0, t), open: lerp(a.open, b.open, t) });
+const lerpEye = (a, b, t) => ({
+  w: lerp(a.w, b.w, t),
+  h: lerp(a.h, b.h, t),
+  tilt: lerp(a.tilt ?? 0, b.tilt ?? 0, t),
+  open: lerp(a.open ?? 1, b.open ?? 1, t),
+  dx: lerp(a.dx ?? 0, b.dx ?? 0, t),
+  dy: lerp(a.dy ?? 0, b.dy ?? 0, t),
+  alpha: lerp(a.alpha ?? 1, b.alpha ?? 1, t),
+  planar: lerp(a.planar ?? 0, b.planar ?? 0, t),
+});
 function lerpExpr(a, b, t) {
   return {
     id: b.id,
@@ -175,8 +193,8 @@ function lerpExpr(a, b, t) {
 }
 
 export {
-  BASE_GAZE, BASE_SPLIT, EYE_H, EYE_W, blinkTimes, cometMinScale, cometSeeds, computeArc, deg2rad,
-  expressionsMap, lerpExpr, lerpEye, lidScale, mulberry32, notifBaseR, notifDist, notifNotchGap,
-  notifPop, orbitSeeds, playSeeds, projectEyes, sampleAmbient, sampleBlink, sampleBurstDots,
-  thinkBaseR, thinkPeak, thinkXs,
+  BASE_GAZE, BASE_SPLIT, EYE_H, EYE_W, THINK_SPLIT, blinkTimes, cometMinScale, cometSeeds, computeArc,
+  deg2rad, expressionsMap, lerpExpr, lerpEye, lidScale, mulberry32, notifBaseR, notifDist,
+  notifNotchGap, notifPop, orbitSeeds, playSeeds, projectEyes, sampleAmbient, sampleBlink,
+  sampleBurstDots, thinkBaseR, thinkLift, thinkPeak, thinkXs,
 };

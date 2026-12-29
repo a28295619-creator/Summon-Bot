@@ -1,5 +1,6 @@
 import { renderTopbar, setProtocol } from './commands.js';
 import { $ } from './dom.js';
+import { localizeApiError, onI18nChange, t } from './i18n.js';
 import { activeNodeId, protocolVersion, ui } from './state.js';
 
 async function readSyncBody(response, progress) {
@@ -46,7 +47,7 @@ export async function api(path, method = 'GET', body, { sync = false, clientId, 
   const bootstrap = path === '/api/bootstrap';
   const nodeGeneration = ui.nodeGeneration;
   const currentNode = () => nodeGeneration === ui.nodeGeneration && nodeId === activeNodeId();
-  if (!bootstrap && currentNode() && !ui.protocolReady) throw new Error(ui.protocolNotice || '正在连接 Summon');
+  if (!bootstrap && currentNode() && !ui.protocolReady) throw new Error(ui.protocolNotice || t('web.client.connecting'));
   for (let attempt = 0; ; attempt++) {
     let response, data;
     const controller = new AbortController();
@@ -65,10 +66,10 @@ export async function api(path, method = 'GET', body, { sync = false, clientId, 
       if (response.status === 401 && currentNode()) {
         if (window.SummonHub?.state?.mode === 'hub') {
           window.SummonHub.openAuthOverlay({ mode: 'login', dismissible: false });
-          throw new Error('请重新登录 Summon Bot 账号');
+          throw new Error(t('web.client.relogin_account'));
         }
         location.reload();
-        throw new Error('请重新输入访问 Token');
+        throw new Error(t('web.client.reenter_token'));
       }
       if (sync) { deadline(90000); data = await readSyncBody(response, () => deadline(90000)); }
       else data = await response.json();
@@ -80,18 +81,38 @@ export async function api(path, method = 'GET', body, { sync = false, clientId, 
       // Snapshot retries are scheduled separately using the last applied cursor.
       if (!sync && method === 'GET' && attempt === 0 && transportFailure && (!response || response.ok)) continue;
       if (!transportFailure) throw error;
-      throw new Error(`${timedOut ? '同步超时' : error.name === 'TypeError' ? '响应传输未完成' : '响应内容无法读取'}${response ? `（${response.status}）` : ''}，请重新连接`);
+      const reason = timedOut
+        ? t('web.client.sync_timeout')
+        : error.name === 'TypeError'
+          ? t('web.client.transfer_incomplete')
+          : t('web.client.unreadable_response');
+      const msg = response
+        ? t('web.client.transport_reconnect_status', { reason, status: response.status })
+        : t('web.client.transport_reconnect', { reason });
+      throw new Error(msg);
     } finally { clearTimeout(timer); }
     if (!response.ok) {
       const code = data.code ?? data.error?.code;
-      if (currentNode() && response.status === 426) setProtocol(false, protocolMessage(code, data));
-      if (currentNode() && code === 'updating') showConnection(ui.protocolNotice = protocolMessage(code, data));
-      throw Object.assign(new Error(data.error?.message || data.error || `请求失败（${response.status}）`), { code, status: response.status, details: data.details });
+      if (currentNode() && response.status === 426) setProtocol(false, () => protocolMessage(code, data));
+      if (currentNode() && code === 'updating') showConnection(ui.protocolNotice = () => protocolMessage(code, data));
+      const rawServerMsg = typeof data.error?.message === 'string'
+        ? data.error.message
+        : (typeof data.error === 'string' ? data.error : '');
+      const localized = localizeApiError(response.status, code, rawServerMsg)
+        || t('web.client.request_failed_status', { status: response.status });
+      throw Object.assign(new Error(localized), { code, status: response.status, details: data.details });
     }
     return data;
   }
 }
-export function showConnection(message = '', { skipRender = false } = {}) {
+let connectionLabel;
+onI18nChange(() => {
+  if (connectionLabel && ui.connectionNotice) showConnection(connectionLabel, { skipRender: true });
+});
+
+export function showConnection(label = '', { skipRender = false } = {}) {
+  connectionLabel = typeof label === 'function' ? label : null;
+  const message = connectionLabel ? connectionLabel() : label;
   const banner = $('#connection-banner');
   const prev = ui.connectionNotice;
   banner.hidden = !message;
@@ -106,11 +127,11 @@ export async function readList(endpoint, firstPage) {
   let cursor;
   const items = [], visited = new Set();
   do {
-    if (visited.has(cursor)) { console.warn('服务返回了重复的分页游标', endpoint.split('?')[0]); break; }
+    if (visited.has(cursor)) { console.warn('Duplicate pagination cursor returned', endpoint.split('?')[0]); break; }
     visited.add(cursor);
     const query = cursor ? (endpoint.includes('?') ? '&cursor=' : '?cursor=') + encodeURIComponent(cursor) : '';
     const page = firstPage ?? await api(endpoint + query, 'GET', undefined, { nodeId });
-    if (generation !== ui.nodeGeneration) throw new DOMException('已切换电脑', 'AbortError');
+    if (generation !== ui.nodeGeneration) throw new DOMException(t('error.node_switched'), 'AbortError');
     firstPage = undefined;
     items.push(...page.items);
     cursor = page.next_cursor;
@@ -119,8 +140,8 @@ export async function readList(endpoint, firstPage) {
 }
 
 export function protocolMessage(code, data) {
-  if (code === 'updating' || data.updating) return 'Summon 正在更新。草稿和待确认的发送已保留。';
+  if (code === 'updating' || data.updating) return t('web.client.protocol_updating');
   const expected = Number(data.protocolVersion ?? data.details?.protocolVersion);
-  if (expected > protocolVersion) return '此页面需要更新。刷新页面后可继续操作，草稿会保留。';
-  return '等待服务器升级到此客户端所需的协议。草稿和待确认的发送已保留。';
+  if (expected > protocolVersion) return t('web.client.protocol_page_outdated');
+  return t('web.client.protocol_server_outdated');
 }

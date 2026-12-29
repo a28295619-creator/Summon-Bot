@@ -1,49 +1,50 @@
-export const story = `<div class="learn-dock">
+import { translatedHtml as th } from '../app/i18n.js';
+export const story = () => `<div class="learn-dock">
   <header class="learn-top">
-    <div class="learn-label"><span class="learn-badge">示例 · 不会发送</span></div>
-    <nav class="learn-tabs" aria-label="使用指南章节">
-      <button type="button" data-part="0">接入 AI</button>
-      <button type="button" data-part="1">周末赏樱</button>
-      <button type="button" data-part="2">游戏关卡</button>
-      <button type="button" data-part="3">晚餐食谱</button>
+    <div class="learn-label"><span class="learn-badge">${th('web.setup.demo_nothing_is_sent')}</span></div>
+    <nav class="learn-tabs" aria-label="${th('web.setup.guide_chapters')}">
+      <button type="button" data-badge="${th('web.setup.demo_badge')}" data-part="0">${th('web.setup.connect_ai')}</button>
+      <button type="button" data-badge="${th('web.setup.demo_badge')}" data-part="1">${th('web.setup.weekend_blossoms')}</button>
+      <button type="button" data-badge="${th('web.setup.demo_badge')}" data-part="2">${th('web.setup.game_level')}</button>
+      <button type="button" data-badge="${th('web.setup.demo_badge')}" data-part="3">${th('web.setup.dinner_recipes')}</button>
     </nav>
     <div class="learn-actions">
-      <button type="button" class="learn-resume" data-act="resume" hidden>继续</button>
-      <button type="button" class="learn-exit" data-act="exit" aria-keyshortcuts="Escape" title="回到主群 (Esc)">回到主群</button>
+      <button type="button" class="learn-resume" data-act="resume" hidden>${th('web.setup.continue')}</button>
+      <button type="button" class="learn-exit" data-act="exit" aria-keyshortcuts="Escape" title="${th('web.setup.back_to_main_group_esc')}">${th('web.setup.back_to_main_group')}</button>
     </div>
   </header>
-  <section class="learn-setup" aria-label="接入 AI">
-    <section class="we-deck" data-intro="roles" aria-label="认识 Summon" aria-live="polite"></section>
+  <section class="learn-setup" aria-label="${th('web.setup.connect_ai')}">
+    <section class="we-deck" data-intro="roles" aria-label="${th('web.setup.meet_summon')}" aria-live="polite"></section>
     <section class="story-connect" data-intro="connect" hidden>
       <div class="story-choices">
         <div class="story-advice">
-          <span>第 1 步 · 主模型</span><h2>你平时用什么账号？</h2>
-          <p class="story-advice-text">有 Codex、Grok 订阅，可以用账号登录。用模型 API 时，请准备服务商提供的密钥，费用按服务商方案计算。</p>
-          <p>连接检测会向所选服务发送测试请求，可能消耗额度。使用云模型时，处理问题所需的内容会发送给该服务。</p>
-          <details><summary>只有 AGY 或 CC 怎么办？</summary><p>Claude Code 和 AGY 的订阅登录可以留给工作引擎。若账号另有 API 额度，可以用单独的密钥接入聊天。也可以先跳过，看看示例。</p></details>
-          <button type="button" class="story-link-btn" data-act="remote">跳过模型，先体验示例 →</button>
-          <button type="button" class="story-link-btn" data-act="roles">← 再看一次分工</button>
+          <span>${th('web.setup.step_1_main_model')}</span><h2>${th('web.setup.which_account_do_you_use')}</h2>
+          <p class="story-advice-text">${th('web.setup.sign_in_with_codex_or_grok')}</p>
+          <p>${th('web.setup.checks_send_test_requests_to_the')}</p>
+          <details><summary>${th('web.setup.only_have_agy_or_cc')}</summary><p>${th('web.setup.keep_claude_code_and_agy_subscriptions')}</p></details>
+          <button type="button" class="story-link-btn" data-act="remote">${th('web.setup.skip_model_setup_and_try_the')}</button>
+          <button type="button" class="story-link-btn" data-act="roles">${th('web.setup.review_roles')}</button>
         </div>
         <div class="story-provider"></div>
       </div>
     </section>
     <section class="story-ready" data-intro="ready" hidden>
       <div class="story-wrap">
-        <div class="story-intro"><div class="story-salute"><span class="story-check">✓</span>主模型已接入</div>
-          <h1>现在能聊天了</h1><p>内置的 Summon 已在主群等你，无需自己创建 Bot。</p>
+        <div class="story-intro"><div class="story-salute"><span class="story-check">✓</span>${th('web.setup.main_model_connected')}</div>
+          <h1>${th('web.setup.you_can_chat_now')}</h1><p>${th('web.setup.summon_is_waiting_in_the_main')}</p>
         </div>
         <div class="story-route-box" data-connection></div>
-        <div class="story-engine-title">第 2 步 · 本机工作引擎 <span>可跳过</span>
-          <button type="button" class="story-link-btn" data-ob-action="refresh-engines">重新检测</button>
+        <div class="story-engine-title">${th('web.setup.step_2_local_work_engines')} <span>${th('web.setup.optional_step')}</span>
+          <button type="button" class="story-link-btn" data-ob-action="refresh-engines">${th('web.model.scan_again')}</button>
         </div>
         <div data-ob-engines aria-live="polite"></div>
-        <p class="story-sub">没有工作引擎也能聊天，随时可以在「设置 → 模型与引擎」里添加。接下来的游戏示例由两位队友演示并行工作，不会启动本机工具。</p>
-        <details class="story-checklist"><summary>如果我的工作引擎还没准备好呢？</summary>
-         <div><b>没有找到</b><span>在运行 Summon 的电脑上安装对应工具，再重新检测。</span></div>
-         <div><b>需要登录</b><span>先完成该工具自己的登录，再回来查看状态。不要把密钥发进群。</span></div>
-         <div><b>只能用一个</b><span>先用可用的引擎。另一个如在等待额度，进度里会显示真实状态。游戏示例会演示两者都就绪的情况。</span></div>
+        <p class="story-sub">${th('web.setup.you_can_chat_without_an_engine')}</p>
+        <details class="story-checklist"><summary>${th('web.setup.what_if_my_engine_isnt_ready')}</summary>
+         <div><b>${th('web.setup.not_found')}</b><span>${th('web.setup.install_it_on_the_computer_running')}</span></div>
+         <div><b>${th('web.setup.sign_in_required')}</b><span>${th('web.setup.sign_in_inside_the_tool_then')}</span></div>
+         <div><b>${th('web.setup.only_one_available')}</b><span>${th('web.setup.use_the_available_one_progress_shows')}</span></div>
         </details>
-        <div class="story-bottom"><button type="button" class="story-link-btn" data-act="switch">← 更换主模型</button><button type="button" class="story-primary" data-act="remote">了解跨设备使用 <span>→</span></button></div>
+        <div class="story-bottom"><button type="button" class="story-link-btn" data-act="switch">${th('web.setup.change_main_model_detail')}</button><button type="button" class="story-primary" data-act="remote">${th('web.setup.learn_about_other_devices')} <span>→</span></button></div>
       </div>
     </section>
     <section class="we-remote" data-intro="remote" aria-labelledby="remote-title" hidden>
@@ -69,20 +70,20 @@ export const story = `<div class="learn-dock">
         <span class="we-host-face"></span>
       </div>
       <div class="we-deck-text">
-        <h1 id="remote-title">换台设备，接着做刚才的事</h1>
-        <p>这台电脑保持在线，出门后就能用手机或另一台电脑的轻量客户端，接着聊、改要求、看进度。工作仍在这里运行。</p>
-        <p class="we-note">你可以自建账号与同步服务，也可以申请免费使用作者的服务器。<button class="story-link-btn we-site" type="button" data-act="website">访问官网 ↗</button></p>
-        <p class="we-note" data-login-later>本机使用无需登录。以后想在其他设备上接着用，点左下角的头像登录 Summon 账号就好。</p>
+        <h1 id="remote-title">${th('web.setup.pick_up_on_another_device')}</h1>
+        <p>${th('web.setup.leave_this_computer_online_from_your')}</p>
+        <p class="we-note">${th('web.setup.host_your_own_sign_in_and')}<button class="story-link-btn we-site" type="button" data-act="website">${th('web.setup.visit_website')}</button></p>
+        <p class="we-note" data-login-later>${th('web.setup.no_sign_in_needed_locally_to')}</p>
       </div>
       <div class="we-slide-actions">
-        <button type="button" class="story-link-btn" data-act="setup-back">← 返回配置</button>
-        <button type="button" class="story-primary" data-part="1" data-practice>先在本机体验 →</button>
+        <button type="button" class="story-link-btn" data-act="setup-back">${th('web.setup.back_to_setup')}</button>
+        <button type="button" class="story-primary" data-part="1" data-practice>${th('web.setup.try_locally')}</button>
       </div>
-      <p class="we-signed-in" role="status" hidden>已登录 Summon 账号</p>
+      <p class="we-signed-in" role="status" hidden>${th('web.setup.signed_in_to_summon')}</p>
     </section>
   </section>
-  <section class="story-cut" hidden aria-label="示例时间过渡">
-    <button type="button" class="story-cut-skip" data-act="skip-time" aria-label="跳过时间过渡">
+  <section class="story-cut" hidden aria-label="${th('web.setup.demo_time_jump')}">
+    <button type="button" class="story-cut-skip" data-act="skip-time" aria-label="${th('web.setup.skip_time_jump')}">
       <span class="we-night-art" aria-hidden="true"></span>
       <span class="story-interval" role="status" aria-live="polite">
         <span class="story-time-from"></span>
@@ -90,23 +91,23 @@ export const story = `<div class="learn-dock">
         <span class="story-time-at"></span>
         <span class="story-where"></span>
       </span>
-      <span class="story-skip-label">点击跳过</span>
+      <span class="story-skip-label">${th('web.setup.click_to_skip')}</span>
     </button>
   </section>
-  <section class="we-ending" hidden role="region" aria-label="使用指南已完成">
+  <section class="we-ending" hidden role="region" aria-label="${th('web.setup.guide_complete')}">
     <div class="we-night-art" aria-hidden="true"></div>
     <div class="we-final-copy">
        <span class="we-last-mark"></span>
-       <h1>都搞定了，敬请享受。</h1>
-       <p>回到主群，直接告诉 Summon 你想做什么。</p>
-       <button type="button" data-act="exit" class="we-back-home">回到主群 <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+       <h1>${th('web.setup.all_set_enjoy')}</h1>
+       <p>${th('web.setup.return_to_the_main_group_and')}</p>
+       <button type="button" data-act="exit" class="we-back-home">${th('web.setup.back_to_main_group')} <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
     </div>
   </section>
   <div class="learn-pointer" hidden aria-hidden="true"><svg width="100%" height="100%"><path></path><circle r="5.5"></circle></svg></div>
-  <section class="learn-hint" aria-live="polite" aria-label="当前指引" hidden></section>
+  <section class="learn-hint" aria-live="polite" aria-label="${th('web.setup.current_tip')}" hidden></section>
 </div>`;
 
-export const recipe = `<section class="rc" aria-label="我家菜谱">
+export const recipe = () => `<section class="rc" aria-label="${th('web.setup.family_recipes')}">
 <style>
 :host{display:block;min-height:100%;font-family:inherit;container:recipe/inline-size;color:#362b22;background:#fbf8ef}
 .rc,.rc *{box-sizing:border-box}
@@ -145,14 +146,14 @@ export const recipe = `<section class="rc" aria-label="我家菜谱">
 @container recipe (max-width:570px){.rc .rc-hero{display:block}.rc .rc-plate>svg{height:167px}.rc .rc-search{width:100%}.rc nav small{display:none}.rc nav{margin:11px 0}.rc .rc-open{margin-top:12px}.rc .rc-summary{padding:16px}}
 </style>
 <header>
-  <span><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M5 21Q6 10 20 12Q34 10 35 21Q35 35 20 36Q5 35 5 21Z" fill="#d84f32"/><path d="M19 15L11 13L16 11L13 7L20 10L23 4L25 6L23 11L30 10L26 14L29 18L21 15L18 18Z" fill="#567a43"/><path d="M10 22Q10 18 14 17" fill="none" stroke="#ffb190" stroke-width="3" stroke-linecap="round"/></svg><h1>我家菜谱</h1></span>
-  <label class="rc-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg><input type="search" placeholder="搜菜名或食材" aria-label="搜菜名或食材" autocomplete="off"></label>
+  <span><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M5 21Q6 10 20 12Q34 10 35 21Q35 35 20 36Q5 35 5 21Z" fill="#d84f32"/><path d="M19 15L11 13L16 11L13 7L20 10L23 4L25 6L23 11L30 10L26 14L29 18L21 15L18 18Z" fill="#567a43"/><path d="M10 22Q10 18 14 17" fill="none" stroke="#ffb190" stroke-width="3" stroke-linecap="round"/></svg><h1>${th('web.setup.family_recipes')}</h1></span>
+  <label class="rc-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg><input type="search" placeholder="${th('web.setup.search_dishes_or_ingredients')}" aria-label="${th('web.setup.search_dishes_or_ingredients')}" autocomplete="off"></label>
 </header>
-<nav aria-label="按食材筛选"><button data-food="" aria-pressed="true">全部</button><button data-food="番茄">番茄</button><button data-food="鸡蛋">鸡蛋</button><button data-food="米饭">米饭</button><button data-food="收藏" hidden>还想吃</button><small aria-live="polite" class="rc-count">共 1 道</small></nav>
+<nav aria-label="${th('web.setup.filter_by_ingredient')}"><button data-food="" aria-pressed="true">${th('web.setup.all')}</button><button data-food="tomato">${th('web.setup.tomato')}</button><button data-food="egg">${th('web.setup.egg')}</button><button data-food="rice">${th('web.setup.rice')}</button><button data-food="favorites" hidden>${th('web.setup.make_again')}</button><small aria-live="polite" class="rc-count">${th('web.setup.1_dish')}</small></nav>
 <article>
  <div class="rc-hero">
   <div class="rc-plate">
-   <svg viewBox="0 0 360 275" role="img" aria-label="白瓷碗里盛着热米饭、番茄和滑蛋，撒了几粒葱花">
+   <svg viewBox="0 0 360 275" role="img" aria-label="${th('web.setup.rice_tomatoes_and_soft_eggs_in')}">
     <defs>
      <radialGradient id="rc-r"><stop offset="0" stop-color="#fffcf2"/><stop offset=".9" stop-color="#fffaf0"/><stop offset="1" stop-color="#f3e4c9"/></radialGradient>
      <linearGradient id="rc-b" y2="1" x2=".2"><stop stop-color="#fffdfa"/><stop offset="1" stop-color="#d8c3ae"/></linearGradient>
@@ -173,18 +174,18 @@ export const recipe = `<section class="rc" aria-label="我家菜谱">
    </svg>
   </div>
   <div class="rc-summary">
-   <div class="rc-key">家常菜 · 15 分钟<button type="button" hidden class="rc-heart" data-heart aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 21 3.7 12C-1 6 7 0 12 6c5-6 13 0 8.3 6Z"/></svg><span>还想吃</span></button></div>
-   <h2>番茄滑蛋盖饭</h2><p>番茄炒出浓汁，滑蛋最后回锅。<br>留一点汤汁拌米饭。</p>
-   <button class="rc-open" type="button" aria-expanded="false">展开做法　↓</button>
+   <div class="rc-key">${th('web.setup.home_cooking_15_min')}<button type="button" hidden class="rc-heart" data-heart aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 21 3.7 12C-1 6 7 0 12 6c5-6 13 0 8.3 6Z"/></svg><span>${th('web.setup.make_again')}</span></button></div>
+   <h2>${th('web.setup.tomato_and_egg_rice_bowl')}</h2><p>${th('web.setup.cook_tomatoes_until_saucy_then_return')}<br>${th('web.setup.keep_some_sauce_for_the_rice')}</p>
+   <button class="rc-open" type="button" aria-expanded="false">${th('web.setup.show_recipe')}</button>
   </div>
  </div>
  <div class="rc-steps" hidden>
-  <div class="rc-portion"><strong>准备食材</strong><span><button aria-label="减少一份" data-delta="-1">−</button><b data-serves>2 人份</b><button aria-label="增加一份" data-delta="1">＋</button></span></div>
-  <p class="rc-ingredients">番茄 2 个 · 鸡蛋 3 个 · 米饭 2 碗</p>
-  <strong>做法</strong>
-  <ol><li>番茄切小块，鸡蛋打散，加少许盐。</li><li>锅热后倒油，蛋液下锅，轻推至刚凝固，盛出备用。</li><li>把番茄炒出汁，倒回鸡蛋翻匀，炒熟后浇在热米饭上。</li></ol>
+  <div class="rc-portion"><strong>${th('web.setup.ingredients')}</strong><span><button aria-label="${th('web.setup.one_less_serving')}" data-delta="-1">−</button><b data-serves>${th('web.setup.serves_2')}</b><button aria-label="${th('web.setup.one_more_serving')}" data-delta="1">＋</button></span></div>
+  <p class="rc-ingredients">${th('web.setup.2_tomatoes_3_eggs_2_bowls')}</p>
+  <strong>${th('web.setup.directions')}</strong>
+  <ol><li>${th('web.setup.dice_tomatoes_beat_eggs_with_a')}</li><li>${th('web.setup.heat_oil_gently_stir_the_eggs')}</li><li>${th('web.setup.cook_tomatoes_until_juicy_stir_eggs')}</li></ol>
  </div>
 </article>
-<div class="rc-empty" hidden><p>没找到这道菜。试试“鸡蛋”，或点「全部」。</p></div>
-<footer><small>来自吃饭群 · 周六晚餐</small><small class="rc-saved" aria-live="polite">已记录</small></footer>
+<div class="rc-empty" hidden><p>${th('web.setup.no_dish_found_try_egg_or')}</p></div>
+<footer><small>${th('web.setup.from_the_food_group_saturday_dinner')}</small><small class="rc-saved" aria-live="polite">${th('web.setup.saved')}</small></footer>
 </section>`;

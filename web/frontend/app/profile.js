@@ -1,33 +1,34 @@
 import { api, refreshOpenSettingsBody, render, toast } from './commands.js';
 import { $, esc, icon } from './dom.js';
+import { t } from './i18n.js';
 import { ownerIdentity, saveLocalProfile, userProfileErrorMessage } from './identity.js';
 import { closeModal, showModal } from './modals.js';
 import { state, ui } from './state.js';
 
 function profileEditorHtml(identity) {
-  return `<div class="modal-header"><div><h2>个人资料与头像</h2><p>${identity.signedIn ? '保存后将自动同步至云端账号与全部在线设备' : '保存至本机，用于对话展示与 Bot 称呼'}</p></div>
-    <button type="button" class="icon-button" data-action="close-modal" aria-label="关闭">${icon('close', 20)}</button></div>
+  return `<div class="modal-header"><div><h2>${esc(t('web.profile.title'))}</h2><p>${esc(identity.signedIn ? t('web.profile.desc_cloud') : t('web.profile.desc_local'))}</p></div>
+    <button type="button" class="icon-button" data-action="close-modal" aria-label="${esc(t('common.close'))}">${icon('close', 20)}</button></div>
     <form class="modal-form profile-editor-form" id="profile-editor-form">
       <div class="profile-avatar-editor">
-        <div class="profile-crop-stage" id="profile-crop-stage" title="拖动调整头像位置">
+        <div class="profile-crop-stage" id="profile-crop-stage" title="${esc(t('web.profile.drag_crop_title'))}">
           <canvas id="profile-crop-canvas" width="200" height="200"></canvas>
           <summon-brand-avatar id="profile-default-avatar" class="user-avatar is-default" data-size="120" aria-hidden="true" ${identity.customAvatar ? 'hidden' : ''}></summon-brand-avatar>
           <div class="profile-crop-ring" aria-hidden="true"></div>
         </div>
         <div class="profile-crop-controls">
           <label class="profile-zoom-row" id="profile-zoom-row" hidden>
-            <span>缩放</span>
+            <span>${esc(t('web.profile.zoom'))}</span>
             <input type="range" id="profile-zoom-range" min="1" max="3" step="0.02" value="1">
           </label>
           <div class="profile-avatar-btns">
-            <label class="secondary-button small-button settings-upload-btn">选择图片<input type="file" id="profile-avatar-file" accept="image/png,image/jpeg,image/webp" hidden></label>
-            <button type="button" class="text-button" id="profile-avatar-clear" ${identity.hasServerAvatar ? '' : 'hidden'}>恢复默认</button>
+            <label class="secondary-button small-button settings-upload-btn">${esc(t('web.profile.choose_image'))}<input type="file" id="profile-avatar-file" accept="image/png,image/jpeg,image/webp" hidden></label>
+            <button type="button" class="text-button" id="profile-avatar-clear" ${identity.hasServerAvatar ? '' : 'hidden'}>${esc(t('common.reset_default'))}</button>
           </div>
-          <small class="subtle">支持 JPG / PNG / WebP，拖动裁切圆框并导出高清 512×512 头像</small>
+          <small class="subtle">${esc(t('web.profile.image_hint'))}</small>
         </div>
       </div>
-      <label class="form-field"><span>显示名称</span><input name="displayName" type="text" maxlength="24" required value="${esc(identity.name === '用户' ? '' : identity.name)}" placeholder="输入你的名字（1–24 字）" autocomplete="off"></label>
-      <div class="modal-footer"><button type="button" class="secondary-button" data-action="close-modal">取消</button><button type="submit" class="primary-button" id="profile-editor-save">保存资料</button></div>
+      <label class="form-field"><span>${esc(t('web.profile.display_name'))}</span><input name="displayName" type="text" maxlength="24" required value="${esc(identity.hasCustomName ? identity.name : '')}" placeholder="${esc(t('web.profile.display_name_placeholder'))}" autocomplete="off"></label>
+      <div class="modal-footer"><button type="button" class="secondary-button" data-action="close-modal">${esc(t('common.cancel'))}</button><button type="submit" class="primary-button" id="profile-editor-save">${esc(t('web.profile.save_button'))}</button></div>
     </form>`;
 }
 
@@ -81,7 +82,7 @@ function bindAvatarInputs(cropState, drawPreview, { fileInput, zoomRange, zoomRo
       drawPreview();
     };
     img.onerror = () => {
-      if (isNewUpload) toast('无法读取这张图片，请换一张重试', true);
+      if (isNewUpload) toast(t('web.avatars.err_read_image'), true);
       else drawPreview();
     };
     img.src = src;
@@ -96,7 +97,7 @@ function bindAvatarInputs(cropState, drawPreview, { fileInput, zoomRange, zoomRo
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => loadImageUrl(String(reader.result || ''), true);
-    reader.onerror = () => toast('无法读取图片，请换一张重试', true);
+    reader.onerror = () => toast(t('web.avatars.err_read_image'), true);
     reader.readAsDataURL(file);
   });
 
@@ -143,15 +144,15 @@ function bindProfileSubmit({ modal, content, form, identity, cropState, drawPrev
     if (ui.userProfileSaving) return;
     const displayName = String(form.elements.displayName?.value || '').trim();
     if (displayName.length < 1 || displayName.length > 24) {
-      toast('名字需要 1–24 个字', true);
+      toast(t('web.profile.err_name_length'), true);
       return;
     }
     const saveBtn = $('#profile-editor-save', content);
     ui.userProfileSaving = true;
-    if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = '保存中…'; }
+    if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = t('common.saving'); }
     try {
       const signedIn = Boolean(window.SummonHub?.state?.authenticated);
-      if (displayName !== identity.name) {
+      if (!identity.hasCustomName || displayName !== identity.name) {
         if (signedIn) await window.SummonHub.updateProfile(displayName);
         else state.userProfile = await api('/api/user-profile', 'PUT', { displayName });
       }
@@ -178,12 +179,12 @@ function bindProfileSubmit({ modal, content, form, identity, cropState, drawPrev
       await closeModal(modal);
       render();
       refreshOpenSettingsBody();
-      toast(signedIn ? '资料已保存并同步到云端' : '资料已保存');
+      toast(signedIn ? t('web.profile.saved_cloud') : t('web.profile.saved_local'));
     } catch (error) {
-      toast(userProfileErrorMessage(error, '保存资料失败，请稍后重试'), true);
+      toast(userProfileErrorMessage(error, t('web.profile.err_save_failed')), true);
     } finally {
       ui.userProfileSaving = false;
-      if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = '保存资料'; }
+      if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = t('web.profile.save_button'); }
     }
   };
 }

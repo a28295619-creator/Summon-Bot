@@ -42,8 +42,16 @@ data class SummonUpdateState(
     val progress: Int = 0,
     val latest: SummonClientRelease? = null,
     val downloaded: File? = null,
-    val error: String? = null,
-)
+    val errorKey: String? = null,
+    val errorDetail: String? = null,
+) {
+    val error: String? get() = errorKey?.let { key ->
+        val headline = tr(key)
+        errorDetail?.takeIf { it.isNotBlank() }?.let { "$headline\n$it" } ?: headline
+    }
+}
+
+private class UpdateFailure(val key: String) : Exception()
 
 class SummonAppUpdater(private val app: Context, private val scope: CoroutineScope) {
     var state by mutableStateOf(SummonUpdateState())
@@ -63,14 +71,15 @@ class SummonAppUpdater(private val app: Context, private val scope: CoroutineSco
         val client = if (local) localHttp else http
         return client.newCall(Request.Builder().url(endpoint.toString()).header("Cache-Control", "no-cache").build()).execute().use { response ->
             if (response.code == 404) return null
-            if (!response.isSuccessful) error("暂时无法检查更新，请稍后重试。")
-            val value = JSONObject(response.body?.string() ?: error("无法读取版本信息。"))
-            require(value.getString("platform") == "android" && value.getString("arch") == "universal") { "版本信息无效。" }
+            if (!response.isSuccessful) throw UpdateFailure("mobile.update.check_failed")
+            val value = JSONObject(response.body?.string() ?: throw UpdateFailure("android.update.error_manifest"))
+            if (value.getString("platform") != "android" || value.getString("arch") != "universal") throw UpdateFailure("android.update.error_invalid_manifest")
             val version = value.getString("version")
             val path = value.getString("downloadUrl")
             val url = endpoint.resolve(path)
-            require(if (local) url.scheme == endpoint.scheme && url.authority == endpoint.authority && url.path.startsWith("/api/releases/android/universal/")
-                else url.toString().startsWith("${githubBase}download/client-v$version/")) { "下载地址无效。" }
+            val valid = if (local) url.scheme == endpoint.scheme && url.authority == endpoint.authority && url.path.startsWith("/api/releases/android/universal/")
+                else url.toString().startsWith("${githubBase}download/client-v$version/")
+            if (!valid) throw UpdateFailure("android.update.error_invalid_url")
             val files = value.getJSONArray("files")
             var size = 0L
             for (index in 0 until files.length()) if (files.getJSONObject(index).getString("url") == path) size = files.getJSONObject(index).getLong("size")
@@ -100,7 +109,7 @@ class SummonAppUpdater(private val app: Context, private val scope: CoroutineSco
 
     fun check(manual: Boolean = false) {
         if (state.checking || state.downloading || (!manual && lastCheck > 0L && System.currentTimeMillis() - lastCheck < 4 * 60 * 60 * 1000L)) return
-        state = state.copy(checking = true, error = if (manual) null else state.error)
+        state = state.copy(checking = true, errorKey = if (manual) null else state.errorKey, errorDetail = if (manual) null else state.errorDetail)
         scope.launch {
             try {
                 val latest = withContext(Dispatchers.IO) {
@@ -117,7 +126,7 @@ class SummonAppUpdater(private val app: Context, private val scope: CoroutineSco
                 lastCheck = System.currentTimeMillis()
                 val available = latest?.takeIf { isNewer(it) }
                 val cached = available?.let { release -> apkFile(release).takeIf { it.isFile && it.length() == release.size } }
-                state = state.copy(checking = false, checked = true, latest = available, downloaded = cached, error = null)
+                state = state.copy(checking = false, checked = true, latest = available, downloaded = cached, errorKey = null, errorDetail = null)
                 if (available == null) {
                     withContext(Dispatchers.IO) { updateDirectory().listFiles()?.forEach { it.delete() } }
                 } else if (cached == null) {
@@ -125,7 +134,7 @@ class SummonAppUpdater(private val app: Context, private val scope: CoroutineSco
                 }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
-                state = state.copy(checking = false, error = if (manual) "暂时无法检查更新，请稍后重试。" else state.error)
+                state = state.copy(checking = false, errorKey = if (manual) "mobile.update.check_failed" else state.errorKey)
             }
         }
     }
@@ -136,7 +145,7 @@ class SummonAppUpdater(private val app: Context, private val scope: CoroutineSco
     fun download() {
         val release = state.latest ?: return
         if (state.downloading) return
-        state = state.copy(downloading = true, progress = 0, error = null)
+        state = state.copy(downloading = true, progress = 0, errorKey = null, errorDetail = null)
         scope.launch {
             try {
                 val file = withContext(Dispatchers.IO) {
@@ -151,7 +160,8 @@ class SummonAppUpdater(private val app: Context, private val scope: CoroutineSco
                 state = state.copy(downloading = false, downloaded = file, progress = 100)
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
-                state = state.copy(downloading = false, error = error.message ?: "下载失败，请重试。")
+                state = state.copy(downloading = false, errorKey = (error as? UpdateFailure)?.key ?: "android.update.error_download_failed",
+                    errorDetail = error.message)
             }
         }
     }
@@ -162,8 +172,8 @@ class SummonAppUpdater(private val app: Context, private val scope: CoroutineSco
         updateDirectory().listFiles()?.filter { it != destination }?.forEach { it.delete() }
         try {
             http.newCall(Request.Builder().url(release.downloadUrl).build()).execute().use { response ->
-                if (!response.isSuccessful) error("下载未完成，请重新检查更新。")
-                val body = response.body ?: error("无法读取更新包。")
+                if (!response.isSuccessful) throw UpdateFailure("android.update.incomplete_check")
+                val body = response.body ?: throw UpdateFailure("android.update.read_failed")
                 body.byteStream().use { input ->
                     partial.outputStream().use { output ->
                         val buffer = ByteArray(64 * 1024)
@@ -179,12 +189,12 @@ class SummonAppUpdater(private val app: Context, private val scope: CoroutineSco
                                 withContext(Dispatchers.Main) { state = state.copy(progress = percent) }
                             }
                         }
-                        if (release.size > 0 && downloaded != release.size) error("下载未完成，请重试。")
+                        if (release.size > 0 && downloaded != release.size) throw UpdateFailure("android.update.error_download_incomplete")
                     }
                 }
             }
             if (destination.exists()) destination.delete()
-            check(partial.renameTo(destination)) { "无法保存更新包，请重试。" }
+            if (!partial.renameTo(destination)) throw UpdateFailure("android.update.error_save_apk")
             return destination
         } finally { partial.delete() }
     }
@@ -201,7 +211,7 @@ class SummonAppUpdater(private val app: Context, private val scope: CoroutineSco
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
             context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
-        } catch (_: Exception) { state = state.copy(error = "无法打开安装程序，请稍后重试。") }
+        } catch (_: Exception) { state = state.copy(errorKey = "android.update.error_open_installer", errorDetail = null) }
     }
 
     fun resumeInstall() {
@@ -215,24 +225,24 @@ fun ClientUpdateSettings(updater: SummonAppUpdater) {
     val palette = LocalSummonPalette.current
     val state = updater.state
     Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("客户端更新", style = MaterialTheme.typography.titleMedium)
-        Text("当前版本 ${BuildConfig.VERSION_NAME}", color = palette.textSecondary)
+        Text(tr("mobile.settings.updates_section"), style = MaterialTheme.typography.titleMedium)
+        Text(tr("mobile.settings.current_version", "version" to BuildConfig.VERSION_NAME), color = palette.textSecondary)
         val status = when {
-            state.checking -> "正在检查更新…"
-            state.downloading -> "正在下载 v${state.latest?.version} · ${state.progress}%"
-            state.downloaded != null -> "v${state.latest?.version} 已下载，可直接覆盖安装。"
-            state.latest != null -> "发现新版本 v${state.latest.version}"
-            state.checked -> "已是最新版本。"
-            else -> "检查并下载最新 Android 客户端。"
+            state.checking -> tr("mobile.settings.checking_updates")
+            state.downloading -> tr("android.update.downloading_version", "version" to (state.latest?.version), "percent" to state.progress)
+            state.downloaded != null -> tr("android.update.downloaded_ready", "version" to (state.latest?.version))
+            state.latest != null -> tr("android.update.new_version", "version" to state.latest.version)
+            state.checked -> tr("update.up_to_date")
+            else -> tr("android.update.hint")
         }
         Text(status, style = MaterialTheme.typography.bodySmall, color = if (state.downloaded != null) palette.ok else palette.textSecondary)
         state.error?.let { Text(it, color = palette.warn, style = MaterialTheme.typography.bodySmall) }
         if (state.downloading) LinearProgressIndicator(progress = { state.progress / 100f }, modifier = Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = { updater.check(manual = true) }, enabled = !state.checking && !state.downloading) { Text("检查更新") }
+            TextButton(onClick = { updater.check(manual = true) }, enabled = !state.checking && !state.downloading) { Text(tr("update.check")) }
             if (state.latest != null && !state.downloading) Button(onClick = {
                 if (state.downloaded != null) updater.install(context) else updater.download()
-            }) { Text(if (state.downloaded != null) "安装更新" else "下载更新") }
+            }) { Text(if (state.downloaded != null) tr("update.install") else tr("update.download")) }
         }
     }
 }

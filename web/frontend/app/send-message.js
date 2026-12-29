@@ -2,6 +2,7 @@ import { api, render, scheduleRefresh, toast } from './commands.js';
 import { closeComposerMentionPopover, selectedMentions } from './composer.js';
 import { $ } from './dom.js';
 import { buildHubIdeaVirtual } from './hub-feed.js';
+import { t } from './i18n.js';
 import { extractMentionsFromText, readComposerEditor } from './input-size.js';
 import { submitDraftGroupMessage } from './navigation.js';
 import { queueLocalMessage, sendLocalMessage } from './outbox.js';
@@ -37,7 +38,7 @@ function dismissSubmittedIdea(tweakingIdea) {
   scheduleHubItemExit(`idea:${tweakingIdea.id}`, {
     kind: 'idea',
     item: buildHubIdeaVirtual(tweakingIdea),
-    statusText: '已交由 Summon 微调',
+    statusText: t('web.send.idea_tweaked_status'),
     tone: 'ok',
     holdMs: 950,
   });
@@ -72,12 +73,12 @@ export async function submitRoomMessage(form) {
         scheduleHubItemExit(target.hubKey, {
           kind: 'question',
           item: target.hubItem,
-          statusText: `已回复至「${target.roomName}」`,
+          statusText: t('web.send.replied_to_room', { room: target.roomName }),
           tone: 'ok',
           holdMs: 1200,
         });
       } else {
-        toast(`已回复至「${target.roomName}」`);
+        toast(t('web.send.replied_to_room', { room: target.roomName }));
       }
       scheduleRefresh(180);
     } finally {
@@ -101,7 +102,7 @@ export async function submitRoomMessage(form) {
       ? canvasDesign.leadId
       : resolveCanvasDesignLeadId(room);
     if (!leadId) {
-      toast('当前群未找到 Summon 群主，已取消发送以避免误广播', true);
+      toast(t('web.send.err_no_room_lead'), true);
       return;
     }
     mentions = [leadId];
@@ -115,7 +116,7 @@ export async function submitRoomMessage(form) {
   } else if (canvasPrefill) {
     const targetId = canvasPrefill.targetBotId;
     if (!targetId || !(room.members || []).includes(targetId)) {
-      toast('原定向目标已不在当前群聊中，已取消发送', true);
+      toast(t('web.send.err_target_left_room'), true);
       return;
     }
     mentions = [targetId];

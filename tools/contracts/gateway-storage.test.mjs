@@ -175,7 +175,7 @@ test('sparse state retains defaults without optional subsystems or stale task de
     engines: { list: () => [{ id: 'e' }] }, onboardingState: () => ({}), readUiPreferences: () => ({}),
   }, {
     room: { rooms: () => [{ id: 'empty' }, { id: 'r' }] },
-    models: { catalog: () => ({}), summary: () => ({}) },
+    models: { catalog: () => ({}), summary: () => ({}), engineStaminaFields: () => ({ stamina: null }) },
   });
   const state = await request('GET', 'state');
   assert.deepEqual(state.fieldSummary, { active_tensions: 0, open_ideas: 0, active_mandates: 0 });
@@ -187,6 +187,7 @@ test('sparse state retains defaults without optional subsystems or stale task de
 
 test('state shares the active-session snapshot, filters archived work and emits lean tasks with names', async () => {
   const activeSessions = ['s'], liveConvIds = new Set(['c']), activities = ['running'];
+  const tanks = [{ engineIds: ['one'], status: 'ready' }];
   const bots = [{ id: 'b', name: 'B' }, { id: 'old', archivedAt: true, enabled: false }, { id: 'hidden' }];
   const task = { id: 't', status: 'waiting', waiting_reason: 'question', runtime_status: 'paused', gate: {}, progress: 'half', steps: ['private'] };
   const block = { id: 'blocked', room_id: 'r', status: 'blocked_by_update' };
@@ -209,7 +210,21 @@ test('state shares the active-session snapshot, filters archived work and emits 
     cognitionStore: { listMandates: () => ['m'] }, onboardingState: () => 'done', readUiPreferences: () => ({}),
   }, {
     room: { rooms: () => [{ id: 'r', name: 'Room' }, { id: 'archived', archived_at: true }] },
-    models: { catalog: () => 'cat', summary: (_, engines) => ({ tanks: engines.length }), engineStaminaSummary: (_, __, tanks) => tanks },
+    models: {
+      catalog: () => 'cat',
+      summary: (catalog, engines) => {
+        assert.equal(catalog, 'cat');
+        assert.deepEqual(engines, [{ id: 'one', available: true }]);
+        return { tanks };
+      },
+      engineStaminaFields: (engine, catalog, precomputed) => {
+        assert.equal(catalog, 'cat');
+        assert.equal(precomputed, tanks);
+        return engine.available
+          ? { stamina: { state: 'ready', text: 'ready' }, stamina_ui: { kind: 'ready' } }
+          : { stamina: { state: 'missing', text: 'not_installed' } };
+      },
+    },
     historyEpoch: 7, sync: { respond: (key, value, since, opts) => ({ key, value, since, opts }) },
   });
   const response = await request('GET', 'state', {}, 'sync=1&since=old&taskDeltas=1');
@@ -223,6 +238,9 @@ test('state shares the active-session snapshot, filters archived work and emits 
   assert.deepEqual(value.rooms[0].work_state, { stop_epoch: 3 });
   assert.deepEqual(value.openIdeas, [{ room_id: 'r', source_bot_id: 'b', source_room_name: 'Room', source_bot_name: 'B' }]);
   assert.deepEqual(value.fieldSummary, { active_tensions: 1, open_ideas: 1, active_mandates: 1 });
-  assert.deepEqual(value.engines.map(engine => engine.stamina), [1, 1]);
+  assert.deepEqual(value.engines, [
+    { id: 'one', available: true, stamina: { state: 'ready', text: 'ready' }, stamina_ui: { kind: 'ready' } },
+    { id: 'two', stamina: { state: 'missing', text: 'not_installed' } },
+  ]);
   assert.equal(value.historyEpoch, 7);
 });

@@ -74,7 +74,7 @@ export function createToolExecutor(host) {
       },
     },
     changes: {
-      store, calls, manager, models, authority, deliveries, executions, tasks, emit, lifecycle, messages, attentionSurface,
+      store, dataRoot, calls, manager, models, authority, deliveries, executions, tasks, emit, lifecycle, messages, attentionSurface,
       getRoom, getRuntime, getFiles,
       configureWorkspace: args => projects.configure(args),
       revokeSessions: ref => host.revokeSessions(ref),

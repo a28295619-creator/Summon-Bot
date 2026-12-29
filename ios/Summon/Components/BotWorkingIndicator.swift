@@ -5,12 +5,17 @@ import SwiftUI
 struct BotWorkingIndicator: View {
     let bot: SummonBot?
     var name: String? = nil
-    var status: String = "正在仔细分析"
+    var status: String = ""
     var motion: String? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.summonI18n) private var i18n
     @State private var isVisible = false
+
+    private var resolvedStatus: String {
+        status.isEmpty ? i18n.t("mobile.work.carefully_analyzing") : status
+    }
 
     private var animates: Bool {
         isVisible && scenePhase == .active && !reduceMotion && motion == "work"
@@ -22,7 +27,7 @@ struct BotWorkingIndicator: View {
     }
 
     private var label: String {
-        [displayName, status.isEmpty ? nil : status].compactMap { $0 }.joined(separator: " · ")
+        [displayName, resolvedStatus.isEmpty ? nil : resolvedStatus].compactMap { $0 }.joined(separator: " · ")
     }
 
     var body: some View {
@@ -73,7 +78,7 @@ struct BotWorkingIndicator: View {
         .onAppear { isVisible = true }
         .onDisappear { isVisible = false }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([displayName, status.isEmpty ? nil : status].compactMap { $0 }.joined(separator: "，"))
+        .accessibilityLabel([displayName, resolvedStatus.isEmpty ? nil : resolvedStatus].compactMap { $0 }.joined(separator: ", "))
     }
 
     private var statusText: some View {

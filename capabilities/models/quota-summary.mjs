@@ -221,9 +221,8 @@ export function buildQuotaTanks(catalog, enginesList, { activeEngineIds, canTrac
   return Array.from(tanksByKey.values(), t => tankView(t, labelCounts)).sort(compareTanks);
 }
 
-export function formatEngineStamina(tank) {
-  if (!tank) return { state: 'ready', text: 'ready' };
-  const windows = Array.isArray(tank.usage?.windows) ? tank.usage.windows : [];
+export function engineStaminaFields(tank) {
+  const windows = Array.isArray(tank?.usage?.windows) ? tank.usage.windows.slice(0, 2) : [];
   if (windows.length) {
     const fmtReset = iso => {
       if (!iso) return '';
@@ -234,22 +233,37 @@ export function formatEngineStamina(tank) {
       const h = Math.round(mins / 60);
       return h < 48 ? `${h}h后重置` : `${Math.round(h / 24)}d后重置`;
     };
-    const parts = windows.slice(0, 2).map(w => {
+    const parts = windows.map(w => {
       const pct = Math.round(clampPercent(Number(w.remainingPercent ?? 0)));
       const tag = w.durationMinutes === 300 ? '5h余' : w.durationMinutes === 10080 ? '周余' : w.durationMinutes === 43200 ? '月余' : '余';
       const reset = pct <= 20 ? fmtReset(w.resetsAt) : '';
       return reset ? `${tag} ${pct}%（${reset}）` : `${tag} ${pct}%`;
     });
     const staleMark = tank.stale ? ' · 缓存' : '';
-    return { state: 'ready', text: `ready · ${parts.join(' / ')}${staleMark}`, primaryPercent: tank.primaryPercent };
+    return {
+      stamina: { state: 'ready', text: `ready · ${parts.join(' / ')}${staleMark}`, primaryPercent: tank.primaryPercent },
+      stamina_ui: {
+        kind: 'windows',
+        windows: windows.map(w => ({
+          ...(w.name_ui ? { name_ui: w.name_ui } : {}),
+          durationMinutes: w.durationMinutes ?? null,
+          remainingPercent: clampPercent(Number(w.remainingPercent ?? 0)),
+          resetsAt: w.resetsAt ?? null,
+        })),
+        stale: Boolean(tank.stale),
+      },
+    };
   }
-  if (tank.balanceLabel) {
-    return { state: 'ready', text: `ready · 余额 ${tank.balanceLabel}${tank.stale ? ' · 缓存' : ''}` };
+  if (tank?.balanceLabel) {
+    return {
+      stamina: { state: 'ready', text: `ready · 余额 ${tank.balanceLabel}${tank.stale ? ' · 缓存' : ''}` },
+      stamina_ui: { kind: 'balance', balanceLabel: tank.balanceLabel, stale: Boolean(tank.stale) },
+    };
   }
-  if (tank.status === 'error') {
-    return { state: 'ready', text: 'ready · 额度查询暂不可用' };
+  if (tank?.status === 'error') {
+    return { stamina: { state: 'ready', text: 'ready · 额度查询暂不可用' }, stamina_ui: { kind: 'unavailable' } };
   }
-  return { state: 'ready', text: 'ready' };
+  return { stamina: { state: 'ready', text: 'ready' }, stamina_ui: { kind: 'ready' } };
 }
 
 export function selectPrimaryEngineId(engines, tanks, recentStats, activeEngineIds) {

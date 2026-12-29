@@ -13,6 +13,13 @@ function slimLocalCallArgs(tool, args) {
     if (args[key] !== undefined) slim[key] = args[key];
   }
   if (typeof args.text === 'string' && args.text) slim.text = args.text.slice(0, 500);
+  if (args.ui_pack && typeof args.ui_pack === 'object' && !Array.isArray(args.ui_pack)) {
+    slim.ui_pack = {
+      ...(typeof args.ui_pack.locale === 'string' ? { locale: args.ui_pack.locale.slice(0, 64) } : {}),
+      ...(typeof args.ui_pack.fileId === 'string' ? { fileId: args.ui_pack.fileId.slice(0, 160) } : {}),
+      ...(Number.isSafeInteger(args.ui_pack.revision) ? { revision: args.ui_pack.revision } : {}),
+    };
+  }
   if (typeof args.work_summary === 'string' && args.work_summary) slim.work_summary = args.work_summary.slice(0, 300);
   if (typeof args.input === 'string' && args.input) {
     slim.input = args.input.slice(0, 1500);
@@ -31,6 +38,8 @@ function slimLocalCallResult(tool, id, result) {
   if (!result || typeof result !== 'object') return { call_id_ref: id };
   return {
     call_id_ref: id,
+    ...(tool === 'send' && result.sent !== false && result.message?.id === id &&
+        result.message.attachments?.some(item => item.ui_pack?.version) ? { ui_pack_delivered: true } : {}),
     ...(result.id ? { id: result.id } : {}),
     ...(result.sent !== undefined ? { sent: result.sent } : {}),
     ...(result.executed !== undefined ? { executed: result.executed } : {}),
@@ -334,10 +343,18 @@ function trackRoomActivity(engine, job, name, id, result) {
 function modelObservation(id, name, result, model) {
   let modelResult = result;
   if (name === 'send' && result?.message?.id) {
+    const uiPackAtt = Array.isArray(result.message.attachments)
+      ? result.message.attachments.find(att => att?.ui_pack)
+      : null;
     modelResult = {
       sent: true,
       message_id: result.message.id,
       sequence: result.message.sequence,
+      ...(uiPackAtt ? {
+        ui_pack: uiPackAtt.ui_pack,
+        file_id: uiPackAtt.id,
+        revision: uiPackAtt.revision,
+      } : {}),
       ...(result.prompt_id ? { prompt_id: result.prompt_id } : {}),
       ...(result.deduplicated ? { deduplicated: true, note: result.note } : {}),
       ...(result.handoff_warning ? { handoff_warning: result.handoff_warning } : {}),
@@ -558,13 +575,15 @@ export async function invokeTool(engine, job, name, modelCallId, args, signal, m
     if (local) return local;
     const dedupRead = checkDuplicateRead(engine, job, args, model, context, persisted);
     if (dedupRead) return dedupRead;
+    const hasUiPack = name === 'send' && Boolean(args?.ui_pack !== undefined || args?.message?.ui_pack !== undefined);
     const result = engine.clean(await engine.platform.invoke(name, args, {
       ...context,
       call_id: id,
       signal: job.signal,
       ...(name === 'inspect_visual' ? { liveModel: model } : {}),
       ...(name === 'send' ? { replyCitations: job.replyCitations } : {}),
-      ...((name === 'web_search' || name === 'find' || name === 'inspect_visual') && job.binding?.model ? { boundModel: job.binding.model } : {}),
+      ...(hasUiPack ? { workKind: job.conversation?.work_kind || null } : {}),
+      ...((name === 'web_search' || name === 'find' || name === 'inspect_visual' || hasUiPack) && job.binding?.model ? { boundModel: job.binding.model } : {}),
     }));
     if (name === 'web_search' && Array.isArray(result?.structured_citations) && result.structured_citations.length) {
       job.replyCitations = [...(job.replyCitations || []), ...result.structured_citations];

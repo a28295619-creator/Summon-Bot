@@ -43,6 +43,7 @@ function silPoints(sil, scale, out = []) {
 }
 
 function buildBodyPath2D(pts, tension = 1 / 6) {
+  if (typeof Path2D !== 'function') return null;
   const n = pts.length;
   const path = new Path2D();
   if (n < 3) return path;

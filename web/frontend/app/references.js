@@ -2,6 +2,7 @@ import { addDraftReference } from './attachments.js';
 import { readList } from './client.js';
 import { act, api, openModal, render } from './commands.js';
 import { $, esc, statusPill } from './dom.js';
+import { t } from './i18n.js';
 import { nameOf } from './identity.js';
 import { renderReference } from './message-parts.js';
 import { field, selectField } from './modals.js';
@@ -17,17 +18,17 @@ export async function addReference() {
   ]);
   if (workspaces.length) state.workspaces = workspaces;
   if (ui.roomId !== room.id) return;
-  const options = [{ value:'',label:'选择平台资料' }, ...items.map(item => ({ value:item.id, label:item.name || item.path }))];
-  const wsOptions = [{ value:'', label:'选择授权工作区（活文件引用）' }];
+  const options = [{ value:'',label:t('web.refs.select_platform_doc') }, ...items.map(item => ({ value:item.id, label:item.name || item.path }))];
+  const wsOptions = [{ value:'', label:t('web.refs.select_workspace') }];
   const seenWsIds = new Set();
   if (room.room_workspace?.id) {
     seenWsIds.add(room.room_workspace.id);
-    wsOptions.push({ value: room.room_workspace.id, label: `[群默认工作区] ${room.room_workspace.name} (${room.room_workspace.path})` });
+    wsOptions.push({ value: room.room_workspace.id, label: t('web.refs.ws_room_default_option', { name: room.room_workspace.name, path: room.room_workspace.path }) });
   }
   for (const att of (room.attached_workspaces || [])) {
     if (!att?.id || seenWsIds.has(att.id)) continue;
     seenWsIds.add(att.id);
-    wsOptions.push({ value: att.id, label: `[附属工作区] ${att.name} (${att.path})` });
+    wsOptions.push({ value: att.id, label: t('web.refs.ws_attached_option', { name: att.name, path: att.path }) });
   }
   for (const ws of workspaces) {
     if (!ws?.id || seenWsIds.has(ws.id)) continue;
@@ -35,19 +36,19 @@ export async function addReference() {
     wsOptions.push({ value: ws.id, label: `${ws.name} (${ws.path})` });
   }
   const defaultWs = room.room_workspace?.id || room.attached_workspaces?.[0]?.id || workspaces[0]?.id || '';
-  openModal('添加资料或工作区文件引用','',
-    selectField('平台资料','file',options,'') +
-    field('或填写平台文件 ID','file_id','',{ placeholder:'可引用的平台文件 ID' }) +
+  openModal(t('web.refs.add_modal_title'),'',
+    selectField(t('web.refs.platform_doc'),'file',options,'') +
+    field(t('web.refs.or_file_id'),'file_id','',{ placeholder:t('web.refs.file_id_placeholder') }) +
     '<hr style="border:none;border-top:1px solid var(--line);margin:12px 0">' +
-    selectField('工作区活文件 · 目录','workspace_id',wsOptions,defaultWs) +
+    selectField(t('web.refs.ws_live_dir'),'workspace_id',wsOptions,defaultWs) +
     '<div class="ws-browser" data-ws-browser>' +
       '<div class="ws-browser-bar">' +
-        '<span class="ws-browser-crumb" data-ws-crumb>目录：/</span>' +
-        '<button type="button" class="secondary-button ws-browser-up" data-ws-up disabled>上级目录</button>' +
+        `<span class="ws-browser-crumb" data-ws-crumb>${esc(t('web.refs.dir_crumb', { path: '/' }))}</span>` +
+        `<button type="button" class="secondary-button ws-browser-up" data-ws-up disabled>${esc(t('web.refs.parent_dir'))}</button>` +
       '</div>' +
-      '<div class="ws-browser-list" data-ws-list role="listbox" aria-label="工作区文件列表"><div class="ws-browser-empty">选择工作区后浏览文件</div></div>' +
+      `<div class="ws-browser-list" data-ws-list role="listbox" aria-label="${esc(t('web.refs.ws_list_a11y'))}"><div class="ws-browser-empty">${esc(t('web.refs.pick_ws_to_browse'))}</div></div>` +
     '</div>' +
-    field('工作区相对路径','workspace_path','',{ placeholder:'例如 docs/readme.md 或 dist/output.html' }),
+    field(t('web.refs.ws_rel_path'),'workspace_path','',{ placeholder:t('web.refs.ws_rel_path_placeholder') }),
     data => {
       const wsId = data.get('workspace_id')?.trim();
       const wsPath = data.get('workspace_path')?.trim().replace(/\\/g, '/').replace(/^\/+/, '');
@@ -57,15 +58,15 @@ export async function addReference() {
       }
       const id = data.get('file_id').trim() || data.get('file');
       if (id) addDraftReference(room.id,{ kind:'file',id });
-      else throw new Error('请选择平台资料、填写文件 ID，或选择工作区与相对路径。');
-    },'加入消息');
+      else throw new Error(t('web.refs.err_missing_selection'));
+    },t('web.refs.add_to_message'));
 
   setupWorkspaceBrowser(defaultWs);
 }
 
 function renderWorkspaceEntries(listEl, pathInput, loadedEntries, nextCursor) {
   if (!loadedEntries.length) {
-    listEl.innerHTML = '<div class="ws-browser-empty">此目录暂无可读文件</div>';
+    listEl.innerHTML = `<div class="ws-browser-empty">${esc(t('web.refs.dir_empty'))}</div>`;
     return;
   }
   const sorted = [...loadedEntries].sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === 'directory' ? -1 : 1));
@@ -75,7 +76,7 @@ function renderWorkspaceEntries(listEl, pathInput, loadedEntries, nextCursor) {
     return `<button type="button" class="ws-browser-item${selected ? ' selected' : ''}" role="option" aria-selected="${selected ? 'true' : 'false'}" data-ws-entry-kind="${isDir ? 'directory' : 'file'}" data-ws-entry-path="${esc(entry.path)}">${isDir ? '📁' : '📄'} <span>${esc(entry.name)}${isDir ? '/' : ''}</span></button>`;
   }).join('');
   const moreHtml = nextCursor
-    ? '<button type="button" class="secondary-button ws-browser-more" data-ws-more>加载更多</button>'
+    ? `<button type="button" class="secondary-button ws-browser-more" data-ws-more>${esc(t('common.load_more'))}</button>`
     : '';
   listEl.innerHTML = itemsHtml + moreHtml;
 }
@@ -136,18 +137,18 @@ function setupWorkspaceBrowser(defaultWs) {
       nextCursor = null;
     }
     if (!wsId) {
-      crumbEl.textContent = '目录：/';
+      crumbEl.textContent = t('web.refs.dir_crumb', { path: '/' });
       upBtn.disabled = true;
-      listEl.innerHTML = '<div class="ws-browser-empty">选择工作区后浏览文件</div>';
+      listEl.innerHTML = `<div class="ws-browser-empty">${esc(t('web.refs.pick_ws_to_browse'))}</div>`;
       return;
     }
-    crumbEl.textContent = currentDir === '.' ? '目录：/' : `目录：/${currentDir}`;
+    crumbEl.textContent = t('web.refs.dir_crumb', { path: currentDir === '.' ? '/' : `/${currentDir}` });
     upBtn.disabled = currentDir === '.';
     if (!append) {
-      listEl.innerHTML = '<div class="ws-browser-empty">加载中…</div>';
+      listEl.innerHTML = `<div class="ws-browser-empty">${esc(t('common.loading'))}</div>`;
     } else {
       const moreBtn = $('[data-ws-more]', listEl);
-      if (moreBtn) { moreBtn.disabled = true; moreBtn.textContent = '加载中…'; }
+      if (moreBtn) { moreBtn.disabled = true; moreBtn.textContent = t('common.loading'); }
     }
     try {
       const query = '?directory=' + encodeURIComponent(currentDir) + (cursor ? '&cursor=' + encodeURIComponent(cursor) : '');
@@ -166,7 +167,7 @@ function setupWorkspaceBrowser(defaultWs) {
     } catch (error) {
       if (seq !== browseSeq || !form.isConnected) return;
       if (append) renderWorkspaceEntries(listEl, pathInput, loadedEntries, nextCursor);
-      else listEl.innerHTML = `<div class="ws-browser-empty">${esc(error.message || '无法读取工作区目录')}</div>`;
+      else listEl.innerHTML = `<div class="ws-browser-empty">${esc(error.message || t('web.refs.err_read_ws_dir'))}</div>`;
     }
   }
 
@@ -186,16 +187,16 @@ function showCallDetails(value) {
     ? value.result.output
     : (value.result?.output?.text || value.result?.output?.message || '');
   const summaryRows = [
-    `<dt>工具</dt><dd>${esc(value.tool || '—')}</dd>`,
-    `<dt>状态</dt><dd>${statusPill(status)}</dd>`,
-    httpStatus !== null ? `<dt>HTTP 状态</dt><dd>${esc(String(httpStatus))}</dd>` : '',
-    exitCode !== null ? `<dt>退出码</dt><dd>${esc(String(exitCode))}</dd>` : '',
-    value.submitted_by?.id ? `<dt>发起者</dt><dd>${esc(nameOf(value.submitted_by.id))}</dd>` : '',
-    value.target?.kind && value.target?.id ? `<dt>目标</dt><dd>${renderReference(value.target)}</dd>` : '',
-    errText || errCode ? `<dt>错误信息</dt><dd class="execution-error">${esc([errCode, errText].filter(Boolean).join(' · '))}</dd>` : '',
-    outText ? `<dt>结果摘要</dt><dd><pre class="execution-output">${esc(outText.slice(0, 2000))}</pre></dd>` : '',
+    `<dt>${esc(t('web.refs.call_tool'))}</dt><dd>${esc(value.tool || '—')}</dd>`,
+    `<dt>${esc(t('web.refs.call_status'))}</dt><dd>${statusPill(status)}</dd>`,
+    httpStatus !== null ? `<dt>${esc(t('web.refs.call_http_status'))}</dt><dd>${esc(String(httpStatus))}</dd>` : '',
+    exitCode !== null ? `<dt>${esc(t('web.refs.call_exit_code'))}</dt><dd>${esc(String(exitCode))}</dd>` : '',
+    value.submitted_by?.id ? `<dt>${esc(t('web.refs.call_initiator'))}</dt><dd>${esc(nameOf(value.submitted_by.id))}</dd>` : '',
+    value.target?.kind && value.target?.id ? `<dt>${esc(t('web.refs.call_target'))}</dt><dd>${renderReference(value.target)}</dd>` : '',
+    errText || errCode ? `<dt>${esc(t('web.refs.call_error'))}</dt><dd class="execution-error">${esc([errCode, errText].filter(Boolean).join(' · '))}</dd>` : '',
+    outText ? `<dt>${esc(t('web.refs.call_summary'))}</dt><dd><pre class="execution-output">${esc(outText.slice(0, 2000))}</pre></dd>` : '',
   ].filter(Boolean).join('');
-  return openModal('调用详情', value.tool || '', `<div class="execution-facts"><dl>${summaryRows}</dl></div><details style="margin-top:12px"><summary>查看原始数据</summary><pre class="execution-output">${esc(JSON.stringify(value, null, 2))}</pre></details>`);
+  return openModal(t('web.refs.call_modal_title'), value.tool || '', `<div class="execution-facts"><dl>${summaryRows}</dl></div><details style="margin-top:12px"><summary>${esc(t('web.refs.view_raw_json'))}</summary><pre class="execution-output">${esc(JSON.stringify(value, null, 2))}</pre></details>`);
 }
 
 export async function openReference(ref) {
@@ -209,8 +210,12 @@ export async function openReference(ref) {
     try {
       const check = await fetch(downloadUrl, { method: 'HEAD' });
       if (!check.ok) {
-        const msg = check.status === 404 ? '工作区文件已移动、重命名或被删除（404）。' : check.status === 403 ? '该工作区目录权限已撤销或无权读取（403）。' : `无法读取工作区文件（HTTP ${check.status}）。`;
-        return openModal('工作区文件不可用', ws?.name || ref.workspace_id, `<p>${esc(msg)}</p><p><small>${esc(ref.path)}</small></p>`);
+        const msg = check.status === 404
+          ? t('web.refs.err_ws_file_404')
+          : check.status === 403
+            ? t('web.refs.err_ws_file_403')
+            : t('web.refs.err_ws_file_http', { status: check.status });
+        return openModal(t('web.refs.ws_file_unavailable_title'), ws?.name || ref.workspace_id, `<p>${esc(msg)}</p><p><small>${esc(ref.path)}</small></p>`);
       }
       contentLength = Number(check.headers.get('content-length') || 0);
     } catch { /* fall through to modal with links */ }
@@ -226,12 +231,12 @@ export async function openReference(ref) {
         if (res.ok) previewHtml = `<pre class="execution-output ws-preview-text">${esc(await res.text())}</pre>`;
       } catch {}
     }
-    return openModal('工作区活文件', ws?.name || ref.workspace_id,
+    return openModal(t('web.refs.ws_live_file_title'), ws?.name || ref.workspace_id,
       `<p><strong>${esc(fileName)}</strong></p><p><small>${esc(ref.path)}</small></p>` +
       previewHtml +
       `<div style="display:flex;gap:10px;margin-top:14px">
-         <a class="primary-button" href="${esc(previewUrl)}" target="_blank" rel="noopener noreferrer">新标签页预览</a>
-         <a class="secondary-button" href="${esc(downloadUrl)}" download="${esc(fileName)}">流式下载</a>
+         <a class="primary-button" href="${esc(previewUrl)}" target="_blank" rel="noopener noreferrer">${esc(t('web.refs.open_new_tab_preview'))}</a>
+         <a class="secondary-button" href="${esc(downloadUrl)}" download="${esc(fileName)}">${esc(t('web.refs.stream_download'))}</a>
        </div>`);
   }
   if (ref.kind === 'file') {
@@ -261,7 +266,7 @@ export async function openReference(ref) {
     return showCallDetails(value);
   }
   else value = (await api('/api/platform/read','POST',{ arguments:{ ref } })).result;
-  openModal(refType[ref.kind] || '引用','',`<pre class="execution-output">${esc(value.content ?? JSON.stringify(value,null,2))}</pre>`);
+  openModal(refType[ref.kind] || t('web.refs.reference_fallback'),'',`<pre class="execution-output">${esc(value.content ?? JSON.stringify(value,null,2))}</pre>`);
 }
 
 export function configurePin(ref, remove) {
@@ -274,7 +279,7 @@ export function restoreMessageDraft(entry) {
   const { roomId,clientId,payload,message } = entry;
   if (ui.drafts[composerKey(roomId)] || attachmentDrafts(roomId).length || ui.draftReferences[composerKey(roomId)]?.length
     || ui.draftTargets[composerKey(roomId)]?.length || ui.draftReplies[composerKey(roomId)])
-    throw new Error('请先保存或清空输入框里的草稿，再恢复这条消息。');
+    throw new Error(t('web.refs.err_clear_draft_before_restore'));
   ui.drafts[composerKey(roomId)] = payload.text;
   ui.draftTargets[composerKey(roomId)] = payload.mentions || [];
   ui.draftReferences[composerKey(roomId)] = payload.references || [];
@@ -282,7 +287,7 @@ export function restoreMessageDraft(entry) {
     key:newClientId(),status:'ready',name:attachment.name,size:attachment.size,attachment,
   }));
   if (payload.reply_to?.id) ui.draftReplies[composerKey(roomId)] = ui.messages.find(item => item.id === payload.reply_to.id) ??
-    { id:payload.reply_to.id,roomId,content:'原消息' };
+    { id:payload.reply_to.id,roomId,content:t('web.refs.original_message') };
   delete ui.localMessages[composerKey(roomId)][clientId];
   render();
   $('#message-input')?.focus();

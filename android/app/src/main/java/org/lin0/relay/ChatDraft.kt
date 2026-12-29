@@ -177,7 +177,7 @@ internal fun ChatRoomContext.MentionOptions(editor: MentionEditor) {
                         val roleTag = bot.roleId?.takeIf { it.isNotBlank() && it != "custom" }
                         if (roleTag != null) {
                             Text(
-                                if (roleTag == "eggbot") "群助手" else roleTag,
+                                if (roleTag == "eggbot") tr("room.assistant") else roleTag,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = palette.textSecondary,
                                 maxLines = 1,
@@ -203,7 +203,7 @@ internal fun ChatRoomContext.rememberPickers(): AttachmentPickers {
             try {
                 for (uri in uris) {
                     val current = store.draftAttachments[roomID].orEmpty()
-                    if (current.size >= 8) { ui.localError = "每条消息最多添加 8 个附件。"; break }
+                    if (current.size >= 8) { ui.localError = tr("mobile.error.too_many_attachments"); break }
                     val file = store.stageAttachment(uri)
                     if (settings.baseURL != store.settings.baseURL || settings.activeNodeID != store.activeNodeID) {
                         store.discardStagedAttachment(file)
@@ -226,11 +226,11 @@ internal fun ChatRoomContext.rememberPickers(): AttachmentPickers {
         runCatching { galleryPhotos.launch("image/*") }
             .onFailure {
                 runCatching { files.launch(arrayOf("image/*")) }
-                    .onFailure { err -> ui.localError = err.localizedMessage ?: "无法打开相册" }
+                    .onFailure { err -> ui.localError = err.localizedMessage ?: tr("android.chat.open_gallery") }
             }
     }
     return AttachmentPickers(::launchImagePicker) {
         runCatching { files.launch(arrayOf("*/*")) }
-            .onFailure { err -> ui.localError = err.localizedMessage ?: "无法打开文件选择器" }
+            .onFailure { err -> ui.localError = err.localizedMessage ?: tr("android.chat.open_files") }
     }
 }

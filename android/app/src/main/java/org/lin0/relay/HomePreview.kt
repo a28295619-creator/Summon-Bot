@@ -117,7 +117,7 @@ internal fun ConversationPreviewActionDialog(
                             if (onPromote != null) {
                                 PreviewMenuItem(
                                     icon = Icons.Filled.Star,
-                                    label = "升级为正式群聊",
+                                    label = tr("room.promote"),
                                     tint = if (entry.room.attention?.promoteSuggested == true) palette.ok else MaterialTheme.colorScheme.onSurface,
                                     onClick = onPromote,
                                 )
@@ -125,27 +125,27 @@ internal fun ConversationPreviewActionDialog(
                             if (onShelve != null) {
                                 PreviewMenuItem(
                                     icon = Icons.Filled.Archive,
-                                    label = "收下并收纳进群助手",
+                                    label = tr("mobile.home.menu_accept_shelve"),
                                     onClick = onShelve,
                                 )
                             }
                             PreviewMenuItem(
                                 icon = Icons.Filled.Info,
-                                label = "主题详情",
+                                label = tr("mobile.home.menu_topic_details"),
                                 onClick = onOpenDetails,
                             )
                             if (onArchive != null) {
                                 HorizontalDivider(color = palette.hairline, modifier = Modifier.padding(vertical = 4.dp))
                                 PreviewMenuItem(
                                     icon = Icons.Filled.Archive,
-                                    label = "停用并封存",
+                                    label = tr("protect.room.archive.trigger"),
                                     onClick = onArchive,
                                 )
                             }
                         } else {
                             PreviewMenuItem(
                                 icon = Icons.Filled.PushPin,
-                                label = if (pinned) "取消置顶" else "置顶",
+                                label = if (pinned) tr("room.unpin") else tr("room.pinned"),
                                 onClick = onTogglePin,
                             )
                             FolderDestination(entry, org, currentFolderId, moveExpanded, onMoveToFolder, onCreateFolderForEntry)
@@ -221,7 +221,7 @@ private fun ColumnScope.FolderDestination(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Icon(Icons.Filled.Folder, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(19.dp))
-        Text("移动到", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        Text(tr("room.move_to"), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         Icon(
             Icons.Filled.ExpandMore,
             null,
@@ -231,7 +231,7 @@ private fun ColumnScope.FolderDestination(
     }
     AnimatedVisibility(visible = moveExpanded) {
         Column(Modifier.fillMaxWidth().background(palette.surface.copy(alpha = 0.55f))) {
-            FolderOptionRow("群聊", selected = currentFolderId == null) { onMoveToFolder(null) }
+            FolderOptionRow(tr("room.groups"), selected = currentFolderId == null) { onMoveToFolder(null) }
             org.folders.forEach { folder ->
                 FolderOptionRow(folder.name, selected = currentFolderId == folder.id) { onMoveToFolder(folder.id) }
             }
@@ -242,7 +242,7 @@ private fun ColumnScope.FolderDestination(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Icon(Icons.Filled.CreateNewFolder, null, tint = palette.ok, modifier = Modifier.size(17.dp))
-                Text("新建分组", style = MaterialTheme.typography.bodyMedium, color = palette.ok)
+                Text(tr("room.new_folder"), style = MaterialTheme.typography.bodyMedium, color = palette.ok)
             }
         }
     }
@@ -253,7 +253,7 @@ private fun MoreEntryActions(onOpenDetails: () -> Unit, onShelve: (() -> Unit)?,
     val palette = LocalSummonPalette.current
     PreviewMenuItem(
         icon = Icons.Filled.Info,
-        label = "群聊详情",
+        label = tr("mobile.home.menu_group_details"),
         onClick = onOpenDetails,
     )
     if (onShelve != null || onArchive != null) {
@@ -262,21 +262,21 @@ private fun MoreEntryActions(onOpenDetails: () -> Unit, onShelve: (() -> Unit)?,
     if (onShelve != null) {
         PreviewMenuItem(
             icon = Icons.Filled.Archive,
-            label = "收纳进群助手",
+            label = tr("room.shelve"),
             onClick = onShelve,
         )
     }
     if (onArchive != null) {
         PreviewMenuItem(
             icon = Icons.Filled.Archive,
-            label = "停用并封存",
+            label = tr("protect.room.archive.trigger"),
             onClick = onArchive,
         )
     }
     HorizontalDivider(color = palette.hairline, modifier = Modifier.padding(vertical = 4.dp))
     PreviewMenuItem(
         icon = Icons.Filled.VisibilityOff,
-        label = "隐藏",
+        label = tr("mobile.home.hide"),
         tint = Color(0xFFE53935),
         onClick = onHide,
     )

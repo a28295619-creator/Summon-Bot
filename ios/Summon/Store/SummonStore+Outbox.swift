@@ -46,7 +46,7 @@ extension SummonStore {
                 leadID = liveRoom.flatMap { resolveCanvasDesignLeadID(for: $0) }
             }
             guard let leadID else {
-                errorMessage = "当前群未找到 Summon 群主，已取消发送以避免误广播。"
+                errorMessage = SummonI18n.active.t("mobile.error.outbox_no_lead")
                 return
             }
             resolvedMentions = [leadID]
@@ -58,7 +58,7 @@ extension SummonStore {
             isCanvasDesign = true
         } else if let prefillMode {
             guard room(id: roomID)?.members.contains(prefillMode.targetBotID) == true else {
-                errorMessage = "原定向目标已不在当前群聊中，已取消发送。"
+                errorMessage = SummonI18n.active.t("mobile.error.outbox_target_left")
                 return
             }
             resolvedMentions = [prefillMode.targetBotID]
@@ -114,7 +114,7 @@ extension SummonStore {
         )
         let canSend = owner == activeNodeID && protocolReady && !sendingRoomIDs.contains(roomID)
         let item = SummonPendingMessage(clientID: id, message: outgoing, status: canSend ? "queued" : "failed",
-                                        error: canSend ? nil : "回执待发送，可重试。")
+                                        error: nil)
         guard queuePromptReply(item, owner: owner) else { return }
         await deliver(id, queryFirst: false)
         confirmPromptResponse(messageID: message.id, roomID: roomID)

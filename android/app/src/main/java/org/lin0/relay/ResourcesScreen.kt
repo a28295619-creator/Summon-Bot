@@ -68,7 +68,7 @@ private class ResourceBrowser(
 }
 
 internal fun executionTitle(store: SummonStore, value: SummonJson): String {
-    val title = if (value["kind"].string == "conversation") "内部对话" else value["engine"].string ?: "执行会话"
+    val title = if (value["kind"].string == "conversation") tr("mobile.work.internal_chat") else value["engine"].string ?: tr("mobile.work.session_fallback")
     return title + (value["bot_id"].string?.let { " · " + store.name(it) } ?: "")
 }
 
@@ -97,14 +97,14 @@ fun ResourcesScreen(
 
             SummonDetailsPage(section.title, onBack, embedded = embedded) {
                 Row {
-                    TextButton(enabled = !loading && store.protocolReady, onClick = { scope.launch { reload() } }) { Text("刷新") }
+                    TextButton(enabled = !loading && store.protocolReady, onClick = { scope.launch { reload() } }) { Text(tr("common.refresh")) }
                     if (store.protocolReady) when (section) {
-                        ResourceSection.Bots -> TextButton(onClick = { createBot = true }) { Text("创建 Bot") }
-                        ResourceSection.Executions -> if (space == null) TextButton(onClick = { editor = EditorRoute("execution") }) { Text("打开执行会话") }
-                        ResourceSection.Files -> TextButton(onClick = { editor = EditorRoute("file") }) { Text("新增资料") }
-                        ResourceSection.Wakeups -> TextButton(onClick = { editor = EditorRoute("wakeup") }) { Text("新增订阅或提醒") }
+                        ResourceSection.Bots -> TextButton(onClick = { createBot = true }) { Text(tr("mobile.bot.create_short")) }
+                        ResourceSection.Executions -> if (space == null) TextButton(onClick = { editor = EditorRoute("execution") }) { Text(tr("mobile.resources.open_exec_session")) }
+                        ResourceSection.Files -> TextButton(onClick = { editor = EditorRoute("file") }) { Text(tr("mobile.resources.add_file")) }
+                        ResourceSection.Wakeups -> TextButton(onClick = { editor = EditorRoute("wakeup") }) { Text(tr("mobile.resources.add_wakeup")) }
                         ResourceSection.Connections -> {
-                            TextButton(onClick = { editor = EditorRoute("directory") }) { Text("登记执行目录") }
+                            TextButton(onClick = { editor = EditorRoute("directory") }) { Text(tr("mobile.resources.register_dir")) }
                         }
                     }
                 }
@@ -112,9 +112,9 @@ fun ResourcesScreen(
                 error?.let { SummonError(it) }
                 if (!store.protocolReady) store.protocolNotice?.let { SummonError(it) }
                 Rows()
-                if (!loading && items.isEmpty() && section in listOf(ResourceSection.Files, ResourceSection.Executions)) Text("暂无记录", color = Color.Gray)
+                if (!loading && items.isEmpty() && section in listOf(ResourceSection.Files, ResourceSection.Executions)) Text(tr("mobile.resources.no_records"), color = Color.Gray)
                 if (section == ResourceSection.Executions && nextCursor != null) {
-                    TextButton(enabled = !loading, onClick = { scope.launch { reload(more = true) } }) { Text("加载更多执行记录") }
+                    TextButton(enabled = !loading, onClick = { scope.launch { reload(more = true) } }) { Text(tr("mobile.panel.load_more_executions")) }
                 }
             }
 
@@ -139,7 +139,7 @@ private fun ResourceBrowser.Rows() {
             ResourceSection.Bots -> store.bots.forEach { bot ->
                 TextButton(onClick = { detail = SummonReference("bot", bot.id) }) {
                     MemberAvatar(bot, 32.dp)
-                    Text(bot.name + if (bot.isPaused) " · 已暂停" else "", Modifier.padding(start = 10.dp))
+                    Text(bot.name + if (bot.isPaused) tr("android.resources.paused") else "", Modifier.padding(start = 10.dp))
                 }
             }
             ResourceSection.Executions -> items.forEach { item ->
@@ -159,8 +159,8 @@ private fun ResourceBrowser.Rows() {
             }
             ResourceSection.Wakeups -> {
                 val extra = items.filter { it["rule"]["kind"].string != "room_base" }
-                WakeupRows(store, "定时提醒与自定义订阅", extra) { editor = EditorRoute("wakeup", it) }
-                Text("各群聊的基础消息关注规则请在对应群聊详情中调整。", color = Color.Gray, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
+                WakeupRows(store, tr("mobile.resources.wakeups_section"), extra) { editor = EditorRoute("wakeup", it) }
+                Text(tr("mobile.resources.wakeups_footer"), color = Color.Gray, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
             }
             ResourceSection.Connections -> Connections()
         }
@@ -170,12 +170,12 @@ private fun ResourceBrowser.Rows() {
 @Composable
 private fun ResourceBrowser.Connections() {
     with(form) {
-        Text("工作引擎", style = MaterialTheme.typography.titleMedium)
+        Text(tr("protect.billing.speed.target_engines"), style = MaterialTheme.typography.titleMedium)
         items.forEach { item ->
             val id = item["id"].string ?: return@forEach
             val enabled = item["enabled"].bool == true
             val available = item["available"].bool == true
-            val statusText = if (available) "已就绪" else if (!enabled) "已停用" else "未检测到 CLI"
+            val statusText = if (available) tr("mobile.models.tool_ready") else if (!enabled) tr("common.disabled") else tr("mobile.models.tool_no_cli")
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
                     Text("${item["name"].string ?: id} · $statusText", style = MaterialTheme.typography.titleSmall)
@@ -190,7 +190,7 @@ private fun ResourceBrowser.Connections() {
                             store.refresh()
                         } catch (failure: Exception) { error = failure.localizedMessage }
                     }
-                }) { Text("自检") }
+                }) { Text(tr("mobile.models.self_check")) }
                 TextButton(enabled = store.protocolReady && !loading, onClick = {
                     scope.launch {
                         try {
@@ -199,10 +199,10 @@ private fun ResourceBrowser.Connections() {
                             reload()
                         } catch (failure: Exception) { error = failure.localizedMessage }
                     }
-                }) { Text(if (enabled) "停用" else "启用") }
+                }) { Text(if (enabled) tr("common.disable") else tr("common.enable")) }
             }
         }
-        Text("执行目录", style = MaterialTheme.typography.titleMedium)
+        Text(tr("mobile.resources.exec_dir_section"), style = MaterialTheme.typography.titleMedium)
         directories.forEach { item ->
             SummonRecordRow(item["name"].stringValue, item["path"].stringValue) {
                 if (store.protocolReady && item["revision"].int != null) editor = EditorRoute("directory", item)
@@ -214,17 +214,17 @@ private fun ResourceBrowser.Connections() {
 @Composable
 private fun WakeupRows(store: SummonStore, title: String, items: List<SummonJson>, onEdit: (SummonJson) -> Unit) {
     Text(title, style = MaterialTheme.typography.titleMedium)
-    if (items.isEmpty()) Text("暂无规则", color = Color.Gray)
+    if (items.isEmpty()) Text(tr("mobile.resources.no_rules"), color = Color.Gray)
     items.forEach { item ->
         val rule = item["rule"]
         val name = when (rule["kind"].string) {
-            "room_base" -> if (rule["mode"].string == "all") "所有消息" else "仅 @ 或回复"
+            "room_base" -> if (rule["mode"].string == "all") tr("mobile.resources.mode_all_messages") else tr("mobile.resources.mode_mentions")
             "time" -> formatSummonDate(rule["at"].string, full = true) +
-                (rule["interval_ms"].int?.let { " · 每 " + (it / 60_000.0) + " 分钟" } ?: "")
+                (rule["interval_ms"].int?.let { " · " + tr("android.resources.interval", "minutes" to (it / 60_000.0)) } ?: "")
             else -> listOfNotNull(rule["type"].string, rule["author"]["id"].string?.let(store::name), rule["room"].string).joinToString(" · ")
         }
         SummonRecordRow(store.name(item["bot_id"].stringValue) + " · " + name,
-            if (item["enabled"].bool == true) "启用" else "已停用") { if (store.protocolReady) onEdit(item) }
+            if (item["enabled"].bool == true) tr("common.enable") else tr("common.disabled")) { if (store.protocolReady) onEdit(item) }
     }
 }
 

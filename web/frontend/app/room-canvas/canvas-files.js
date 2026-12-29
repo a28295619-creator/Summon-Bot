@@ -1,5 +1,6 @@
 import { activeNodeId, protocolVersion, ui, state } from '../state.js';
 import { api } from '../commands.js';
+import { t } from '../i18n.js';
 import { cacheKeyOf } from './canvas-state.js';
 
 export const roomFilesCache = new Map(); // cacheKey -> { items: [], fetchedAt: number }
@@ -14,7 +15,7 @@ export function resolveAllowedWorkspace(room, wsHandle) {
   if (!wsHandle || wsHandle === 'room' || wsHandle === roomWsId) return roomWsId;
   const attached = (room.attached_workspaces || []).find(w => w && (w.id === wsHandle || w.name === wsHandle));
   if (attached) return attached.id;
-  throw new Error(`工作区 ${wsHandle} 不属于当前群聊`);
+  throw new Error(t('web.canvas.err_ws_not_in_room', { ws: wsHandle }));
 }
 
 export async function listAllWorkspaceDir(workspaceId, directory = '.', nodeId = activeNodeId(), maxPages = 200) {
@@ -104,7 +105,7 @@ export async function fetchWorkspaceRaw(workspaceId, relPath, nodeId = activeNod
     ...(signal ? { signal } : {}),
   });
   if (!res.ok) {
-    throw Object.assign(new Error(`读取文件失败（${res.status}）`), { status: res.status });
+    throw Object.assign(new Error(t('web.canvas.err_read_file_status', { status: res.status })), { status: res.status });
   }
   const mimeType = inferMimeType(res.headers.get('content-type'), relPath);
   const revRaw = res.headers.get('x-summon-revision');
@@ -130,7 +131,7 @@ export async function ensureRoomFilesLoaded(room, nodeId = activeNodeId()) {
 export async function fetchRoomFileOrAttachmentRaw(room, params, nodeId = activeNodeId()) {
   const kind = params.kind || (params.ws === 'file' ? 'file' : (params.ws === 'attachment' ? 'attachment' : null));
   const id = String(params.id || params.path || '').trim();
-  if (!id) throw new Error('缺少文件或附件 ID');
+  if (!id) throw new Error(t('web.canvas.err_missing_file_id'));
   const roomMessages = ui.messagesRoomId === room.id ? ui.messages : (ui.messageCache.get(room.id)?.messages || []);
   const findMessageAttachment = () => {
     for (let i = roomMessages.length - 1; i >= 0; i--) {
@@ -154,20 +155,20 @@ export async function fetchRoomFileOrAttachmentRaw(room, params, nodeId = active
     );
     if (!inRoomList && !inRoomMessages) {
       const list = await ensureRoomFilesLoaded(room, nodeId);
-      if (!list.some(f => f?.id === id)) throw new Error('该群文件不属于当前群聊');
+      if (!list.some(f => f?.id === id)) throw new Error(t('web.canvas.err_file_not_in_room'));
     }
     const revVal = params.revision ?? matchedAtt?.revision ?? null;
     const rev = revVal != null && revVal !== '' ? `&revision=${encodeURIComponent(revVal)}` : '';
     const apiRel = `/api/files/${encodeURIComponent(id)}/download?preview=1${rev}`;
     const url = window.SummonHub?.apiPath?.(apiRel, nodeId) || apiRel;
     const res = await fetch(url, { method: 'GET', headers: { 'X-Summon-Protocol': String(protocolVersion) } });
-    if (!res.ok) throw Object.assign(new Error(`读取群文件失败（${res.status}）`), { status: res.status });
+    if (!res.ok) throw Object.assign(new Error(t('web.canvas.err_read_room_file_status', { status: res.status })), { status: res.status });
     const mimeType = inferMimeType(res.headers.get('content-type'), matchedAtt?.name || '', matchedAtt?.mimeType || '');
     const bytes = await res.arrayBuffer();
     return { id, kind: 'file', mimeType, size: bytes.byteLength, bytes };
   }
   if (kind === 'attachment') {
-    if (!matchedAtt) throw new Error('该附件不在当前群消息记录中');
+    if (!matchedAtt) throw new Error(t('web.canvas.err_attachment_not_in_room'));
     const isImageAtt = Boolean(matchedAtt.previewUrl) || String(matchedAtt.mimeType || '').toLowerCase().startsWith('image/');
     const apiRel = isImageAtt
       ? `/api/attachments/${encodeURIComponent(id)}/preview`
@@ -178,10 +179,10 @@ export async function fetchRoomFileOrAttachmentRaw(room, params, nodeId = active
       const fallbackUrl = window.SummonHub?.apiPath?.(`/api/attachments/${encodeURIComponent(id)}`, nodeId) || `/api/attachments/${encodeURIComponent(id)}`;
       res = await fetch(fallbackUrl, { method: 'GET', headers: { 'X-Summon-Protocol': String(protocolVersion) } });
     }
-    if (!res.ok) throw Object.assign(new Error(`读取附件失败（${res.status}）`), { status: res.status });
+    if (!res.ok) throw Object.assign(new Error(t('web.canvas.err_read_attachment_status', { status: res.status })), { status: res.status });
     const mimeType = inferMimeType(res.headers.get('content-type'), matchedAtt?.name || '', matchedAtt?.mimeType || '');
     const bytes = await res.arrayBuffer();
     return { id, kind: 'attachment', mimeType, size: bytes.byteLength, bytes };
   }
-  throw new Error('不支持的文件来源类型');
+  throw new Error(t('web.canvas.err_unsupported_source_kind'));
 }

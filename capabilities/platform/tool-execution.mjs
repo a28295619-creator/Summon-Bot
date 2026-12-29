@@ -1,9 +1,17 @@
+import { unlinkSync } from 'node:fs';
+import { checkAttachmentCapacity } from '../chatroom/attachments.mjs';
 import { groupLeadRole, summonHubRoomId } from '../bot-management/roles.mjs';
 import { waitRecords } from './calls.mjs';
 import { idOf, identity, readTools, reject, validateTool } from './contract.mjs';
 import { localWebBridge, manageHub } from './hub-settings.mjs';
 import { manageWebhooks, recordMemory } from './room-administration.mjs';
 import { runWebSearch } from '../services/web-search.mjs';
+import {
+  TRUSTED_UI_PACK_SAVE,
+  UI_PACK_RECORDS,
+  UI_PACK_STAGING_RECORDS,
+  resolveWorkstationAccountKey,
+} from '../shared/ui-pack.mjs';
 
 function membershipResult(room) {
   if (!room.pending_reinvites?.length) return room;
@@ -109,11 +117,7 @@ function write(changes, name, args, context, call, workspaceFile, postCommit = n
     return membershipResult(updated);
   }
   if (name === 'send') {
-    let sendArgs = args;
-    if (Array.isArray(workspaceFile?.sendAttachments) && workspaceFile.sendAttachments.length) {
-      const targetRoomId = idOf(args.to, 'room');
-      const roomSpace = { kind: 'room', id: targetRoomId };
-      const filesSvc = changes.getFiles();
+    const saveWorkspaceAttachments = (filesSvc, targetRoomId, roomSpace, baseAttachments, sendAttachments, hooks = null) => {
       const existingByPath = new Map(
         (filesSvc._cachedMetadata?.().bySpace?.get(`room:${targetRoomId}`) || []).map(f => [f.path, f]),
       );
@@ -137,19 +141,149 @@ function write(changes, name, args, context, call, workspaceFile, postCommit = n
         }
         return `${stem}-${Date.now()}${ext}`;
       };
-      const nextAttachments = [...(args.attachments || [])];
-      for (const item of workspaceFile.sendAttachments) {
+      const nextAttachments = [...baseAttachments];
+      for (const item of sendAttachments) {
         const resolvedPath = disambiguatePath(item.saveArgs.path, item.sourcePath, item.explicitName);
         usedPaths.add(resolvedPath);
         const existing = item.explicitName ? existingByPath.get(resolvedPath) : null;
         const savePayload = existing
           ? { ...item.saveArgs, path: resolvedPath, space: roomSpace, revision: existing.revision }
           : { ...item.saveArgs, path: resolvedPath, space: roomSpace };
-        const saved = filesSvc.save(savePayload, context, `${call.id}:att:${item.index}`, item.collected);
+        const collectedArg = hooks?.onPreparedSave
+          ? { ...item.collected, onPreparedSave: hooks.onPreparedSave }
+          : item.collected;
+        const saved = filesSvc.save(savePayload, context, `${call.id}:att:${item.index}`, collectedArg);
         existingByPath.set(saved.path, saved);
-        changes.emit('file', saved.ref);
+        if (hooks?.onSavedRef) hooks.onSavedRef(saved.ref);
+        else changes.emit('file', saved.ref);
         nextAttachments[item.index] = saved.ref;
       }
+      return nextAttachments;
+    };
+
+    if (workspaceFile?.generatedUiPack) {
+      const pack = workspaceFile.generatedUiPack;
+      const targetRoomId = idOf(args.to, 'room');
+      if (targetRoomId !== pack.roomId) {
+        reject('cross_room_send_forbidden', 'UI language pack target room mismatch', 403);
+      }
+      if (context.signal?.aborted) reject('cancelled', 'UI language pack delivery was interrupted', 409);
+      changes.authority.assertRunAllowed(context);
+      if (!changes.authority.canUseModel(context.actor, pack.connectionId)) {
+        reject('connection_forbidden', 'The model connection is no longer authorized', 403);
+      }
+      if (resolveWorkstationAccountKey(changes.dataRoot) !== pack.accountKey) {
+        reject('account_changed', 'Workstation account changed before UI language pack commit', 409);
+      }
+      const roomSpace = { kind: 'room', id: targetRoomId };
+      const filesSvc = changes.getFiles();
+      const deferredNotifications = [];
+      const createdBlobPaths = [];
+      const emittedFileRefs = [];
+      const capturePreparedSave = ({ notifyEvent, createdBlobPath }) => {
+        if (notifyEvent) deferredNotifications.push(notifyEvent);
+        if (createdBlobPath) createdBlobPaths.push(createdBlobPath);
+      };
+
+      changes.store.db.exec('SAVEPOINT summon_ui_pack_send');
+      let sendResult;
+      try {
+        let nextAttachments = [...(args.attachments || [])];
+        if (Array.isArray(workspaceFile?.sendAttachments) && workspaceFile.sendAttachments.length) {
+          nextAttachments = saveWorkspaceAttachments(filesSvc, targetRoomId, roomSpace, nextAttachments, workspaceFile.sendAttachments, {
+            onPreparedSave: capturePreparedSave,
+            onSavedRef: ref => emittedFileRefs.push(ref),
+          });
+        }
+        // RoomMessageTool supplies call.id as the event ID. Bind it before
+        // ChatroomService projects the inserted row for the live receipt.
+        changes.store.save(UI_PACK_RECORDS, {
+          id: pack.fileId,
+          file_id: pack.fileId,
+          message_id: call.id,
+          revision: 1,
+          room_id: targetRoomId,
+          account_key: pack.accountKey,
+          bot_id: context.actor.id,
+          call_id: call.id,
+          path: pack.path,
+          ui_pack: pack.uiPackMeta,
+          created_at: new Date().toISOString(),
+        });
+        const savedPack = filesSvc.save({
+          space: roomSpace,
+          path: pack.path,
+          content_or_source: pack.jsonText,
+        }, context, pack.fileId, {
+          trustedUiPack: TRUSTED_UI_PACK_SAVE,
+          uiPackMeta: pack.uiPackMeta,
+          onPreparedSave: capturePreparedSave,
+        });
+        if (savedPack.id !== pack.fileId || savedPack.revision !== 1) {
+          reject('ui_pack_overwrite_forbidden', 'Personal UI language pack must be a new single-revision file', 409);
+        }
+        emittedFileRefs.push(savedPack.ref);
+        nextAttachments.push(savedPack.ref);
+
+        const { ui_pack: _consumedUiPack, ...cleanArgs } = args;
+        const sendArgs = {
+          ...cleanArgs,
+          compact: false,
+          canvas_design: false,
+          attachments: nextAttachments,
+        };
+        sendResult = changes.messages.send(sendArgs, context, call);
+        if (sendResult?.sent === false) {
+          changes.store.db.exec('ROLLBACK TO SAVEPOINT summon_ui_pack_send');
+          changes.store.db.exec('RELEASE SAVEPOINT summon_ui_pack_send');
+          filesSvc._metaCache = null;
+          for (const blobFile of createdBlobPaths) {
+            try { unlinkSync(blobFile); } catch {}
+          }
+          changes.calls.bind(call.id, { target: roomSpace });
+          return sendResult;
+        }
+        const delivered = sendResult?.message;
+        if (delivered?.id !== call.id || delivered.roomId !== targetRoomId ||
+            !delivered.attachments?.some(item => item.id === savedPack.id && item.revision === savedPack.revision &&
+              item.ui_pack?.version === pack.version)) {
+          reject('ui_pack_delivery_mismatch', 'The original message did not receive this UI language pack', 409);
+        }
+        // Only the confirmed original attachment closes this user request.
+        // A sent:false receipt can complete the tool call without delivery.
+        changes.store.save(UI_PACK_STAGING_RECORDS, { ...pack.request, state: 'delivered' });
+        changes.store.remove(UI_PACK_STAGING_RECORDS, pack.stagingId);
+        for (const ev of deferredNotifications) {
+          filesSvc.notify(ev);
+        }
+        changes.store.db.exec('RELEASE SAVEPOINT summon_ui_pack_send');
+      } catch (err) {
+        try { changes.store.db.exec('ROLLBACK TO SAVEPOINT summon_ui_pack_send'); } catch {}
+        try { changes.store.db.exec('RELEASE SAVEPOINT summon_ui_pack_send'); } catch {}
+        filesSvc._metaCache = null;
+        for (const blobFile of createdBlobPaths) {
+          try { unlinkSync(blobFile); } catch {}
+        }
+        throw err;
+      }
+      for (const ref of emittedFileRefs) {
+        changes.emit('file', ref);
+      }
+      return sendResult;
+    }
+
+    let sendArgs = args;
+    if (Array.isArray(workspaceFile?.sendAttachments) && workspaceFile.sendAttachments.length) {
+      const targetRoomId = idOf(args.to, 'room');
+      const roomSpace = { kind: 'room', id: targetRoomId };
+      const filesSvc = changes.getFiles();
+      const nextAttachments = saveWorkspaceAttachments(
+        filesSvc,
+        targetRoomId,
+        roomSpace,
+        args.attachments || [],
+        workspaceFile.sendAttachments,
+      );
       sendArgs = { ...args, attachments: nextAttachments };
     }
     return changes.messages.send(sendArgs, context, call);
@@ -422,7 +556,7 @@ export class ToolExecutor {
         return { result, call_id: record.id };
       };
       const { admin, sessions, fileWrites, changes } = this;
-      let workspaceFile;
+      let workspaceFile, uiPackRuntime;
       switch (name) {
         case 'record_memory': return complete(recordMemory(admin.memory, args, context));
         case 'manage_settings': return complete(await admin.hostSettings.manageSettings(args, context));
@@ -451,6 +585,9 @@ export class ToolExecutor {
           break;
         }
         case 'send': {
+          // Workspace saves replace their original slots by index, one for one.
+          // Check the final count before reading workspace bytes or leasing a model.
+          if (args.ui_pack !== undefined) checkAttachmentCapacity(args.attachments, 1);
           if (Array.isArray(args.attachments) && args.attachments.some(att => att && typeof att === 'object' && att.source?.kind === 'workspace')) {
             const targetRoomId = idOf(args.to, 'room');
             const roomSpace = { kind: 'room', id: targetRoomId };
@@ -484,6 +621,12 @@ export class ToolExecutor {
             }
             workspaceFile = { sendAttachments };
           }
+          if (args.ui_pack !== undefined) {
+            uiPackRuntime = changes.getRuntime?.();
+            if (!uiPackRuntime?.generateUiPack) {
+              reject('runtime_unavailable', 'UI language pack generation requires an active Bot runtime', 503);
+            }
+          }
           break;
         }
         case 'save_file': {
@@ -508,7 +651,10 @@ export class ToolExecutor {
         }
       }
       const postCommit = [];
-      const result = this.#commit(name, args, context, record, workspaceFile, postCommit);
+      const commit = prepared => this.#commit(name, args, context, record, prepared, postCommit);
+      const result = uiPackRuntime
+        ? await uiPackRuntime.generateUiPack(args, context, record, generatedUiPack => commit({ ...workspaceFile, generatedUiPack }))
+        : commit(workspaceFile);
       for (const hook of postCommit) {
         const updated = await hook();
         if (updated && name === 'update_task') {

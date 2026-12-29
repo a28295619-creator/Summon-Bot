@@ -6,6 +6,7 @@ struct ConnectionSettingsView: View {
     var embedded = false
     @Environment(SummonStore.self) private var store
     @Environment(SummonAppUpdater.self) private var updater
+    @Environment(\.summonI18n) private var i18n
     @Environment(\.dismiss) private var dismiss
     @State private var userName = ""
     @State private var didEditName = false
@@ -14,6 +15,7 @@ struct ConnectionSettingsView: View {
     @State private var updatingAvatar = false
     @State private var profileError: String?
     @State private var switching = false
+    @State private var showLogoutConfirm = false
 
     var body: some View {
         if embedded {
@@ -21,7 +23,7 @@ struct ConnectionSettingsView: View {
         } else {
             NavigationStack {
                 settingsForm
-                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button(i18n.t("common.done")) { dismiss() } } }
             }
         }
     }
@@ -33,26 +35,23 @@ struct ConnectionSettingsView: View {
                         Image("SummonIcon").resizable().frame(width: 52, height: 52).clipShape(RoundedRectangle(cornerRadius: 14))
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Summon Bot").summonFont(.headline)
-                            Text("iOS 原生客户端").summonFont(.subheadline).foregroundStyle(.secondary)
-                            Text("版本 \(appVersion)")
+                            Text(i18n.t("ios.client_subtitle")).summonFont(.subheadline).foregroundStyle(.secondary)
+                            Text(i18n.t("mobile.settings.version", ["version": appVersion]))
                                 .summonFont(.caption).foregroundStyle(.secondary)
                         }
                     }.padding(.vertical, 8)
                 }
-                Section("账号与中枢") {
-                    LabeledContent("账号", value: store.settings.hubUsername ?? store.userDisplayName)
-                    LabeledContent("中枢", value: store.settings.baseURL.isEmpty ? (SummonAPIClient.defaultHubURL.isEmpty ? "未配置" : SummonAPIClient.defaultHubURL) : store.settings.baseURL)
-                    LabeledContent("实时连接", value: store.isConnected ? "已连接" : "重连中")
-                    Button("退出账号", role: .destructive) {
-                        Task {
-                            await store.logoutHub()
-                            dismiss()
-                        }
+                Section(i18n.t("mobile.settings.account_hub_section")) {
+                    LabeledContent(i18n.t("mobile.settings.account_label"), value: store.settings.hubUsername ?? store.userDisplayName)
+                    LabeledContent(i18n.t("mobile.settings.hub_label"), value: store.settings.baseURL.isEmpty ? (SummonAPIClient.defaultHubURL.isEmpty ? i18n.t("mobile.settings.unconfigured") : SummonAPIClient.defaultHubURL) : store.settings.baseURL)
+                    LabeledContent(i18n.t("mobile.settings.realtime_label"), value: i18n.t(store.isConnected ? "mobile.settings.connected_short" : "mobile.settings.reconnecting_short"))
+                    Button(i18n.t("protect.account.logout.trigger"), role: .destructive) {
+                        showLogoutConfirm = true
                     }
                 }
-                Section("已绑定电脑节点（\(store.onlineNodes.count) 台在线）") {
+                Section(i18n.t("mobile.settings.bound_nodes_section", ["count": store.onlineNodes.count])) {
                     if store.hubNodes.isEmpty {
-                        Text("暂无已绑定电脑，请在电脑上登录同一账号。").foregroundStyle(.secondary)
+                        Text(i18n.t("mobile.settings.no_nodes")).foregroundStyle(.secondary)
                     } else {
                         ForEach(store.hubNodes) { node in
                             Button {
@@ -69,11 +68,11 @@ struct ConnectionSettingsView: View {
                                         .frame(width: 8, height: 8)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(node.name).foregroundStyle(node.online ? .primary : .secondary)
-                                        Text(node.online ? "在线" : "离线").font(.caption).foregroundStyle(.secondary)
+                                        Text(i18n.t(node.online ? "common.online" : "common.offline")).font(.caption).foregroundStyle(.secondary)
                                     }
                                     Spacer()
                                     if node.id == store.activeNodeID {
-                                        Text("当前配置").font(.caption).foregroundStyle(.secondary)
+                                        Text(i18n.t("mobile.settings.active_node_badge")).font(.caption).foregroundStyle(.secondary)
                                         Image(systemName: "checkmark").foregroundStyle(.tint)
                                     }
                                 }
@@ -82,7 +81,7 @@ struct ConnectionSettingsView: View {
                         }
                     }
                 }
-                Section("个人资料") {
+                Section(i18n.t("mobile.settings.profile_section")) {
                     HStack(spacing: 14) {
                         OwnerAvatarView(
                             name: store.userAvatarFallbackName,
@@ -97,14 +96,14 @@ struct ConnectionSettingsView: View {
                             if updatingAvatar {
                                 HStack(spacing: 6) {
                                     ProgressView().controlSize(.small)
-                                    Text("正在更新头像…").summonFont(.caption).foregroundStyle(.secondary)
+                                    Text(i18n.t("mobile.settings.avatar_updating")).summonFont(.caption).foregroundStyle(.secondary)
                                 }
                             } else if !store.protocolReady {
-                                Text("连接在线电脑后可修改头像与显示名称")
+                                Text(i18n.t("mobile.settings.profile_offline_hint"))
                                     .summonFont(.caption)
                                     .foregroundStyle(.secondary)
                             } else {
-                                Text("头像与显示名称将在各端同步")
+                                Text(i18n.t("mobile.settings.profile_sync_hint"))
                                     .summonFont(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -112,24 +111,24 @@ struct ConnectionSettingsView: View {
                     }
                     .padding(.vertical, 4)
                     PhotosPicker(selection: $avatarPhoto, matching: .images) {
-                        Label(store.userProfile?.normalizedAvatarPath == nil ? "设置头像" : "更换头像", systemImage: "photo")
+                        Label(i18n.t(store.userProfile?.normalizedAvatarPath == nil ? "mobile.settings.set_avatar" : "mobile.settings.change_avatar"), systemImage: "photo")
                     }
                     .disabled(updatingAvatar || !store.protocolReady)
                     if store.userProfile?.normalizedAvatarPath != nil {
-                        Button("移除头像", role: .destructive) {
+                        Button(i18n.t("mobile.settings.remove_avatar"), role: .destructive) {
                             removeAvatar()
                         }
                         .disabled(updatingAvatar || !store.protocolReady)
                     }
                     let trimmedName = userName.trimmingCharacters(in: .whitespacesAndNewlines)
-                    TextField("显示名称", text: $userName)
+                    TextField(i18n.t("mobile.settings.display_name"), text: $userName)
                         .onChange(of: userName) { _, newValue in
                             if newValue != store.editableDisplayName {
                                 didEditName = true
                             }
                         }
                     if trimmedName.count > 24 {
-                        Text("名字需要 1–24 个字")
+                        Text(i18n.t("mobile.settings.name_length_hint"))
                             .summonFont(.caption)
                             .foregroundStyle(SummonTheme.warn)
                     }
@@ -137,7 +136,7 @@ struct ConnectionSettingsView: View {
                         saveDisplayName()
                     } label: {
                         HStack {
-                            Text(savingName ? "正在保存…" : "保存显示名称")
+                            Text(i18n.t(savingName ? "common.saving" : "mobile.settings.save_display_name"))
                             if savingName {
                                 Spacer()
                                 ProgressView().controlSize(.small)
@@ -149,56 +148,57 @@ struct ConnectionSettingsView: View {
                         InlineError(message: profileError)
                     }
                 }
-                Section("通用") {
+                Section(i18n.t("settings.tab.general")) {
+                    SummonLanguageSettingsRow()
                     NavigationLink {
                         SummonDisplaySettingsView(embedded: true)
                     } label: {
-                        Label("显示与外观", systemImage: "circle.lefthalf.filled")
+                        Label(i18n.t("settings.display.title"), systemImage: "circle.lefthalf.filled")
                     }
                 }
-                Section("当前电脑的模型与配置") {
+                Section(i18n.t("mobile.settings.node_config_section")) {
                     NavigationLink {
                         VaultSettingsView()
                     } label: {
-                        Label("凭据保险箱", systemImage: "lock.shield")
+                        Label(i18n.t("connection.vault"), systemImage: "lock.shield")
                     }
                     .disabled(!store.protocolReady)
                     NavigationLink {
                         ModelSettingsView(embedded: true)
                     } label: {
-                        Label("模型与引擎", systemImage: "cpu")
+                        Label(i18n.t("settings.tab.models"), systemImage: "cpu")
                     }
                     .disabled(!store.protocolReady)
                     NavigationLink {
                         SummonObjectList(section: .wakeups)
                     } label: {
-                        Label("订阅与提醒", systemImage: "clock")
+                        Label(i18n.t("mobile.settings.wakeups_entry"), systemImage: "clock")
                     }
                     .disabled(!store.protocolReady)
                     NavigationLink {
                         SummonObjectList(section: .connections)
                     } label: {
-                        Label("执行连接与目录", systemImage: "link")
+                        Label(i18n.t("mobile.settings.connections_entry"), systemImage: "link")
                     }
                     .disabled(!store.protocolReady)
                 }
-                Section("消息通知") {
-                    Text(SummonPush.shared.status).foregroundStyle(.secondary)
-                    Button("启用消息通知") { Task { await SummonPush.shared.enable() } }
-                    Link("打开系统通知设置", destination: URL(string: UIApplication.openNotificationSettingsURLString)!)
+                Section(i18n.t("mobile.settings.notifications_section")) {
+                    Text(SummonPush.shared.localizedStatus(using: i18n)).foregroundStyle(.secondary)
+                    Button(i18n.t("mobile.settings.enable_push")) { Task { await SummonPush.shared.enable() } }
+                    Link(i18n.t("mobile.settings.open_system_notification_settings"), destination: URL(string: UIApplication.openNotificationSettingsURLString)!)
                     if store.protocolReady {
                         let ps = store.proactiveSettings
                         let implicitOn = ps["implicit_proactive_enabled"].bool != false
                         let quietOn = ps["quiet_hours"]["enabled"].bool != false
                         let quietStart = ps["quiet_hours"]["start"].string ?? "23:00"
                         let quietEnd = ps["quiet_hours"]["end"].string ?? "08:00"
-                        Toggle("允许后台隐式主动提醒", isOn: Binding(
+                        Toggle(i18n.t("mobile.settings.allow_ambient_discovery"), isOn: Binding(
                             get: { implicitOn },
                             set: { value in
                                 Task { try? await store.updateProactiveSettings(["implicit_proactive_enabled": .bool(value)]) }
                             }
                         ))
-                        Toggle("全局勿扰（\(quietStart)–\(quietEnd)）", isOn: Binding(
+                        Toggle(i18n.t("mobile.settings.quiet_hours", ["start": quietStart, "end": quietEnd]), isOn: Binding(
                             get: { quietOn },
                             set: { value in
                                 Task {
@@ -215,36 +215,36 @@ struct ConnectionSettingsView: View {
                         NavigationLink {
                             FieldOverviewSheetView(embedded: true)
                         } label: {
-                            Label("后台运行诊断", systemImage: "waveform.path.ecg")
+                            Label(i18n.t("mobile.settings.diagnostics_entry"), systemImage: "waveform.path.ecg")
                         }
                     }
                 }
-                Section("客户端更新") {
-                    LabeledContent("当前版本", value: appVersion)
+                Section(i18n.t("mobile.settings.updates_section")) {
+                    LabeledContent(i18n.t("mobile.settings.current_version_label"), value: appVersion)
                     if updater.checking {
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.small)
-                            Text("正在检查更新…")
+                            Text(i18n.t("mobile.settings.checking_updates"))
                                 .summonFont(.footnote)
                                 .foregroundStyle(.secondary)
                         }
                     } else if let latest = updater.latest {
-                        Text("发现新版本 v\(latest.version)，可前往 TestFlight 更新。")
+                        Text(i18n.t("ios.update.new_version_testflight", ["version": latest.version]))
                             .summonFont(.footnote)
                             .foregroundStyle(SummonTheme.ok)
                     } else if updater.checked {
-                        Text("已是最新版本。")
+                        Text(i18n.t("update.up_to_date"))
                             .summonFont(.footnote)
                             .foregroundStyle(.secondary)
                     } else {
-                        Text("检查最新版本并通过 TestFlight 更新。")
+                        Text(i18n.t("ios.update.hint"))
                             .summonFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
-                    if let updateError = updater.error {
+                    if let updateError = updater.localizedError(using: i18n) {
                         InlineError(message: updateError)
                     }
-                    Button("检查更新") {
+                    Button(i18n.t("update.check")) {
                         updater.check(manual: true)
                     }
                     .disabled(updater.checking)
@@ -252,20 +252,31 @@ struct ConnectionSettingsView: View {
                         updater.openTestFlight()
                     } label: {
                         Label(
-                            updater.latest.map { "前往 TestFlight 更新 v\($0.version)" } ?? "打开 TestFlight",
+                            updater.latest.map { i18n.t("ios.update.open_testflight_version", ["version": $0.version]) } ?? i18n.t("ios.update.open_testflight"),
                             systemImage: "arrow.up.forward.app"
                         )
                         .foregroundStyle(updater.hasUpdate ? SummonTheme.ok : Color.primary)
                     }
                 }
                 Section {
-                    Text("草稿和待确认的发送保存在这台设备。重新连接后，可按原发送记录查询保存状态。")
+                    Text(i18n.t("mobile.settings.local_outbox_footer"))
                         .summonFont(.footnote).foregroundStyle(.secondary)
                 }
             }
             .scrollContentBackground(.hidden)
-            .navigationTitle("设置")
+            .navigationTitle(i18n.t("settings.title"))
             .navigationBarTitleDisplayMode(.inline)
+            .alert(i18n.t("protect.account.logout.title"), isPresented: $showLogoutConfirm) {
+                Button(i18n.t("protect.account.logout.confirm"), role: .destructive) {
+                    Task {
+                        await store.logoutHub()
+                        dismiss()
+                    }
+                }
+                Button(i18n.t("protect.account.logout.cancel"), role: .cancel) {}
+            } message: {
+                Text(i18n.t("protect.account.logout.body"))
+            }
             .onChange(of: store.activeNodeID) { _, _ in
                 didEditName = false
                 userName = store.editableDisplayName
@@ -317,7 +328,7 @@ struct ConnectionSettingsView: View {
             }
             do {
                 guard let rawData = try await item.loadTransferable(type: Data.self) else {
-                    throw SummonAPIError.http(0, "无法读取所选图片，请换一张。")
+                    throw SummonAPIError.http(0, SummonI18n.active.t("mobile.error.image_unreadable"))
                 }
                 let dataUrl = try await Task.detached(priority: .userInitiated) {
                     try Self.encodeUserAvatarDataURL(from: rawData)
@@ -349,7 +360,7 @@ struct ConnectionSettingsView: View {
 
     private nonisolated static func encodeUserAvatarDataURL(from rawData: Data) throws -> String {
         guard let image = UIImage(data: rawData), image.size.width > 0, image.size.height > 0 else {
-            throw SummonAPIError.http(0, "无法读取所选图片，请换一张。")
+            throw SummonAPIError.http(0, SummonI18n.active.t("mobile.error.image_unreadable"))
         }
         let targetSide: CGFloat = 512
         let scale = max(targetSide / image.size.width, targetSide / image.size.height)
@@ -364,10 +375,10 @@ struct ConnectionSettingsView: View {
             image.draw(in: CGRect(origin: drawOrigin, size: drawSize))
         }
         guard let jpeg = rendered.jpegData(compressionQuality: 0.9) else {
-            throw SummonAPIError.http(0, "无法压缩所选图片，请换一张。")
+            throw SummonAPIError.http(0, SummonI18n.active.t("mobile.error.image_compress_failed"))
         }
         if jpeg.count > 1024 * 1024 {
-            throw SummonAPIError.http(413, "头像不能超过 1 MB，请换一张")
+            throw SummonAPIError.http(413, SummonI18n.active.t("mobile.error.avatar_too_large"))
         }
         return "data:image/jpeg;base64," + jpeg.base64EncodedString()
     }
@@ -375,6 +386,7 @@ struct ConnectionSettingsView: View {
 
 struct SummonConnectionGuideView: View {
     @Environment(SummonStore.self) private var store
+    @Environment(\.summonI18n) private var i18n
     @State private var isRegister = false
     @State private var hubURL = SummonAPIClient.defaultHubURL
     @State private var inviteCode = ""
@@ -388,34 +400,38 @@ struct SummonConnectionGuideView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Image("SummonIcon").resizable().frame(width: 52, height: 52).clipShape(RoundedRectangle(cornerRadius: 14))
+                HStack(alignment: .center) {
+                    Image("SummonIcon").resizable().frame(width: 52, height: 52).clipShape(RoundedRectangle(cornerRadius: 14))
+                    Spacer()
+                    SummonLanguageGlobeButton(showCurrentLabel: true)
+                }
                 Text("Summon Bot").font(.largeTitle.bold())
-                Text("登录中枢账号，同时连接并管理你名下所有在线电脑。")
+                Text(i18n.t("mobile.guide.subtitle"))
                     .padding(14).background(SummonTheme.surface, in: RoundedRectangle(cornerRadius: 16))
-                Picker("模式", selection: $isRegister) {
-                    Text("账号登录").tag(false)
-                    Text("邀请码注册").tag(true)
+                Picker(i18n.t("mobile.guide.mode"), selection: $isRegister) {
+                    Text(i18n.t("mobile.guide.tab_login")).tag(false)
+                    Text(i18n.t("mobile.guide.tab_register")).tag(true)
                 }
                 .pickerStyle(.segmented)
 
                 if isRegister {
-                    TextField("邀请码（例如 SUMMON-XXXX-XXXX-XXXX）", text: $inviteCode)
+                    TextField("\(i18n.t("mobile.guide.invite_code"))（\(i18n.t("mobile.guide.invite_placeholder"))）", text: $inviteCode)
                         .textInputAutocapitalization(.characters).autocorrectionDisabled()
                         .textFieldStyle(.roundedBorder)
                 }
-                TextField("用户名", text: $username)
+                TextField(i18n.t("mobile.guide.username"), text: $username)
                     .textContentType(.username)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                     .textFieldStyle(.roundedBorder)
                 if isRegister {
-                    TextField("显示名称（可选）", text: $displayName)
+                    TextField(i18n.t("mobile.guide.display_name_optional"), text: $displayName)
                         .textFieldStyle(.roundedBorder)
                 }
-                SecureField(isRegister ? "密码（至少 8 位）" : "密码", text: $password)
+                SecureField(i18n.t(isRegister ? "mobile.guide.password_min" : "mobile.guide.password"), text: $password)
                     .textContentType(isRegister ? .newPassword : .password)
                     .textFieldStyle(.roundedBorder)
 
-                DisclosureGroup("自定义中枢服务器地址", isExpanded: $showAdvanced) {
+                DisclosureGroup(i18n.t(showAdvanced ? "mobile.guide.custom_hub_hide" : "mobile.guide.custom_hub_show"), isExpanded: $showAdvanced) {
                     TextField(SummonAPIClient.defaultHubURL.isEmpty ? "https://hub.example.com" : SummonAPIClient.defaultHubURL, text: $hubURL)
                         .keyboardType(.URL).textContentType(.URL)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -430,14 +446,14 @@ struct SummonConnectionGuideView: View {
                 } label: {
                     HStack {
                         Spacer()
-                        Text(isRegister ? "注册并连接" : "登录")
+                        Text(i18n.t(isRegister ? "mobile.guide.register_connect" : "account.sign_in"))
                         Spacer()
                     }
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(saving || username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || password.isEmpty || (hubURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && SummonAPIClient.defaultHubURL.isEmpty) || (isRegister && inviteCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
 
-                if saving { ProgressView("正在连接中枢…") }
+                if saving { ProgressView(i18n.t("mobile.guide.connecting")) }
                 if let failure { InlineError(message: failure) }
                 else if let migrationError = store.errorMessage { InlineError(message: migrationError) }
             }.padding(24)
@@ -475,6 +491,7 @@ private struct VaultFieldDraft: Identifiable {
 
 struct VaultSettingsView: View {
     @Environment(SummonStore.self) private var store
+    @Environment(\.summonI18n) private var i18n
     @State private var items: [SummonVaultItem] = []
     @State private var protection: SummonVaultProtection?
     @State private var query = ""
@@ -484,6 +501,7 @@ struct VaultSettingsView: View {
     @State private var errorMessage: String?
     @State private var noticeText: String?
     @State private var editingItem: SummonVaultItem?
+    @State private var deletingItem: SummonVaultItem?
     @State private var showingNewEditor = false
 
     private var filteredItems: [SummonVaultItem] {
@@ -504,7 +522,7 @@ struct VaultSettingsView: View {
                     HStack(spacing: 8) {
                         Image(systemName: "lock.shield")
                             .foregroundStyle(SummonTheme.ok)
-                        Text("\(protection.label) · 点击小眼睛按需解密查看，AI 仅见替代符")
+                        Text(i18n.t("mobile.vault.banner_desc", ["protection": protection.label]))
                             .summonFont(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -524,15 +542,15 @@ struct VaultSettingsView: View {
                 Section {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
-                        Text("正在加载保险箱…").foregroundStyle(.secondary)
+                        Text(i18n.t("mobile.vault.loading")).foregroundStyle(.secondary)
                     }
                 }
             } else if filteredItems.isEmpty {
                 Section {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(items.isEmpty ? "保险箱暂时为空" : "未找到匹配条目")
+                        Text(i18n.t(items.isEmpty ? "mobile.vault.empty" : "mobile.vault.no_match"))
                             .summonFont(.subheadline, weight: .semibold)
-                        Text("集中加密保存服务器 SSH、账号密码、Token 与链接；点击小眼睛按需解密查看，AI 仅见 {{vault:代号.字段}} 替代符。")
+                        Text(i18n.t("mobile.vault.empty_desc", ["handle": "{{vault:id.key}}"]))
                             .summonFont(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -547,7 +565,7 @@ struct VaultSettingsView: View {
                                 .foregroundStyle(.secondary)
                         }
                         if let hosts = item.http_policy?.allowed_hosts, !hosts.isEmpty {
-                            Text("代理白名单：\(hosts.joined(separator: ", "))")
+                            Text(i18n.t("mobile.vault.allowed_hosts", ["hosts": hosts.joined(separator: ", ")]))
                                 .font(.system(.caption2, design: .monospaced))
                                 .foregroundStyle(.secondary)
                         }
@@ -576,6 +594,7 @@ struct VaultSettingsView: View {
                                                 .font(.system(size: 13))
                                         }
                                         .buttonStyle(.plain)
+                                        .accessibilityLabel(i18n.t(isMasked ? "mobile.vault.reveal_a11y" : "mobile.vault.hide_a11y"))
                                     }
                                     Button {
                                         Task { await copyFieldValue(itemID: item.id, field: field, revealKey: revealKey) }
@@ -584,14 +603,15 @@ struct VaultSettingsView: View {
                                             .font(.system(size: 13))
                                     }
                                     .buttonStyle(.plain)
+                                    .accessibilityLabel(i18n.t("mobile.vault.copy_value_a11y"))
                                 }
-                                Text(isMasked ? "••••••••" : displayValue)
+                                Text(isMasked ? "••••••••" : (displayValue.isEmpty ? i18n.t("mobile.vault.empty_value") : displayValue))
                                     .font(.system(.caption, design: .monospaced))
                                     .foregroundStyle(isMasked ? .secondary : .primary)
                                     .textSelection(.enabled)
                                 Button {
                                     UIPasteboard.general.string = placeholder
-                                    noticeText = "已复制替代符 \(placeholder)"
+                                    noticeText = i18n.t("mobile.vault.copied_placeholder", ["placeholder": placeholder])
                                 } label: {
                                     Text(placeholder)
                                         .font(.system(.caption2, design: .monospaced))
@@ -608,10 +628,10 @@ struct VaultSettingsView: View {
                         HStack {
                             Text("\(item.name) (\(item.id))")
                             Spacer()
-                            Button("编辑") { editingItem = item }
+                            Button(i18n.t("common.edit")) { editingItem = item }
                                 .font(.caption)
-                            Button("删除", role: .destructive) {
-                                Task { await deleteItem(item) }
+                            Button(i18n.t("protect.vault.delete.trigger"), role: .destructive) {
+                                deletingItem = item
                             }
                             .font(.caption)
                         }
@@ -619,8 +639,8 @@ struct VaultSettingsView: View {
                 }
             }
         }
-        .searchable(text: $query, prompt: "搜索名称、代号、字段")
-        .navigationTitle("凭据保险箱")
+        .searchable(text: $query, prompt: Text(i18n.t("mobile.vault.search_placeholder")))
+        .navigationTitle(i18n.t("connection.vault"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -629,6 +649,7 @@ struct VaultSettingsView: View {
                 } label: {
                     Image(systemName: "plus")
                 }
+                .accessibilityLabel(i18n.t("mobile.vault.new_entry"))
             }
         }
         .refreshable { await reload() }
@@ -636,6 +657,22 @@ struct VaultSettingsView: View {
         .onDisappear {
             revealedKeys.removeAll()
             revealedValues.removeAll()
+        }
+        .alert(
+            i18n.t("protect.vault.delete.title"),
+            isPresented: Binding(get: { deletingItem != nil }, set: { if !$0 { deletingItem = nil } })
+        ) {
+            Button(i18n.t("protect.vault.delete.confirm"), role: .destructive) {
+                if let item = deletingItem {
+                    deletingItem = nil
+                    Task { await deleteItem(item) }
+                }
+            }
+            Button(i18n.t("protect.vault.delete.cancel"), role: .cancel) { deletingItem = nil }
+        } message: {
+            if let item = deletingItem {
+                Text(i18n.t("protect.vault.delete.body", ["name": item.name]))
+            }
         }
         .sheet(isPresented: $showingNewEditor) {
             VaultItemEditorSheet(existing: nil) { await reload() }
@@ -683,7 +720,7 @@ struct VaultSettingsView: View {
                 value = try await store.revealVaultField(id: itemID, key: field.key)
             }
             UIPasteboard.general.string = value
-            noticeText = "已复制「\(field.displayLabel)」"
+            noticeText = i18n.t("mobile.vault.copied_field", ["name": field.displayLabel])
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -692,7 +729,7 @@ struct VaultSettingsView: View {
     private func deleteItem(_ item: SummonVaultItem) async {
         do {
             try await store.deleteVaultItem(item.id)
-            noticeText = "已删除「\(item.name)」"
+            noticeText = i18n.t("mobile.vault.deleted_entry", ["name": item.name])
             await reload()
         } catch {
             errorMessage = error.localizedDescription
@@ -704,6 +741,7 @@ private struct VaultItemEditorSheet: View {
     let existing: SummonVaultItem?
     let onSaved: () async -> Void
     @Environment(SummonStore.self) private var store
+    @Environment(\.summonI18n) private var i18n
     @Environment(\.dismiss) private var dismiss
 
     @State private var id: String
@@ -736,9 +774,10 @@ private struct VaultItemEditorSheet: View {
                 )
             })
         } else {
+            let activeI18n = SummonI18n.active
             _fields = State(initialValue: [
-                VaultFieldDraft(key: "host", label: "地址 / 链接", value: "", isSecret: false, envName: ""),
-                VaultFieldDraft(key: "secret", label: "密码 / Token", value: "", isSecret: true, envName: ""),
+                VaultFieldDraft(key: "host", label: activeI18n.t("mobile.vault.field_host_default"), value: "", isSecret: false, envName: ""),
+                VaultFieldDraft(key: "secret", label: activeI18n.t("mobile.vault.field_secret_default"), value: "", isSecret: true, envName: ""),
             ])
         }
     }
@@ -746,44 +785,44 @@ private struct VaultItemEditorSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("基本信息") {
-                    TextField("名称（如：阿里云服务器）", text: $name)
-                    TextField("短代号（留空自动生成）", text: $id)
+                Section(i18n.t("mobile.vault.basic_info")) {
+                    TextField(i18n.t("mobile.vault.name_placeholder"), text: $name)
+                    TextField(i18n.t("mobile.vault.id_placeholder"), text: $id)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .disabled(existing != nil)
-                    Picker("分类", selection: $category) {
-                        Text("服务器 / SSH").tag("server")
-                        Text("账号密码").tag("account")
+                    Picker(i18n.t("mobile.vault.category_label"), selection: $category) {
+                        Text(i18n.t("mobile.vault.cat_server")).tag("server")
+                        Text(i18n.t("mobile.vault.cat_account")).tag("account")
                         Text("Token / API Key").tag("token")
-                        Text("链接地址").tag("url")
-                        Text("环境变量").tag("env")
-                        Text("其他").tag("general")
+                        Text(i18n.t("mobile.vault.cat_url")).tag("url")
+                        Text(i18n.t("mobile.vault.cat_env")).tag("env")
+                        Text(i18n.t("mobile.vault.cat_general")).tag("general")
                     }
-                    TextField("备注（AI 可见用途，勿写密码）", text: $note)
-                    TextField("允许 HTTP 代理域名（逗号分隔，选填）", text: $allowedHostsText)
+                    TextField(i18n.t("mobile.vault.note_placeholder"), text: $note)
+                    TextField(i18n.t("mobile.vault.allowed_hosts_placeholder"), text: $allowedHostsText)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                 }
-                Section("字段（仅本机加密存储，AI 仅见替代符）") {
+                Section(i18n.t("mobile.vault.fields_section")) {
                     ForEach($fields) { $field in
                         let keepBlank = field.hasExisting && field.isSecret
                         VStack(alignment: .leading, spacing: 8) {
-                            TextField("字段名（如 密码 / 地址）", text: $field.label)
-                            TextField("英文键（如 password）", text: $field.key)
+                            TextField(i18n.t("mobile.vault.field_label_placeholder"), text: $field.label)
+                            TextField(i18n.t("mobile.vault.field_key_placeholder"), text: $field.key)
                                 .textInputAutocapitalization(.never)
                                 .autocorrectionDisabled()
                             if field.isSecret {
-                                SecureField(keepBlank ? "已加密保存（留空保持不变，输入可覆盖）" : "真实值", text: $field.value)
+                                SecureField(i18n.t(keepBlank ? "mobile.vault.field_value_keep" : "mobile.vault.field_value_placeholder"), text: $field.value)
                                     .textInputAutocapitalization(.never)
                                     .autocorrectionDisabled()
                             } else {
-                                TextField("真实值", text: $field.value)
+                                TextField(i18n.t("mobile.vault.field_value_placeholder"), text: $field.value)
                                     .textInputAutocapitalization(.never)
                                     .autocorrectionDisabled()
                             }
-                            Toggle("保密遮罩", isOn: $field.isSecret)
-                            TextField("可选环境变量名（如 GITHUB_TOKEN）", text: $field.envName)
+                            Toggle(i18n.t("mobile.vault.field_secret_mask"), isOn: $field.isSecret)
+                            TextField(i18n.t("mobile.vault.field_env_placeholder"), text: $field.envName)
                                 .textInputAutocapitalization(.never)
                                 .autocorrectionDisabled()
                         }
@@ -795,21 +834,21 @@ private struct VaultItemEditorSheet: View {
                     Button {
                         fields.append(VaultFieldDraft(key: "", label: "", value: "", isSecret: true, envName: ""))
                     } label: {
-                        Label("添加字段", systemImage: "plus.circle")
+                        Label(i18n.t("mobile.vault.add_field"), systemImage: "plus.circle")
                     }
                 }
                 if let errorMessage {
                     Section { InlineError(message: errorMessage) }
                 }
             }
-            .navigationTitle(existing == nil ? "新建条目" : "编辑条目")
+            .navigationTitle(i18n.t(existing == nil ? "mobile.vault.new_entry" : "mobile.vault.edit_entry"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
+                    Button(i18n.t("mobile.protect.secret.cancel")) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(saving ? "保存中…" : "保存") {
+                    Button(i18n.t(saving ? "mobile.protect.secret.saving" : "mobile.protect.secret.save")) {
                         save()
                     }
                     .disabled(saving || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -837,7 +876,7 @@ private struct VaultItemEditorSheet: View {
             )
         }
         guard !validFields.isEmpty else {
-            errorMessage = "请至少填写一个有效字段"
+            errorMessage = i18n.t("mobile.vault.err_field_required")
             return
         }
         let hosts = allowedHostsText

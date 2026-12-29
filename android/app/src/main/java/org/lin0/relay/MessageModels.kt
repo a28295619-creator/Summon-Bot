@@ -10,6 +10,7 @@ data class SummonAttachment(
     val previewUrl: String? = null,
     val unavailable: Boolean = false,
     val staged: Boolean = false,
+    val uiPack: SummonJson = SummonJson.Null,
 ) {
     val downloadPath: String
         get() {
@@ -39,6 +40,7 @@ data class SummonAttachment(
         "id" to SummonJson.Str(id), "name" to SummonJson.Str(name),
         "mimeType" to SummonJson.Str(mimeType), "size" to size.numOrNull(),
         "revision" to revision.numOrNull(),
+        "ui_pack" to uiPack,
         "url" to url.strOrNull(), "previewUrl" to previewUrl.strOrNull(),
         "unavailable" to SummonJson.Bool(unavailable), "staged" to SummonJson.Bool(staged),
     )
@@ -52,10 +54,11 @@ data class SummonAttachment(
 
         fun parse(json: SummonJson): SummonAttachment = SummonAttachment(
             id = json["id"].string ?: throw SummonApiException.invalidResponse,
-            name = json["name"].string ?: "附件",
+            name = json["name"].string.orEmpty(),
             mimeType = json["mimeType"].string ?: "application/octet-stream",
             size = json["size"].int ?: 0,
-            revision = json["revision"].int,
+            revision = json["revision"].int?.takeIf { it.toDouble() == json["revision"].double },
+            uiPack = json["ui_pack"],
             url = json["url"].string,
             previewUrl = json["previewUrl"].string,
             unavailable = json["unavailable"].bool == true,
@@ -66,7 +69,7 @@ data class SummonAttachment(
 
 data class SummonMessageAck(
     val botId: String,
-    val label: String = "收到",
+    val label: String = "",
     val at: String? = null,
 ) {
     fun toJson(): SummonJson = SummonJson.obj(
@@ -80,7 +83,7 @@ data class SummonMessageAck(
             val botId = json["botId"].string?.takeIf { it.isNotBlank() } ?: return null
             return SummonMessageAck(
                 botId = botId,
-                label = json["label"].string?.takeIf { it.isNotBlank() } ?: "收到",
+                label = json["label"].string.orEmpty(),
                 at = json["at"].string,
             )
         }
@@ -137,6 +140,7 @@ data class SummonMessage(
     val compact: Boolean = false,
     val directed: Boolean = false,
     val canvasDesign: Boolean = false,
+    val uiHint: SummonJson? = null,
 ) {
     val effectiveDeliveryMeta: SummonDeliveryMeta?
         get() = card?.get("delivery_meta")?.let(SummonDeliveryMeta::parse) ?: deliveryMeta ?: deliveryMetas.firstOrNull()
@@ -175,6 +179,7 @@ data class SummonMessage(
         "replyTo" to replyTo.strOrNull(), "clientId" to clientId.strOrNull(), "createdAt" to createdAt.strOrNull(),
         "sequence" to sequence.numOrNull(),
         "prompt" to (prompt ?: SummonJson.Null),
+        "ui_hint" to (uiHint ?: SummonJson.Null),
         "promptResponse" to (promptResponse ?: SummonJson.Null),
         "promptAnswer" to (promptAnswer ?: SummonJson.Null),
         "card" to (card ?: SummonJson.Null),
@@ -211,6 +216,7 @@ data class SummonMessage(
             createdAt = json["createdAt"].string,
             sequence = json["sequence"].int,
             prompt = json["prompt"].takeIf { it.obj != null },
+            uiHint = json["ui_hint"].takeIf { it.obj != null },
             promptResponse = json["promptResponse"].takeIf { it.obj != null },
             promptAnswer = json["promptAnswer"].takeIf { it.obj != null },
             card = json["card"].takeIf { it.obj != null },
@@ -270,6 +276,7 @@ data class SummonPendingMessage(
     val message: SummonMessage,
     val status: String,
     val error: String? = null,
+    val localErrorKey: String? = null,
 ) {
     val roomID: String get() = message.roomId
 
@@ -278,6 +285,7 @@ data class SummonPendingMessage(
         "message" to message.toJson(),
         "status" to SummonJson.Str(status),
         "error" to (error?.let(SummonJson::Str) ?: SummonJson.Null),
+        "localErrorKey" to localErrorKey.strOrNull(),
     )
 
     companion object {
@@ -286,6 +294,7 @@ data class SummonPendingMessage(
             message = SummonMessage.parse(json["message"], stored = true),
             status = json["status"].string ?: "failed",
             error = json["error"].string,
+            localErrorKey = json["localErrorKey"].string,
         )
     }
 }

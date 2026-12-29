@@ -1,3 +1,4 @@
+import { withLanguageContextChange, t as tr } from './app/i18n.js';
 import { hub, teardown, flushSession } from './lite-transport.js';
 
 const PROTOCOL_VERSION = 3;
@@ -32,18 +33,18 @@ export function activeNodeOnline() {
 export function nodeLabel(id) {
   const n = nodeById(id);
   if (!n) return '';
-  return n.name || n.hostname || '远程电脑';
+  return n.name || n.hostname || tr('web.hub.remote_computer');
 }
 
 export function offlineNotice() {
   if (!hub.authenticated) return '';
   if (hub.hubError && !hub.sseConnected && !hub.nodes.length) {
-    return `暂时无法连接中枢服务器（${hub.hubError}），正在等待恢复…`;
+    return tr('web.hub.waiting_to_reconnect_to_the_hub', { value: hub.hubError });
   }
   if (!hub.nodes.length || !hub.activeNodeId) return '';
   const current = activeNode();
   if (current && !current.online) {
-    return `工作电脑「${nodeLabel(current.id)}」当前离线，正在等待恢复连接。草稿和待确认的发送已保留。`;
+    return tr('web.hub.is_offline_waiting_to_reconnect_drafts', { value: nodeLabel(current.id) });
   }
   return '';
 }
@@ -194,11 +195,15 @@ export function upsertNode(node) {
   void applyNodes(next);
 }
 
-export async function switchNode(nodeId) {
-  if (!nodeId || nodeId === hub.activeNodeId || !hub.user?.id) return false;
+export function switchNode(nodeId) {
+  return withLanguageContextChange(() => activateNode(nodeId));
+}
+
+async function activateNode(nodeId) {
+  if (window.SummonLiteScope?.isFreezing?.() || !nodeId || nodeId === hub.activeNodeId || !hub.user?.id) return false;
   const node = nodeById(nodeId);
   if (!node || !node.online) {
-    hub.callbacks?.toast?.('该工作电脑当前离线，暂无法切换', true);
+    hub.callbacks?.toast?.(tr('web.hub.this_computer_is_offline_cant_switch'), true);
     return false;
   }
   if (!await flushSession(true)) return false;
@@ -208,11 +213,15 @@ export async function switchNode(nodeId) {
   return true;
 }
 
-export async function switchNodeAndSelectRoom(nodeId, roomId, { highlightMessageId = null } = {}) {
-  if (!nodeId || nodeId === hub.activeNodeId || !hub.user?.id) return false;
+export function switchNodeAndSelectRoom(nodeId, roomId, { highlightMessageId = null } = {}) {
+  return withLanguageContextChange(() => activateRoom(nodeId, roomId, highlightMessageId));
+}
+
+async function activateRoom(nodeId, roomId, highlightMessageId) {
+  if (window.SummonLiteScope?.isFreezing?.() || !nodeId || nodeId === hub.activeNodeId || !hub.user?.id) return false;
   const node = nodeById(nodeId);
   if (!node || !node.online) {
-    hub.callbacks?.toast?.('该工作电脑当前离线，暂无法切换', true);
+    hub.callbacks?.toast?.(tr('web.hub.this_computer_is_offline_cant_switch'), true);
     return false;
   }
   if (!await flushSession(true)) return false;
@@ -258,7 +267,7 @@ export function mixedRooms(activeRooms = [], { includeArchived = false, activeAr
       results.push({
         ...room,
         _nodeId: node.id,
-        _nodeName: node.name || node.hostname || '远程电脑',
+        _nodeName: node.name || node.hostname || tr('web.hub.remote_computer'),
         _isLocal: false,
       });
     }

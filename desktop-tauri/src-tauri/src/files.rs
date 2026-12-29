@@ -9,6 +9,7 @@ use tauri_plugin_opener::OpenerExt;
 use tokio::sync::oneshot;
 use url::Url;
 
+use crate::language::LanguageStore;
 use crate::session::url_origin;
 use crate::state::AppState;
 
@@ -121,16 +122,22 @@ pub(super) async fn read_drop(state: &AppState, drop_id: String) -> Result<Vec<u
         .unwrap()
         .get(&drop_id)
         .cloned()
-        .ok_or_else(|| "文件授权已失效，请重新拖入".to_string())?;
-    let meta = tokio::fs::metadata(&path)
-        .await
-        .map_err(|e| format!("无法读取文件：{e}"))?;
+        .ok_or_else(|| state.language.t("desktop.files.drop_expired"))?;
+    let meta = tokio::fs::metadata(&path).await.map_err(|e| {
+        let detail = e.to_string();
+        state
+            .language
+            .t_args("desktop.files.stat_failed", &[("detail", &detail)])
+    })?;
     if meta.len() > 20 * 1024 * 1024 {
-        return Err("文件超过 20 MB，请选择小一些的文件。".to_string());
+        return Err(state.language.t("desktop.files.too_large"));
     }
-    tokio::fs::read(&path)
-        .await
-        .map_err(|e| format!("读取文件失败：{e}"))
+    tokio::fs::read(&path).await.map_err(|e| {
+        let detail = e.to_string();
+        state
+            .language
+            .t_args("desktop.files.read_failed", &[("detail", &detail)])
+    })
 }
 
 fn is_allowed_attachment_path(path: &str) -> bool {
@@ -186,22 +193,28 @@ fn sanitize_filename(name: &str) -> String {
     }
 }
 
-fn attachment_url(origin: &str, url: &str) -> Result<Url, String> {
+fn attachment_url_for(language: &LanguageStore, origin: &str, url: &str) -> Result<Url, String> {
     let trimmed = url.trim();
     if trimmed.is_empty() {
-        return Err("无效的文件地址".to_string());
+        return Err(language.t("desktop.files.invalid_url"));
     }
-    let base = Url::parse(origin).map_err(|_| "无效的文件地址".to_string())?;
+    let base = Url::parse(origin).map_err(|_| language.t("desktop.files.invalid_url"))?;
     let target = base
         .join(trimmed)
-        .map_err(|_| "无效的文件地址".to_string())?;
+        .map_err(|_| language.t("desktop.files.invalid_url"))?;
     if url_origin(target.as_str()).as_deref() != Some(origin) {
-        return Err("仅支持打开当前工作台的文件".to_string());
+        return Err(language.t("desktop.files.same_origin_only"));
     }
     if !is_allowed_attachment_path(target.path()) {
-        return Err("不支持打开该路径".to_string());
+        return Err(language.t("desktop.files.unsupported_path"));
     }
     Ok(target)
+}
+
+#[cfg(test)]
+fn attachment_url(origin: &str, url: &str) -> Result<Url, String> {
+    let lang = LanguageStore::in_memory_builtin("zh-Hans");
+    attachment_url_for(&lang, origin, url)
 }
 
 pub(super) async fn open_file(
@@ -215,8 +228,8 @@ pub(super) async fn open_file(
         .lock()
         .unwrap()
         .clone()
-        .ok_or_else(|| "无效的文件地址".to_string())?;
-    let target = attachment_url(&conn.origin, &url)?;
+        .ok_or_else(|| state.language.t("desktop.files.invalid_url"))?;
+    let target = attachment_url_for(&state.language, &conn.origin, &url)?;
 
     let client = reqwest::Client::new();
     let resp = client
@@ -228,14 +241,24 @@ pub(super) async fn open_file(
         .header("Cache-Control", "no-store")
         .send()
         .await
-        .map_err(|e| format!("读取文件失败：{e}"))?;
+        .map_err(|e| {
+            let detail = e.to_string();
+            state
+                .language
+                .t_args("desktop.files.read_failed", &[("detail", &detail)])
+        })?;
     if !resp.status().is_success() {
-        return Err(format!("读取文件失败（HTTP {}）", resp.status().as_u16()));
+        let code = resp.status().as_u16().to_string();
+        return Err(state
+            .language
+            .t_args("desktop.files.read_http_failed", &[("status", &code)]));
     }
-    let bytes = resp
-        .bytes()
-        .await
-        .map_err(|e| format!("读取文件失败：{e}"))?;
+    let bytes = resp.bytes().await.map_err(|e| {
+        let detail = e.to_string();
+        state
+            .language
+            .t_args("desktop.files.read_failed", &[("detail", &detail)])
+    })?;
 
     let safe_name = sanitize_filename(&name);
     let stamp = SystemTime::now()

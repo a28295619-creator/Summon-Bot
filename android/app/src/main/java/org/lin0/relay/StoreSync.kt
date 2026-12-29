@@ -82,7 +82,7 @@ suspend fun SummonStore.refresh(includeRemote: Boolean = true) {
         if (connection != connectionGeneration || node != nodeGeneration) return
         if ((error as? SummonApiException)?.status == 401) {
             logoutHub()
-            errorMessage = "请使用 Summon Bot 账号登录。"
+            errorMessage = tr("mobile.error.sign_in_required")
             return
         }
         if (!protocolReady) protocolNotice = startupError(error) else handle(error)
@@ -201,7 +201,7 @@ internal fun SummonStore.startStream() {
                 val status = (error as? SummonApiException)?.status
                 if (status == 401 || status == 403) canvasStreamRevoked = true
                 if (status == 401) {
-                    protocolNotice = "账号会话已失效，请在设置中重新登录。"
+                    protocolNotice = tr("mobile.error.session_expired_settings")
                     return@launch
                 }
                 if ((error as? SummonApiException)?.interruptsProtocol == true) handle(error)
@@ -361,6 +361,6 @@ private fun SummonStore.clearOfflineNodes() {
     rooms = emptyList(); shelvedRooms = emptyList(); archivedRooms = emptyList(); bots = emptyList()
     remoteNodeRooms = emptyMap(); remoteNodeShelvedRooms = emptyMap(); remoteNodeBots = emptyMap()
     protocolReady = false
-    protocolNotice = "当前没有在线电脑。请在任意电脑启动 Summon Bot 并登录同一账号。"
+    protocolNotice = tr("mobile.error.no_online_computers")
     errorMessage = null
 }

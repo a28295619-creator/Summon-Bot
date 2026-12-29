@@ -68,7 +68,7 @@ function strokeArcs(ctx, arcs, key, strokeColor) {
   ctx.restore();
 }
 
-function drawDots(ctx, dots, fillColor, inkColor, isDark) {
+function drawDots(ctx, dots, fillColor, inkColor, isDark, strokeEdge = true) {
   if (!dots.length) return;
   ctx.save();
   for (const dot of dots) {
@@ -79,7 +79,7 @@ function drawDots(ctx, dots, fillColor, inkColor, isDark) {
       ctx.translate(dot.x, dot.y);
       if (dot.rot) ctx.rotate(deg2rad(dot.rot));
       ctx.fill(dot.path2d);
-      if (!isDark) {
+      if (strokeEdge && !isDark) {
         ctx.globalAlpha = dot.opacity * 0.12;
         ctx.strokeStyle = inkColor;
         ctx.lineWidth = 0.5;
@@ -89,7 +89,7 @@ function drawDots(ctx, dots, fillColor, inkColor, isDark) {
       ctx.beginPath();
       ctx.arc(dot.x, dot.y, dot.r, 0, TAU);
       ctx.fill();
-      if (!isDark) {
+      if (strokeEdge && !isDark) {
         ctx.globalAlpha = dot.opacity * 0.12;
         ctx.strokeStyle = inkColor;
         ctx.lineWidth = 0.5;
@@ -138,8 +138,9 @@ function paintBody(ctx, frame, palette, isDark, glass) {
     }
   }
 
+  const eyeFill = isDark ? '#ffffff' : palette.eyes;
   if (frame.eyes.length) {
-    ctx.fillStyle = isDark ? '#ffffff' : palette.eyes;
+    ctx.fillStyle = eyeFill;
     for (const eye of frame.eyes) {
       ctx.save();
       ctx.globalAlpha = frame.bodyAlpha * eye.alpha;
@@ -147,6 +148,12 @@ function paintBody(ctx, frame, palette, isDark, glass) {
       fillRoundedPill(ctx, eye.w, eye.h);
       ctx.restore();
     }
+  }
+  if (frame.faceDots?.length) {
+    const faceDots = frame.bodyAlpha < 0.999
+      ? frame.faceDots.map(dot => ({ ...dot, opacity: dot.opacity * frame.bodyAlpha }))
+      : frame.faceDots;
+    drawDots(ctx, faceDots, eyeFill, palette.edge, isDark, false);
   }
   ctx.restore();
 

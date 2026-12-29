@@ -4,6 +4,8 @@ fn main() {
             "desktop_info",
             "desktop_ensure_session",
             "set_theme",
+            "read_language",
+            "save_language",
             "pick_directory",
             "open_attachment",
             "morph_window",

@@ -17,8 +17,8 @@ use super::{platform, Build, Release, Result, STORAGE};
 
 const MODE: &str = "--summon-lite-handoff";
 const PREFIX: &str = ".summon-lite-";
-const HANDOFF: &str = "更新交接未就绪，Lite 将继续运行。请检查安装目录权限后重试。";
-const INTERRUPTED: &str = "上次安装未完成或重启后的版本与预期不符，请重新检查更新。";
+const HANDOFF: &str = "desktop.lite_update.err_handoff";
+const INTERRUPTED: &str = "desktop.lite_update.err_interrupted";
 
 #[derive(Serialize, Deserialize)]
 struct Ticket {
@@ -86,7 +86,7 @@ pub(super) fn start(dir: TempDir, current: Build, release: Release) -> Result<()
         let ack = rx.recv_timeout(Duration::from_secs(120)).map_err(|_| HANDOFF)?;
         match ack.trim() {
             "ready" => (),
-            "untrusted" => return Err("安装包或本机应用已变化，无法再次确认可信身份。请重新检查。"),
+            "untrusted" => return Err("desktop.lite_update.err_untrusted_ack"),
             "location" => return Err(platform::LOCATION),
             _ => return Err(HANDOFF),
         }
@@ -169,8 +169,15 @@ fn worker() -> Result<()> {
 }
 
 fn recovery_notice() -> Result<()> {
-    rfd::MessageDialog::new().set_title(crate::TITLE).set_level(rfd::MessageLevel::Error)
-        .set_description("未能自动重启本机 Lite。请确认旧窗口已退出且 43871 端口空闲，再从原安装位置打开 Lite。")
+    let description = crate::language::LanguageStore::open_default_lite_dir()
+        .map(|store| store.t("desktop.lite_update.recovery_notice"))
+        .unwrap_or_else(|| {
+            crate::language::translate_system_fallback("desktop.lite_update.recovery_notice")
+        });
+    rfd::MessageDialog::new()
+        .set_title(crate::TITLE)
+        .set_level(rfd::MessageLevel::Error)
+        .set_description(description)
         .show();
     Ok(())
 }

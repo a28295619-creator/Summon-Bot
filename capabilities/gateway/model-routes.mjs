@@ -14,7 +14,7 @@ function updateEngine(id, args, { platform, models, emit }) {
     platform.nerves?.onEngineChanged?.(id, { reason: updated.enabled ? 'enabled' : 'disabled', enabled: Boolean(updated.enabled) });
   }
   if (updated?.available) models.ensureEngineRouting(id);
-  return { ...updated, stamina: models.engineStaminaSummary?.(updated) || null };
+  return { ...updated, ...models.engineStaminaFields(updated) };
 }
 
 function saveEngine(args, { platform, models, emit }) {
@@ -23,7 +23,7 @@ function saveEngine(args, { platform, models, emit }) {
   emit('models.changed');
   platform.nerves?.onEngineChanged?.(saved.id, { reason: 'acp_saved', enabled: Boolean(saved.enabled) });
   if (saved?.available) models.ensureEngineRouting(saved.id);
-  return { ...saved, stamina: models.engineStaminaSummary?.(saved) || null };
+  return { ...saved, ...models.engineStaminaFields(saved) };
 }
 
 export function routeEngines({ method, path, params, args }, services) {
@@ -35,7 +35,7 @@ export function routeEngines({ method, path, params, args }, services) {
       return {
         items: platform.engines.list({ fresh: true }).map(item => ({
           ...item,
-          stamina: models.engineStaminaSummary?.(item, catalog) || null,
+          ...models.engineStaminaFields(item, catalog),
         })),
         discovered: platform.capabilityProfile?.discoveredTools?.() || [],
         known_tools: platform.capabilityProfile?.knownHostTools?.() || {},
@@ -82,7 +82,7 @@ export function routeEngines({ method, path, params, args }, services) {
     const id = decodeURIComponent(match[1]);
     if (method === 'GET') {
       const item = platform.engines.get(id, { fresh: true });
-      return { ...item, stamina: models.engineStaminaSummary?.(item) || null };
+      return { ...item, ...models.engineStaminaFields(item) };
     }
     if (method === 'PATCH') return updateEngine(id, args, services);
     if (method === 'DELETE') {

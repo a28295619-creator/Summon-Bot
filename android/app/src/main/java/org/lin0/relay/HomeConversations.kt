@@ -134,15 +134,15 @@ internal fun HomeContext.Conversations(
         if (allEntries.isEmpty() && sections.assistantRooms.isEmpty() && !store.isLoading && store.protocolReady) {
             item(key = "empty-workspace") {
                 Column(Modifier.fillMaxWidth().padding(top = 80.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("你的工作空间", style = MaterialTheme.typography.titleLarge)
-                    Text(if (store.errorMessage == null) "点右上角 +，说出你想建的群，立即组建专属团队。" else "暂时无法获取记录，请检查服务连接。", color = palette.textSecondary, modifier = Modifier.padding(16.dp))
-                    Button(onClick = onOpenNewGroup) { Text("新建群聊") }
-                    TextButton(onClick = { openSheet(HomeSheet.Settings) }) { Text("连接设置") }
+                    Text(tr("mobile.home.empty_title"), style = MaterialTheme.typography.titleLarge)
+                    Text(if (store.errorMessage == null) tr("mobile.home.empty_desc") else tr("mobile.home.empty_error"), color = palette.textSecondary, modifier = Modifier.padding(16.dp))
+                    Button(onClick = onOpenNewGroup) { Text(tr("room.new_group")) }
+                    TextButton(onClick = { openSheet(HomeSheet.Settings) }) { Text(tr("mobile.home.connection_settings")) }
                 }
             }
         } else if (filteredEntries.isEmpty() && trimmedQuery.isNotEmpty()) {
             item(key = "empty-search") {
-                Text("没有与“$trimmedQuery”匹配的结果", modifier = Modifier.padding(24.dp), color = palette.textSecondary)
+                Text(tr("mobile.home.no_search_results", "query" to trimmedQuery), modifier = Modifier.padding(24.dp), color = palette.textSecondary)
             }
         }
     }
@@ -164,7 +164,7 @@ private fun HomeContext.NodeFilter() {
             modifier = Modifier.clickable { store.filterNodeID = null },
         ) {
             Text(
-                "全部 ${store.onlineNodes.size}",
+                tr("mobile.home.all_nodes", "count" to store.onlineNodes.size),
                 color = if (allSelected) palette.background else MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.labelMedium,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -191,7 +191,7 @@ private fun HomeContext.NodeFilter() {
                 color = palette.surface.copy(alpha = 0.55f),
             ) {
                 Text(
-                    "${node.name} · 离线",
+                    tr("mobile.home.node_offline", "name" to node.name),
                     color = palette.textSecondary,
                     style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -205,29 +205,29 @@ private fun HomeContext.NodeFilter() {
 private fun HomeContext.ConnectionStatus() {
     if (store.isLoading && store.bots.isEmpty()) {
         Row(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalArrangement = Arrangement.Center) {
-            CircularProgressIndicator(); Spacer(Modifier.width(8.dp)); Text("正在打开工作空间…")
+            CircularProgressIndicator(); Spacer(Modifier.width(8.dp)); Text(tr("mobile.home.opening_workspace"))
         }
     }
     store.protocolNotice?.let { notice ->
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
             Text(notice, color = palette.warn)
             Row {
-                TextButton(onClick = { scope.launch { store.refresh() } }) { Text("重新连接") }
-                if (store.needsClientUpdate) TextButton(onClick = { openSheet(HomeSheet.Settings) }) { Text("客户端更新") }
+                TextButton(onClick = { scope.launch { store.refresh() } }) { Text(tr("common.reconnect")) }
+                if (store.needsClientUpdate) TextButton(onClick = { openSheet(HomeSheet.Settings) }) { Text(tr("mobile.settings.updates_section")) }
             }
         }
     }
     store.errorMessage?.let { error ->
         Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(error, color = palette.warn, modifier = Modifier.weight(1f))
-            TextButton(onClick = { scope.launch { store.refresh() } }) { Text("重连") }
+            TextButton(onClick = { scope.launch { store.refresh() } }) { Text(tr("common.reconnect")) }
         }
     } ?: run {
         if (!store.isConnected && store.bots.isNotEmpty()) {
             Row(Modifier.padding(20.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.WifiOff, null, tint = palette.textSecondary)
                 Spacer(Modifier.width(8.dp))
-                Text("已显示本机记录，正在连接…", color = palette.textSecondary, style = MaterialTheme.typography.bodySmall)
+                Text(tr("mobile.home.cached_connecting"), color = palette.textSecondary, style = MaterialTheme.typography.bodySmall)
             }
         }
     }
@@ -270,7 +270,7 @@ private fun HomeContext.HubAnchor(hubEntry: HomeEntry) {
                             color = if (pending.isStrongConfirm) Color(0xFFEA580C) else Color(0x33F59E0B),
                         ) {
                             Text(
-                                if (pending.isStrongConfirm) "待确认" else "等你回复",
+                                if (pending.isStrongConfirm) tr("room.pending_confirm") else tr("activity.awaiting_reply"),
                                 color = if (pending.isStrongConfirm) Color.White else Color(0xFFD97706),
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -327,7 +327,7 @@ private fun HomeContext.FocusNotesSection(focusEntries: List<HomeEntry>) {
                     Box(Modifier.size(6.5.dp).clip(CircleShape).background(palette.ok))
                 }
                 Text(
-                    "轻量对话",
+                    tr("room.focus_talks"),
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = palette.textSecondary,
                 )
@@ -344,7 +344,7 @@ private fun HomeContext.FocusNotesSection(focusEntries: List<HomeEntry>) {
                 }
                 Icon(
                     Icons.Filled.ExpandMore,
-                    contentDescription = if (open) "收起轻量对话" else "展开轻量对话",
+                    contentDescription = if (open) tr("mobile.home.a11y_focus_close") else tr("mobile.home.a11y_focus_open"),
                     tint = palette.textTertiary,
                     modifier = Modifier.size(16.dp).rotate(if (open) 0f else -90f),
                 )
@@ -360,7 +360,7 @@ private fun HomeContext.FocusNotesSection(focusEntries: List<HomeEntry>) {
                             color = if (anyConfirm) Color(0xFFEA580C) else Color(0x33F59E0B),
                         ) {
                             Text(
-                                if (anyConfirm) "待确认" else "等你回复",
+                                if (anyConfirm) tr("room.pending_confirm") else tr("activity.awaiting_reply"),
                                 color = if (anyConfirm) Color.White else Color(0xFFD97706),
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -382,7 +382,7 @@ private fun HomeContext.FocusNotesSection(focusEntries: List<HomeEntry>) {
                     modifier = Modifier.clip(CircleShape).clickable { ui.focusExpandedAll = !ui.focusExpandedAll },
                 ) {
                     Text(
-                        if (expandedAll) "收起" else "展开全部",
+                        if (expandedAll) tr("common.collapse") else tr("common.expand_all"),
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
                         color = if (expandedAll) MaterialTheme.colorScheme.onSurface else palette.textSecondary,
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
@@ -532,7 +532,7 @@ private fun HomeContext.FocusNoteCard(focus: HomeEntry) {
                             color = if (isConfirm) confirmColor else Color(0x33F59E0B),
                         ) {
                             Text(
-                                if (isConfirm) "待确认" else "等你回复",
+                                if (isConfirm) tr("room.pending_confirm") else tr("activity.awaiting_reply"),
                                 color = if (isConfirm) Color.White else Color(0xFFD97706),
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp),
@@ -648,9 +648,9 @@ private fun HomeContext.PinnedTile(entry: HomeEntry, modifier: Modifier = Modifi
                     else -> palette.ok
                 }
                 val stickerLabel = when {
-                    isConfirm -> "待确认"
-                    isReply -> "等你回复"
-                    else -> "工作中"
+                    isConfirm -> tr("room.pending_confirm")
+                    isReply -> tr("activity.awaiting_reply")
+                    else -> tr("activity.working")
                 }
                 Row(
                     Modifier
@@ -734,7 +734,7 @@ private fun LazyListScope.folders(home: HomeContext, sections: HomeSections) {
             val defaultCollapsed = DEFAULT_FOLDER_ID in org.collapsedIds
             item(key = "folder-header-default") {
                 FolderSectionHeader(
-                    title = "群聊",
+                    title = tr("room.groups"),
                     collapsed = defaultCollapsed,
                     onToggle = { updateOrg(org.toggleCollapsed(DEFAULT_FOLDER_ID)) },
                 )
@@ -764,7 +764,7 @@ private fun LazyListScope.folders(home: HomeContext, sections: HomeSections) {
                 if (folderEntries.isEmpty()) {
                     item(key = "folder-empty-${folder.id}") {
                         Text(
-                            "长按任意群聊可移动到此分组",
+                            tr("mobile.home.folder_empty_hint"),
                             style = MaterialTheme.typography.labelSmall,
                             color = palette.textTertiary,
                             modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
@@ -798,7 +798,7 @@ private fun HomeContext.ArchiveRow(assistantRooms: List<SummonRoom>) {
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("群助手", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
+                Text(tr("room.assistant"), style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
                 Text("${assistantRooms.size}", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
             }
             Text(

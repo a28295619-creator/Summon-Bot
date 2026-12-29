@@ -2,6 +2,7 @@ import SwiftUI
 
 struct RoomDetailsView: View {
     @Environment(SummonStore.self) private var store
+    @Environment(\.summonI18n) private var i18n
     @Environment(\.dismiss) private var dismiss
     let roomID: String
     var canvasActions: (@MainActor () -> AnyView)? = nil
@@ -79,12 +80,12 @@ struct RoomDetailsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("关闭", systemImage: "xmark") { dismiss() }
+                Button(i18n.t("common.close"), systemImage: "xmark") { dismiss() }
                     .labelStyle(.iconOnly)
             }
             if canEdit {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("编辑") { editing = true }
+                    Button(i18n.t("common.edit")) { editing = true }
                 }
             }
         }
@@ -97,8 +98,14 @@ struct RoomDetailsView: View {
             guard store.protocolReady, room?.isProjectPlaybookRoom == true else { return }
             Task { await loadPlaybook(silent: true, preserveDirty: true) }
         }
-        .confirmationDialog(deletingGroup ? "删除后，所有成员都无法再打开这个群聊。" : "退出群聊？", isPresented: $confirmsLeave, titleVisibility: .visible) {
-            Button(deletingGroup ? "删除群聊" : "退出群聊", role: .destructive) {
+        .confirmationDialog(
+            deletingGroup
+                ? (room.map { i18n.t("protect.room.delete.title_named", ["name": $0.name]) } ?? i18n.t("protect.room.delete.title"))
+                : i18n.t("mobile.protect.room_leave.title"),
+            isPresented: $confirmsLeave,
+            titleVisibility: .visible
+        ) {
+            Button(i18n.t(deletingGroup ? "protect.room.delete.confirm" : "mobile.protect.room_leave.confirm"), role: .destructive) {
                 guard let room, !leaving else { return }
                 leaving = true
                 Task {
@@ -110,6 +117,11 @@ struct RoomDetailsView: View {
                     }
                     catch { self.error = error.localizedDescription }
                 }
+            }
+            Button(i18n.t(deletingGroup ? "protect.room.delete.cancel" : "mobile.protect.room_leave.cancel"), role: .cancel) {}
+        } message: {
+            if deletingGroup {
+                Text(i18n.t("protect.room.delete.body"))
             }
         }
     }
@@ -126,7 +138,13 @@ struct RoomDetailsView: View {
                 Text(room.name)
                     .summonFont(.title2, weight: .semibold)
                     .multilineTextAlignment(.center)
-                Text(room.isHub ? "日常问答 · 动态卡片 · 定时提醒" : (room.isGroup ? "\(room.members.count) 位成员" : (directBot?.isPaused == true ? "已暂停" : "私聊 · 启用")))
+                Text(
+                    room.isHub
+                        ? i18n.t("mobile.details.hub_subtitle_full")
+                        : (room.isGroup
+                            ? i18n.t("mobile.details.member_count", ["count": room.members.count])
+                            : i18n.t(directBot?.isPaused == true ? "mobile.status.paused" : "mobile.details.direct_active"))
+                )
                     .summonFont(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -139,10 +157,10 @@ struct RoomDetailsView: View {
     private func focusLifecycleCard(_ room: SummonRoom) -> some View {
         let suggested = room.attention?.promote_suggested == true
         VStack(alignment: .leading, spacing: 10) {
-            Text(suggested ? "这个轻量主题已持续推进，可随时升级为正式群聊" : "当前为 Summon 主群下的轻量关注主题")
+            Text(i18n.t(suggested ? "mobile.details.focus_suggested_title" : "mobile.details.focus_current_title"))
                 .summonFont(.footnote, weight: .medium)
                 .foregroundStyle(.primary)
-            Text("升级为正式群聊会原地保留全部历史记录与工作区；不再关注时会自动温收纳进群助手。")
+            Text(i18n.t("mobile.details.focus_promote_desc"))
                 .summonFont(.caption)
                 .foregroundStyle(.secondary)
             HStack(spacing: 10) {
@@ -157,7 +175,7 @@ struct RoomDetailsView: View {
                         } catch { self.error = error.localizedDescription }
                     }
                 } label: {
-                    Text("升级为正式群聊")
+                    Text(i18n.t("room.promote"))
                         .summonFont(.footnote, weight: .semibold)
                         .foregroundStyle(SummonTheme.userBubbleText)
                         .frame(maxWidth: .infinity)
@@ -179,7 +197,7 @@ struct RoomDetailsView: View {
                             } catch { self.error = error.localizedDescription }
                         }
                     } label: {
-                        Text("收下收纳")
+                        Text(i18n.t("mobile.details.accept_shelve_short"))
                             .summonFont(.footnote, weight: .medium)
                             .foregroundStyle(.primary)
                             .padding(.horizontal, 14)
@@ -191,7 +209,7 @@ struct RoomDetailsView: View {
                 }
             }
             if suggested {
-                Button("暂保持轻量，不再提醒") {
+                Button(i18n.t("mobile.details.keep_focus_no_remind")) {
                     Task { try? await store.dismissPromoteSuggestion(room) }
                 }
                 .summonFont(.caption)
@@ -212,19 +230,19 @@ struct RoomDetailsView: View {
     private func shelfPolicyCard(_ room: SummonRoom) -> some View {
         let current = room.resolvedShelfPolicy
         let options: [(String, String)] = [
-            ("auto", "自动收纳"),
-            ("pinned", "置顶常驻"),
-            ("quiet_background", "后台静默"),
+            ("auto", i18n.t("mobile.details.shelf_auto")),
+            ("pinned", i18n.t("room.pin_always")),
+            ("quiet_background", i18n.t("mobile.details.shelf_quiet")),
         ]
         let hint: String = {
             switch current {
-            case "pinned": return "置顶在主列表顶部，永不自动收纳进群助手。"
-            case "quiet_background": return "留在群助手静默运行，新消息与 Webhook 不顶回主列表。"
-            default: return "有新动态时留在主列表，长期冷却后自动温收纳进群助手。"
+            case "pinned": return i18n.t("mobile.details.shelf_pinned_desc")
+            case "quiet_background": return i18n.t("mobile.details.shelf_quiet_desc")
+            default: return i18n.t("mobile.details.shelf_auto_desc")
             }
         }()
         VStack(alignment: .leading, spacing: 8) {
-            Text("侧栏收纳策略")
+            Text(i18n.t("mobile.details.shelf_policy_title"))
                 .summonFont(.subheadline, weight: .semibold)
             HStack(spacing: 6) {
                 ForEach(options, id: \.0) { item in
@@ -265,17 +283,17 @@ struct RoomDetailsView: View {
     private func upcomingReminders(_ reminders: [SummonJSONValue], roomRef: SummonReference) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("待触发提醒（\(reminders.count)）")
+                Text(i18n.t("mobile.details.pending_reminders_count", ["count": reminders.count]))
                     .summonFont(.footnote, weight: .semibold)
                     .foregroundStyle(.secondary)
                 Spacer()
-                NavigationLink("管理") {
+                NavigationLink(i18n.t("mobile.details.manage")) {
                     SummonObjectList(section: .wakeups, space: roomRef)
                 }
                 .summonFont(.caption)
             }
             if reminders.isEmpty {
-                Text("暂无待触发提醒。平时直接说“几天后提醒我…”即可。")
+                Text(i18n.t("mobile.details.no_reminders_hint"))
                     .summonFont(.footnote)
                     .foregroundStyle(.tertiary)
                     .padding(12)
@@ -285,9 +303,9 @@ struct RoomDetailsView: View {
                 VStack(spacing: 8) {
                     ForEach(Array(reminders.enumerated()), id: \.offset) { _, item in
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(item["note"].string?.isEmpty == false ? item["note"].stringValue : "定时提醒")
+                            Text(item["note"].string?.isEmpty == false ? item["note"].stringValue : i18n.t("mobile.work.scheduled_reminder_plain"))
                                 .summonFont(.subheadline, weight: .medium)
-                            Text(SummonFormat.time(item["at"].string))
+                            Text(SummonFormat.time(item["at"].string, i18n: i18n))
                                 .summonFont(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -303,11 +321,11 @@ struct RoomDetailsView: View {
     @ViewBuilder
     private func surfacePreferences(_ prefs: [String]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("已记住的上浮偏好")
+            Text(i18n.t("mobile.details.learned_surface_prefs"))
                 .summonFont(.footnote, weight: .semibold)
                 .foregroundStyle(.secondary)
             if prefs.isEmpty {
-                Text("暂无记录。对任意通知卡点「少推这类」或在对话里交代，系统会自动记住。")
+                Text(i18n.t("mobile.details.no_surface_prefs_hint"))
                     .summonFont(.footnote)
                     .foregroundStyle(.tertiary)
                     .padding(12)
@@ -327,7 +345,8 @@ struct RoomDetailsView: View {
                                     catch { self.error = error.localizedDescription }
                                 }
                             } label: {
-                                Image(systemName: "xmark.circle.fill")
+                                Label(i18n.t("protect.preference.delete.trigger"), systemImage: "xmark.circle.fill")
+                                    .labelStyle(.iconOnly)
                                     .foregroundStyle(.secondary)
                             }
                             .buttonStyle(.plain)
@@ -347,17 +366,17 @@ struct RoomDetailsView: View {
     private func roomShortcuts(_ room: SummonRoom, roomRef: SummonReference) -> some View {
         HStack(spacing: 10) {
             if let bot = directBot {
-                quickActionTile("Bot 设置", symbol: "slider.horizontal.3") {
+                quickActionTile(i18n.t("mobile.details.bot_settings"), symbol: "slider.horizontal.3") {
                     BotDetailsView(botID: bot.id)
                 }
             }
-            quickActionTile(room.isGroup ? "群资料" : "资料", symbol: "folder") {
+            quickActionTile(i18n.t(room.isGroup ? "mobile.details.group_files" : "room.tab.library"), symbol: "folder") {
                 SummonObjectList(section: .files, space: roomRef)
             }
-            quickActionTile("提醒", symbol: "clock") {
+            quickActionTile(i18n.t("mobile.hub.tab_reminder"), symbol: "clock") {
                 SummonObjectList(section: .wakeups, space: roomRef)
             }
-            quickActionTile("执行", symbol: "terminal") {
+            quickActionTile(i18n.t("room.tab.executions"), symbol: "terminal") {
                 SummonObjectList(section: .executions, space: roomRef)
             }
             quickActionTile("Webhook", symbol: "bolt.horizontal") {
@@ -370,7 +389,7 @@ struct RoomDetailsView: View {
     private func memberGrid(_ room: SummonRoom) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("成员")
+                Text(i18n.t("room.tab.members"))
                     .summonFont(.footnote, weight: .semibold)
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -398,7 +417,7 @@ struct RoomDetailsView: View {
                                     .font(.system(size: 18, weight: .medium))
                                     .foregroundStyle(.secondary)
                             }
-                            Text("管理")
+                            Text(i18n.t("mobile.details.manage"))
                                 .summonFont(.caption2)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
@@ -406,6 +425,7 @@ struct RoomDetailsView: View {
                         .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(SummonPressStyle(compact: true))
+                    .accessibilityLabel(i18n.t("mobile.details.manage_members_a11y"))
                 }
             }
             .padding(.horizontal, 14)
@@ -420,12 +440,12 @@ struct RoomDetailsView: View {
         let attached = room.attached_workspaces ?? []
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("双工作区")
+                Text(i18n.t("mobile.details.dual_workspaces"))
                     .summonFont(.footnote, weight: .semibold)
                     .foregroundStyle(.secondary)
                 Spacer()
                 if room.isGroup && canEdit {
-                    Button("配置") { editing = true }
+                    Button(i18n.t("mobile.details.configure")) { editing = true }
                         .summonFont(.caption)
                 }
             }
@@ -434,7 +454,7 @@ struct RoomDetailsView: View {
             VStack(alignment: .leading, spacing: 10) {
                 if let rw = room.room_workspace {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("群默认工作区（文档/参考/产出）")
+                        Text(i18n.t("mobile.details.default_ws_label"))
                             .summonFont(.caption2, weight: .semibold)
                             .foregroundStyle(.secondary)
                         Text(rw.path)
@@ -448,11 +468,11 @@ struct RoomDetailsView: View {
                         Rectangle().fill(SummonTheme.hairline).frame(height: 0.6)
                     }
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("附属项目工作区（代码/工程）")
+                        Text(i18n.t("mobile.details.attached_ws_label"))
                             .summonFont(.caption2, weight: .semibold)
                             .foregroundStyle(.secondary)
                         if attached.isEmpty {
-                            Text("未挂载（当前仅使用群默认工作区）")
+                            Text(i18n.t("mobile.details.attached_ws_none"))
                                 .summonFont(.caption)
                                 .foregroundStyle(.tertiary)
                         } else {
@@ -485,7 +505,7 @@ struct RoomDetailsView: View {
         if !pins.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text("置顶")
+                    Text(i18n.t("room.tab.pins"))
                         .summonFont(.footnote, weight: .semibold)
                         .foregroundStyle(.secondary)
                     Spacer()
@@ -503,7 +523,7 @@ struct RoomDetailsView: View {
                                     Image(systemName: "pin.fill")
                                         .font(.system(size: 12))
                                         .foregroundStyle(SummonTheme.ok)
-                                    Text(store.label(ref))
+                                    Text(store.label(ref, using: i18n))
                                         .summonFont(.subheadline)
                                         .foregroundStyle(.primary)
                                         .lineLimit(1)
@@ -525,7 +545,7 @@ struct RoomDetailsView: View {
                             }
                             .buttonStyle(.plain)
                             .disabled(!store.protocolReady)
-                            .accessibilityLabel("取消置顶")
+                            .accessibilityLabel(i18n.t("room.unpin"))
                         }
                         .padding(.horizontal, 14)
                         .padding(.vertical, 12)
@@ -557,7 +577,7 @@ struct RoomDetailsView: View {
                     } catch { self.error = error.localizedDescription }
                 }
             } label: {
-                Text(room.isFocus ? "拉回轻量对话" : "拉回主列表")
+                Text(i18n.t(room.isFocus ? "room.unshelve_focus" : "room.unshelve"))
                     .summonFont(.subheadline, weight: .medium)
                     .foregroundStyle(.primary)
                     .frame(maxWidth: .infinity)
@@ -583,7 +603,7 @@ struct RoomDetailsView: View {
                     catch { self.error = error.localizedDescription }
                 }
             } label: {
-                Text("移出停用")
+                Text(i18n.t("room.restore"))
                     .summonFont(.subheadline, weight: .medium)
                     .foregroundStyle(.primary)
                     .frame(maxWidth: .infinity)
@@ -599,7 +619,7 @@ struct RoomDetailsView: View {
         // Destructive leave button
         if room.isGroup && room.members.contains("user") {
             Button { deletingGroup = false; confirmsLeave = true } label: {
-                Text("退出群聊")
+                Text(i18n.t("mobile.protect.room_leave.trigger"))
                     .summonFont(.subheadline, weight: .medium)
                     .foregroundStyle(.red)
                     .frame(maxWidth: .infinity)
@@ -611,7 +631,7 @@ struct RoomDetailsView: View {
             .padding(.top, 6)
         }
         if room.deletable == true {
-            Button("删除群聊", role: .destructive) { deletingGroup = true; confirmsLeave = true }
+            Button(i18n.t("protect.room.delete.trigger"), role: .destructive) { deletingGroup = true; confirmsLeave = true }
                 .disabled(!canEdit || leaving)
         }
     }
@@ -626,11 +646,11 @@ struct RoomDetailsView: View {
                     }
                 } label: {
                     HStack(spacing: 8) {
-                        Text("项目活规矩")
+                        Text(i18n.t("mobile.playbook.title"))
                             .summonFont(.subheadline, weight: .semibold)
                             .foregroundStyle(.primary)
                         Spacer()
-                        Text(playbookLoaded ? (playbookEntryCount > 0 ? "\(playbookEntryCount) 条" : "未记录") : "读取中…")
+                        Text(playbookLoaded ? (playbookEntryCount > 0 ? i18n.t("mobile.playbook.entry_count", ["count": playbookEntryCount]) : i18n.t("mobile.playbook.unrecorded")) : i18n.t("common.loading"))
                             .summonFont(.caption)
                             .foregroundStyle(.secondary)
                         Image(systemName: playbookExpanded ? "chevron.down" : "chevron.right")
@@ -660,13 +680,13 @@ struct RoomDetailsView: View {
             .padding(.horizontal, 14)
 
         VStack(alignment: .leading, spacing: 10) {
-            Text(archived ? "该群聊已停用封存，当前仅支持只读查看；移出停用后可继续编辑。" : "仅本群与工作引擎共读（线上基线、生效口径、探针避坑），随时可手改，后台做梦不会覆盖你的最新手改。")
+            Text(i18n.t(archived ? "mobile.playbook.desc_archived" : "mobile.playbook.desc_active"))
                 .summonFont(.caption)
                 .foregroundStyle(.secondary)
 
             ZStack(alignment: .topLeading) {
                 if playbookText.isEmpty {
-                    Text("## 项目基线与现状\n- [topic] 线上版本、部署路径或架构锚点\n\n## 实操避坑与探针口径\n- [topic] 节点真名、固定探针号或避坑要点")
+                    Text(i18n.t("mobile.playbook.placeholder"))
                         .summonFont(.footnote)
                         .foregroundStyle(.tertiary)
                         .padding(.horizontal, 10)
@@ -689,7 +709,7 @@ struct RoomDetailsView: View {
                         Text(playbookMetaText)
                             .summonFont(.caption2)
                             .foregroundStyle(.secondary)
-                        Text("\(playbookText.count) / 8000 字")
+                        Text(i18n.t("mobile.playbook.char_limit", ["count": playbookText.count, "max": 8000]))
                             .summonFont(.caption2)
                             .foregroundStyle(playbookText.count > 8000 ? SummonTheme.warn : .secondary)
                     }
@@ -697,7 +717,7 @@ struct RoomDetailsView: View {
                     Button {
                         savePlaybook()
                     } label: {
-                        Text(playbookSaving ? "保存中…" : "保存活规矩")
+                        Text(i18n.t(playbookSaving ? "common.saving" : "mobile.playbook.save"))
                             .summonFont(.caption, weight: .semibold)
                             .foregroundStyle(SummonTheme.userBubbleText)
                             .padding(.horizontal, 14)
@@ -724,11 +744,11 @@ struct RoomDetailsView: View {
     }
 
     private var playbookMetaText: String {
-        guard playbookLoaded else { return "正在读取…" }
+        guard playbookLoaded else { return i18n.t("common.loading") }
         if let updated = playbookUpdatedAt, !updated.isEmpty {
-            return "最近更新：\(SummonFormat.time(updated))"
+            return i18n.t("mobile.playbook.last_updated", ["time": SummonFormat.time(updated, i18n: i18n)])
         }
-        return "尚未记录（群内成员调用 record_memory 或后台沉淀会自动写入）"
+        return i18n.t("mobile.playbook.empty_footer")
     }
 
     private func applyPlaybookResponse(_ res: SummonJSONValue, preserveDirty: Bool) {
@@ -771,7 +791,7 @@ struct RoomDetailsView: View {
                 if let expected { body["expected_mtime_ms"] = .number(expected) }
                 let saved = try await store.request(path: playbookPath, method: "PUT", body: .object(body))
                 applyPlaybookResponse(saved, preserveDirty: false)
-                playbookNotice = playbookText.isEmpty ? "项目活规矩已清空" : "项目活规矩已保存（本群与工作引擎同步生效）"
+                playbookNotice = i18n.t(playbookText.isEmpty ? "mobile.playbook.cleared_notice" : "mobile.playbook.saved_notice")
             } catch {
                 if !Task.isCancelled {
                     playbookError = error.localizedDescription

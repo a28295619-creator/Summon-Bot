@@ -114,18 +114,18 @@ fun SummonStore.name(message: SummonMessage): String {
 }
 fun SummonStore.name(id: String): String = when (id) {
     "user" -> userDisplayName
-    "system", "platform" -> "Summon 平台"
+    "system", "platform" -> tr("mobile.ref.platform")
     else -> bot(id)?.name ?: id
 }
 
 fun SummonStore.label(ref: SummonReference): String = when (ref.kind) {
     "bot", "user" -> name(ref.id)
     "room" -> room(ref.id)?.name ?: ref.id
-    "event" -> "消息 · " + ref.id
-    "file" -> "资料 · " + ref.id
-    "workspace_file" -> "工作区 · " + (ref.filePath?.substringAfterLast('/') ?: ref.filePath ?: ref.id)
-    "session" -> "执行会话 · " + ref.id
-    "conversation" -> "内部对话 · " + ref.id
+    "event" -> tr("android.store.message", "name" to ref.id)
+    "file" -> tr("android.store.file", "name" to ref.id)
+    "workspace_file" -> tr("android.store.workspace", "name" to (ref.filePath?.substringAfterLast('/') ?: ref.filePath ?: ref.id))
+    "session" -> tr("android.store.execution", "name" to ref.id)
+    "conversation" -> tr("android.store.internal", "name" to ref.id)
     else -> ref.id
 }
 

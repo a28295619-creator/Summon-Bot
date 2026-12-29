@@ -1,0 +1,3006 @@
+{
+  "protect.preference.delete.trigger": {"rev":1,"protected":"preference.delete","zh-Hans":"删除这条偏好","en":"Delete this preference","ja":"この設定を削除","ko":"이 환경설정 삭제"},
+  "models.quota_window.five_hours": {"rev":1,"zh-Hans":"5 小时","en":"5 hours","ja":"5 時間","ko":"5시간"},
+  "models.quota_window.daily": {"rev":1,"zh-Hans":"每日","en":"Daily","ja":"1 日ごと","ko":"일일"},
+  "models.quota_window.weekly": {"rev":1,"zh-Hans":"每周","en":"Weekly","ja":"1 週間ごと","ko":"주간"},
+  "models.quota_window.monthly": {"rev":1,"zh-Hans":"每月","en":"Monthly","ja":"1 か月ごと","ko":"월간"},
+  "models.quota_window.subscription": {"rev":1,"zh-Hans":"订阅额度","en":"Subscription quota","ja":"サブスクリプションの利用枠","ko":"구독 할당량"},
+  "models.quota_window.minutes": {"rev":1,"args":["minutes"],"zh-Hans":"{minutes} 分钟","en":"{minutes} min","ja":"{minutes} 分","ko":"{minutes}분"},
+  "models.quota_window.model": {"rev":1,"zh-Hans":"模型","en":"Model","ja":"モデル","ko":"모델"},
+  "models.quota_window.weekly_shared": {"rev":1,"zh-Hans":"每周共享额度","en":"Shared weekly quota","ja":"週間共有枠","ko":"주간 공유 할당량"},
+  "models.quota_window.shared": {"rev":1,"zh-Hans":"共享额度","en":"Shared quota","ja":"共有枠","ko":"공유 할당량"},
+  "protect.auth.exec.cancel": {"rev":1,"protected":"auth.exec_approval","zh-Hans":"取消","en":"Cancel","ja":"キャンセル","ko":"취소"},
+  "protect.auth.exec.codex_command": {"rev":1,"protected":"auth.exec_approval","zh-Hans":"允许 Codex 执行以下命令吗？","en":"Allow Codex to run this command?","ja":"Codex に次のコマンドの実行を許可しますか？","ko":"Codex가 다음 명령을 실행하도록 허용할까요?"},
+  "protect.auth.exec.codex_files": {"rev":1,"protected":"auth.exec_approval","zh-Hans":"允许 Codex 修改以下文件吗？","en":"Allow Codex to edit these files?","ja":"Codex に次のファイルの変更を許可しますか？","ko":"Codex가 다음 파일을 수정하도록 허용할까요?"},
+  "protect.auth.grant.reinvite_title": {"rev":1,"protected":"auth.grant","zh-Hans":"重新邀请 Bot","en":"Invite a bot back","ja":"Bot を再招待","ko":"봇 다시 초대"},
+  "protect.auth.grant.reinvite_body": {"rev":1,"args":["name"],"protected":"auth.grant","zh-Hans":"你之前把「{name}」移出了这个群，我先问问你。","en":"You removed “{name}” from this group earlier. Please confirm before inviting them back.","ja":"「{name}」は以前このグループから削除されました。再招待する前にご確認ください。","ko":"이전에 이 그룹에서 ‘{name}’ 님을 내보냈습니다. 다시 초대하기 전에 확인해 주세요."},
+  "protect.auth.grant.reinvite_question": {"rev":1,"args":["name"],"protected":"auth.grant","zh-Hans":"允许「{name}」重新加入本群吗？","en":"Allow “{name}” to rejoin this group?","ja":"「{name}」のグループへの再参加を許可しますか？","ko":"‘{name}’ 님이 이 그룹에 다시 참여하도록 허용할까요?"},
+  "protect.auth.grant.reinvite_invite": {"rev":1,"protected":"auth.grant","zh-Hans":"邀请回来","en":"Invite back","ja":"再招待する","ko":"다시 초대"},
+  "protect.auth.grant.reinvite_decline": {"rev":1,"protected":"auth.grant","zh-Hans":"暂不邀请","en":"Not now","ja":"今は招待しない","ko":"지금은 초대 안 함"},
+  "protect.billing.speed.cost_notice": {"rev":1,"protected":"billing.speed","zh-Hans":"开启即授权此目标的额外计费。","en":"Turning this on authorizes extra charges for this target.","ja":"オンにするとこの対象への追加課金を許可します。","ko":"켜면 이 대상의 추가 요금 청구를 승인합니다."},
+  "protect.billing.speed.reason_unconfigured": {"rev":1,"protected":"billing.speed","zh-Hans":"尚未配置模型连接。","en":"No model connection is configured.","ja":"モデル接続が未設定です。","ko":"모델 연결이 설정되지 않았습니다."},
+  "protect.billing.speed.reason_unsupported": {"rev":1,"args":["target"],"protected":"billing.speed","zh-Hans":"{target} 不支持加速。","en":"{target} does not support acceleration.","ja":"{target} は高速化に対応していません。","ko":"{target}은(는) 가속을 지원하지 않습니다."},
+  "protect.billing.speed.reason_connection_changed": {"rev":1,"args":["target"],"protected":"billing.speed","zh-Hans":"连接已切换为 {target}，请重新确认加速。","en":"The connection changed to {target}. Confirm acceleration again.","ja":"接続先が {target} に変わりました。高速化を再確認してください。","ko":"연결이 {target}(으)로 변경되었습니다. 가속을 다시 확인하세요."},
+  "protect.billing.speed.reason_billing_changed": {"rev":1,"protected":"billing.speed","zh-Hans":"计费方式已变，请重新确认加速。","en":"Billing has changed. Confirm acceleration again.","ja":"課金方法が変わりました。高速化を再確認してください。","ko":"과금 방식이 변경되었습니다. 가속을 다시 확인하세요."},
+  "protect.billing.speed.reason_paused": {"rev":1,"protected":"billing.speed","zh-Hans":"此目标的加速已暂停。","en":"Acceleration is paused for this target.","ja":"この対象の高速化は一時停止中です。","ko":"이 대상의 가속이 일시 중지됐습니다."},
+  "models.stamina.ready": {"rev":1,"zh-Hans":"就绪","en":"Ready","ja":"準備完了","ko":"준비됨"},
+  "models.stamina.unavailable": {"rev":1,"zh-Hans":"额度查询暂不可用","en":"Quota temporarily unavailable","ja":"現在、利用枠を取得できません","ko":"일시적으로 할당량을 확인할 수 없습니다"},
+  "models.stamina.cached": {"rev":1,"zh-Hans":"缓存","en":"Cached","ja":"キャッシュ","ko":"캐시됨"},
+  "models.stamina.balance": {"rev":1,"args":["amount"],"zh-Hans":"余额 {amount}","en":"Balance {amount}","ja":"残高 {amount}","ko":"잔액 {amount}"},
+  "models.stamina.five_hours": {"rev":1,"args":["percent"],"zh-Hans":"5 小时剩余 {percent}%","en":"5h · {percent}% left","ja":"5時間枠の残り {percent}%","ko":"5시간 잔여 {percent}%"},
+  "models.stamina.weekly": {"rev":1,"args":["percent"],"zh-Hans":"本周剩余 {percent}%","en":"Weekly · {percent}% left","ja":"週間枠の残り {percent}%","ko":"주간 잔여 {percent}%"},
+  "models.stamina.monthly": {"rev":1,"args":["percent"],"zh-Hans":"本月剩余 {percent}%","en":"Monthly · {percent}% left","ja":"月間枠の残り {percent}%","ko":"월간 잔여 {percent}%"},
+  "models.stamina.remaining": {"rev":1,"args":["percent"],"zh-Hans":"剩余 {percent}%","en":"{percent}% left","ja":"残り {percent}%","ko":"잔여 {percent}%"},
+  "models.stamina.reset": {"rev":1,"args":["time"],"zh-Hans":"{time} 后重置","en":"Resets in {time}","ja":"{time} 後にリセット","ko":"{time} 후 초기화"},
+  "activity.ui_pack_progress": {"rev":1,"args":["locale","done","total"],"zh-Hans":"正在制作 {locale} 语言包 · {done}/{total}","en":"Creating the {locale} language pack · {done}/{total}","ja":"{locale} の言語パックを作成中 · {done}/{total}","ko":"{locale} 언어 팩 만드는 중 · {done}/{total}"},
+  "common.confirm": {
+    "rev": 1,
+    "zh-Hans": "确认",
+    "en": "Confirm",
+    "ja": "確認",
+    "ko": "확인",
+    "protected": "auth.grant"
+  },
+  "common.cancel": {
+    "rev": 1,
+    "zh-Hans": "取消",
+    "en": "Cancel",
+    "ja": "キャンセル",
+    "ko": "취소",
+    "protected": "auth.grant"
+  },
+  "common.save": {
+    "rev": 1,
+    "zh-Hans": "保存",
+    "en": "Save",
+    "ja": "保存",
+    "ko": "저장",
+    "protected": "auth.grant"
+  },
+  "common.save_changes": {
+    "rev": 1,
+    "zh-Hans": "保存修改",
+    "en": "Save Changes",
+    "ja": "変更を保存",
+    "ko": "변경사항 저장"
+  },
+  "common.saving": {
+    "rev": 1,
+    "zh-Hans": "保存中…",
+    "en": "Saving…",
+    "ja": "保存中…",
+    "ko": "저장 중…"
+  },
+  "common.saved": {
+    "rev": 1,
+    "zh-Hans": "已保存",
+    "en": "Saved",
+    "ja": "保存しました",
+    "ko": "저장됨"
+  },
+  "common.delete": {
+    "rev": 1,
+    "zh-Hans": "删除",
+    "en": "Delete",
+    "ja": "削除",
+    "ko": "삭제",
+    "protected": "auth.grant"
+  },
+  "common.remove": {
+    "rev": 1,
+    "zh-Hans": "移除",
+    "en": "Remove",
+    "ja": "削除",
+    "ko": "제거"
+  },
+  "common.edit": {
+    "rev": 1,
+    "zh-Hans": "编辑",
+    "en": "Edit",
+    "ja": "編集",
+    "ko": "편집"
+  },
+  "common.create": {
+    "rev": 1,
+    "zh-Hans": "创建",
+    "en": "Create",
+    "ja": "作成",
+    "ko": "만들기"
+  },
+  "common.add": {
+    "rev": 1,
+    "zh-Hans": "添加",
+    "en": "Add",
+    "ja": "追加",
+    "ko": "추가"
+  },
+  "common.close": {
+    "rev": 1,
+    "zh-Hans": "关闭",
+    "en": "Close",
+    "ja": "閉じる",
+    "ko": "닫기",
+    "protected": "auth.grant"
+  },
+  "common.back": {
+    "rev": 1,
+    "zh-Hans": "返回",
+    "en": "Back",
+    "ja": "戻る",
+    "ko": "뒤로"
+  },
+  "common.done": {
+    "rev": 1,
+    "zh-Hans": "完成",
+    "en": "Done",
+    "ja": "完了",
+    "ko": "완료"
+  },
+  "common.open": {
+    "rev": 1,
+    "zh-Hans": "打开",
+    "en": "Open",
+    "ja": "開く",
+    "ko": "열기",
+    "protected": "auth.grant"
+  },
+  "common.copy": {
+    "rev": 1,
+    "zh-Hans": "复制",
+    "en": "Copy",
+    "ja": "コピー",
+    "ko": "복사"
+  },
+  "common.copied": {
+    "rev": 1,
+    "zh-Hans": "已复制",
+    "en": "Copied",
+    "ja": "コピーしました",
+    "ko": "복사됨"
+  },
+  "common.copy_failed": {
+    "rev": 1,
+    "zh-Hans": "复制失败，请手动复制",
+    "en": "Copy failed, please copy manually",
+    "ja": "コピーできませんでした。手動でコピーしてください",
+    "ko": "복사에 실패했습니다. 직접 복사해 주세요"
+  },
+  "common.retry": {
+    "rev": 1,
+    "zh-Hans": "重试",
+    "en": "Retry",
+    "ja": "再試行",
+    "ko": "재시도"
+  },
+  "common.refresh": {
+    "rev": 1,
+    "zh-Hans": "刷新",
+    "en": "Refresh",
+    "ja": "更新",
+    "ko": "새로고침"
+  },
+  "common.reconnect": {
+    "rev": 1,
+    "zh-Hans": "重新连接",
+    "en": "Reconnect",
+    "ja": "再接続",
+    "ko": "다시 연결"
+  },
+  "common.loading": {
+    "rev": 1,
+    "zh-Hans": "正在读取…",
+    "en": "Loading…",
+    "ja": "読み込み中…",
+    "ko": "불러오는 중…"
+  },
+  "common.submitting": {
+    "rev": 1,
+    "zh-Hans": "提交中…",
+    "en": "Submitting…",
+    "ja": "送信中…",
+    "ko": "제출 중…",
+    "protected": "auth.grant"
+  },
+  "common.submit": {
+    "rev": 1,
+    "zh-Hans": "提交",
+    "en": "Submit",
+    "ja": "送信",
+    "ko": "제출"
+  },
+  "common.search": {
+    "rev": 1,
+    "zh-Hans": "搜索",
+    "en": "Search",
+    "ja": "検索",
+    "ko": "검색"
+  },
+  "common.clear": {
+    "rev": 1,
+    "zh-Hans": "清空",
+    "en": "Clear",
+    "ja": "クリア",
+    "ko": "지우기"
+  },
+  "common.reset_default": {
+    "rev": 1,
+    "zh-Hans": "恢复默认",
+    "en": "Reset to Default",
+    "ja": "デフォルトに戻す",
+    "ko": "기본값으로 복원"
+  },
+  "common.more": {
+    "rev": 1,
+    "zh-Hans": "更多",
+    "en": "More",
+    "ja": "その他",
+    "ko": "더보기"
+  },
+  "common.more_actions": {
+    "rev": 1,
+    "zh-Hans": "更多操作",
+    "en": "More Actions",
+    "ja": "その他の操作",
+    "ko": "추가 작업"
+  },
+  "common.load_more": {
+    "rev": 1,
+    "zh-Hans": "加载更多",
+    "en": "Load More",
+    "ja": "さらに読み込む",
+    "ko": "더 불러오기"
+  },
+  "common.expand": {
+    "rev": 1,
+    "zh-Hans": "展开",
+    "en": "Expand",
+    "ja": "展開",
+    "ko": "펼치기",
+    "protected": "auth.grant"
+  },
+  "common.expand_all": {
+    "rev": 1,
+    "zh-Hans": "展开全部",
+    "en": "Expand All",
+    "ja": "すべて展開",
+    "ko": "모두 펼치기"
+  },
+  "common.collapse": {
+    "rev": 1,
+    "zh-Hans": "收起",
+    "en": "Collapse",
+    "ja": "折りたたむ",
+    "ko": "접기",
+    "protected": "auth.grant"
+  },
+  "common.view": {
+    "rev": 1,
+    "zh-Hans": "查看",
+    "en": "View",
+    "ja": "表示",
+    "ko": "보기"
+  },
+  "common.details": {
+    "rev": 1,
+    "zh-Hans": "详情",
+    "en": "Details",
+    "ja": "詳細",
+    "ko": "상세"
+  },
+  "common.optional": {
+    "rev": 1,
+    "zh-Hans": "选填",
+    "en": "Optional",
+    "ja": "任意",
+    "ko": "선택",
+    "protected": "auth.grant"
+  },
+  "common.default": {
+    "rev": 1,
+    "zh-Hans": "默认",
+    "en": "Default",
+    "ja": "デフォルト",
+    "ko": "기본"
+  },
+  "common.custom": {
+    "rev": 1,
+    "zh-Hans": "自定义",
+    "en": "Custom",
+    "ja": "カスタム",
+    "ko": "사용자 지정"
+  },
+  "common.enabled": {
+    "rev": 1,
+    "zh-Hans": "已启用",
+    "en": "Enabled",
+    "ja": "有効",
+    "ko": "사용 중"
+  },
+  "common.disabled": {
+    "rev": 1,
+    "zh-Hans": "已停用",
+    "en": "Disabled",
+    "ja": "無効",
+    "ko": "사용 안 함"
+  },
+  "common.enable": {
+    "rev": 1,
+    "zh-Hans": "启用",
+    "en": "Enable",
+    "ja": "有効にする",
+    "ko": "켜기"
+  },
+  "common.disable": {
+    "rev": 1,
+    "zh-Hans": "停用",
+    "en": "Disable",
+    "ja": "無効にする",
+    "ko": "끄기"
+  },
+  "common.all": {
+    "rev": 1,
+    "zh-Hans": "全部",
+    "en": "All",
+    "ja": "すべて",
+    "ko": "전체"
+  },
+  "common.none": {
+    "rev": 1,
+    "zh-Hans": "暂无",
+    "en": "None",
+    "ja": "なし",
+    "ko": "없음"
+  },
+  "common.unknown": {
+    "rev": 1,
+    "zh-Hans": "未知",
+    "en": "Unknown",
+    "ja": "不明",
+    "ko": "알 수 없음"
+  },
+  "common.online": {
+    "rev": 1,
+    "zh-Hans": "在线",
+    "en": "Online",
+    "ja": "オンライン",
+    "ko": "온라인"
+  },
+  "common.offline": {
+    "rev": 1,
+    "zh-Hans": "离线",
+    "en": "Offline",
+    "ja": "オフライン",
+    "ko": "오프라인"
+  },
+  "common.connected": {
+    "rev": 1,
+    "zh-Hans": "实时连接正常",
+    "en": "Connected",
+    "ja": "リアルタイム接続中",
+    "ko": "실시간 연결됨"
+  },
+  "common.disconnected": {
+    "rev": 1,
+    "zh-Hans": "连接中断",
+    "en": "Disconnected",
+    "ja": "接続が切断されました",
+    "ko": "연결 끊김"
+  },
+  "common.name": {
+    "rev": 1,
+    "zh-Hans": "名称",
+    "en": "Name",
+    "ja": "名前",
+    "ko": "이름"
+  },
+  "time.yesterday": {
+    "rev": 1,
+    "zh-Hans": "昨天",
+    "en": "Yesterday",
+    "ja": "昨日",
+    "ko": "어제"
+  },
+  "time.soon": {
+    "rev": 1,
+    "zh-Hans": "即将执行",
+    "en": "Due soon",
+    "ja": "まもなく実行",
+    "ko": "곧 실행"
+  },
+  "time.seconds": {
+    "rev": 1,
+    "args": ["count"],
+    "zh-Hans": "{count} 秒",
+    "en": "{count}s",
+    "ja": "{count} 秒",
+    "ko": "{count}초"
+  },
+  "time.minutes": {
+    "rev": 1,
+    "args": ["count"],
+    "zh-Hans": "{count} 分钟",
+    "en": "{count}m",
+    "ja": "{count} 分",
+    "ko": "{count}분"
+  },
+  "time.minutes_seconds": {
+    "rev": 1,
+    "args": ["minutes", "seconds"],
+    "zh-Hans": "{minutes} 分 {seconds} 秒",
+    "en": "{minutes}m {seconds}s",
+    "ja": "{minutes} 分 {seconds} 秒",
+    "ko": "{minutes}분 {seconds}초"
+  },
+  "time.in_minutes": {
+    "rev": 1,
+    "args": ["count"],
+    "zh-Hans": "{count}m 后",
+    "en": "in {count}m",
+    "ja": "{count}分後",
+    "ko": "{count}분 후"
+  },
+  "time.in_hours": {
+    "rev": 1,
+    "args": ["count"],
+    "zh-Hans": "{count}h 后",
+    "en": "in {count}h",
+    "ja": "{count}時間後",
+    "ko": "{count}시간 후"
+  },
+  "time.in_hours_minutes": {
+    "rev": 1,
+    "args": ["hours", "minutes"],
+    "zh-Hans": "{hours}h {minutes}m 后",
+    "en": "in {hours}h {minutes}m",
+    "ja": "{hours}時間{minutes}分後",
+    "ko": "{hours}시간 {minutes}분 후"
+  },
+  "activity.running": {
+    "rev": 1,
+    "args": ["count"],
+    "zh-Hans": "运行中 {count}",
+    "en": "Running {count}",
+    "ja": "実行中 {count}",
+    "ko": "실행 중 {count}"
+  },
+  "activity.working": {
+    "rev": 1,
+    "zh-Hans": "工作中",
+    "en": "Working",
+    "ja": "作業中",
+    "ko": "작업 중"
+  },
+  "activity.working_ellipsis": {
+    "rev": 1,
+    "zh-Hans": "工作中…",
+    "en": "Working…",
+    "ja": "作業中…",
+    "ko": "작업 중…"
+  },
+  "activity.processing": {
+    "rev": 1,
+    "zh-Hans": "正在处理中",
+    "en": "Processing",
+    "ja": "処理中",
+    "ko": "처리 중"
+  },
+  "activity.thinking": {
+    "rev": 1,
+    "zh-Hans": "正在思考",
+    "en": "Thinking",
+    "ja": "思考中",
+    "ko": "생각 중"
+  },
+  "activity.running_tool": {
+    "rev": 1,
+    "zh-Hans": "正在执行工具",
+    "en": "Running tool",
+    "ja": "ツールを実行中",
+    "ko": "도구 실행 중"
+  },
+  "activity.running_command": {
+    "rev": 1,
+    "zh-Hans": "正在执行命令",
+    "en": "Running command",
+    "ja": "コマンドを実行中",
+    "ko": "명령 실행 중"
+  },
+  "activity.running_task": {
+    "rev": 1,
+    "zh-Hans": "正在执行任务",
+    "en": "Running task",
+    "ja": "タスクを実行中",
+    "ko": "작업 실행 중"
+  },
+  "activity.waiting_engine": {
+    "rev": 1,
+    "args": ["engine"],
+    "zh-Hans": "等待 {engine} 返回",
+    "en": "Waiting for {engine}",
+    "ja": "{engine} の応答待ち",
+    "ko": "{engine} 응답 대기 중"
+  },
+  "activity.waiting_engine_generic": {
+    "rev": 1,
+    "zh-Hans": "等待工作引擎返回",
+    "en": "Waiting for work engine",
+    "ja": "作業エンジンの応答待ち",
+    "ko": "작업 엔진 응답 대기 중"
+  },
+  "activity.waiting_task": {
+    "rev": 1,
+    "zh-Hans": "等待任务返回",
+    "en": "Waiting for task",
+    "ja": "タスクの完了待ち",
+    "ko": "작업 완료 대기 중"
+  },
+  "activity.waiting_input": {
+    "rev": 1,
+    "zh-Hans": "等待你的输入",
+    "en": "Waiting for your input",
+    "ja": "入力待ち",
+    "ko": "입력 대기 중"
+  },
+  "activity.waiting_input_short": {
+    "rev": 1,
+    "zh-Hans": "等待输入",
+    "en": "Waiting for input",
+    "ja": "入力待ち",
+    "ko": "입력 대기"
+  },
+  "activity.waiting_input_detail": {
+    "rev": 1,
+    "args": ["detail"],
+    "zh-Hans": "等待输入：{detail}",
+    "en": "Input needed: {detail}",
+    "ja": "入力待ち：{detail}",
+    "ko": "입력 필요: {detail}"
+  },
+  "activity.awaiting_reply": {
+    "rev": 1,
+    "zh-Hans": "等你回复",
+    "en": "Awaiting reply",
+    "ja": "返信待ち",
+    "ko": "답장 대기 중"
+  },
+  "activity.waiting_response": {
+    "rev": 1,
+    "args": ["duration"],
+    "zh-Hans": "等待响应（{duration}）",
+    "en": "Waiting for response ({duration})",
+    "ja": "応答待ち（{duration}）",
+    "ko": "응답 대기 중 ({duration})"
+  },
+  "activity.member_waiting_response": {
+    "rev": 1,
+    "args": ["name"],
+    "zh-Hans": "{name} 等待响应",
+    "en": "{name} waiting for response",
+    "ja": "{name} が応答待ち",
+    "ko": "{name} 응답 대기 중"
+  },
+  "activity.members_working": {
+    "rev": 1,
+    "args": ["count"],
+    "zh-Hans": "{count} 位伙伴工作中",
+    "en": "{count} partners working",
+    "ja": "{count} 名が作業中",
+    "ko": "파트너 {count}명 작업 중"
+  },
+  "activity.member_working": {
+    "rev": 1,
+    "args": ["name"],
+    "zh-Hans": "{name} 工作中",
+    "en": "{name} working",
+    "ja": "{name} が作業中",
+    "ko": "{name} 작업 중"
+  },
+  "activity.actor_group": {
+    "rev": 1,
+    "args": ["name", "count"],
+    "zh-Hans": "{name} 等 {count} 位",
+    "en": "{name} ({count} active)",
+    "ja": "{name} ほか計 {count} 名",
+    "ko": "{name} 외 총 {count}명"
+  },
+  "activity.parallel_count": {
+    "rev": 1,
+    "args": ["count"],
+    "zh-Hans": "{count} 项并行",
+    "en": "{count} in parallel",
+    "ja": "{count} 件並列",
+    "ko": "{count}개 병렬 실행"
+  },
+  "activity.naming_room": {
+    "rev": 1,
+    "zh-Hans": "正在理解需求并命名群聊",
+    "en": "Understanding request and naming group",
+    "ja": "内容を確認してグループ名を作成中",
+    "ko": "요청을 파악하고 그룹 이름을 짓는 중"
+  },
+  "work.paused": {
+    "rev": 1,
+    "zh-Hans": "已暂停",
+    "en": "Paused",
+    "ja": "一時停止中",
+    "ko": "일시 중지됨"
+  },
+  "work.error": {
+    "rev": 1,
+    "zh-Hans": "运行异常",
+    "en": "Error",
+    "ja": "エラー",
+    "ko": "오류 발생"
+  },
+  "work.completed": {
+    "rev": 1,
+    "zh-Hans": "已完成交付",
+    "en": "Completed",
+    "ja": "完了しました",
+    "ko": "완료됨"
+  },
+  "work.waiting": {
+    "rev": 1,
+    "zh-Hans": "等待中",
+    "en": "Waiting",
+    "ja": "待機中",
+    "ko": "대기 중"
+  },
+  "work.stage_progress": {
+    "rev": 1,
+    "args": ["current", "total"],
+    "zh-Hans": "阶段 {current}/{total}",
+    "en": "Stage {current}/{total}",
+    "ja": "ステップ {current}/{total}",
+    "ko": "단계 {current}/{total}"
+  },
+  "work.done_stages": {
+    "rev": 1,
+    "args": ["count"],
+    "zh-Hans": "已完成 {count} 个阶段",
+    "en": "{count} stages completed",
+    "ja": "{count} ステップ完了",
+    "ko": "{count}개 단계 완료"
+  },
+  "work.no_process_quiet": {
+    "rev": 1,
+    "args": ["minutes"],
+    "zh-Hans": "无运行进程 · {minutes} 分钟没动静",
+    "en": "No active process · idle for {minutes}m",
+    "ja": "実行プロセスなし・{minutes} 分間変化なし",
+    "ko": "실행 중인 프로세스 없음 · {minutes}분째 응답 없음"
+  },
+  "work.continue_next_stage": {
+    "rev": 1,
+    "zh-Hans": "继续下一阶段",
+    "en": "Continue to Next Stage",
+    "ja": "次のステップへ進む",
+    "ko": "다음 단계 계속"
+  },
+  "work.resume_task": {
+    "rev": 1,
+    "zh-Hans": "继续推进",
+    "en": "Resume",
+    "ja": "再開する",
+    "ko": "계속 진행"
+  },
+  "work.logs": {
+    "rev": 1,
+    "zh-Hans": "日志 ›",
+    "en": "Logs ›",
+    "ja": "ログ ›",
+    "ko": "로그 ›"
+  },
+  "avatar.shape.cercle": {
+    "rev": 1,
+    "zh-Hans": "圆形",
+    "en": "Circle",
+    "ja": "円形",
+    "ko": "원형"
+  },
+  "avatar.shape.galet": {
+    "rev": 1,
+    "zh-Hans": "卵石",
+    "en": "Pebble",
+    "ja": "小石",
+    "ko": "조약돌"
+  },
+  "avatar.shape.squircle": {
+    "rev": 1,
+    "zh-Hans": "圆角方形",
+    "en": "Squircle",
+    "ja": "角丸四角形",
+    "ko": "둥근 사각형"
+  },
+  "avatar.shape.capsule": {
+    "rev": 1,
+    "zh-Hans": "胶囊",
+    "en": "Capsule",
+    "ja": "カプセル",
+    "ko": "캡슐"
+  },
+  "avatar.shape.triangle": {
+    "rev": 1,
+    "zh-Hans": "三角形",
+    "en": "Triangle",
+    "ja": "三角形",
+    "ko": "삼각형"
+  },
+  "avatar.shape.hexagone": {
+    "rev": 1,
+    "zh-Hans": "六边形",
+    "en": "Hexagon",
+    "ja": "六角形",
+    "ko": "육각형"
+  },
+  "avatar.shape.nuage": {
+    "rev": 1,
+    "zh-Hans": "云朵",
+    "en": "Cloud",
+    "ja": "雲",
+    "ko": "구름"
+  },
+  "avatar.shape.goutte": {
+    "rev": 1,
+    "zh-Hans": "水滴",
+    "en": "Droplet",
+    "ja": "しずく",
+    "ko": "물방울"
+  },
+  "avatar.color.summon_blue": {
+    "rev": 1,
+    "zh-Hans": "Summon 蓝",
+    "en": "Summon Blue",
+    "ja": "Summon ブルー",
+    "ko": "Summon 블루"
+  },
+  "avatar.color.olive": {
+    "rev": 1,
+    "zh-Hans": "橄榄绿",
+    "en": "Olive",
+    "ja": "オリーブ",
+    "ko": "올리브 그린"
+  },
+  "avatar.color.sage": {
+    "rev": 1,
+    "zh-Hans": "鼠尾草",
+    "en": "Sage",
+    "ja": "セージ",
+    "ko": "세이지"
+  },
+  "avatar.color.clay": {
+    "rev": 1,
+    "zh-Hans": "陶土红",
+    "en": "Terracotta",
+    "ja": "テラコッタ",
+    "ko": "테라코타"
+  },
+  "avatar.color.apricot": {
+    "rev": 1,
+    "zh-Hans": "杏褐色",
+    "en": "Apricot",
+    "ja": "アプリコット",
+    "ko": "애프리콧"
+  },
+  "avatar.color.ochre": {
+    "rev": 1,
+    "zh-Hans": "赭石黄",
+    "en": "Ochre",
+    "ja": "オーカー",
+    "ko": "오커"
+  },
+  "avatar.color.mist": {
+    "rev": 1,
+    "zh-Hans": "雾蓝",
+    "en": "Mist Blue",
+    "ja": "ミストブルー",
+    "ko": "미스트 블루"
+  },
+  "avatar.color.violet": {
+    "rev": 1,
+    "zh-Hans": "灰紫",
+    "en": "Muted Violet",
+    "ja": "アッシュバイオレット",
+    "ko": "애쉬 바이올렛"
+  },
+  "avatar.color.rose": {
+    "rev": 1,
+    "zh-Hans": "豆沙粉",
+    "en": "Dusty Rose",
+    "ja": "ダスティローズ",
+    "ko": "더스티 로즈"
+  },
+  "avatar.color.graphite": {
+    "rev": 1,
+    "zh-Hans": "石墨蓝",
+    "en": "Graphite",
+    "ja": "グラファイト",
+    "ko": "그래파이트"
+  },
+  "avatar.color.kraft": {
+    "rev": 1,
+    "zh-Hans": "牛皮棕",
+    "en": "Kraft Brown",
+    "ja": "クラフトブラウン",
+    "ko": "크래프트 브라운"
+  },
+  "avatar.color.stone": {
+    "rev": 1,
+    "zh-Hans": "暖石灰",
+    "en": "Warm Stone",
+    "ja": "ウォームストーン",
+    "ko": "웜 스톤"
+  },
+  "avatar.color.natural": {
+    "rev": 1,
+    "zh-Hans": "原色纸",
+    "en": "Natural Paper",
+    "ja": "ナチュラルペーパー",
+    "ko": "내추럴 페이퍼"
+  },
+  "avatar.style.title": {
+    "rev": 1,
+    "zh-Hans": "头像样式",
+    "en": "Avatar Style",
+    "ja": "アバタースタイル",
+    "ko": "아바타 스타일"
+  },
+  "avatar.style.palettes": {
+    "rev": 1,
+    "zh-Hans": "头像配色",
+    "en": "Avatar Colors",
+    "ja": "アバター配色",
+    "ko": "아바타 색상"
+  },
+  "avatar.style.custom_colors": {
+    "rev": 1,
+    "zh-Hans": "自定义颜色",
+    "en": "Custom Colors",
+    "ja": "カスタムカラー",
+    "ko": "사용자 지정 색상"
+  },
+  "avatar.style.shapes": {
+    "rev": 1,
+    "zh-Hans": "头像造型",
+    "en": "Avatar Shape",
+    "ja": "アバター形状",
+    "ko": "아바타 모양"
+  },
+  "avatar.style.random": {
+    "rev": 1,
+    "zh-Hans": "随机造型",
+    "en": "Randomize",
+    "ja": "ランダム",
+    "ko": "무작위 모양"
+  },
+  "avatar.field.color": {
+    "rev": 1,
+    "zh-Hans": "纸片颜色",
+    "en": "Paper Color",
+    "ja": "紙の色",
+    "ko": "종이 색상"
+  },
+  "avatar.field.secondary": {
+    "rev": 1,
+    "zh-Hans": "衬纸颜色",
+    "en": "Backing Color",
+    "ja": "台紙の色",
+    "ko": "배경지 색상"
+  },
+  "avatar.field.ink": {
+    "rev": 1,
+    "zh-Hans": "边线颜色",
+    "en": "Outline Color",
+    "ja": "輪郭の色",
+    "ko": "윤곽선 색상"
+  },
+  "avatar.field.paper": {
+    "rev": 1,
+    "zh-Hans": "眼睛留白",
+    "en": "Eye Highlight",
+    "ja": "目の色",
+    "ko": "눈 색상"
+  },
+  "room.groups": {
+    "rev": 1,
+    "zh-Hans": "群聊",
+    "en": "Groups",
+    "ja": "グループ",
+    "ko": "그룹"
+  },
+  "room.focus_talks": {
+    "rev": 1,
+    "zh-Hans": "轻量对话",
+    "en": "Quick Chats",
+    "ja": "ライトチャット",
+    "ko": "간편 대화"
+  },
+  "room.assistant": {
+    "rev": 1,
+    "zh-Hans": "群助手",
+    "en": "Group Shelf",
+    "ja": "グループ整理箱",
+    "ko": "그룹 보관함"
+  },
+  "room.pinned": {
+    "rev": 1,
+    "zh-Hans": "置顶",
+    "en": "Pinned",
+    "ja": "ピン留め",
+    "ko": "고정"
+  },
+  "room.unpin": {
+    "rev": 1,
+    "zh-Hans": "取消置顶",
+    "en": "Unpin",
+    "ja": "ピン留め解除",
+    "ko": "고정 해제"
+  },
+  "room.pin_always": {
+    "rev": 1,
+    "zh-Hans": "置顶常驻",
+    "en": "Keep Pinned",
+    "ja": "常にピン留め",
+    "ko": "항상 고정"
+  },
+  "room.archived_badge": {
+    "rev": 1,
+    "zh-Hans": "已停用",
+    "en": "Archived",
+    "ja": "停止中",
+    "ko": "보관됨"
+  },
+  "room.focus_badge": {
+    "rev": 1,
+    "zh-Hans": "轻量",
+    "en": "Quick",
+    "ja": "ライト",
+    "ko": "간편"
+  },
+  "room.quiet_badge": {
+    "rev": 1,
+    "zh-Hans": "静默",
+    "en": "Quiet",
+    "ja": "サイレント",
+    "ko": "조용히"
+  },
+  "room.pending_confirm": {
+    "rev": 1,
+    "zh-Hans": "待确认",
+    "en": "Confirm",
+    "ja": "確認待ち",
+    "ko": "확인 필요"
+  },
+  "room.pending_reply": {
+    "rev": 1,
+    "zh-Hans": "等你回复",
+    "en": "Reply needed",
+    "ja": "返信待ち",
+    "ko": "답장 대기"
+  },
+  "room.start_chat": {
+    "rev": 1,
+    "zh-Hans": "开始聊天",
+    "en": "Start chatting",
+    "ja": "チャットを開始",
+    "ko": "대화 시작"
+  },
+  "room.unread_count": {
+    "rev": 1,
+    "args": ["count"],
+    "zh-Hans": "{count} 条未读",
+    "en": "{count} unread",
+    "ja": "未読 {count} 件",
+    "ko": "읽지 않음 {count}개"
+  },
+  "room.new_messages": {
+    "rev": 1,
+    "zh-Hans": "有新消息",
+    "en": "New messages",
+    "ja": "新着メッセージ",
+    "ko": "새 메시지"
+  },
+  "room.search_placeholder": {
+    "rev": 1,
+    "zh-Hans": "搜索群聊",
+    "en": "Search groups",
+    "ja": "グループを検索",
+    "ko": "그룹 검색"
+  },
+  "room.new_group": {
+    "rev": 1,
+    "zh-Hans": "新建群聊",
+    "en": "New Group",
+    "ja": "新規グループ",
+    "ko": "새 그룹"
+  },
+  "room.new_folder": {
+    "rev": 1,
+    "zh-Hans": "新建分组",
+    "en": "New Folder",
+    "ja": "新規フォルダ",
+    "ko": "새 폴더"
+  },
+  "room.rename_folder": {
+    "rev": 1,
+    "zh-Hans": "重命名分组",
+    "en": "Rename Folder",
+    "ja": "フォルダ名を変更",
+    "ko": "폴더 이름 변경"
+  },
+  "room.move_to": {
+    "rev": 1,
+    "zh-Hans": "移动到",
+    "en": "Move to",
+    "ja": "移動先",
+    "ko": "이동"
+  },
+  "room.shelve": {
+    "rev": 1,
+    "zh-Hans": "收纳进群助手",
+    "en": "Move to Shelf",
+    "ja": "整理箱に収納",
+    "ko": "보관함으로 이동"
+  },
+  "room.unshelve": {
+    "rev": 1,
+    "zh-Hans": "拉回主列表",
+    "en": "Move to Main List",
+    "ja": "メイン一覧に戻す",
+    "ko": "기본 목록으로 이동"
+  },
+  "room.unshelve_focus": {
+    "rev": 1,
+    "zh-Hans": "拉回轻量对话",
+    "en": "Return to Quick Chats",
+    "ja": "ライトチャットに戻す",
+    "ko": "간편 대화로 복원"
+  },
+  "room.restore": {
+    "rev": 1,
+    "zh-Hans": "移出停用",
+    "en": "Unarchive",
+    "ja": "停止を解除",
+    "ko": "보관 해제"
+  },
+  "room.restore_continue": {
+    "rev": 1,
+    "zh-Hans": "移出停用继续聊天",
+    "en": "Unarchive to Chat",
+    "ja": "停止を解除して再開",
+    "ko": "보관 해제 후 대화 계속"
+  },
+  "room.promote": {
+    "rev": 1,
+    "zh-Hans": "升级为正式群聊",
+    "en": "Promote to Group",
+    "ja": "通常グループに昇格",
+    "ko": "정식 그룹으로 전환"
+  },
+  "room.partner_count": {
+    "rev": 1,
+    "args": ["count"],
+    "zh-Hans": "{count} 位伙伴",
+    "en": "{count} partners",
+    "ja": "パートナー {count} 名",
+    "ko": "파트너 {count}명"
+  },
+  "room.archived_partner_count": {
+    "rev": 1,
+    "args": ["count"],
+    "zh-Hans": "已停用 · {count} 位伙伴",
+    "en": "Archived · {count} partners",
+    "ja": "停止中・パートナー {count} 名",
+    "ko": "보관됨 · 파트너 {count}명"
+  },
+  "room.hub_subtitle": {
+    "rev": 1,
+    "zh-Hans": "日常 · 随时开口",
+    "en": "Daily · Ask anytime",
+    "ja": "日常・いつでも相談",
+    "ko": "일상 · 언제든 대화하세요"
+  },
+  "room.focus_subtitle": {
+    "rev": 1,
+    "zh-Hans": "轻量关注",
+    "en": "Quick topic",
+    "ja": "ライトトピック",
+    "ko": "간편 토픽"
+  },
+  "room.tab.members": {
+    "rev": 1,
+    "zh-Hans": "成员",
+    "en": "Members",
+    "ja": "メンバー",
+    "ko": "멤버"
+  },
+  "room.tab.library": {
+    "rev": 1,
+    "zh-Hans": "资料",
+    "en": "Files",
+    "ja": "資料",
+    "ko": "자료"
+  },
+  "room.tab.pins": {
+    "rev": 1,
+    "zh-Hans": "置顶",
+    "en": "Pins",
+    "ja": "ピン",
+    "ko": "고정"
+  },
+  "room.tab.executions": {
+    "rev": 1,
+    "zh-Hans": "执行",
+    "en": "Runs",
+    "ja": "実行",
+    "ko": "실행"
+  },
+  "room.tab.subscriptions": {
+    "rev": 1,
+    "zh-Hans": "订阅",
+    "en": "Alerts",
+    "ja": "購読",
+    "ko": "구독"
+  },
+  "room.details_title": {
+    "rev": 1,
+    "zh-Hans": "会话详情",
+    "en": "Conversation Info",
+    "ja": "会話の詳細",
+    "ko": "대화 정보"
+  },
+  "room.partner_profile": {
+    "rev": 1,
+    "zh-Hans": "伙伴资料",
+    "en": "Bot Profile",
+    "ja": "Bot プロフィール",
+    "ko": "Bot 프로필"
+  },
+  "room.edit_session": {
+    "rev": 1,
+    "zh-Hans": "编辑会话",
+    "en": "Edit Group",
+    "ja": "グループを編集",
+    "ko": "그룹 편집"
+  },
+  "room.copy_text": {
+    "rev": 1,
+    "zh-Hans": "复制文字",
+    "en": "Copy Transcript",
+    "ja": "テキストをコピー",
+    "ko": "텍스트 복사"
+  },
+  "room.panel": {
+    "rev": 1,
+    "zh-Hans": "面板",
+    "en": "Panel",
+    "ja": "パネル",
+    "ko": "패널"
+  },
+  "room.canvas": {
+    "rev": 1,
+    "zh-Hans": "画布",
+    "en": "Canvas",
+    "ja": "キャンバス",
+    "ko": "캔버스"
+  },
+  "chat.title": {
+    "rev": 1,
+    "zh-Hans": "聊天",
+    "en": "Chat",
+    "ja": "チャット",
+    "ko": "채팅"
+  },
+  "chat.messages_label": {
+    "rev": 1,
+    "zh-Hans": "聊天记录",
+    "en": "Messages",
+    "ja": "チャット履歴",
+    "ko": "대화 기록"
+  },
+  "chat.older_messages": {
+    "rev": 1,
+    "zh-Hans": "加载更早消息",
+    "en": "Load earlier messages",
+    "ja": "以前のメッセージを読み込む",
+    "ko": "이전 메시지 불러오기"
+  },
+  "chat.reply": {
+    "rev": 1,
+    "zh-Hans": "回复",
+    "en": "Reply",
+    "ja": "返信",
+    "ko": "답장"
+  },
+  "chat.jump_source": {
+    "rev": 1,
+    "zh-Hans": "去原群",
+    "en": "Go to Source Group",
+    "ja": "元のグループへ",
+    "ko": "원본 그룹으로 이동"
+  },
+  "chat.me_prefix": {
+    "rev": 1,
+    "args": ["text"],
+    "zh-Hans": "我：{text}",
+    "en": "Me: {text}",
+    "ja": "自分：{text}",
+    "ko": "나: {text}"
+  },
+  "chat.shared_reference": {
+    "rev": 1,
+    "zh-Hans": "共享了引用",
+    "en": "Shared a reference",
+    "ja": "参照を共有しました",
+    "ko": "참조 공유됨"
+  },
+  "chat.message_fallback": {
+    "rev": 1,
+    "zh-Hans": "消息",
+    "en": "Message",
+    "ja": "メッセージ",
+    "ko": "메시지"
+  },
+  "chat.feed_fallback": {
+    "rev": 1,
+    "zh-Hans": "动态",
+    "en": "Updates",
+    "ja": "アクティビティ",
+    "ko": "소식"
+  },
+  "chat.reminder_fallback": {
+    "rev": 1,
+    "zh-Hans": "提醒",
+    "en": "Reminder",
+    "ja": "リマインダー",
+    "ko": "알림"
+  },
+  "chat.idea_fallback": {
+    "rev": 1,
+    "zh-Hans": "建议",
+    "en": "Suggestion",
+    "ja": "提案",
+    "ko": "제안"
+  },
+  "chat.attachment_unavailable": {
+    "rev": 1,
+    "zh-Hans": "文件不可用",
+    "en": "File unavailable",
+    "ja": "ファイルを利用できません",
+    "ko": "파일을 사용할 수 없음"
+  },
+  "chat.download_file": {
+    "rev": 1,
+    "zh-Hans": "下载文件",
+    "en": "Download file",
+    "ja": "ファイルをダウンロード",
+    "ko": "파일 다운로드"
+  },
+  "chat.download_original": {
+    "rev": 1,
+    "zh-Hans": "下载原图",
+    "en": "Download Original",
+    "ja": "元の画像を保存",
+    "ko": "원본 다운로드"
+  },
+  "chat.image_preview": {
+    "rev": 1,
+    "zh-Hans": "图片预览",
+    "en": "Image Preview",
+    "ja": "画像プレビュー",
+    "ko": "이미지 미리보기"
+  },
+  "composer.placeholder_room": {
+    "rev": 1,
+    "args": ["name"],
+    "zh-Hans": "给 {name} 发消息",
+    "en": "Message {name}",
+    "ja": "{name} にメッセージを送信",
+    "ko": "{name}에 메시지 보내기"
+  },
+  "composer.placeholder_hub": {
+    "rev": 1,
+    "zh-Hans": "随手问点什么、搜动态，或说“几天后提醒我…”",
+    "en": "Ask anything, search updates, or set a reminder…",
+    "ja": "質問、更新の検索、「数日後にリマインドして」など…",
+    "ko": "무엇이든 물어보거나 소식을 찾고 알림을 설정해 보세요…"
+  },
+  "composer.placeholder_reply": {
+    "rev": 1,
+    "args": ["name"],
+    "zh-Hans": "回复 {name}…",
+    "en": "Reply to {name}…",
+    "ja": "{name} に返信…",
+    "ko": "{name}에게 답장…"
+  },
+  "composer.placeholder_continue_task": {
+    "rev": 1,
+    "zh-Hans": "输入回复以继续任务…",
+    "en": "Reply to continue task…",
+    "ja": "返信してタスクを続行…",
+    "ko": "작업을 계속하려면 답장하세요…"
+  },
+  "composer.send": {
+    "rev": 1,
+    "zh-Hans": "发送消息",
+    "en": "Send message",
+    "ja": "メッセージを送信",
+    "ko": "메시지 보내기"
+  },
+  "composer.input_label": {
+    "rev": 1,
+    "zh-Hans": "消息内容",
+    "en": "Message",
+    "ja": "メッセージ内容",
+    "ko": "메시지 내용"
+  },
+  "composer.attach": {
+    "rev": 1,
+    "zh-Hans": "添加图片或文件",
+    "en": "Attach image or file",
+    "ja": "画像またはファイルを追加",
+    "ko": "이미지 또는 파일 추가"
+  },
+  "composer.attach_image": {
+    "rev": 1,
+    "zh-Hans": "图片",
+    "en": "Image",
+    "ja": "画像",
+    "ko": "이미지"
+  },
+  "composer.attach_file": {
+    "rev": 1,
+    "zh-Hans": "文件",
+    "en": "File",
+    "ja": "ファイル",
+    "ko": "파일"
+  },
+  "composer.dismiss_wait": {
+    "rev": 1,
+    "zh-Hans": "不回复",
+    "en": "Dismiss",
+    "ja": "返信しない",
+    "ko": "답장 안 함"
+  },
+  "prompt.pending_choice": {
+    "rev": 1,
+    "zh-Hans": "待你选择",
+    "en": "Your Choice",
+    "ja": "選択待ち",
+    "ko": "선택 대기",
+    "protected": "auth.grant"
+  },
+  "prompt.mode_single": {
+    "rev": 1,
+    "zh-Hans": "单选",
+    "en": "Single",
+    "ja": "単一選択",
+    "ko": "단일 선택",
+    "protected": "auth.grant"
+  },
+  "prompt.mode_multi": {
+    "rev": 1,
+    "zh-Hans": "多选",
+    "en": "Multiple",
+    "ja": "複数選択",
+    "ko": "복수 선택",
+    "protected": "auth.grant"
+  },
+  "prompt.mode_text": {
+    "rev": 1,
+    "zh-Hans": "填写",
+    "en": "Text",
+    "ja": "入力",
+    "ko": "직접 입력",
+    "protected": "auth.grant"
+  },
+  "prompt.recommended": {
+    "rev": 1,
+    "zh-Hans": "推荐",
+    "en": "Recommended",
+    "ja": "推奨",
+    "ko": "추천",
+    "protected": "auth.grant"
+  },
+  "prompt.select_all": {
+    "rev": 1,
+    "zh-Hans": "全选",
+    "en": "Select All",
+    "ja": "すべて選択",
+    "ko": "전체 선택",
+    "protected": "auth.grant"
+  },
+  "prompt.deselect_all": {
+    "rev": 1,
+    "zh-Hans": "取消全选",
+    "en": "Clear All",
+    "ja": "選択解除",
+    "ko": "전체 해제",
+    "protected": "auth.grant"
+  },
+  "prompt.submit_choice": {
+    "rev": 1,
+    "zh-Hans": "提交选择",
+    "en": "Submit",
+    "ja": "選択を送信",
+    "ko": "선택 제출",
+    "protected": "auth.grant"
+  },
+  "prompt.submit_answer": {
+    "rev": 1,
+    "zh-Hans": "提交回答",
+    "en": "Submit Reply",
+    "ja": "回答を送信",
+    "ko": "답변 제출",
+    "protected": "auth.grant"
+  },
+  "prompt.skip": {
+    "rev": 1,
+    "zh-Hans": "跳过",
+    "en": "Skip",
+    "ja": "スキップ",
+    "ko": "건너뛰기",
+    "protected": "auth.grant"
+  },
+  "prompt.closed": {
+    "rev": 1,
+    "zh-Hans": "已翻篇",
+    "en": "Closed",
+    "ja": "終了",
+    "ko": "종료됨",
+    "protected": "auth.grant"
+  },
+  "prompt.closed_default_reason": {
+    "rev": 1,
+    "zh-Hans": "已随对话推进",
+    "en": "Superseded by newer messages",
+    "ja": "会話の進行に伴い終了",
+    "ko": "대화가 진행되어 종료됨",
+    "protected": "auth.grant"
+  },
+  "prompt.skipped": {
+    "rev": 1,
+    "zh-Hans": "已跳过",
+    "en": "Skipped",
+    "ja": "スキップ済み",
+    "ko": "건너뜀",
+    "protected": "auth.grant"
+  },
+  "prompt.skipped_choice_note": {
+    "rev": 1,
+    "zh-Hans": "已跳过本次选择，由 Bot 自行处理",
+    "en": "Skipped — left for the Bot to decide",
+    "ja": "スキップしました（Bot に一任）",
+    "ko": "건너뛰었으며 Bot이 자율 처리합니다",
+    "protected": "auth.grant"
+  },
+  "prompt.submitted_choice": {
+    "rev": 1,
+    "zh-Hans": "已提交选择",
+    "en": "Submitted",
+    "ja": "選択済み",
+    "ko": "선택 제출됨",
+    "protected": "auth.grant"
+  },
+  "prompt.enter_submit": {
+    "rev": 1,
+    "zh-Hans": "Enter 提交",
+    "en": "Enter to submit",
+    "ja": "Enter で送信",
+    "ko": "Enter로 제출",
+    "protected": "auth.grant"
+  },
+  "prompt.locate": {
+    "rev": 1,
+    "zh-Hans": "定位",
+    "en": "Locate",
+    "ja": "移動",
+    "ko": "위치로 이동",
+    "protected": "auth.grant"
+  },
+  "speed.unsupported_model": {
+    "rev": 1,
+    "zh-Hans": "当前模型不支持加速",
+    "en": "Current model does not support fast mode",
+    "ja": "現在のモデルは高速化に非対応です",
+    "ko": "현재 모델은 가속을 지원하지 않습니다",
+    "protected": "billing.speed"
+  },
+  "speed.no_engines": {
+    "rev": 1,
+    "zh-Hans": "暂无可设置加速的工作引擎",
+    "en": "No configurable work engines",
+    "ja": "高速化を設定できる作業エンジンがありません",
+    "ko": "가속을 설정할 수 있는 작업 엔진이 없습니다",
+    "protected": "billing.speed"
+  },
+  "speed.rooms_count": {
+    "rev": 1,
+    "args": [
+      "count"
+    ],
+    "zh-Hans": "{count} 个群已开启加速",
+    "en": "Fast mode active in {count} groups",
+    "ja": "{count} グループで高速化が有効",
+    "ko": "{count}개 그룹에서 가속 켜짐",
+    "protected": "billing.speed"
+  },
+  "settings.title": {
+    "rev": 1,
+    "zh-Hans": "设置",
+    "en": "Settings",
+    "ja": "設定",
+    "ko": "설정"
+  },
+  "settings.tab.general": {
+    "rev": 1,
+    "zh-Hans": "通用",
+    "en": "General",
+    "ja": "一般",
+    "ko": "일반"
+  },
+  "settings.tab.models": {
+    "rev": 1,
+    "zh-Hans": "模型与引擎",
+    "en": "Models & Engines",
+    "ja": "モデルとエンジン",
+    "ko": "모델 및 엔진"
+  },
+  "settings.tab.wakeups": {
+    "rev": 1,
+    "zh-Hans": "订阅",
+    "en": "Alerts",
+    "ja": "通知・購読",
+    "ko": "알림 및 구독"
+  },
+  "settings.tab.connection": {
+    "rev": 1,
+    "zh-Hans": "连接",
+    "en": "Connection",
+    "ja": "接続",
+    "ko": "연결"
+  },
+  "settings.tab.updates": {
+    "rev": 1,
+    "zh-Hans": "更新",
+    "en": "Updates",
+    "ja": "アップデート",
+    "ko": "업데이트"
+  },
+  "settings.display.title": {
+    "rev": 1,
+    "zh-Hans": "外观与显示",
+    "en": "Appearance & Display",
+    "ja": "外観と表示",
+    "ko": "화면 및 표시"
+  },
+  "settings.display.theme": {
+    "rev": 1,
+    "zh-Hans": "主题",
+    "en": "Theme",
+    "ja": "テーマ",
+    "ko": "테마"
+  },
+  "settings.display.theme_desc": {
+    "rev": 1,
+    "zh-Hans": "浅色采用暖棉纸片风，暗色切换磨砂类玻璃",
+    "en": "Warm cotton paper in light mode, frosted glass in dark mode",
+    "ja": "ライトは温かみのある紙調、ダークはすりガラス調",
+    "ko": "라이트 모드는 따뜻한 종이 질감, 다크 모드는 반투명 유리 질감"
+  },
+  "settings.display.theme_system": {
+    "rev": 1,
+    "zh-Hans": "跟随系统",
+    "en": "System",
+    "ja": "システムに合わせる",
+    "ko": "시스템 설정"
+  },
+  "settings.display.theme_light": {
+    "rev": 1,
+    "zh-Hans": "浅色",
+    "en": "Light",
+    "ja": "ライト",
+    "ko": "라이트"
+  },
+  "settings.display.theme_dark": {
+    "rev": 1,
+    "zh-Hans": "暗色",
+    "en": "Dark",
+    "ja": "ダーク",
+    "ko": "다크"
+  },
+  "settings.display.zoom": {
+    "rev": 1,
+    "zh-Hans": "页面缩放",
+    "en": "Interface Zoom",
+    "ja": "画面ズーム",
+    "ko": "화면 배율"
+  },
+  "settings.display.zoom_desc": {
+    "rev": 1,
+    "zh-Hans": "一起调整头像、控件、间距与文字的大小",
+    "en": "Scale avatars, controls, spacing, and text together",
+    "ja": "アバター、ボタン、余白、文字サイズをまとめて調整します",
+    "ko": "아바타, 컨트롤, 간격, 글자 크기를 함께 조절합니다"
+  },
+  "settings.display.font_size": {
+    "rev": 1,
+    "zh-Hans": "文字大小",
+    "en": "Text Size",
+    "ja": "文字サイズ",
+    "ko": "글자 크기"
+  },
+  "settings.display.font_size_desc": {
+    "rev": 1,
+    "zh-Hans": "统一调整聊天与界面的文字尺寸",
+    "en": "Adjust text size across chats and menus",
+    "ja": "チャットと画面全体の文字サイズを調整します",
+    "ko": "채팅과 인터페이스의 글자 크기를 조절합니다"
+  },
+  "settings.display.preferences": {
+    "rev": 1,
+    "zh-Hans": "显示偏好",
+    "en": "Display Preferences",
+    "ja": "表示設定",
+    "ko": "표시 기본값"
+  },
+  "account.section": {
+    "rev": 1,
+    "zh-Hans": "账户",
+    "en": "Account",
+    "ja": "アカウント",
+    "ko": "계정"
+  },
+  "account.default_user": {
+    "rev": 1,
+    "zh-Hans": "用户",
+    "en": "User",
+    "ja": "ユーザー",
+    "ko": "사용자"
+  },
+  "account.local_account": {
+    "rev": 1,
+    "zh-Hans": "本地账户",
+    "en": "Local Account",
+    "ja": "ローカルアカウント",
+    "ko": "로컬 계정"
+  },
+  "account.sign_in": {
+    "rev": 1,
+    "zh-Hans": "登录",
+    "en": "Sign In",
+    "ja": "ログイン",
+    "ko": "로그인"
+  },
+  "account.sign_in_cloud": {
+    "rev": 1,
+    "zh-Hans": "登录云端账号",
+    "en": "Sign In to Cloud",
+    "ja": "クラウドにログイン",
+    "ko": "클라우드 계정 로그인"
+  },
+  "account.cloud_account": {
+    "rev": 1,
+    "zh-Hans": "云端账号",
+    "en": "Cloud Account",
+    "ja": "クラウドアカウント",
+    "ko": "클라우드 계정"
+  },
+  "account.local_only": {
+    "rev": 1,
+    "zh-Hans": "未登录云端账号 · 仅本机使用",
+    "en": "Not signed in · Local device only",
+    "ja": "未ログイン・この端末のみ",
+    "ko": "클라우드 미로그인 · 이 기기에서만 사용"
+  },
+  "account.edit_profile": {
+    "rev": 1,
+    "zh-Hans": "编辑资料",
+    "en": "Edit Profile",
+    "ja": "プロフィール編集",
+    "ko": "프로필 편집"
+  },
+  "connection.active_node": {
+    "rev": 1,
+    "zh-Hans": "当前配置的电脑：",
+    "en": "Active computer:",
+    "ja": "設定中のコンピュータ：",
+    "ko": "현재 설정 중인 컴퓨터:"
+  },
+  "connection.local_suffix": {
+    "rev": 1,
+    "zh-Hans": "（本机）",
+    "en": " (This device)",
+    "ja": "（この端末）",
+    "ko": " (이 기기)"
+  },
+  "connection.vault": {
+    "rev": 1,
+    "zh-Hans": "凭据保险箱",
+    "en": "Credential Vault",
+    "ja": "認証情報保管庫",
+    "ko": "자격 증명 금고"
+  },
+  "connection.workspaces": {
+    "rev": 1,
+    "protected": "auth.oauth",
+    "zh-Hans": "执行目录（Workspace）",
+    "en": "Workspaces",
+    "ja": "作業ディレクトリ（Workspace）",
+    "ko": "작업 디렉터리 (Workspace)"
+  },
+  "connection.writable": {
+    "rev": 1,
+    "protected": "auth.oauth",
+    "zh-Hans": "可写",
+    "en": "Read & Write",
+    "ja": "書き込み可",
+    "ko": "쓰기 가능"
+  },
+  "connection.readonly": {
+    "rev": 1,
+    "protected": "auth.oauth",
+    "zh-Hans": "只读",
+    "en": "Read-only",
+    "ja": "読み取り専用",
+    "ko": "읽기 전용"
+  },
+  "models.quota_all": {
+    "rev": 1,
+    "zh-Hans": "全部额度",
+    "en": "All Quotas",
+    "ja": "すべての利用枠",
+    "ko": "전체 한도"
+  },
+  "models.refresh_quota": {
+    "rev": 1,
+    "zh-Hans": "刷新额度",
+    "en": "Refresh Quota",
+    "ja": "利用枠を更新",
+    "ko": "한도 새로고침"
+  },
+  "models.connected": {
+    "rev": 1,
+    "zh-Hans": "已接入",
+    "en": "Connected",
+    "ja": "接続済み",
+    "ko": "연결됨"
+  },
+  "models.not_connected": {
+    "rev": 1,
+    "zh-Hans": "未接入",
+    "en": "Not connected",
+    "ja": "未接続",
+    "ko": "미연결"
+  },
+  "models.authorized": {
+    "rev": 1,
+    "zh-Hans": "已授权",
+    "en": "Authorized",
+    "ja": "認証済み",
+    "ko": "승인됨"
+  },
+  "models.pending_auth": {
+    "rev": 1,
+    "zh-Hans": "待授权",
+    "en": "Needs Auth",
+    "ja": "未認証",
+    "ko": "승인 필요"
+  },
+  "models.test_connection": {
+    "rev": 1,
+    "zh-Hans": "测试连通",
+    "en": "Test Connection",
+    "ja": "接続テスト",
+    "ko": "연결 테스트"
+  },
+  "models.testing": {
+    "rev": 1,
+    "zh-Hans": "检测中…",
+    "en": "Checking…",
+    "ja": "確認中…",
+    "ko": "확인 중…"
+  },
+  "update.section_title": {
+    "rev": 1,
+    "zh-Hans": "客户端下载与更新",
+    "en": "Client Downloads & Updates",
+    "ja": "クライアントのダウンロードと更新",
+    "ko": "클라이언트 다운로드 및 업데이트"
+  },
+  "update.check": {
+    "rev": 1,
+    "zh-Hans": "检查更新",
+    "en": "Check for Updates",
+    "ja": "アップデートを確認",
+    "ko": "업데이트 확인"
+  },
+  "update.install": {
+    "rev": 1,
+    "zh-Hans": "安装更新",
+    "en": "Install Update",
+    "ja": "アップデートをインストール",
+    "ko": "업데이트 설치"
+  },
+  "update.install_version": {
+    "rev": 1,
+    "args": ["version"],
+    "zh-Hans": "安装更新 v{version}",
+    "en": "Install Update v{version}",
+    "ja": "アップデート v{version} をインストール",
+    "ko": "업데이트 v{version} 설치"
+  },
+  "update.downloading": {
+    "rev": 1,
+    "args": ["percent"],
+    "zh-Hans": "正在下载更新 {percent}%",
+    "en": "Downloading update {percent}%",
+    "ja": "アップデートをダウンロード中 {percent}%",
+    "ko": "업데이트 다운로드 중 {percent}%"
+  },
+  "update.download": {
+    "rev": 1,
+    "zh-Hans": "下载更新",
+    "en": "Download Update",
+    "ja": "アップデートをダウンロード",
+    "ko": "업데이트 다운로드"
+  },
+  "update.restart_to_update": {
+    "rev": 1,
+    "zh-Hans": "重启并更新",
+    "en": "Restart to Update",
+    "ja": "再起動して更新",
+    "ko": "재시작하여 업데이트"
+  },
+  "update.up_to_date": {
+    "rev": 1,
+    "zh-Hans": "已是最新版本",
+    "en": "Up to date",
+    "ja": "最新バージョンです",
+    "ko": "최신 버전입니다"
+  },
+  "update.reload_web": {
+    "rev": 1,
+    "zh-Hans": "重新加载",
+    "en": "Reload",
+    "ja": "再読み込み",
+    "ko": "새로고침"
+  },
+  "lang.preview_sample.room_primary": {
+    "rev": 1,
+    "zh-Hans": "周末露营准备",
+    "en": "Weekend Trip Prep",
+    "ja": "週末キャンプの準備",
+    "ko": "주말 캠핑 준비"
+  },
+  "lang.preview_sample.room_primary_msg": {
+    "rev": 1,
+    "zh-Hans": "装备清单已整理好，随时可以出发",
+    "en": "Packing checklist is ready whenever you are",
+    "ja": "持ち物リストを整理しました。いつでも出発できます",
+    "ko": "준비물 목록을 정리했어요. 언제든 출발할 수 있습니다"
+  },
+  "lang.preview_sample.room_secondary": {
+    "rev": 1,
+    "zh-Hans": "读书笔记",
+    "en": "Reading Notes",
+    "ja": "読書ノート",
+    "ko": "독서 노트"
+  },
+  "error.generic": {
+    "rev": 1,
+    "zh-Hans": "操作失败，请稍后重试",
+    "en": "Operation failed, please try again",
+    "ja": "操作に失敗しました。しばらくしてから再試行してください",
+    "ko": "작업에 실패했습니다. 잠시 후 다시 시도해 주세요"
+  },
+  "error.generic_with_detail": {
+    "rev": 1,
+    "args": ["detail"],
+    "zh-Hans": "操作失败：{detail}",
+    "en": "Operation failed: {detail}",
+    "ja": "操作に失敗しました：{detail}",
+    "ko": "작업 실패: {detail}"
+  },
+  "error.network": {
+    "rev": 1,
+    "zh-Hans": "网络连接异常，请检查连接后重试",
+    "en": "Network error, please check your connection",
+    "ja": "ネットワーク接続エラーです。接続を確認してください",
+    "ko": "네트워크 연결 오류입니다. 연결을 확인한 후 다시 시도해 주세요"
+  },
+  "error.unauthorized": {
+    "rev": 1,
+    "zh-Hans": "登录状态已失效，请重新登录",
+    "en": "Session expired, please sign in again",
+    "ja": "ログインの有効期限が切れました。再度ログインしてください",
+    "ko": "로그인 세션이 만료되었습니다. 다시 로그인해 주세요"
+  },
+  "error.forbidden": {
+    "rev": 1,
+    "zh-Hans": "当前账号无权执行此操作",
+    "en": "You do not have permission for this action",
+    "ja": "この操作を実行する権限がありません",
+    "ko": "이 작업을 수행할 권한이 없습니다"
+  },
+  "error.not_found": {
+    "rev": 1,
+    "zh-Hans": "请求的内容不存在或已被移除",
+    "en": "The requested item was not found",
+    "ja": "対象の項目が見つからないか削除されています",
+    "ko": "요청한 항목을 찾을 수 없거나 삭제되었습니다"
+  },
+  "error.node_switched": {
+    "rev": 1,
+    "zh-Hans": "已切换设备，请重新打开后再试",
+    "en": "Active computer changed, please reopen and try again",
+    "ja": "接続先が切り替わりました。開き直してから再試行してください",
+    "ko": "연결된 기기가 변경되었습니다. 다시 열어 시도해 주세요"
+  },
+  "error.service_not_ready": {
+    "rev": 1,
+    "zh-Hans": "服务尚未连接，请稍后再试",
+    "en": "Service not connected yet, please wait",
+    "ja": "サービスにまだ接続されていません。しばらくお待ちください",
+    "ko": "서비스가 아직 연결되지 않았습니다. 잠시 후 다시 시도해 주세요"
+  },
+  "error.pack_invalid": {
+    "rev": 1,
+    "zh-Hans": "语言包格式无效或校验未通过",
+    "en": "Invalid language pack format or verification failed",
+    "ja": "言語パックの形式が無効か検証に失敗しました",
+    "ko": "언어 팩 형식이 올바르지 않거나 검증에 실패했습니다"
+  },
+  "error.pack_empty": {
+    "rev": 1,
+    "zh-Hans": "此语言包没有适用于当前版本的可用词条",
+    "en": "This language pack has no compatible entries for the current version",
+    "ja": "この言語パックには現在のバージョンで利用できる項目がありません",
+    "ko": "이 언어 팩에는 현재 버전에서 사용할 수 있는 항목이 없습니다"
+  },
+  "error.pack_revision_missing": {
+    "rev": 1,
+    "zh-Hans": "无法获取该语言包的指定交付版本",
+    "en": "Could not load the exact revision of this language pack",
+    "ja": "この言語パックの指定リビジョンを取得できません",
+    "ko": "이 언어 팩의 지정된 버전을 불러올 수 없습니다"
+  },
+  "protect.lang.title": {
+    "rev": 1,
+    "protected": "lang.recovery",
+    "zh-Hans": "语言",
+    "en": "Language",
+    "ja": "言語",
+    "ko": "언어"
+  },
+  "protect.lang.follow_system": {
+    "rev": 1,
+    "protected": "lang.recovery",
+    "zh-Hans": "跟随系统",
+    "en": "Follow System",
+    "ja": "システムに合わせる",
+    "ko": "시스템 언어 따르기"
+  },
+  "protect.lang.follow_system_active": {
+    "rev": 1,
+    "protected": "lang.recovery",
+    "args": ["language"],
+    "zh-Hans": "跟随系统（当前：{language}）",
+    "en": "Follow System (Current: {language})",
+    "ja": "システムに合わせる（現在：{language}）",
+    "ko": "시스템 언어 따르기 (현재: {language})"
+  },
+  "protect.lang.personal_badge": {
+    "rev": 1,
+    "protected": "lang.recovery",
+    "zh-Hans": "个人语言包",
+    "en": "Personal Pack",
+    "ja": "個人言語パック",
+    "ko": "개인 언어 팩"
+  },
+  "protect.lang.personal_active": {
+    "rev": 1,
+    "protected": "lang.recovery",
+    "args": ["language"],
+    "zh-Hans": "个人语言包 · {language}",
+    "en": "Personal Pack · {language}",
+    "ja": "個人言語パック・{language}",
+    "ko": "개인 언어 팩 · {language}"
+  },
+  "protect.lang.remove_pack": {
+    "rev": 1,
+    "protected": "lang.recovery",
+    "zh-Hans": "移除语言包",
+    "en": "Remove Language Pack",
+    "ja": "言語パックを削除",
+    "ko": "언어 팩 제거"
+  },
+  "protect.lang.reset_default": {
+    "rev": 1,
+    "protected": "lang.recovery",
+    "zh-Hans": "恢复默认语言",
+    "en": "Reset Language",
+    "ja": "言語をリセット",
+    "ko": "기본 언어로 복원"
+  },
+  "protect.lang.a11y_open": {
+    "rev": 1,
+    "protected": "lang.recovery",
+    "zh-Hans": "切换界面语言",
+    "en": "Change interface language",
+    "ja": "表示言語を切り替え",
+    "ko": "인터페이스 언어 변경"
+  },
+  "protect.preview.open_action": {
+    "rev": 1,
+    "protected": "lang.preview",
+    "zh-Hans": "预览并启用",
+    "en": "Preview & Use",
+    "ja": "プレビューして適用",
+    "ko": "미리보기 및 적용"
+  },
+  "protect.preview.title": {
+    "rev": 1,
+    "protected": "lang.preview",
+    "args": ["language"],
+    "zh-Hans": "语言包预览 · {language}",
+    "en": "Language Pack Preview · {language}",
+    "ja": "言語パックのプレビュー・{language}",
+    "ko": "언어 팩 미리보기 · {language}"
+  },
+  "protect.preview.sample_notice": {
+    "rev": 1,
+    "protected": "lang.preview",
+    "zh-Hans": "以下为本机界面样例预览，不读取聊天记录，启用后仅对这台设备生效。关键确认与 🌐 语言恢复始终保留官方文案。",
+    "en": "Sample preview only — your chats are untouched and enabling applies only to this device. Critical confirmations and 🌐 language recovery remain official.",
+    "ja": "この端末向けのサンプル表示です。チャット履歴は変更されず、この端末にのみ適用されます。重要な確認画面と 🌐 言語切替は公式表記のまま維持されます。",
+    "ko": "이 기기에서의 샘플 미리보기이며 대화 기록은 변경되지 않고 이 기기에만 적용됩니다. 주요 확인 창과 🌐 언어 복구는 공식 문구로 유지됩니다."
+  },
+  "protect.preview.fallback_count": {
+    "rev": 1,
+    "protected": "lang.preview",
+    "args": ["count"],
+    "zh-Hans": "{count} 项缺失或已过期词条将回退显示英文",
+    "en": "{count} missing or outdated entries will fall back to English",
+    "ja": "未翻訳または旧版の {count} 項目は英語で表示されます",
+    "ko": "누락되었거나 오래된 {count}개 항목은 영어로 표시됩니다"
+  },
+  "protect.preview.all_ready": {
+    "rev": 1,
+    "protected": "lang.preview",
+    "args": ["count"],
+    "zh-Hans": "已校验 {count} 项普通界面词条",
+    "en": "{count} interface entries verified",
+    "ja": "{count} 件の画面項目を検証済み",
+    "ko": "일반 인터페이스 항목 {count}개 검증됨"
+  },
+  "protect.preview.use_on_device": {
+    "rev": 1,
+    "protected": "lang.preview",
+    "zh-Hans": "在这台设备上使用",
+    "en": "Use on This Device",
+    "ja": "このデバイスで使用する",
+    "ko": "이 기기에서 사용"
+  },
+  "protect.preview.cancel": {
+    "rev": 1,
+    "protected": "lang.preview",
+    "zh-Hans": "取消",
+    "en": "Cancel",
+    "ja": "キャンセル",
+    "ko": "취소"
+  },
+  "protect.preview.remove_active": {
+    "rev": 1,
+    "protected": "lang.preview",
+    "zh-Hans": "停用并移除",
+    "en": "Remove Pack",
+    "ja": "解除して削除",
+    "ko": "사용 해제 및 제거"
+  },
+  "protect.preview.a11y_dialog": {
+    "rev": 1,
+    "protected": "lang.preview",
+    "zh-Hans": "个人语言包预览",
+    "en": "Personal language pack preview",
+    "ja": "個人言語パックのプレビュー",
+    "ko": "개인 언어 팩 미리보기"
+  },
+  "protect.auth.grant.badge_permission": {
+    "rev": 1,
+    "protected": "auth.grant",
+    "zh-Hans": "权限确认",
+    "en": "Permission Request",
+    "ja": "権限の確認",
+    "ko": "권한 확인"
+  },
+  "protect.auth.grant.badge_confirm": {
+    "rev": 1,
+    "protected": "auth.grant",
+    "zh-Hans": "操作确认",
+    "en": "Action Confirmation",
+    "ja": "操作の確認",
+    "ko": "작업 확인"
+  },
+  "protect.auth.grant.badge_pending": {
+    "rev": 1,
+    "protected": "auth.grant",
+    "zh-Hans": "待你确认",
+    "en": "Confirmation Needed",
+    "ja": "確認待ち",
+    "ko": "확인 필요"
+  },
+  "protect.auth.grant.confirm_permission": {
+    "rev": 1,
+    "protected": "auth.grant",
+    "zh-Hans": "确认授权",
+    "en": "Authorize",
+    "ja": "権限を許可",
+    "ko": "권한 승인"
+  },
+  "protect.auth.grant.confirm_action": {
+    "rev": 1,
+    "protected": "auth.grant",
+    "zh-Hans": "确认",
+    "en": "Confirm",
+    "ja": "確認",
+    "ko": "확인"
+  },
+  "protect.auth.grant.skip": {
+    "rev": 1,
+    "protected": "auth.grant",
+    "zh-Hans": "跳过",
+    "en": "Skip",
+    "ja": "スキップ",
+    "ko": "건너뛰기"
+  },
+  "protect.auth.grant.cancel": {
+    "rev": 1,
+    "protected": "auth.grant",
+    "zh-Hans": "取消",
+    "en": "Cancel",
+    "ja": "キャンセル",
+    "ko": "취소"
+  },
+  "protect.auth.grant.done_permission": {
+    "rev": 1,
+    "protected": "auth.grant",
+    "zh-Hans": "已确认权限",
+    "en": "Permission Granted",
+    "ja": "権限を許可済み",
+    "ko": "권한 승인됨"
+  },
+  "protect.auth.grant.done_confirm": {
+    "rev": 1,
+    "protected": "auth.grant",
+    "zh-Hans": "已确认",
+    "en": "Confirmed",
+    "ja": "確認済み",
+    "ko": "확인됨"
+  },
+  "protect.auth.grant.skipped": {
+    "rev": 1,
+    "protected": "auth.grant",
+    "zh-Hans": "已跳过",
+    "en": "Skipped",
+    "ja": "スキップ済み",
+    "ko": "건너뜀"
+  },
+  "protect.auth.grant.a11y_region": {
+    "rev": 1,
+    "protected": "auth.grant",
+    "zh-Hans": "权限与操作确认",
+    "en": "Permission and action confirmation",
+    "ja": "権限と操作の確認",
+    "ko": "권한 및 작업 확인"
+  },
+  "protect.auth.exec.badge": {
+    "rev": 1,
+    "protected": "auth.exec_approval",
+    "zh-Hans": "执行权限审批",
+    "en": "Execution Approval",
+    "ja": "実行権限の承認",
+    "ko": "실행 권한 승인"
+  },
+  "protect.auth.exec.confirm": {
+    "rev": 1,
+    "protected": "auth.exec_approval",
+    "zh-Hans": "确认审批",
+    "en": "Approve",
+    "ja": "承認する",
+    "ko": "승인"
+  },
+  "protect.auth.exec.decline": {
+    "rev": 1,
+    "protected": "auth.exec_approval",
+    "zh-Hans": "拒绝",
+    "en": "Deny",
+    "ja": "拒否",
+    "ko": "거부"
+  },
+  "protect.auth.exec.skip": {
+    "rev": 1,
+    "protected": "auth.exec_approval",
+    "zh-Hans": "跳过",
+    "en": "Skip",
+    "ja": "スキップ",
+    "ko": "건너뛰기"
+  },
+  "protect.auth.exec.submitted": {
+    "rev": 1,
+    "protected": "auth.exec_approval",
+    "zh-Hans": "已提交审批决定",
+    "en": "Approval decision submitted",
+    "ja": "承認結果を送信しました",
+    "ko": "승인 결정을 제출했습니다"
+  },
+  "protect.auth.exec.a11y_region": {
+    "rev": 1,
+    "protected": "auth.exec_approval",
+    "zh-Hans": "执行权限审批",
+    "en": "Execution permission approval",
+    "ja": "実行権限の承認",
+    "ko": "실행 권한 승인"
+  },
+  "protect.auth.secret.badge": {
+    "rev": 1,
+    "protected": "auth.secret",
+    "zh-Hans": "隐私输入",
+    "en": "Private Input",
+    "ja": "秘密情報の入力",
+    "ko": "비공개 입력"
+  },
+  "protect.auth.secret.zero_ai_notice": {
+    "rev": 1,
+    "protected": "auth.secret",
+    "zh-Hans": "不进 AI 上下文",
+    "en": "Hidden from AI context",
+    "ja": "AI コンテキストには送信されません",
+    "ko": "AI 컨텍스트에 포함되지 않음"
+  },
+  "protect.auth.secret.open_fill": {
+    "rev": 1,
+    "protected": "auth.secret",
+    "zh-Hans": "填写",
+    "en": "Enter Secret",
+    "ja": "入力する",
+    "ko": "입력"
+  },
+  "protect.auth.secret.open_safe": {
+    "rev": 1,
+    "protected": "auth.secret",
+    "zh-Hans": "安全填写",
+    "en": "Enter Securely",
+    "ja": "安全に入力",
+    "ko": "안전하게 입력"
+  },
+  "protect.auth.secret.open_login": {
+    "rev": 1,
+    "protected": "auth.secret",
+    "zh-Hans": "登录",
+    "en": "Sign In",
+    "ja": "ログイン",
+    "ko": "로그인"
+  },
+  "protect.auth.secret.submit": {
+    "rev": 1,
+    "protected": "auth.secret",
+    "zh-Hans": "提交",
+    "en": "Submit",
+    "ja": "送信",
+    "ko": "제출"
+  },
+  "protect.auth.secret.cancel": {
+    "rev": 1,
+    "protected": "auth.secret",
+    "zh-Hans": "取消",
+    "en": "Cancel",
+    "ja": "キャンセル",
+    "ko": "취소"
+  },
+  "protect.auth.secret.done": {
+    "rev": 1,
+    "protected": "auth.secret",
+    "zh-Hans": "已提交",
+    "en": "Submitted",
+    "ja": "送信済み",
+    "ko": "제출됨"
+  },
+  "protect.auth.secret.cancelled": {
+    "rev": 1,
+    "protected": "auth.secret",
+    "zh-Hans": "已取消",
+    "en": "Cancelled",
+    "ja": "キャンセル済み",
+    "ko": "취소됨"
+  },
+  "protect.auth.secret.cancelled_detail": {
+    "rev": 1,
+    "protected": "auth.secret",
+    "zh-Hans": "已取消本次隐私输入",
+    "en": "Private input cancelled",
+    "ja": "今回の秘密情報の入力をキャンセルしました",
+    "ko": "이번 비공개 입력이 취소되었습니다"
+  },
+  "protect.auth.secret.a11y_region": {
+    "rev": 1,
+    "protected": "auth.secret",
+    "zh-Hans": "隐私凭据输入",
+    "en": "Private credential input",
+    "ja": "秘密認証情報の入力",
+    "ko": "비공개 자격 증명 입력"
+  },
+  "protect.auth.oauth.start": {
+    "rev": 1,
+    "protected": "auth.oauth",
+    "zh-Hans": "开始授权",
+    "en": "Authorize",
+    "ja": "認証を開始",
+    "ko": "승인 시작"
+  },
+  "protect.auth.oauth.reauthorize": {
+    "rev": 1,
+    "protected": "auth.oauth",
+    "zh-Hans": "重新授权",
+    "en": "Re-authorize",
+    "ja": "再認証",
+    "ko": "다시 승인"
+  },
+  "protect.auth.oauth.open_page": {
+    "rev": 1,
+    "protected": "auth.oauth",
+    "zh-Hans": "打开授权页",
+    "en": "Open Authorization Page",
+    "ja": "認証ページを開く",
+    "ko": "승인 페이지 열기"
+  },
+  "protect.auth.oauth.enter_code": {
+    "rev": 1,
+    "protected": "auth.oauth",
+    "zh-Hans": "请在打开的页面输入授权码",
+    "en": "Enter this code on the authorization page",
+    "ja": "開いたページで認証コードを入力してください",
+    "ko": "열린 페이지에서 승인 코드를 입력해 주세요"
+  },
+  "protect.auth.oauth.cancel": {
+    "rev": 1,
+    "protected": "auth.oauth",
+    "zh-Hans": "取消",
+    "en": "Cancel",
+    "ja": "キャンセル",
+    "ko": "취소"
+  },
+  "protect.auth.oauth.workspace_write_label": {
+    "rev": 1,
+    "protected": "auth.oauth",
+    "zh-Hans": "允许执行器写入",
+    "en": "Allow executors to write files",
+    "ja": "実行エンジンによる書き込みを許可",
+    "ko": "실행 엔진의 파일 쓰기 허용"
+  },
+  "protect.billing.speed.title": {
+    "rev": 1,
+    "protected": "billing.speed",
+    "zh-Hans": "加速设置",
+    "en": "Speed Settings",
+    "ja": "高速化設定",
+    "ko": "가속 설정"
+  },
+  "protect.billing.speed.title_active": {
+    "rev": 1,
+    "protected": "billing.speed",
+    "zh-Hans": "加速设置（已开启加速）",
+    "en": "Speed Settings (Active)",
+    "ja": "高速化設定（有効）",
+    "ko": "가속 설정 (켜짐)"
+  },
+  "protect.billing.speed.target_chat": {
+    "rev": 1,
+    "protected": "billing.speed",
+    "zh-Hans": "聊天",
+    "en": "Chat",
+    "ja": "チャット",
+    "ko": "채팅"
+  },
+  "protect.billing.speed.target_engines": {
+    "rev": 1,
+    "protected": "billing.speed",
+    "zh-Hans": "工作引擎",
+    "en": "Work Engines",
+    "ja": "作業エンジン",
+    "ko": "작업 엔진"
+  },
+  "protect.billing.speed.paid_badge": {
+    "rev": 1,
+    "protected": "billing.speed",
+    "zh-Hans": "另行计费",
+    "en": "Extra Billing",
+    "ja": "別途課金",
+    "ko": "별도 과금"
+  },
+  "protect.billing.speed.target_changed": {
+    "rev": 1,
+    "protected": "billing.speed",
+    "zh-Hans": "当前目标或计费方式已变更，已刷新最新加速设置，请确认后再开启",
+    "en": "Target model or billing mode changed. Speed settings were refreshed — please review before enabling.",
+    "ja": "対象モデルまたは課金方式が変更されました。最新の設定を確認してから再度オンにしてください。",
+    "ko": "대상 모델이나 과금 방식이 변경되어 최신 가속 설정을 새로고침했습니다. 확인 후 다시 켜 주세요."
+  },
+  "protect.billing.speed.keep_on": {
+    "rev": 1,
+    "protected": "billing.speed",
+    "zh-Hans": "保持开启",
+    "en": "Keep On",
+    "ja": "オンのままにする",
+    "ko": "계속 켜 두기"
+  },
+  "protect.billing.speed.turn_off": {
+    "rev": 1,
+    "protected": "billing.speed",
+    "zh-Hans": "关闭加速",
+    "en": "Turn Off Fast",
+    "ja": "高速化をオフ",
+    "ko": "가속 끄기"
+  },
+  "protect.billing.speed.turn_off_ultra": {
+    "rev": 1,
+    "protected": "billing.speed",
+    "zh-Hans": "关闭超高速",
+    "en": "Turn Off Ultra",
+    "ja": "超高速をオフ",
+    "ko": "초고속 끄기"
+  },
+  "protect.billing.speed.view_quota": {
+    "rev": 1,
+    "protected": "billing.speed",
+    "zh-Hans": "查看额度",
+    "en": "View Quota",
+    "ja": "利用枠を見る",
+    "ko": "한도 보기"
+  },
+  "protect.billing.speed.close": {
+    "rev": 1,
+    "protected": "billing.speed",
+    "zh-Hans": "关闭",
+    "en": "Close",
+    "ja": "閉じる",
+    "ko": "닫기"
+  },
+  "protect.billing.speed.a11y_dialog": {
+    "rev": 1,
+    "protected": "billing.speed",
+    "zh-Hans": "推理加速与计费设置",
+    "en": "Inference speed and billing settings",
+    "ja": "推論高速化と課金設定",
+    "ko": "추론 가속 및 과금 설정"
+  },
+  "protect.room.delete.trigger": {
+    "rev": 1,
+    "protected": "room.delete",
+    "zh-Hans": "删除群聊",
+    "en": "Delete Group",
+    "ja": "グループを削除",
+    "ko": "그룹 삭제"
+  },
+  "protect.room.delete.title": {
+    "rev": 1,
+    "protected": "room.delete",
+    "zh-Hans": "删除群聊",
+    "en": "Delete Group",
+    "ja": "グループを削除",
+    "ko": "그룹 삭제"
+  },
+  "protect.room.delete.title_named": {
+    "rev": 1,
+    "protected": "room.delete",
+    "args": ["name"],
+    "zh-Hans": "删除群聊「{name}」？",
+    "en": "Delete group \"{name}\"?",
+    "ja": "グループ「{name}」を削除しますか？",
+    "ko": "'{name}' 그룹을 삭제하시겠습니까?"
+  },
+  "protect.room.delete.body": {
+    "rev": 1,
+    "protected": "room.delete",
+    "zh-Hans": "删除后，所有成员都无法再打开这个群聊；群内已保存的平台文件仍可在“资料”页中只读下载。",
+    "en": "Once deleted, this group cannot be reopened. Platform files saved in the group remain available for read-only download under Files.",
+    "ja": "削除すると、このグループは再度開けなくなります。保存済みのプラットフォーム資料は「資料」から読み取り専用でダウンロードできます。",
+    "ko": "삭제하면 이 그룹을 다시 열 수 없습니다. 그룹에 저장된 플랫폼 파일은 '자료'에서 읽기 전용으로 다운로드할 수 있습니다."
+  },
+  "protect.room.delete.confirm": {
+    "rev": 1,
+    "protected": "room.delete",
+    "zh-Hans": "删除群聊",
+    "en": "Delete Group",
+    "ja": "グループを削除",
+    "ko": "그룹 삭제"
+  },
+  "protect.room.delete.cancel": {
+    "rev": 1,
+    "protected": "room.delete",
+    "zh-Hans": "取消",
+    "en": "Cancel",
+    "ja": "キャンセル",
+    "ko": "취소"
+  },
+  "protect.room.delete.a11y_dialog": {
+    "rev": 1,
+    "protected": "room.delete",
+    "zh-Hans": "删除群聊确认",
+    "en": "Confirm group deletion",
+    "ja": "グループ削除の確認",
+    "ko": "그룹 삭제 확인"
+  },
+  "protect.room.archive.trigger": {
+    "rev": 1,
+    "protected": "room.archive",
+    "zh-Hans": "停用并封存",
+    "en": "Deactivate & Archive",
+    "ja": "停止して保管",
+    "ko": "비활성화 및 보관"
+  },
+  "protect.room.archive.title": {
+    "rev": 1,
+    "protected": "room.archive",
+    "zh-Hans": "确认停用并封存群聊",
+    "en": "Deactivate and Archive Group?",
+    "ja": "グループを停止して保管しますか？",
+    "ko": "그룹을 비활성화하고 보관하시겠습니까?"
+  },
+  "protect.room.archive.warn_active": {
+    "rev": 1,
+    "protected": "room.archive",
+    "zh-Hans": "注意：归档将立即中止当前群内运行中的执行并暂停所有 Bot 自动唤醒。",
+    "en": "Warning: Archiving will immediately stop running executions in this group and pause automatic Bot wakeups.",
+    "ja": "注意：保管すると実行中の処理は直ちに中止され、すべての Bot 自動起動が一時停止されます。",
+    "ko": "주의: 보관하면 현재 그룹에서 실행 중인 작업이 즉시 중단되고 모든 Bot 자동 깨우기가 일시 중지됩니다."
+  },
+  "protect.room.archive.warn_tasks_sessions": {
+    "rev": 1,
+    "protected": "room.archive",
+    "args": ["tasks", "sessions"],
+    "zh-Hans": "注意：当前群内仍有 {tasks} 个未结束任务、{sessions} 个运行中会话，归档将立即中止这些执行并暂停所有 Bot 自动唤醒。",
+    "en": "Warning: {tasks} unfinished tasks and {sessions} live sessions are active. Archiving will stop them immediately and pause automatic Bot wakeups.",
+    "ja": "注意：未完了タスク {tasks} 件と実行中セッション {sessions} 件があります。保管すると直ちに中止され、Bot の自動起動が一時停止されます。",
+    "ko": "주의: 미완료 작업 {tasks}개와 실행 중인 세션 {sessions}개가 있습니다. 보관하면 즉시 중단되고 모든 Bot 자동 깨우기가 일시 중지됩니다."
+  },
+  "protect.room.archive.warn_tasks_only": {
+    "rev": 1,
+    "protected": "room.archive",
+    "args": ["tasks"],
+    "zh-Hans": "注意：当前群内仍有 {tasks} 个未结束任务，归档将立即中止这些执行并暂停所有 Bot 自动唤醒。",
+    "en": "Warning: {tasks} unfinished tasks are active. Archiving will stop them immediately and pause automatic Bot wakeups.",
+    "ja": "注意：未完了タスクが {tasks} 件あります。保管すると直ちに中止され、Bot の自動起動が一時停止されます。",
+    "ko": "주의: 미완료 작업 {tasks}개가 있습니다. 보관하면 즉시 중단되고 모든 Bot 자동 깨우기가 일시 중지됩니다."
+  },
+  "protect.room.archive.warn_sessions_only": {
+    "rev": 1,
+    "protected": "room.archive",
+    "args": ["sessions"],
+    "zh-Hans": "注意：当前群内仍有 {sessions} 个运行中会话，归档将立即中止这些执行并暂停所有 Bot 自动唤醒。",
+    "en": "Warning: {sessions} live sessions are active. Archiving will stop them immediately and pause automatic Bot wakeups.",
+    "ja": "注意：実行中セッションが {sessions} 件あります。保管すると直ちに中止され、Bot の自動起動が一時停止されます。",
+    "ko": "주의: 실행 중인 세션 {sessions}개가 있습니다. 보관하면 즉시 중단되고 모든 Bot 자동 깨우기가 일시 중지됩니다."
+  },
+  "protect.room.archive.body": {
+    "rev": 1,
+    "protected": "room.archive",
+    "zh-Hans": "停用封存后该群聊会进入「群助手 · 已停用」，Bot 自动唤醒与 Webhook 立即暂停；历史消息与资料全部保留，随时可移出停用继续聊天。",
+    "en": "The group will move to Group Shelf (Archived), pausing automatic Bot wakeups and Webhooks. All messages and files are preserved and can be unarchived anytime.",
+    "ja": "グループ整理箱（停止中）に移動し、Bot の自動起動と Webhook が一時停止されます。履歴と資料はすべて保持され、いつでも再開できます。",
+    "ko": "그룹 보관함(보관됨)으로 이동하며 Bot 자동 깨우기와 Webhook이 즉시 일시 중지됩니다. 모든 대화와 자료는 보존되며 언제든 복원할 수 있습니다."
+  },
+  "protect.room.archive.confirm": {
+    "rev": 1,
+    "protected": "room.archive",
+    "zh-Hans": "确认停用",
+    "en": "Deactivate",
+    "ja": "停止する",
+    "ko": "비활성화"
+  },
+  "protect.room.archive.cancel": {
+    "rev": 1,
+    "protected": "room.archive",
+    "zh-Hans": "取消",
+    "en": "Cancel",
+    "ja": "キャンセル",
+    "ko": "취소"
+  },
+  "protect.room.stop.trigger": {
+    "rev": 1,
+    "protected": "room.stop",
+    "zh-Hans": "停止任务",
+    "en": "Stop Task",
+    "ja": "タスクを停止",
+    "ko": "작업 중지"
+  },
+  "protect.room.stop.trigger_all": {
+    "rev": 1,
+    "protected": "room.stop",
+    "zh-Hans": "停止全部",
+    "en": "Stop All",
+    "ja": "すべて停止",
+    "ko": "모두 중지"
+  },
+  "protect.room.stop.trigger_end": {
+    "rev": 1,
+    "protected": "room.stop",
+    "zh-Hans": "结束任务",
+    "en": "End Task",
+    "ja": "タスクを終了",
+    "ko": "작업 종료"
+  },
+  "protect.room.stop.title": {
+    "rev": 1,
+    "protected": "room.stop",
+    "zh-Hans": "停止本群全部工作？",
+    "en": "Stop All Work in This Group?",
+    "ja": "このグループの作業をすべて停止しますか？",
+    "ko": "이 그룹의 모든 작업을 중지하시겠습니까?"
+  },
+  "protect.room.stop.body": {
+    "rev": 1,
+    "protected": "room.stop",
+    "zh-Hans": "将立刻中止运行中的对话和进程，已保存文件不受影响。",
+    "en": "Running conversations and processes will stop immediately. Saved files are not affected.",
+    "ja": "実行中の会話とプロセスを直ちに中止します。保存済みのファイルには影響しません。",
+    "ko": "실행 중인 대화와 프로세스가 즉시 중단됩니다. 저장된 파일에는 영향을 주지 않습니다."
+  },
+  "protect.room.stop.pause_wakeups": {
+    "rev": 1,
+    "protected": "room.stop",
+    "args": ["count"],
+    "zh-Hans": "同时关闭 {count} 条定时提醒",
+    "en": "Also pause {count} scheduled reminders",
+    "ja": "{count} 件の定時リマインダーもオフにする",
+    "ko": "예약된 알림 {count}개도 함께 끄기"
+  },
+  "protect.room.stop.confirm": {
+    "rev": 1,
+    "protected": "room.stop",
+    "zh-Hans": "停止",
+    "en": "Stop",
+    "ja": "停止",
+    "ko": "중지"
+  },
+  "protect.room.stop.cancel": {
+    "rev": 1,
+    "protected": "room.stop",
+    "zh-Hans": "取消",
+    "en": "Cancel",
+    "ja": "キャンセル",
+    "ko": "취소"
+  },
+  "protect.room.kick_bot.trigger": {
+    "rev": 1,
+    "protected": "room.kick_bot",
+    "zh-Hans": "踢出群聊",
+    "en": "Remove from Group",
+    "ja": "グループから外す",
+    "ko": "그룹에서 내보내기"
+  },
+  "protect.room.kick_bot.title": {
+    "rev": 1,
+    "protected": "room.kick_bot",
+    "zh-Hans": "踢出群聊",
+    "en": "Remove from Group",
+    "ja": "グループから外す",
+    "ko": "그룹에서 내보내기"
+  },
+  "protect.room.kick_bot.question": {
+    "rev": 1,
+    "protected": "room.kick_bot",
+    "args": ["bot", "room"],
+    "zh-Hans": "将「{bot}」移出「{room}」？",
+    "en": "Remove \"{bot}\" from \"{room}\"?",
+    "ja": "「{bot}」を「{room}」から外しますか？",
+    "ko": "'{bot}'님을 '{room}'에서 내보내시겠습니까?"
+  },
+  "protect.room.kick_bot.body": {
+    "rev": 1,
+    "protected": "room.kick_bot",
+    "zh-Hans": "其他群不受影响。以后 Summon 想邀请它回来，会先征求你的同意。",
+    "en": "Other groups are unaffected. Summon will ask for your permission before inviting this Bot back.",
+    "ja": "他のグループには影響しません。今後 Summon が再度招待する際は先に確認します。",
+    "ko": "다른 그룹에는 영향을 주지 않습니다. 나중에 Summon이 다시 초대할 때는 먼저 동의를 구합니다."
+  },
+  "protect.room.kick_bot.confirm": {
+    "rev": 1,
+    "protected": "room.kick_bot",
+    "zh-Hans": "踢出群聊",
+    "en": "Remove",
+    "ja": "外す",
+    "ko": "내보내기"
+  },
+  "protect.room.kick_bot.cancel": {
+    "rev": 1,
+    "protected": "room.kick_bot",
+    "zh-Hans": "取消",
+    "en": "Cancel",
+    "ja": "キャンセル",
+    "ko": "취소"
+  },
+  "protect.folder.delete.trigger": {
+    "rev": 1,
+    "protected": "folder.delete",
+    "zh-Hans": "删除分组",
+    "en": "Delete Folder",
+    "ja": "フォルダを削除",
+    "ko": "폴더 삭제"
+  },
+  "protect.folder.delete.title": {
+    "rev": 1,
+    "protected": "folder.delete",
+    "zh-Hans": "删除分组",
+    "en": "Delete Folder",
+    "ja": "フォルダを削除",
+    "ko": "폴더 삭제"
+  },
+  "protect.folder.delete.body": {
+    "rev": 1,
+    "protected": "folder.delete",
+    "args": ["name"],
+    "zh-Hans": "删除分组「{name}」？分组内的群聊会回到默认列表，不会被删除。",
+    "en": "Delete folder \"{name}\"? Groups inside will return to the main list and will not be deleted.",
+    "ja": "フォルダ「{name}」を削除しますか？中のグループは標準一覧に戻り、削除されません。",
+    "ko": "'{name}' 폴더를 삭제하시겠습니까? 폴더 안의 그룹은 기본 목록으로 돌아가며 삭제되지 않습니다."
+  },
+  "protect.folder.delete.confirm": {
+    "rev": 1,
+    "protected": "folder.delete",
+    "zh-Hans": "删除分组",
+    "en": "Delete Folder",
+    "ja": "フォルダを削除",
+    "ko": "폴더 삭제"
+  },
+  "protect.folder.delete.cancel": {
+    "rev": 1,
+    "protected": "folder.delete",
+    "zh-Hans": "取消",
+    "en": "Cancel",
+    "ja": "キャンセル",
+    "ko": "취소"
+  },
+  "protect.vault.delete.trigger": {
+    "rev": 1,
+    "protected": "vault.delete",
+    "zh-Hans": "删除",
+    "en": "Delete",
+    "ja": "削除",
+    "ko": "삭제"
+  },
+  "protect.vault.delete.title": {
+    "rev": 1,
+    "protected": "vault.delete",
+    "zh-Hans": "删除凭据",
+    "en": "Delete Credential",
+    "ja": "認証情報を削除",
+    "ko": "자격 증명 삭제"
+  },
+  "protect.vault.delete.body": {
+    "rev": 1,
+    "protected": "vault.delete",
+    "args": ["name"],
+    "zh-Hans": "确定删除保险箱条目「{name}」？删除后引用该凭据的任务与请求将无法继续使用。",
+    "en": "Delete vault entry \"{name}\"? Tasks and requests referencing this credential will lose access immediately.",
+    "ja": "保管庫の項目「{name}」を削除しますか？削除するとこの認証情報を参照する処理は利用できなくなります。",
+    "ko": "금고 항목 '{name}'을(를) 삭제하시겠습니까? 삭제하면 이 자격 증명을 참조하는 작업에서 더 이상 사용할 수 없습니다."
+  },
+  "protect.vault.delete.confirm": {
+    "rev": 1,
+    "protected": "vault.delete",
+    "zh-Hans": "确认删除",
+    "en": "Delete",
+    "ja": "削除する",
+    "ko": "삭제"
+  },
+  "protect.vault.delete.cancel": {
+    "rev": 1,
+    "protected": "vault.delete",
+    "zh-Hans": "取消",
+    "en": "Cancel",
+    "ja": "キャンセル",
+    "ko": "취소"
+  },
+  "protect.models.remove.trigger": {
+    "rev": 1,
+    "protected": "models.remove",
+    "zh-Hans": "移除",
+    "en": "Remove",
+    "ja": "削除",
+    "ko": "제거"
+  },
+  "protect.models.remove.title": {
+    "rev": 1,
+    "protected": "models.remove",
+    "zh-Hans": "移除模型连接",
+    "en": "Remove Model Connection",
+    "ja": "モデル接続を削除",
+    "ko": "모델 연결 제거"
+  },
+  "protect.models.remove.body": {
+    "rev": 1,
+    "protected": "models.remove",
+    "args": ["name"],
+    "zh-Hans": "确定移除模型连接「{name}」？已保存的授权或密钥将被一并清除。",
+    "en": "Remove model connection \"{name}\"? Saved authorization or API keys for this connection will be cleared.",
+    "ja": "モデル接続「{name}」を削除しますか？保存済みの認証情報や API キーも消去されます。",
+    "ko": "모델 연결 '{name}'을(를) 제거하시겠습니까? 저장된 승인 정보나 API 키가 함께 삭제됩니다."
+  },
+  "protect.models.remove.confirm": {
+    "rev": 1,
+    "protected": "models.remove",
+    "zh-Hans": "确认移除",
+    "en": "Remove",
+    "ja": "削除する",
+    "ko": "제거"
+  },
+  "protect.models.remove.cancel": {
+    "rev": 1,
+    "protected": "models.remove",
+    "zh-Hans": "取消",
+    "en": "Cancel",
+    "ja": "キャンセル",
+    "ko": "취소"
+  },
+  "protect.webhook.delete.trigger": {
+    "rev": 1,
+    "protected": "webhook.delete",
+    "zh-Hans": "删除",
+    "en": "Delete",
+    "ja": "削除",
+    "ko": "삭제"
+  },
+  "protect.webhook.delete.title": {
+    "rev": 1,
+    "protected": "webhook.delete",
+    "zh-Hans": "删除入站 Webhook",
+    "en": "Delete Inbound Webhook",
+    "ja": "受信 Webhook を削除",
+    "ko": "수신 Webhook 삭제"
+  },
+  "protect.webhook.delete.body": {
+    "rev": 1,
+    "protected": "webhook.delete",
+    "zh-Hans": "删除后该外部推送地址和独立 Token 将立即失效，中枢未补推的离线队列也将一并清理。",
+    "en": "The webhook URL and token will stop working immediately, and any queued offline deliveries will be cleared.",
+    "ja": "削除するとこの URL とトークンは直ちに無効になり、未配信のオフラインキューも消去されます。",
+    "ko": "삭제하면 외부 푸시 주소와 전용 토큰이 즉시 무효화되며 미전송된 오프라인 대기열도 함께 정리됩니다."
+  },
+  "protect.webhook.delete.confirm": {
+    "rev": 1,
+    "protected": "webhook.delete",
+    "zh-Hans": "确认删除",
+    "en": "Delete",
+    "ja": "削除する",
+    "ko": "삭제"
+  },
+  "protect.webhook.delete.cancel": {
+    "rev": 1,
+    "protected": "webhook.delete",
+    "zh-Hans": "取消",
+    "en": "Cancel",
+    "ja": "キャンセル",
+    "ko": "취소"
+  },
+  "protect.webhook.rotate.trigger": {
+    "rev": 1,
+    "protected": "webhook.rotate_token",
+    "zh-Hans": "换 Token",
+    "en": "Rotate Token",
+    "ja": "トークン更新",
+    "ko": "토큰 교체"
+  },
+  "protect.webhook.rotate.title": {
+    "rev": 1,
+    "protected": "webhook.rotate_token",
+    "zh-Hans": "轮换 Webhook Token",
+    "en": "Rotate Webhook Token",
+    "ja": "Webhook トークンを更新",
+    "ko": "Webhook 토큰 교체"
+  },
+  "protect.webhook.rotate.body": {
+    "rev": 1,
+    "protected": "webhook.rotate_token",
+    "zh-Hans": "轮换后旧 Token 将立即失效（中枢路由同步更新），新 Token 仅显示一次。",
+    "en": "The old token will be invalidated immediately across local and hub routes. The new token is shown only once.",
+    "ja": "更新すると旧トークンは直ちに無効になり、新しいトークンは一度だけ表示されます。",
+    "ko": "교체하면 기존 토큰은 즉시 무효화되며 새 토큰은 한 번만 표시됩니다."
+  },
+  "protect.webhook.rotate.confirm": {
+    "rev": 1,
+    "protected": "webhook.rotate_token",
+    "zh-Hans": "确认轮换",
+    "en": "Rotate Token",
+    "ja": "更新する",
+    "ko": "토큰 교체"
+  },
+  "protect.webhook.rotate.cancel": {
+    "rev": 1,
+    "protected": "webhook.rotate_token",
+    "zh-Hans": "取消",
+    "en": "Cancel",
+    "ja": "キャンセル",
+    "ko": "취소"
+  },
+  "protect.wakeup.delete.trigger": {
+    "rev": 1,
+    "protected": "wakeup.delete",
+    "zh-Hans": "删除",
+    "en": "Delete",
+    "ja": "削除",
+    "ko": "삭제"
+  },
+  "protect.wakeup.delete.title": {
+    "rev": 1,
+    "protected": "wakeup.delete",
+    "zh-Hans": "删除订阅规则",
+    "en": "Delete Reminder Rule",
+    "ja": "購読ルールを削除",
+    "ko": "구독 규칙 삭제"
+  },
+  "protect.wakeup.delete.body": {
+    "rev": 1,
+    "protected": "wakeup.delete",
+    "zh-Hans": "确认删除这条订阅/提醒规则？删除后将不再自动触发唤醒。",
+    "en": "Delete this reminder or subscription rule? It will no longer trigger automatic wakeups.",
+    "ja": "このリマインダー／購読ルールを削除しますか？削除後は自動起動されなくなります。",
+    "ko": "이 알림/구독 규칙을 삭제하시겠습니까? 삭제하면 더 이상 자동으로 깨우지 않습니다."
+  },
+  "protect.wakeup.delete.confirm": {
+    "rev": 1,
+    "protected": "wakeup.delete",
+    "zh-Hans": "确认删除",
+    "en": "Delete",
+    "ja": "削除する",
+    "ko": "삭제"
+  },
+  "protect.wakeup.delete.cancel": {
+    "rev": 1,
+    "protected": "wakeup.delete",
+    "zh-Hans": "取消",
+    "en": "Cancel",
+    "ja": "キャンセル",
+    "ko": "취소"
+  },
+  "protect.account.logout.trigger": {
+    "rev": 1,
+    "protected": "account.logout",
+    "zh-Hans": "退出账号",
+    "en": "Sign Out",
+    "ja": "ログアウト",
+    "ko": "로그아웃"
+  },
+  "protect.account.logout.title": {
+    "rev": 1,
+    "protected": "account.logout",
+    "zh-Hans": "退出云端账号",
+    "en": "Sign Out of Cloud Account",
+    "ja": "クラウドアカウントからログアウト",
+    "ko": "클라우드 계정 로그아웃"
+  },
+  "protect.account.logout.body": {
+    "rev": 1,
+    "protected": "account.logout",
+    "zh-Hans": "退出后这台设备将断开云端中枢连接，本机已保存的数据不会被删除。",
+    "en": "This device will disconnect from Summon Hub. Local data stored on your computer will not be deleted.",
+    "ja": "ログアウトするとこの端末はクラウド中継から切断されます。保存済みのローカルデータは削除されません。",
+    "ko": "로그아웃하면 이 기기와 클라우드 허브의 연결이 해제됩니다. 로컬에 저장된 데이터는 삭제되지 않습니다."
+  },
+  "protect.account.logout.confirm": {
+    "rev": 1,
+    "protected": "account.logout",
+    "zh-Hans": "退出账号",
+    "en": "Sign Out",
+    "ja": "ログアウト",
+    "ko": "로그아웃"
+  },
+  "protect.account.logout.cancel": {
+    "rev": 1,
+    "protected": "account.logout",
+    "zh-Hans": "取消",
+    "en": "Cancel",
+    "ja": "キャンセル",
+    "ko": "취소"
+  }
+}

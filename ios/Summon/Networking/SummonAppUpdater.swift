@@ -21,7 +21,15 @@ final class SummonAppUpdater {
     private(set) var checking = false
     private(set) var checked = false
     private(set) var latest: SummonLatestRelease?
-    private(set) var error: String?
+    private(set) var errorKey: String?
+
+    var error: String? {
+        errorKey.map { SummonI18n.active.t($0) }
+    }
+
+    func localizedError(using i18n: SummonI18n) -> String? {
+        errorKey.map { i18n.t($0) }
+    }
 
     @ObservationIgnored private var lastCheckAt: Date?
     @ObservationIgnored private var checkTask: Task<Void, Never>?
@@ -58,7 +66,7 @@ final class SummonAppUpdater {
             return
         }
         checking = true
-        error = nil
+        errorKey = nil
         let urlSession = session
         let installedBuild = currentBuildNumber
         let installedVersion = currentVersion
@@ -80,13 +88,13 @@ final class SummonAppUpdater {
                 } else {
                     self.latest = nil
                 }
-                self.error = nil
+                self.errorKey = nil
             } catch {
                 if error is CancellationError { return }
                 guard !Task.isCancelled, let self else { return }
                 self.checking = false
                 if manual {
-                    self.error = "暂时无法检查更新，请稍后重试。"
+                    self.errorKey = "mobile.update.check_failed"
                 }
             }
         }

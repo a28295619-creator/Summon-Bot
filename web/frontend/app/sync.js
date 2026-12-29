@@ -5,6 +5,7 @@ import { protocolMessage, readList, showConnection } from './client.js';
 import { api, loadCurrent, refreshOpenSettingsBody, render, scheduleRender, toast } from './commands.js';
 import { defaultGroupRoom } from './conversation-list.js';
 import { $ } from './dom.js';
+import { t } from './i18n.js';
 import { loadRoomSpeedPanel } from './inference-speed.js';
 import { getComposerText } from './input-size.js';
 import { selectRoom } from './navigation.js';
@@ -371,7 +372,7 @@ export async function refresh(force = false, syncRoom = true) {
     ui.loading = false;
     syncRetryAt = syncRetryDelay = 0;
     flushAllPendingVisibility();
-    showConnection(ui.protocolNotice || (ui.streamConnected ? '' : '正在同步会话'), { skipRender: true });
+    showConnection(() => ui.protocolNotice || (ui.streamConnected ? '' : t('web.sync.syncing_conversations')), { skipRender: true });
     render();
     if (ui.view !== 'chat') {
       await loadCurrent();
@@ -384,7 +385,7 @@ export async function refresh(force = false, syncRoom = true) {
     syncRetryDelay = Math.min(30000, syncRetryDelay ? syncRetryDelay * 2 : 2000);
     syncRetryAt = Date.now() + syncRetryDelay;
     ui.loading = false;
-    showConnection(ui.protocolNotice || '暂时无法同步。' + error.message, { skipRender: true });
+    showConnection(() => ui.protocolNotice || t('web.sync.cannot_sync', { detail: error.message }), { skipRender: true });
     render();
   } finally {
     ui.refreshing = false;
@@ -420,13 +421,13 @@ async function handshake(force = false) {
   catch (error) {
     if (generation !== ui.nodeGeneration) return false;
     if (error.status !== 404) throw error;
-    setProtocol(false, protocolMessage('protocol_mismatch', {}));
+    setProtocol(false, () => protocolMessage('protocol_mismatch', {}));
     return false;
   }
   if (generation !== ui.nodeGeneration) return false;
   ui.releasesUrl = startup.releasesUrl;
   if (startup.protocolVersion !== protocolVersion) {
-    setProtocol(false, protocolMessage('protocol_mismatch', startup));
+    setProtocol(false, () => protocolMessage('protocol_mismatch', startup));
     return false;
   }
   const serverStamp = startup.buildId || startup.version || null;
@@ -447,7 +448,7 @@ async function handshake(force = false) {
   }
   ui.protocolReady = true;
   lastHandshakeAt = Date.now();
-  ui.protocolNotice = startup.updating ? protocolMessage('updating', startup) : '';
+  ui.protocolNotice = startup.updating ? () => protocolMessage('updating', startup) : '';
   if (hub?.state?.initialized && hub.state.activeNodeId) {
     ui.streamConnected = hub.state.sseConnected;
   } else if (!stream) {

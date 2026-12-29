@@ -37,7 +37,7 @@ import kotlinx.coroutines.launch
 private fun SummonJson.modelNumber(): Double? = (this as? SummonJson.Num)?.value?.takeIf { it.isFinite() }
 private fun modelMoney(value: SummonJson): String {
     val amount = value["amount"].modelNumber() ?: return "—"
-    return runCatching { NumberFormat.getCurrencyInstance(Locale.CHINA).apply { currency = Currency.getInstance(value["currency"].stringValue.ifBlank { "USD" }); maximumFractionDigits = 2 }.format(amount) }.getOrElse { "$amount ${value["currency"].stringValue}" }
+    return runCatching { NumberFormat.getCurrencyInstance(activeStrings.locale).apply { currency = Currency.getInstance(value["currency"].stringValue.ifBlank { "USD" }); maximumFractionDigits = 2 }.format(amount) }.getOrElse { "$amount ${value["currency"].stringValue}" }
 }
 private class ModelBrandCatalog(context: android.content.Context) {
     private val data = SummonJson.parse(context.assets.open("ai-brands.json").bufferedReader().use { it.readText() })
@@ -91,7 +91,7 @@ fun modelTankDisplayLabel(tank: SummonJson): String {
         val value = tank[key].stringValue.trim()
         if (value.isNotEmpty()) return value
     }
-    return "额度"
+    return tr("mobile.models.quota_short")
 }
 fun modelQuotaTanks(summary: SummonJson): List<SummonJson> {
     val tanks = summary["tanks"].array.orEmpty()
@@ -114,8 +114,8 @@ fun modelQuotaSidebarSlots(summary: SummonJson): List<ModelSidebarSlot> {
     }
     return tanks.take(2).mapIndexed { idx, tank ->
         val role = tank["sidebarRole"].stringValue.ifBlank {
-            if (idx == 0 && tank["connectionIds"].array.orEmpty().isNotEmpty()) "聊天"
-            else if (tank["engineIds"].array.orEmpty().isNotEmpty()) "主引擎"
+            if (idx == 0 && tank["connectionIds"].array.orEmpty().isNotEmpty()) tr("chat.title")
+            else if (tank["engineIds"].array.orEmpty().isNotEmpty()) tr("mobile.models.role_engine")
             else ""
         }
         ModelSidebarSlot(tank, role)
@@ -130,17 +130,45 @@ private data class ModelCardMetrics(
     val fiveHourPercent: Double? = null,
     val weeklyPercent: Double? = null,
     val singlePercent: Double? = null,
-    val singleTag: String = "余",
+    val singleTag: String = tr("mobile.models.tag_rem"),
     val isLow: Boolean = false,
     val isStale: Boolean = false,
 )
 private fun modelWindowDuration(window: SummonJson): Int? = window["durationMinutes"].int
+private fun modelWindowName(window: SummonJson): String {
+    val original = window["name"].stringValue
+    val hint = window["name_ui"]
+    val kind = hint["kind"].string ?: return original
+    val duration = window["durationMinutes"]
+    val minutes = duration.modelNumber()
+    if (duration != SummonJson.Null && (minutes == null || minutes <= 0)) return original
+    if (kind == "shared") return when (minutes) {
+        null -> tr("models.quota_window.shared")
+        10080.0 -> tr("models.quota_window.weekly_shared")
+        else -> original
+    }
+    if (kind != "period" && kind != "model_period") return original
+    val period = when (minutes) {
+        null -> tr("models.quota_window.subscription")
+        300.0 -> tr("models.quota_window.five_hours")
+        1440.0 -> tr("models.quota_window.daily")
+        10080.0 -> tr("models.quota_window.weekly")
+        43200.0 -> tr("models.quota_window.monthly")
+        else -> tr("models.quota_window.minutes", "minutes" to minutes)
+    }
+    if (kind == "period") return period
+    val source = hint["sourceName"]
+    if (source != SummonJson.Null && source.string == null) return original
+    val model = source.string?.takeIf(String::isNotBlank) ?: tr("models.quota_window.model")
+    return "$model · $period"
+}
+
 private fun modelWindowShortTag(window: SummonJson): String = when (modelWindowDuration(window)) {
     300 -> "5h"
-    10080 -> "周"
-    1440 -> "日"
-    43200 -> "月"
-    else -> "余"
+    10080 -> tr("mobile.models.tag_week")
+    1440 -> tr("mobile.models.tag_day")
+    43200 -> tr("mobile.models.tag_month")
+    else -> tr("mobile.models.tag_rem")
 }
 private fun modelCardMetrics(item: SummonJson): ModelCardMetrics {
     val usage = item["usage"]
@@ -161,7 +189,7 @@ private fun modelCardMetrics(item: SummonJson): ModelCardMetrics {
         return ModelCardMetrics(isLoading = true, isStale = stale)
     }
     if (item["kind"].stringValue == "balance" || (windows.isEmpty() && balanceStr.isNotEmpty())) {
-        return ModelCardMetrics(isBalance = true, balanceText = balanceStr.ifBlank { "余额" }, isStale = stale)
+        return ModelCardMetrics(isBalance = true, balanceText = balanceStr.ifBlank { tr("mobile.models.balance_short") }, isStale = stale)
     }
     if (status == "error" && windows.isEmpty() && balanceStr.isEmpty()) {
         return ModelCardMetrics(isError = true, isLow = true, isStale = stale)
@@ -176,7 +204,7 @@ private fun modelCardMetrics(item: SummonJson): ModelCardMetrics {
     val onlyPct = only?.get("remainingPercent")?.modelNumber()?.coerceIn(0.0, 100.0)
         ?: item["primaryPercent"].modelNumber()?.coerceIn(0.0, 100.0)
     if (onlyPct != null) {
-        val tag = if (only != null) modelWindowShortTag(only) else "余"
+        val tag = if (only != null) modelWindowShortTag(only) else tr("mobile.models.tag_rem")
         return ModelCardMetrics(singlePercent = onlyPct, singleTag = tag, isLow = onlyPct <= 15.0 || item["alert"].bool == true, isStale = stale)
     }
     if (status == "loading" || usage !is SummonJson.Obj) return ModelCardMetrics(isLoading = true, isStale = stale)
@@ -236,7 +264,7 @@ private fun modelCardMetrics(item: SummonJson): ModelCardMetrics {
             .alpha(if (m.isStale) 0.72f else 1f)
             .clip(RoundedCornerShape(11.dp))
             .clickable(onClick = onClick)
-            .semantics { contentDescription = "$title $roleLabel 查看额度" },
+            .semantics { contentDescription = tr("android.quota.view", "title" to title, "role" to roleLabel) },
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 7.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             QuotaTitle(item, title, roleLabel, showsRolePill)
@@ -287,7 +315,7 @@ private fun QuotaBreakdown(m: ModelCardMetrics) {
         m.isLoading -> {
             Row(Modifier.heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 CircularProgressIndicator(Modifier.size(11.dp), color = palette.ok, strokeWidth = 1.6.dp)
-                Text("读取中…", fontSize = 10.sp, color = palette.textSecondary, maxLines = 1)
+                Text(tr("common.loading"), fontSize = 10.sp, color = palette.textSecondary, maxLines = 1)
             }
         }
         m.isBalance -> {
@@ -300,17 +328,17 @@ private fun QuotaBreakdown(m: ModelCardMetrics) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text("API 余额", fontSize = 9.5.sp, lineHeight = 12.sp, color = palette.textSecondary, maxLines = 1)
+            Text(tr("mobile.models.api_balance"), fontSize = 9.5.sp, lineHeight = 12.sp, color = palette.textSecondary, maxLines = 1)
         }
         m.isError -> {
             Box(Modifier.heightIn(min = 24.dp), contentAlignment = Alignment.CenterStart) {
-                Text("暂不可用", fontSize = 10.5.sp, color = palette.textSecondary, maxLines = 1)
+                Text(tr("mobile.models.unavailable_short"), fontSize = 10.5.sp, color = palette.textSecondary, maxLines = 1)
             }
         }
         m.fiveHourPercent != null && m.weeklyPercent != null -> {
             Column(verticalArrangement = Arrangement.spacedBy(3.5.dp)) {
                 ModelMiniBar("5h", m.fiveHourPercent, isWeekly = false)
-                ModelMiniBar("周", m.weeklyPercent, isWeekly = true)
+                ModelMiniBar(tr("mobile.models.tag_week"), m.weeklyPercent, isWeekly = true)
             }
         }
         else -> {
@@ -318,7 +346,7 @@ private fun QuotaBreakdown(m: ModelCardMetrics) {
             if (pct != null) {
                 val tag = when {
                     m.fiveHourPercent != null -> "5h"
-                    m.weeklyPercent != null -> "周"
+                    m.weeklyPercent != null -> tr("mobile.models.tag_week")
                     else -> m.singleTag
                 }
                 val low = pct <= 15.0
@@ -338,7 +366,7 @@ private fun QuotaBreakdown(m: ModelCardMetrics) {
                 }
             } else {
                 Box(Modifier.heightIn(min = 24.dp), contentAlignment = Alignment.CenterStart) {
-                    Text("已连接", fontSize = 10.5.sp, color = palette.textSecondary, maxLines = 1)
+                    Text(tr("mobile.settings.connected_short"), fontSize = 10.5.sp, color = palette.textSecondary, maxLines = 1)
                 }
             }
         }
@@ -366,20 +394,23 @@ private fun QuotaBreakdown(m: ModelCardMetrics) {
     usage["windows"].array.orEmpty().forEach { window ->
         val remaining = window["remainingPercent"].modelNumber()
         val barColor = if (remaining != null && remaining <= 15.0) palette.warn else palette.ok
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text(window["name"].stringValue); Text(remaining?.let { "${it.roundToInt()}% 剩余" } ?: "—", color = barColor) }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(modelWindowName(window), modifier = Modifier.weight(1f, fill = false))
+            Text(remaining?.let { tr("mobile.models.remaining_percent", "percent" to (it.roundToInt())) } ?: "—", color = barColor)
+        }
         if (remaining != null) LinearProgressIndicator(progress = { (remaining / 100).coerceIn(0.0, 1.0).toFloat() }, modifier = Modifier.fillMaxWidth(), color = barColor)
-        if (window["resetsAt"].stringValue.isNotBlank()) Text("重置：${window["resetsAt"].stringValue}", color = palette.textSecondary, style = MaterialTheme.typography.bodySmall)
+        if (window["resetsAt"].stringValue.isNotBlank()) Text(tr("mobile.models.resets_at", "time" to (window["resetsAt"].stringValue)), color = palette.textSecondary, style = MaterialTheme.typography.bodySmall)
     }
-    if (usage["credits"].modelNumber() != null) Text("附加点数 ${usage["credits"].stringValue} credits", color = palette.textSecondary, style = MaterialTheme.typography.bodySmall)
-    if (usage["unlimited"].bool == true) Text("额外额度不设限", color = palette.ok)
-    if (usage["status"].stringValue == "not_connected") Text(usage["note"].stringValue.ifBlank { "未登录" }, color = palette.textSecondary, style = MaterialTheme.typography.bodySmall)
-    else if (usage["status"].stringValue == "unconfigured") Text("配置后自动读取额度", color = palette.textSecondary, style = MaterialTheme.typography.bodySmall)
-    else if (usage["status"].stringValue == "loading") Text("正在读取额度…", color = palette.textSecondary, style = MaterialTheme.typography.bodySmall)
-    else if (usage["unsupported"].bool == true || usage["status"].stringValue == "unsupported") Text(usage["note"].stringValue.ifBlank { "已连接 · 未提供额度接口" }, color = palette.textSecondary, style = MaterialTheme.typography.bodySmall)
+    if (usage["credits"].modelNumber() != null) Text(tr("mobile.models.extra_credits", "credits" to (usage["credits"].stringValue)), color = palette.textSecondary, style = MaterialTheme.typography.bodySmall)
+    if (usage["unlimited"].bool == true) Text(tr("mobile.models.unlimited_extra"), color = palette.ok)
+    if (usage["status"].stringValue == "not_connected") Text(usage["note"].stringValue.ifBlank { tr("mobile.models.not_signed_in") }, color = palette.textSecondary, style = MaterialTheme.typography.bodySmall)
+    else if (usage["status"].stringValue == "unconfigured") Text(tr("mobile.models.quota_after_config"), color = palette.textSecondary, style = MaterialTheme.typography.bodySmall)
+    else if (usage["status"].stringValue == "loading") Text(tr("mobile.models.quota_loading"), color = palette.textSecondary, style = MaterialTheme.typography.bodySmall)
+    else if (usage["unsupported"].bool == true || usage["status"].stringValue == "unsupported") Text(usage["note"].stringValue.ifBlank { tr("mobile.models.quota_no_endpoint") }, color = palette.textSecondary, style = MaterialTheme.typography.bodySmall)
     else if (usage["status"].stringValue == "shared") Text(usage["note"].stringValue, color = palette.textSecondary, style = MaterialTheme.typography.bodySmall)
-    else if (usage["status"].stringValue == "error") Text(if (usage["stale"].bool == true) "上次读取 · 当前暂未更新" else usage["error"].stringValue.ifBlank { "暂时无法读取" }, color = palette.warn)
-    else if (usage["windows"].array.orEmpty().isEmpty() && usage["balances"].array.orEmpty().isEmpty() && usage["balance"] !is SummonJson.Obj) Text("供应商未返回额度数值", color = palette.textSecondary)
-    if (usage["checkedAt"].stringValue.isNotBlank()) Text("更新于 ${usage["checkedAt"].stringValue}", color = palette.textSecondary, style = MaterialTheme.typography.bodySmall)
+    else if (usage["status"].stringValue == "error") Text(if (usage["stale"].bool == true) tr("mobile.models.quota_stale") else usage["error"].stringValue.ifBlank { tr("mobile.models.quota_read_failed") }, color = palette.warn)
+    else if (usage["windows"].array.orEmpty().isEmpty() && usage["balances"].array.orEmpty().isEmpty() && usage["balance"] !is SummonJson.Obj) Text(tr("mobile.models.quota_empty_provider"), color = palette.textSecondary)
+    if (usage["checkedAt"].stringValue.isNotBlank()) Text(tr("mobile.models.updated_at", "time" to (usage["checkedAt"].stringValue)), color = palette.textSecondary, style = MaterialTheme.typography.bodySmall)
 }
 
 @Composable fun ModelQuotaDetailsScreen(
@@ -397,17 +428,17 @@ private fun QuotaBreakdown(m: ModelCardMetrics) {
     val item = allTanks.firstOrNull { it["id"].stringValue == selectedId }
         ?: allTanks.firstOrNull()
         ?: store.modelSummary[role]
-    val title = "全部额度"
+    val title = tr("models.quota_all")
     val renderBody: @Composable ColumnScope.() -> Unit = {
         if (allTanks.isNotEmpty()) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("全部额度（${allTanks.size}）", color = palette.textSecondary, style = MaterialTheme.typography.labelMedium)
+                Text(tr("mobile.models.quota_all_count", "count" to allTanks.size), color = palette.textSecondary, style = MaterialTheme.typography.labelMedium)
                 TextButton(enabled = !refreshing, onClick = {
                     scope.launch {
                         refreshing = true
                         try { store.refreshModelUsage(true) } finally { refreshing = false }
                     }
-                }) { Text(if (refreshing) "刷新中…" else "刷新") }
+                }) { Text(if (refreshing) tr("mobile.models.refreshing") else tr("common.refresh")) }
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 allTanks.chunked(2).forEach { rowTanks ->
@@ -434,7 +465,7 @@ private fun QuotaBreakdown(m: ModelCardMetrics) {
         }
         ModelUsageDetails(item)
         HorizontalDivider(color = palette.hairline)
-        TextButton(onClick = onOpenModels, modifier = Modifier.fillMaxWidth()) { Text("模型与本机工具") }
+        TextButton(onClick = onOpenModels, modifier = Modifier.fillMaxWidth()) { Text(tr("mobile.models.title")) }
     }
     QuotaLayout(embedded, title, onBack, renderBody)
 }
@@ -462,7 +493,7 @@ private fun QuotaLayout(
                     Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") }
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("common.back")) }
                     Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                 }
             },

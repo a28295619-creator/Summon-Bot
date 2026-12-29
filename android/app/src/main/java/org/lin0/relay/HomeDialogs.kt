@@ -67,25 +67,25 @@ private fun HomeContext.ArchiveDialog() {
         val filtered = if (query.isEmpty()) combined else combined.filter { it.name.contains(query, ignoreCase = true) }
         AlertDialog(
             onDismissRequest = { ui.showArchived = false },
-            title = { Text("群助手") },
+            title = { Text(tr("room.assistant")) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = search,
                         onValueChange = { search = it },
-                        placeholder = { Text("搜索群助手内的会话") },
+                        placeholder = { Text(tr("mobile.home.shelf_search_placeholder")) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     if (filtered.isEmpty()) {
-                        Text("没有匹配的已收纳会话", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+                        Text(tr("mobile.home.shelf_no_match"), style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
                     }
                     filtered.forEach { targetRoom ->
                         val tag = when {
-                            targetRoom.isArchived -> "已停用"
-                            targetRoom.isFocus -> "轻量"
-                            targetRoom.resolvedShelfPolicy == "quiet_background" -> "静默"
-                            else -> "已收纳"
+                            targetRoom.isArchived -> tr("common.disabled")
+                            targetRoom.isFocus -> tr("room.focus_badge")
+                            targetRoom.resolvedShelfPolicy == "quiet_background" -> tr("room.quiet_badge")
+                            else -> tr("mobile.home.shelved_badge")
                         }
                         Row(
                             Modifier
@@ -102,7 +102,7 @@ private fun HomeContext.ArchiveDialog() {
                             RoomAvatar(targetRoom, store.bots, 36.dp, showOutline = false)
                             Column(Modifier.weight(1f)) {
                                 Text(targetRoom.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("$tag · ${targetRoom.members.size} 位成员", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+                                Text(tr("mobile.home.tag_member_count", "tag" to tag, "count" to targetRoom.members.size), style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
                             }
                             TextButton(onClick = {
                                 scope.launch {
@@ -111,12 +111,12 @@ private fun HomeContext.ArchiveDialog() {
                                         else store.unshelveRoom(targetRoom)
                                     }
                                 }
-                            }) { Text(if (targetRoom.isArchived) "移出停用" else "拉回") }
+                            }) { Text(if (targetRoom.isArchived) tr("room.restore") else tr("mobile.home.pull_back")) }
                         }
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { ui.showArchived = false }) { Text("关闭") } },
+            confirmButton = { TextButton(onClick = { ui.showArchived = false }) { Text(tr("common.close")) } },
         )
     }
 }
@@ -189,13 +189,13 @@ private fun HomeContext.ArchiveConfirmation() {
         val activeTasks = targetRoom.tasks.count { it.status in setOf("active", "waiting") }
         AlertDialog(
             onDismissRequest = { ui.archiveTargetRoom = null },
-            title = { Text("确认停用并封存群聊") },
+            title = { Text(tr("protect.room.archive.title")) },
             text = {
                 Text(
                     if (activeTasks > 0)
-                        "「${targetRoom.name}」当前有 $activeTasks 个未结束任务，停用封存会立即中止在途执行并暂停 Bot 自动唤醒。历史记录将保留在群助手中。"
+                        tr("mobile.protect.archive.active", "name" to targetRoom.name, "count" to activeTasks)
                     else
-                        "将「${targetRoom.name}」停用封存并暂停 Bot 自动唤醒与 Webhook？历史记录与资料全部保留，随时可移出停用。"
+                        tr("mobile.protect.archive.inactive", "name" to targetRoom.name)
                 )
             },
             confirmButton = {
@@ -203,10 +203,10 @@ private fun HomeContext.ArchiveConfirmation() {
                     val roomToArchive = targetRoom
                     ui.archiveTargetRoom = null
                     scope.launch { runCatching { store.archiveRoom(roomToArchive) } }
-                }) { Text("确认停用", color = Color(0xFFE53935)) }
+                }) { Text(tr("protect.room.archive.confirm"), color = Color(0xFFE53935)) }
             },
             dismissButton = {
-                TextButton(onClick = { ui.archiveTargetRoom = null }) { Text("取消") }
+                TextButton(onClick = { ui.archiveTargetRoom = null }) { Text(tr("protect.room.archive.cancel")) }
             },
         )
     }
@@ -218,21 +218,21 @@ private fun HomeContext.FolderDialogs() {
         AlertDialog(
             onDismissRequest = { ui.folderActionTarget = null },
             title = { Text(folder.name) },
-            text = { Text("管理该分组，删除后其中的对话将回到“主要”。") },
+            text = { Text(tr("mobile.protect.folder.manage")) },
             confirmButton = {
                 TextButton(onClick = {
                     ui.renameFolderText = folder.name
                     ui.renamingFolder = folder
                     ui.folderActionTarget = null
-                }) { Text("重命名") }
+                }) { Text(tr("mobile.home.rename")) }
             },
             dismissButton = {
                 Row {
                     TextButton(onClick = {
                         updateOrg(org.deleteFolder(folder.id))
                         ui.folderActionTarget = null
-                    }) { Text("删除分组", color = Color(0xFFE53935)) }
-                    TextButton(onClick = { ui.folderActionTarget = null }) { Text("取消") }
+                    }) { Text(tr("protect.folder.delete.confirm"), color = Color(0xFFE53935)) }
+                    TextButton(onClick = { ui.folderActionTarget = null }) { Text(tr("protect.folder.delete.cancel")) }
                 }
             },
         )
@@ -241,24 +241,24 @@ private fun HomeContext.FolderDialogs() {
     ui.renamingFolder?.let { folder ->
         AlertDialog(
             onDismissRequest = { ui.renamingFolder = null },
-            title = { Text("重命名分组") },
+            title = { Text(tr("room.rename_folder")) },
             text = { OutlinedTextField(ui.renameFolderText, { ui.renameFolderText = it }, singleLine = true) },
             confirmButton = {
                 TextButton(enabled = ui.renameFolderText.isNotBlank(), onClick = {
                     updateOrg(org.renameFolder(folder.id, ui.renameFolderText))
                     ui.renamingFolder = null
-                }) { Text("保存") }
+                }) { Text(tr("common.save")) }
             },
-            dismissButton = { TextButton(onClick = { ui.renamingFolder = null }) { Text("取消") } },
+            dismissButton = { TextButton(onClick = { ui.renamingFolder = null }) { Text(tr("common.cancel")) } },
         )
     }
 
     if (ui.showNewFolderDialog) {
         AlertDialog(
             onDismissRequest = { ui.showNewFolderDialog = false; ui.newFolderTargetKey = null },
-            title = { Text("新建分组") },
+            title = { Text(tr("room.new_folder")) },
             text = {
-                OutlinedTextField(ui.newFolderName, { ui.newFolderName = it }, placeholder = { Text("分组名称（如 Tech、工作）") }, singleLine = true)
+                OutlinedTextField(ui.newFolderName, { ui.newFolderName = it }, placeholder = { Text(tr("mobile.home.folder_name_placeholder")) }, singleLine = true)
             },
             confirmButton = {
                 TextButton(
@@ -271,10 +271,10 @@ private fun HomeContext.FolderDialogs() {
                         ui.newFolderTargetKey = null
                         ui.newFolderName = ""
                     },
-                ) { Text("创建") }
+                ) { Text(tr("common.create")) }
             },
             dismissButton = {
-                TextButton(onClick = { ui.showNewFolderDialog = false; ui.newFolderTargetKey = null }) { Text("取消") }
+                TextButton(onClick = { ui.showNewFolderDialog = false; ui.newFolderTargetKey = null }) { Text(tr("common.cancel")) }
             },
         )
     }
@@ -397,9 +397,9 @@ private fun HiddenConversationsSheet(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("已隐藏群聊", style = MaterialTheme.typography.titleLarge)
+            Text(tr("mobile.home.hidden_groups"), style = MaterialTheme.typography.titleLarge)
             if (entries.isEmpty()) {
-                Text("没有已隐藏的群聊", color = palette.textSecondary, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 12.dp))
+                Text(tr("mobile.home.no_hidden_groups"), color = palette.textSecondary, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 12.dp))
             } else {
                 entries.forEach { entry ->
                     Row(
@@ -412,11 +412,11 @@ private fun HiddenConversationsSheet(
                             Text(entry.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(entry.preview, style = MaterialTheme.typography.labelSmall, color = palette.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        OutlinedButton(onClick = { onRestore(entry.key) }) { Text("取消隐藏") }
+                        OutlinedButton(onClick = { onRestore(entry.key) }) { Text(tr("mobile.home.unhide")) }
                     }
                 }
             }
-            TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("完成") }
+            TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text(tr("common.done")) }
             Spacer(Modifier.height(16.dp))
         }
     }

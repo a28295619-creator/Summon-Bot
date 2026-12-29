@@ -13,8 +13,8 @@ use plist::Value;
 use super::{handoff, Build, Release, Result, FAILED, STORAGE, VERSION};
 
 pub(super) const PACKAGE: &str = "installer.dmg";
-pub(super) const LOCATION: &str = "请将 Summon Bot Lite 拖到可写的“应用程序”目录，从那里打开后再试。不能在磁盘映像或只读目录中更新。";
-const TRUST: &str = "无法确认 Apple 公证、开发团队或 Lite 应用身份，已阻止安装。请检查网络后重试。";
+pub(super) const LOCATION: &str = "desktop.lite_update.err_location_mac";
+const TRUST: &str = "desktop.lite_update.err_trust_mac";
 const APP: &str = "Summon Bot Lite.app";
 const BINARY: &str = "Contents/MacOS/summon-bot-lite";
 const ID: &str = "org.lin0.summon.lite";

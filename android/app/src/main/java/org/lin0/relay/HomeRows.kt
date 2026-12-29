@@ -96,7 +96,7 @@ internal fun UnreadCrimsonBadge(
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                if (count > 99) "99+" else "$count",
+                if (count > 99) uiNumber(99) + "+" else uiNumber(count),
                 color = Color.White,
                 fontSize = if (large) 11.sp else 10.sp,
                 fontWeight = FontWeight.Bold,
@@ -130,6 +130,7 @@ internal fun HomeConversationRow(
     onLongClick: () -> Unit,
     onTogglePin: () -> Unit,
     onHide: () -> Unit,
+    sampleOnly: Boolean = false,
 ) {
     val palette = LocalSummonPalette.current
     val isDark = LocalSummonIsDark.current
@@ -161,7 +162,8 @@ internal fun HomeConversationRow(
                 .fillMaxWidth()
                 .offset { IntOffset(currentOffset.roundToInt(), 0) }
                 .background(palette.background)
-                .pointerInput(entry.key, revealWidthPx) {
+                .pointerInput(entry.key, revealWidthPx, sampleOnly) {
+                    if (sampleOnly) return@pointerInput
                     fun settleDrag() {
                         isDragging = false
                         val shouldOpen = dragOffset < -revealWidthPx * 0.42f
@@ -178,6 +180,7 @@ internal fun HomeConversationRow(
                     )
                 }
                 .combinedClickable(
+                    enabled = !sampleOnly,
                     onClick = {
                         if (isSwipedOpen || dragOffset < -8f) {
                             dragOffset = 0f
@@ -218,7 +221,7 @@ private fun BoxScope.SwipeButtons(
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         Icons.Filled.PushPin,
-                        if (isPinned) "取消置顶" else "置顶",
+                        if (isPinned) tr("room.unpin") else tr("room.pinned"),
                         tint = Color.White,
                         modifier = Modifier.size(20.dp),
                     )
@@ -233,7 +236,7 @@ private fun BoxScope.SwipeButtons(
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     Icons.Filled.VisibilityOff,
-                    "隐藏",
+                    tr("mobile.home.hide"),
                     tint = Color.White,
                     modifier = Modifier.size(20.dp),
                 )
@@ -274,7 +277,7 @@ private fun RowScope.ConversationSummary(entry: HomeEntry, bots: List<SummonBot>
                     color = if (pending.isStrongConfirm) Color(0xFFEA580C) else Color(0x33F59E0B),
                 ) {
                     Text(
-                        if (pending.isStrongConfirm) "待确认" else "等你回复",
+                        if (pending.isStrongConfirm) tr("room.pending_confirm") else tr("activity.awaiting_reply"),
                         color = if (pending.isStrongConfirm) Color.White else Color(0xFFD97706),
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),

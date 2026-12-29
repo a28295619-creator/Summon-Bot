@@ -48,11 +48,11 @@ internal fun RoomDetailsContext.FocusLifecycleCard(room: SummonRoom, canEdit: Bo
         ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    if (suggested) "这个轻量主题已持续推进，可随时升级为正式群聊" else "当前为 Summon 主群下的轻量关注主题",
+                    if (suggested) tr("mobile.details.focus_suggested_title") else tr("mobile.details.focus_current_title"),
                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                 )
                 Text(
-                    "升级为正式群聊会原地保留全部历史记录与工作区；不再关注时会自动温收纳进群助手。",
+                    tr("mobile.details.focus_promote_desc"),
                     style = MaterialTheme.typography.labelSmall,
                     color = palette.textSecondary,
                 )
@@ -73,7 +73,7 @@ internal fun RoomDetailsContext.FocusLifecycleCard(room: SummonRoom, canEdit: Bo
                             }
                         },
                         modifier = Modifier.weight(1f),
-                    ) { Text("升级为正式群聊", maxLines = 1) }
+                    ) { Text(tr("room.promote"), maxLines = 1) }
                     if (!room.isShelved) {
                         TextButton(
                             enabled = canEdit && !leaving,
@@ -90,14 +90,14 @@ internal fun RoomDetailsContext.FocusLifecycleCard(room: SummonRoom, canEdit: Bo
                                     }
                                 }
                             },
-                        ) { Text("收下收纳") }
+                        ) { Text(tr("mobile.details.accept_shelve_short")) }
                     }
                 }
                 if (suggested) {
                     TextButton(
                         enabled = store.protocolReady && !leaving,
                         onClick = { scope.launch { runCatching { store.dismissPromoteSuggestion(room) } } },
-                    ) { Text("暂保持轻量，不再提醒", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary) }
+                    ) { Text(tr("mobile.details.keep_focus_no_remind"), style = MaterialTheme.typography.labelSmall, color = palette.textSecondary) }
                 }
             }
         }
@@ -109,14 +109,14 @@ internal fun RoomDetailsContext.ShelfPolicyCard(room: SummonRoom, canEdit: Boole
     with(form) {
         val current = room.resolvedShelfPolicy
         val options = listOf(
-            "auto" to "自动收纳",
-            "pinned" to "置顶常驻",
-            "quiet_background" to "后台静默",
+            "auto" to tr("mobile.details.shelf_auto"),
+            "pinned" to tr("room.pin_always"),
+            "quiet_background" to tr("mobile.details.shelf_quiet"),
         )
         val hint = when (current) {
-            "pinned" -> "置顶在主列表顶部，永不自动收纳进群助手。"
-            "quiet_background" -> "留在群助手静默运行，新消息与 Webhook 不顶回主列表。"
-            else -> "有新动态时留在主列表，长期冷却后自动温收纳进群助手。"
+            "pinned" -> tr("mobile.details.shelf_pinned_desc")
+            "quiet_background" -> tr("mobile.details.shelf_quiet_desc")
+            else -> tr("mobile.details.shelf_auto_desc")
         }
         Surface(
             shape = RoundedCornerShape(18.dp),
@@ -125,7 +125,7 @@ internal fun RoomDetailsContext.ShelfPolicyCard(room: SummonRoom, canEdit: Boole
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("侧栏收纳策略", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
+                Text(tr("mobile.details.shelf_policy_title"), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     options.forEach { (value, label) ->
                         val active = current == value
@@ -176,18 +176,18 @@ internal fun RoomDetailsContext.HubSettings() {
         val prefs = store.summonDetail["surface_preferences"].array.orEmpty().mapNotNull { it.string }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("待触发提醒（${reminders.size}）", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold), color = palette.textSecondary)
-                TextButton(onClick = { section = ResourceSection.Wakeups }) { Text("管理") }
+                Text(tr("mobile.details.pending_reminders_count", "count" to reminders.size), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold), color = palette.textSecondary)
+                TextButton(onClick = { section = ResourceSection.Wakeups }) { Text(tr("mobile.details.manage")) }
             }
             if (reminders.isEmpty()) {
                 Surface(shape = RoundedCornerShape(14.dp), color = palette.surface, border = BorderStroke(0.6.dp, palette.hairline), modifier = Modifier.fillMaxWidth()) {
-                    Text("暂无待触发提醒。平时直接说“几天后提醒我…”即可。", style = MaterialTheme.typography.bodySmall, color = palette.textTertiary, modifier = Modifier.padding(12.dp))
+                    Text(tr("mobile.details.no_reminders_hint"), style = MaterialTheme.typography.bodySmall, color = palette.textTertiary, modifier = Modifier.padding(12.dp))
                 }
             } else {
                 reminders.forEach { item ->
                     Surface(shape = RoundedCornerShape(14.dp), color = palette.surface, border = BorderStroke(0.6.dp, palette.hairline), modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(item["note"].string?.takeIf { it.isNotBlank() } ?: "定时提醒", style = MaterialTheme.typography.bodyMedium)
+                            Text(item["note"].string?.takeIf { it.isNotBlank() } ?: tr("mobile.work.scheduled_reminder_plain"), style = MaterialTheme.typography.bodyMedium)
                             Text(formatSummonTime(item["at"].string), style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
                         }
                     }
@@ -196,10 +196,10 @@ internal fun RoomDetailsContext.HubSettings() {
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("已记住的上浮偏好", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold), color = palette.textSecondary, modifier = Modifier.padding(horizontal = 6.dp))
+            Text(tr("mobile.details.learned_surface_prefs"), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold), color = palette.textSecondary, modifier = Modifier.padding(horizontal = 6.dp))
             if (prefs.isEmpty()) {
                 Surface(shape = RoundedCornerShape(14.dp), color = palette.surface, border = BorderStroke(0.6.dp, palette.hairline), modifier = Modifier.fillMaxWidth()) {
-                    Text("暂无记录。对任意通知卡点「少推这类」或在对话里交代，系统会自动记住。", style = MaterialTheme.typography.bodySmall, color = palette.textTertiary, modifier = Modifier.padding(12.dp))
+                    Text(tr("mobile.details.no_surface_prefs_hint"), style = MaterialTheme.typography.bodySmall, color = palette.textTertiary, modifier = Modifier.padding(12.dp))
                 }
             } else {
                 prefs.forEach { rule ->
@@ -207,7 +207,7 @@ internal fun RoomDetailsContext.HubSettings() {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(rule, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
                             IconButton(onClick = { scope.launch { runCatching { store.removeSurfacePreference(rule) } } }, modifier = Modifier.size(28.dp)) {
-                                Icon(Icons.Filled.Close, "移除", tint = palette.textSecondary, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Filled.Close, tr("protect.preference.delete.trigger"), tint = palette.textSecondary, modifier = Modifier.size(16.dp))
                             }
                         }
                     }
@@ -243,7 +243,7 @@ internal fun RoomDetailsContext.RoomActions(room: SummonRoom, canEdit: Boolean) 
                     },
             ) {
                 Box(Modifier.fillMaxWidth().padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
-                    Text(if (room.isFocus) "拉回轻量对话" else "拉回主列表", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium))
+                    Text(if (room.isFocus) tr("room.unshelve_focus") else tr("room.unshelve"), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium))
                 }
             }
         }
@@ -269,7 +269,7 @@ internal fun RoomDetailsContext.RoomActions(room: SummonRoom, canEdit: Boolean) 
                     },
             ) {
                 Box(Modifier.fillMaxWidth().padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
-                    Text("移出停用", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium))
+                    Text(tr("room.restore"), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium))
                 }
             }
         }
@@ -282,13 +282,13 @@ internal fun RoomDetailsContext.RoomActions(room: SummonRoom, canEdit: Boolean) 
                     .clickable(enabled = canEdit && !leaving) { deletingGroup = false; leave = room },
             ) {
                 Box(Modifier.fillMaxWidth().padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
-                    Text("退出群聊", color = Color(0xFFE53935), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium))
+                    Text(tr("mobile.protect.room_leave.trigger"), color = Color(0xFFE53935), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium))
                 }
             }
         }
         if (room.deletable) {
             TextButton(enabled = canEdit && !leaving, onClick = { deletingGroup = true; leave = room }) {
-                Text("删除群聊", color = Color(0xFFE53935))
+                Text(tr("protect.room.delete.trigger"), color = Color(0xFFE53935))
             }
         }
         Spacer(Modifier.height(16.dp))
@@ -300,9 +300,9 @@ internal fun RoomDetailsContext.ConfirmationDialogs() {
     with(form) {
         ref?.let { SummonReferenceDialog(store, it) { ref = null } }
         leave?.let { target ->
-            val action = if (deletingGroup) "删除群聊" else "退出群聊"
-            androidx.compose.material3.AlertDialog(onDismissRequest = { if (!leaving) leave = null }, title = { Text(action + "？") },
-                text = { Text(if (deletingGroup) "删除「${target.name}」后，所有成员都无法再打开这个群聊。" else target.name) },
+            val action = if (deletingGroup) tr("protect.room.delete.confirm") else tr("mobile.protect.room_leave.confirm")
+            androidx.compose.material3.AlertDialog(onDismissRequest = { if (!leaving) leave = null }, title = { Text(if (deletingGroup) tr("protect.room.delete.title_named", "name" to target.name) else tr("mobile.protect.room_leave.title")) },
+                text = { Text(if (deletingGroup) tr("mobile.protect.room_delete.named", "name" to target.name) else target.name) },
                 confirmButton = { TextButton(enabled = !leaving, onClick = {
                     leaving = true
                     scope.launch {
@@ -315,7 +315,7 @@ internal fun RoomDetailsContext.ConfirmationDialogs() {
                         finally { leaving = false }
                     }
                 }) { Text(action) } },
-                dismissButton = { TextButton(enabled = !leaving, onClick = { leave = null }) { Text("取消") } })
+                dismissButton = { TextButton(enabled = !leaving, onClick = { leave = null }) { Text(tr(if (deletingGroup) "protect.room.delete.cancel" else "mobile.protect.room_leave.cancel")) } })
         }
     }
 }

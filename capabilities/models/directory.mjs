@@ -120,7 +120,7 @@ export async function localSubscription(kind) {
   return { name, authMode, authFile, identity, authScope };
 }
 
-export async function engineOverview(eng, engines, stamina, tiers) {
+export async function engineOverview(eng, engines, staminaFields, tiers) {
   let discovered = { source: 'preset', models: [] };
   try { discovered = await engines.discoverModels(eng.id, { fresh: false }); } catch {}
   return {
@@ -131,7 +131,7 @@ export async function engineOverview(eng, engines, stamina, tiers) {
     summary: eng.summary,
     installed: eng.installed,
     available: eng.available,
-    stamina: stamina(),
+    ...staminaFields(),
     tiers: tiers(),
     modelSource: discovered.source,
     models: discovered.models,

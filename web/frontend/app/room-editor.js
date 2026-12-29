@@ -3,23 +3,25 @@ import { readList } from './client.js';
 import { api, openModal, refresh, render, toast } from './commands.js';
 import { defaultGroupRoom } from './conversation-list.js';
 import { $, esc } from './dom.js';
+import { t } from './i18n.js';
 import { field, selectField } from './modals.js';
 import { selectRoom } from './navigation.js';
 import { applyRoomWorkState } from './room-data.js';
 import { homeOrg, saveHomeOrg, setPinEntryLocal } from './session.js';
 import {
-  SUMMON_HUB_ROOM_ID, SUMMON_LEAD_ID, botById, isArchivedRoom, isBuiltinGroupBot,
+  ROOM_SHELF_POLICY_LABELS, SUMMON_HUB_ROOM_ID, SUMMON_LEAD_ID, botById, isArchivedRoom, isBuiltinGroupBot,
   isFocusRoom, isShelvedRoom, isSummonHubRoom, roomById, roomInitiativePolicy, roomPath,
   roomPresentation, roomShelfPolicy, state, ui,
 } from './state.js';
 import { LIVE_EXEC_STATUSES, currentRoomWorkState } from './work-state.js';
 
-function memberChoices(selected = [], { excludeBuiltin = false, legend = 'Bot 成员' } = {}) {
+function memberChoices(selected = [], { excludeBuiltin = false, legend = null } = {}) {
+  const resolvedLegend = legend ?? t('web.room_edit.bot_members');
   const list = state.bots.filter(bot => (!excludeBuiltin || !isBuiltinGroupBot(bot))
     && !(bot.id === SUMMON_LEAD_ID && selected.includes(bot.id)));
   if (!list.length) return '';
-  return `<fieldset class="form-field member-options"><legend>${esc(legend)}</legend>${list.map(bot => {
-    const roleTag = bot.role_id === 'group-lead' ? '主控' : bot.role_id === 'eggbot' ? '团队孵化' : '';
+  return `<fieldset class="form-field member-options"><legend>${esc(resolvedLegend)}</legend>${list.map(bot => {
+    const roleTag = bot.role_id === 'group-lead' ? t('web.room_edit.role_lead') : bot.role_id === 'eggbot' ? t('web.room_edit.role_eggbot') : '';
     return `<label class="member-choice">${avatar(bot.id,32)}
     <span>${esc(bot.name)}${roleTag ? ` <em class="member-role-badge">${esc(roleTag)}</em>` : ''}</span><input type="checkbox" name="members" value="${esc(bot.id)}" ${selected.includes(bot.id) ? 'checked' : ''}></label>`;
   }).join('')}</fieldset>`;
@@ -27,18 +29,18 @@ function memberChoices(selected = [], { excludeBuiltin = false, legend = 'Bot �
 
 async function roomWorkspacesSection(room) {
   const defaultBlock = room.room_workspace?.path
-    ? `<div class="form-field"><span>群默认工作区（自动分配）</span><div class="subtle" style="font-size:var(--text-caption);word-break:break-all;padding:6px 10px;border:1px solid var(--line);border-radius:8px">${esc(room.room_workspace.path)}</div><small class="subtle">存放本群 Summon 协作文档（docs/）、参考资料（refs/）与临时产物（artifacts/），自动向 Pi 与所有工作引擎挂载开放。</small></div>`
+    ? `<div class="form-field"><span>${esc(t('web.room_edit.default_ws_label'))}</span><div class="subtle" style="font-size:var(--text-caption);word-break:break-all;padding:6px 10px;border:1px solid var(--line);border-radius:8px">${esc(room.room_workspace.path)}</div><small class="subtle">${esc(t('web.room_edit.default_ws_hint'))}</small></div>`
     : '';
   if (room.mode !== 'group') return { html: defaultBlock, hasAttached: false, currentIds: [] };
   const currentIds = (Array.isArray(room.attached_workspaces) ? room.attached_workspaces : []).map(w => w?.id).filter(Boolean);
   const all = await readList('/api/workspaces');
   const choices = all.filter(item => item.write !== false || currentIds.includes(item.id));
   const attachedHtml = choices.length
-    ? `<fieldset class="form-field member-options"><legend>附属项目工作区（代码/工程目录，可多选）</legend>${choices.map(item => `<label class="member-choice">
+    ? `<fieldset class="form-field member-options"><legend>${esc(t('web.room_edit.attached_ws_legend'))}</legend>${choices.map(item => `<label class="member-choice">
       <span style="min-width:0;flex:1"><strong>${esc(item.name)}</strong><br><small class="subtle" style="word-break:break-all">${esc(item.path)}</small></span>
       <input type="checkbox" name="attached_workspaces" value="${esc(item.id)}" ${currentIds.includes(item.id) ? 'checked' : ''}></label>`).join('')}
-      <small class="subtle">附属工作区仅存放干净的项目源码与工程资产，与群默认工作区同时挂载并开放给 Pi 与工作引擎。</small></fieldset>`
-    : `<div class="form-field"><span>附属项目工作区</span><small class="subtle">暂无可选宿主机目录，可先在「设置 → 工作区」添加项目目录。</small></div>`;
+      <small class="subtle">${esc(t('web.room_edit.attached_ws_hint'))}</small></fieldset>`
+    : `<div class="form-field"><span>${esc(t('web.room_edit.attached_ws_title'))}</span><small class="subtle">${esc(t('web.room_edit.attached_ws_empty'))}</small></div>`;
   return { html: defaultBlock + attachedHtml, hasAttached: choices.length > 0 || currentIds.length > 0, currentIds };
 }
 
@@ -49,23 +51,23 @@ export async function openRoomEdit() {
   const wsSection = await roomWorkspacesSection(room);
   const currentPolicy = roomInitiativePolicy(room);
   const currentPres = roomPresentation(room);
-  const policyField = selectField('主动探索与提醒策略', 'initiative_policy', [
-    { value: 'important_only', label: '重要变化（默认 · 按需探索，仅提示重要变化）' },
-    { value: 'ambient', label: '自然间隙（按需探索，在自然间隙提示）' },
-    { value: 'off', label: '关闭探索（关闭隐式探索与提醒，保留显式任务与定时职责）' },
-  ], currentPolicy, '控制是否探索及何时主动提醒；不会自动授予执行权限。');
-  const presField = selectField('界面展示方式', 'room_presentation', [
-    { value: 'work', label: '工作模式（保留任务栏，只引入当前问题需要的材料）' },
-    { value: 'companion', label: '随身陪伴（可带入获准近况，折叠任务栏，保留确认与撤销入口）' },
-  ], currentPres, '仅控制界面展示与近况带入，切换展示方式不会打开已关闭的探索。');
+  const policyField = selectField(t('web.room_edit.policy_label'), 'initiative_policy', [
+    { value: 'important_only', label: t('web.room_edit.policy_important') },
+    { value: 'ambient', label: t('web.room_edit.policy_ambient') },
+    { value: 'off', label: t('web.room_edit.policy_off') },
+  ], currentPolicy, t('web.room_edit.policy_hint'));
+  const presField = selectField(t('web.room_edit.pres_label'), 'room_presentation', [
+    { value: 'work', label: t('web.room_edit.pres_work') },
+    { value: 'companion', label: t('web.room_edit.pres_companion') },
+  ], currentPres, t('web.room_edit.pres_hint'));
   const canEditShelfPolicy = room.mode === 'group' && !isSummonHubRoom(room) && !isFocusRoom(room);
   const currentShelfPolicy = roomShelfPolicy(room);
-  const shelfPolicyField = canEditShelfPolicy ? selectField('侧栏收纳策略', 'shelf_policy', [
-    { value: 'auto', label: '自动收纳（长期无新动态自动热收纳进群助手）' },
-    { value: 'pinned', label: '置顶常驻（固定在侧栏顶部，永不自动收纳）' },
-    { value: 'quiet_background', label: '后台静默（保留在群助手静默收 Webhook，不顶回主侧栏）' },
-  ], currentShelfPolicy, '热收纳仅移出主侧栏，不锁死聊天也不中断 Webhook 与定时提醒。') : '';
-  openModal('编辑会话', '', field('会话名称', 'title', room.name, { placeholder:'留空保留原名称' }) + wsSection.html + policyField + presField + shelfPolicyField + memberChoices(old), async data => {
+  const shelfPolicyField = canEditShelfPolicy ? selectField(t('web.room_edit.shelf_label'), 'shelf_policy', [
+    { value: 'auto', label: t('web.room_edit.shelf_auto') },
+    { value: 'pinned', label: t('web.room_edit.shelf_pinned') },
+    { value: 'quiet_background', label: t('web.room_edit.shelf_quiet') },
+  ], currentShelfPolicy, t('web.room_edit.shelf_hint')) : '';
+  openModal(t('room.edit_session'), '', field(t('web.room_edit.session_name'), 'title', room.name, { placeholder: t('web.room_edit.session_name_placeholder') }) + wsSection.html + policyField + presField + shelfPolicyField + memberChoices(old), async data => {
     const selected = data.getAll('members'), previous = old.filter(id => id !== SUMMON_LEAD_ID && botById(id)), title = data.get('title').trim();
     const nextPolicy = String(data.get('initiative_policy') || currentPolicy);
     const nextPres = String(data.get('room_presentation') || currentPres);
@@ -94,13 +96,15 @@ export function archiveRoom(roomId) {
   const liveSessions = room.id === ui.roomId
     ? (ui.roomExecutions || []).filter(e => LIVE_EXEC_STATUSES.has(e.status)).length
     : 0;
-  const warnHtml = (activeTasks || liveSessions)
-    ? `<p class="modal-danger-note">注意：当前群内仍有${activeTasks ? ` ${activeTasks} 个未结束任务` : ''}${activeTasks && liveSessions ? '、' : ''}${liveSessions ? ` ${liveSessions} 个运行中会话` : ''}，归档将立即中止这些执行并暂停所有 Bot 自动唤醒。</p>`
-    : '';
+  let warnText = '';
+  if (activeTasks && liveSessions) warnText = t('protect.room.archive.warn_tasks_sessions', { tasks: activeTasks, sessions: liveSessions });
+  else if (activeTasks) warnText = t('protect.room.archive.warn_tasks_only', { tasks: activeTasks });
+  else if (liveSessions) warnText = t('protect.room.archive.warn_sessions_only', { sessions: liveSessions });
+  const warnHtml = warnText ? `<p class="modal-danger-note">${esc(warnText)}</p>` : '';
   openModal(
-    '确认停用并封存群聊',
+    t('protect.room.archive.title'),
     room.name,
-    `${warnHtml}<p>停用封存后该群聊会进入「群助手 · 已停用」，Bot 自动唤醒与 Webhook 立即暂停；历史消息与资料全部保留，随时可移出停用继续聊天。</p>`,
+    `${warnHtml}<p>${esc(t('protect.room.archive.body'))}</p>`,
     async () => {
       await api(roomPath(room.id) + '/archive', 'POST', { revision: room.revision });
       const key = `room:${room.id}`;
@@ -117,9 +121,10 @@ export function archiveRoom(roomId) {
         if (next) await selectRoom(next.id);
         else { ui.roomId = null; ui.creatingRoom = true; render(); }
       }
-      toast(`已停用并封存「${room.name}」`);
+      toast(t('web.room_edit.archived_toast', { name: room.name }));
     },
-    '确认停用',
+    t('protect.room.archive.confirm'),
+    { cancelLabel: t('protect.room.archive.cancel'), danger: true },
   );
 }
 
@@ -129,7 +134,7 @@ export async function restoreRoom(roomId) {
   await api(roomPath(room.id) + '/restore', 'POST', { revision: room.revision });
   await refresh();
   if (!(state.shelvedRooms || []).length && !(state.archivedRooms || []).length) ui.archiveDrawerOpen = false;
-  toast(`已将「${room.name}」移出停用`);
+  toast(t('web.room_edit.restored_toast', { name: room.name }));
   render();
 }
 
@@ -138,7 +143,7 @@ export async function promoteRoom(roomId) {
   if (!room || !isFocusRoom(room) || isArchivedRoom(room)) return;
   await api(roomPath(room.id) + '/promote', 'POST', { revision: room.revision });
   await refresh();
-  toast(`已将「${room.name}」升级为正式群聊`);
+  toast(t('web.room_edit.promoted_toast', { name: room.name }));
   render();
 }
 
@@ -158,7 +163,7 @@ export async function shelveRoom(roomId) {
   } else {
     render();
   }
-  toast(wasFocus ? `已收下「${room.name}」并归入群助手` : `已将「${room.name}」收纳进群助手`);
+  toast(t(wasFocus ? 'web.room_edit.shelved_focus_toast' : 'web.room_edit.shelved_toast', { name: room.name }));
 }
 
 export async function unshelveRoom(roomId) {
@@ -167,18 +172,18 @@ export async function unshelveRoom(roomId) {
   await api(roomPath(room.id) + '/unshelve', 'POST', { revision: room.revision });
   await refresh();
   if (!(state.shelvedRooms || []).length && !(state.archivedRooms || []).length) ui.archiveDrawerOpen = false;
-  toast(isFocusRoom(room) ? `已将「${room.name}」拉回轻量对话` : `已将「${room.name}」拉回主列表`);
+  toast(t(isFocusRoom(room) ? 'web.room_edit.unshelved_focus_toast' : 'web.room_edit.unshelved_toast', { name: room.name }));
   render();
 }
 
 export async function setRoomShelfPolicy(roomId, policy) {
   const room = roomById(roomId || ui.roomId);
-  if (!room || isArchivedRoom(room) || !policy) return;
+  if (!room || isArchivedRoom(room) || !Object.hasOwn(ROOM_SHELF_POLICY_LABELS, policy)) return;
   await api(roomPath(room.id) + '/shelf-policy', 'PATCH', { shelf_policy: policy, revision: room.revision });
   setPinEntryLocal(`room:${room.id}`, policy === 'pinned');
   await refresh();
-  const label = policy === 'pinned' ? '置顶常驻' : policy === 'quiet_background' ? '后台静默并收纳进群助手' : '自动收纳';
-  toast(`已将「${room.name}」设为${label}`);
+  const label = ROOM_SHELF_POLICY_LABELS[policy];
+  toast(t('web.room_edit.shelf_updated_toast', { name: room.name, policy: label }));
   render();
 }
 
@@ -196,12 +201,12 @@ export function stopCurrentRoom() {
   const ws = currentRoomWorkState(room);
   const wakeupsCount = ws?.active_wakeups?.length || 0;
   const wakeupOption = wakeupsCount
-    ? `<label class="modal-check-row"><input type="checkbox" id="stop-room-pause-wakeups" checked /><span>同时关闭 ${wakeupsCount} 条定时提醒</span></label>`
+    ? `<label class="modal-check-row"><input type="checkbox" id="stop-room-pause-wakeups" checked /><span>${esc(t('protect.room.stop.pause_wakeups', { count: wakeupsCount }))}</span></label>`
     : '';
   openModal(
-    '停止本群全部工作？',
+    t('protect.room.stop.title'),
     room.name,
-    `<p>将立刻中止运行中的对话和进程，已保存文件不受影响。</p>${wakeupOption}`,
+    `<p>${esc(t('protect.room.stop.body'))}</p>${wakeupOption}`,
     async () => {
       const pauseWakeups = $('#stop-room-pause-wakeups') ? Boolean($('#stop-room-pause-wakeups').checked) : true;
       delete ui.optimisticRoomWork[room.id];
@@ -213,17 +218,25 @@ export function stopCurrentRoom() {
       }
       render();
       const pausedCount = result?.paused_wakeups?.length || 0;
-      toast(pausedCount ? `已全部停止，并关闭 ${pausedCount} 条定时提醒` : '已全部停止');
+      toast(pausedCount ? t('web.room_edit.stopped_with_wakeups_toast', { count: pausedCount }) : t('web.room_edit.stopped_all_toast'));
     },
-    '停止',
+    t('protect.room.stop.confirm'),
+    { cancelLabel: t('protect.room.stop.cancel'), danger: true },
   );
 }
 
 export function deleteGroup() {
   const room = roomById(ui.roomId);
   if (!room?.deletable) return;
-  openModal('删除群聊', room.name, '<p>删除后，所有成员都无法再打开这个群聊；群内已保存的平台文件仍可在“资料”页中只读下载。</p>', async () => {
-    await api(roomPath(room.id), 'DELETE', { revision:room.revision });
-    ui.detailOpen = false;
-  }, '删除群聊');
+  openModal(
+    t('protect.room.delete.title'),
+    room.name,
+    `<p>${esc(t('protect.room.delete.body'))}</p>`,
+    async () => {
+      await api(roomPath(room.id), 'DELETE', { revision:room.revision });
+      ui.detailOpen = false;
+    },
+    t('protect.room.delete.confirm'),
+    { cancelLabel: t('protect.room.delete.cancel'), danger: true, dialogAriaLabel: t('protect.room.delete.a11y_dialog') },
+  );
 }

@@ -97,6 +97,12 @@ const delegatedByValue = {
     object({ kind: text, id: text, label: text, scope: text }),
   ],
 };
+const uiPackRequest = object({
+  locale: text,
+  fileId: refOrId,
+  file_id: refOrId,
+  revision: { type: 'integer', minimum: 1 },
+}, ['locale']);
 const roomMessageFields = {
   text,
   details: text,
@@ -122,6 +128,7 @@ const roomMessageFields = {
   severity: text,
   surface_to_summon: { anyOf: [flag, text] },
   end_turn: flag,
+  ui_pack: uiPackRequest,
   prompt: promptSchema(object),
   prompt_response: messagePromptResponse,
   close_prompts: array(closePromptItem),
@@ -178,6 +185,11 @@ const mSendMessage = mObj({
   surface_to_summon: { anyOf: [flag, text], description: 'Optional (non-Summon rooms): set true or a concise 1-sentence summary when a notification update (external event/alert, completed long job) should surface as a calm bubble in the main Summon room while the user is away. Blocking prompts/awaiting_reply surface automatically as live bubbles; set false to explicitly suppress.' },
   close_prompts: { type: 'array', items: { description: 'Message id/#seq or {message_id, reason?} of earlier open prompts in this room that have now been answered in prose or superseded.' }, description: 'Optional list of earlier open prompt message ids in this room to close cleanly as resolved/superseded.' },
   end_turn: { type: 'boolean', description: 'True to end turn after sending this non-empty message (never send an empty message for end_turn; default false).' },
+  ui_pack: mObj({
+    locale: { type: 'string', description: 'Target BCP 47 locale tag to generate and attach a personal UI language pack in this Room (e.g. "fr", "de", "es-419", "zh-Hant"). Use ONLY on explicit direct user request in the current Room main conversation.' },
+    fileId: { type: 'string', description: 'Optional authorized UI language pack file ID in this account and Room to reuse valid unchanged entries when continuing or upgrading.' },
+    revision: { type: 'integer', minimum: 1, description: 'Optional exact positive integer revision of fileId to reuse.' },
+  }, ['locale']),
   prompt: { ...promptSchema(mObj), description: 'Structured user prompt (confirm/permission/question/secret). Exhaust local scripts, sibling tools/MCP, summon_find({kind:"vault"|"capability"}), scan_local_history/memory, and main-chat native tools BEFORE prompting the user for credentials, entries, or manual actions; state what was checked in 1 sentence.' },
 });
 
@@ -217,7 +229,7 @@ export const roomTools = [
   ['read', 'Read an object, history/output (session defaults to latest tail without cursor; pass `lines` for tail line count or `limit` for bytes/items), file/attachment (supports viewing images directly), workspace file/dir (supports viewing PNG/JPEG/WebP/GIF images directly; put path/directory at top level, not inside ref), knowledge, capability, Bot folder, Room playbook ({kind:"room",id?}, path:"playbook.md"), host profile/experience ({kind:"user",id:"user"}, path:"host-profile.md"|"host-experience.md"), work_case/claim/open_question reference records, point-in-time read-only task snapshot ({kind:"task",id}), or engine file. Supports 8-char short ids and #seq.',
     mObj({ ref: mReadRef, path: text, directory: text, revision: { type: 'integer', minimum: 1 }, cursor: text, limit: { type: 'integer', minimum: 1, maximum: 262144 }, lines: { type: 'integer', minimum: 1, maximum: 5000 } }, ['ref']),
     object({ ref: readRef, path: text, directory: text, revision: { type: 'integer', minimum: 1 }, cursor: text, limit: { type: 'integer', minimum: 1, maximum: 262144 }, lines: { type: 'integer', minimum: 1, maximum: 5000 } }, ['ref'])],
-  ['send', 'Publish a non-empty Room message (`message:{text?,details?,...}`). Omit `to` to send to current Room. Put user-facing conclusions, key trade-offs, and disagreements directly in `text` (keep routine progress crisp); `details` is COLLAPSED by default for technical/peer handoffs (omit `text` for silent peer handoffs; NEVER hide user decisions/questions inside `details`). Before sending `prompt` (`secret`/`confirm`/`permission`) or asking the user for credentials/entries/manual steps, exhaust local tools, vault/capability lookup, local history/memory, and main-chat native tools first, and state what was checked concisely. When genuinely waiting on the user to confirm/choose/approve, attach `prompt` (`confirm`/`permission`/`question`/`secret`) WITH non-empty `text`; for genuine blocking open-text questions set `awaiting_reply:true` WITH non-empty `text` (never on polite closing remarks). Use `close_prompts` when earlier open prompts in this Room are already answered in prose or superseded. In non-Summon rooms, pass `surface_to_summon:true` (or a concise summary) for milestone deliveries, external event reports, or alerts while the user is away (pass `false` to suppress; blocking prompts/awaiting_reply surface automatically as live bubbles). Set `end_turn:true` when done with tools this turn.',
+  ['send', 'Publish a non-empty Room message (`message:{text?,details?,...}`). Omit `to` to send to current Room. Put user-facing conclusions, key trade-offs, and disagreements directly in `text` (keep routine progress crisp); `details` is COLLAPSED by default for technical/peer handoffs (omit `text` for silent peer handoffs; NEVER hide user decisions/questions inside `details`). Before sending `prompt` (`secret`/`confirm`/`permission`) or asking the user for credentials/entries/manual steps, exhaust local tools, vault/capability lookup, local history/memory, and main-chat native tools first, and state what was checked concisely. When genuinely waiting on the user to confirm/choose/approve, attach `prompt` (`confirm`/`permission`/`question`/`secret`) WITH non-empty `text`; for genuine blocking open-text questions set `awaiting_reply:true` WITH non-empty `text` (never on polite closing remarks). Use `close_prompts` when earlier open prompts in this Room are already answered in prose or superseded. In non-Summon rooms, pass `surface_to_summon:true` (or a concise summary) for milestone deliveries, external event reports, or alerts while the user is away (pass `false` to suppress; blocking prompts/awaiting_reply surface automatically as live bubbles). When the user explicitly asks in the current Room for a personal UI language pack, pass `message.ui_pack:{locale:"<BCP47>",fileId?,revision?}` directly on `send` (automatically ends turn upon delivery). Set `end_turn:true` when done with tools this turn.',
     mObj({ message: mSendMessage }, ['message']),
     object({ to: roomOrId, ...roomMessageFields }),
     sendPlatformArgs],

@@ -115,7 +115,7 @@ suspend fun SummonStore.loadRoomSpeed(roomID: String, silent: Boolean = true) {
         throw cancelled
     } catch (error: Exception) {
         if (!silent && startConn == connectionGeneration && startNode == nodeGeneration) {
-            speedErrors = speedErrors + (roomID to (error.localizedMessage ?: "读取加速设置失败"))
+            speedErrors = speedErrors + (roomID to (error.localizedMessage ?: tr("android.speed.load_error")))
         }
     } finally {
         if (startConn == connectionGeneration && startNode == nodeGeneration && (speedPanelLoadSeq[roomID] ?: 0) == reqSeq) {
@@ -186,7 +186,7 @@ fun SummonStore.toggleRoomSpeedTarget(roomID: String, targetKind: String, engine
                     val billingChanged = intent.billingMode.orEmpty() != serverTarget.billingMode.orEmpty() ||
                         serverTarget.requiresExplicitCostAuth != intent.costAuthorized
                     if (connChanged || modelChanged || billingChanged) {
-                        throw SummonApiException("当前目标或计费方式已变更，已刷新最新加速设置，请确认后再开启")
+                        throw SummonApiException(tr("protect.billing.speed.target_changed"))
                     }
                 }
                 val expectedRevision = serverTarget.revision
@@ -221,7 +221,7 @@ fun SummonStore.toggleRoomSpeedTarget(roomID: String, targetKind: String, engine
                     applyRoomSpeedSnapshot(roomID, parsed)
                 }
                 if (res["ok"].bool == false) {
-                    throw SummonApiException(res["reason"].string ?: "当前无法修改该加速设置")
+                    throw SummonApiException(res["reason"].string ?: tr("mobile.error.speed_update_failed"))
                 }
                 if ((speedToggleIntents[mapKey]?.seq ?: 0) == sentSeq) {
                     break
@@ -236,7 +236,7 @@ fun SummonStore.toggleRoomSpeedTarget(roomID: String, targetKind: String, engine
         } catch (error: Exception) {
             if (startConn == connectionGeneration && startNode == nodeGeneration) {
                 optimisticSpeedTargets = optimisticSpeedTargets - mapKey
-                speedErrors = speedErrors + (roomID to (error.localizedMessage ?: "加速设置保存失败，已恢复原状态"))
+                speedErrors = speedErrors + (roomID to (error.localizedMessage ?: tr("android.speed.restore")))
                 launch { loadRoomSpeed(roomID, silent = true) }
             }
         } finally {

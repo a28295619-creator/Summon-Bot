@@ -2,6 +2,7 @@ import {
   isSpace, findClosingDelimiter, isWordChar, ESCAPABLE_PUNCT, findClosingBackticks,
   findMatchingBracket, parseLinkDestination,
 } from './markdown-tokens.js';
+import { i18nStamp, t } from './i18n.js';
 import { parseBlocks } from './markdown-blocks.js';
 
 function previewEmphasis(text, i, ch, n) {
@@ -83,7 +84,7 @@ function stripInlineMarkdown(text) {
         const dest = parseLinkDestination(text, closeBracket + 1);
         if (dest) {
           const alt = text.slice(i + 2, closeBracket).trim();
-          out += alt || '[图片]';
+          out += alt || t('web.markdown.image_tag');
           i = dest.endIdx + 1;
           continue;
         }
@@ -168,7 +169,7 @@ const stripCache = new Map();
 export function stripMarkdown(value, { singleLine = true } = {}) {
   const raw = String(value || '');
   if (!raw.trim()) return '';
-  const key = `${singleLine ? '1' : '0'}:${raw}`;
+  const key = `${i18nStamp()}:${singleLine ? '1' : '0'}:${raw}`;
   const cached = stripCache.get(key);
   if (cached !== undefined) return cached;
 

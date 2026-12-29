@@ -1,5 +1,7 @@
+import { approvalQuestion, packProgress } from './ui-hints.js';
+import { t } from './i18n.js';
 import { nameOf } from './identity.js';
-import { botById, composerKey, isArchivedRoom, ui } from './state.js';
+import { composerKey, isArchivedRoom, isBotPaused, roomBotById, ui } from './state.js';
 
 export const LIVE_EXEC_STATUSES = new Set(['opening', 'running', 'submitted', 'waiting', 'queued', 'needs_input', 'awaiting_input']);
 
@@ -9,7 +11,7 @@ function cleanLiveDetail(raw) {
 }
 
 function formatLiveStatusText(raw) {
-  return cleanLiveDetail(raw) || '正在处理中';
+  return cleanLiveDetail(raw) || t('activity.processing');
 }
 
 export const WORK_QUIET_THRESHOLD_MS = 75000;
@@ -33,19 +35,20 @@ export function formatEngineShortName(engine) {
 export function formatLivePhaseLabel(item, { ellipsis = false } = {}) {
   const phase = item?.phase || 'thinking';
   const suffix = ellipsis ? '…' : '';
-  if (phase === 'waiting_input') return `等你回复${suffix}`;
+  if (phase === 'waiting_input') return `${t('activity.awaiting_reply')}${suffix}`;
   if (phase === 'session') {
     const rawEngine = String(item?.engine || '').trim().toLowerCase();
-    if (rawEngine === 'exec') return `正在执行命令${suffix}`;
+    if (rawEngine === 'exec') return `${t('activity.running_command')}${suffix}`;
     const eng = formatEngineShortName(item?.engine);
-    return eng ? `等待 ${eng} 返回${suffix}` : `等待工作引擎返回${suffix}`;
+    return `${eng ? t('activity.waiting_engine', { engine: eng }) : t('activity.waiting_engine_generic')}${suffix}`;
   }
-  if (phase === 'tool') return `正在执行工具${suffix}`;
-  if (phase === 'waiting_return') return `等待任务返回${suffix}`;
-  return `正在思考${suffix}`;
+  if (phase === 'tool') return `${t('activity.running_tool')}${suffix}`;
+  if (phase === 'waiting_return') return `${t('activity.waiting_task')}${suffix}`;
+  return `${t('activity.thinking')}${suffix}`;
 }
 
 export function formatLivePrimaryText(item, { ellipsis = false } = {}) {
+  if (item?.approvalLabel || item?.progressLabel) return item.approvalLabel || item.progressLabel;
   const detail = cleanLiveDetail(item?.detail || item?.workSummary);
   if (detail) return detail;
   return formatLivePhaseLabel(item, { ellipsis });
@@ -54,32 +57,38 @@ export function formatLivePrimaryText(item, { ellipsis = false } = {}) {
 function classifyExecutionItem(exec) {
   const needsInput = ['needs_input', 'awaiting_input'].includes(exec.status);
   if (needsInput) {
-    const q = cleanLiveDetail(exec.pending_requests?.[0]?.question);
-    const detail = q ? `等待输入：${q}` : null;
+    const req = exec.pending_requests?.[0];
+    const q = req?.question;
+    const approvalLabel = approvalQuestion(req);
+    const detail = approvalLabel ?? (q ? t('activity.waiting_input_detail', { detail: q }) : null);
     return {
       phase: 'waiting_input',
+      approvalLabel,
       engine: exec.engine || null,
       detail,
-      text: detail || '等待你的输入',
+      rawProgress: req?.question || '',
+      text: detail || t('activity.waiting_input'),
     };
   }
   const isConversation = exec.execution_ref?.kind === 'conversation' || exec.kind === 'conversation';
   if (isConversation) {
     const isWaiting = exec.status === 'waiting';
-    const detail = cleanLiveDetail(exec.live_progress);
+    const detail = packProgress(exec) || cleanLiveDetail(exec.live_progress);
     return {
       phase: isWaiting ? 'waiting_return' : 'thinking',
       engine: null,
       detail,
-      text: detail || (isWaiting ? '等待任务返回' : '正在思考'),
+      rawProgress: exec.live_progress || '',
+      text: detail || (isWaiting ? t('activity.waiting_task') : t('activity.thinking')),
     };
   }
-  const detail = cleanLiveDetail(exec.live_progress || exec.work_summary);
+  const detail = packProgress(exec) || cleanLiveDetail(exec.live_progress || exec.work_summary);
   return {
     phase: 'session',
     engine: exec.engine || null,
     detail,
-    text: detail || '正在执行任务',
+    rawProgress: exec.live_progress || exec.work_summary || '',
+    text: detail || t('activity.running_task'),
   };
 }
 
@@ -109,10 +118,10 @@ export function formatElapsedClock(ms) {
 
 export function formatQuietDuration(ms) {
   const totalSec = Math.max(1, Math.floor((Number(ms) || 0) / 1000));
-  if (totalSec < 60) return `${totalSec} 秒`;
+  if (totalSec < 60) return t('time.seconds', { count: totalSec });
   const mins = Math.floor(totalSec / 60);
   const secs = totalSec % 60;
-  return secs ? `${mins} 分 ${secs} 秒` : `${mins} 分钟`;
+  return secs ? t('time.minutes_seconds', { minutes: mins, seconds: secs }) : t('time.minutes', { count: mins });
 }
 
 export function collectRoomActivityItems(room, members) {
@@ -125,15 +134,18 @@ export function collectRoomActivityItems(room, members) {
   }
   for (const act of ui.roomActivities || []) {
     const botId = act.bot_id;
-    if (!botId || !botById(botId) || seen.has(botId)) continue;
+    if (!botId || !roomBotById(room, botId) || seen.has(botId)) continue;
     seen.add(botId);
     const refId = act.execution_ref?.id;
-    const detail = cleanLiveDetail(act.detail) || cleanLiveDetail(act.work_summary) || (!('detail' in act) ? cleanLiveDetail(act.text) : null);
+    const progress = packProgress(act);
+    const detail = progress || cleanLiveDetail(act.detail) || cleanLiveDetail(act.work_summary) || (!('detail' in act) ? cleanLiveDetail(act.text) : null);
     items.push({
       botId,
-      name: nameOf(botId),
-      text: act.text || '正在处理中',
+      name: roomBotById(room, botId)?.name || botId,
+      text: progress || formatLiveStatusText(act.text),
+      rawProgress: act.text || act.detail || '',
       detail,
+      progressLabel: progress,
       workSummary: act.work_summary || null,
       phase: act.phase || 'thinking',
       engine: act.engine || (refId ? engineByRefId.get(refId) || null : null),
@@ -145,14 +157,17 @@ export function collectRoomActivityItems(room, members) {
   for (const exec of execs) {
     if (!LIVE_EXEC_STATUSES.has(exec.status)) continue;
     const botId = exec.execution_actor?.id || exec.bot_id;
-    if (!botId || !botById(botId) || seen.has(botId)) continue;
+    if (!botId || !roomBotById(room, botId) || seen.has(botId)) continue;
     seen.add(botId);
     const meta = classifyExecutionItem(exec);
     items.push({
       botId,
-      name: nameOf(botId),
+      name: roomBotById(room, botId)?.name || botId,
       text: meta.text,
+      rawProgress: meta.rawProgress || '',
       detail: meta.detail,
+      approvalLabel: meta.approvalLabel,
+      progressLabel: packProgress(exec),
       workSummary: exec.work_summary || null,
       phase: meta.phase,
       engine: meta.engine,
@@ -163,12 +178,14 @@ export function collectRoomActivityItems(room, members) {
   }
   if (!items.length && room?.id) {
     const opt = ui.optimisticRoomWork?.[room.id];
-    if (opt && Date.now() - opt.startedAt <= 12000 && botById(opt.botId)) {
+    if (opt && Date.now() - opt.startedAt <= 12000 && roomBotById(room, opt.botId)) {
+      const namingText = t('activity.naming_room');
       items.push({
         botId: opt.botId,
         name: nameOf(opt.botId),
-        text: room.auto_title_pending ? '正在理解需求并命名群聊' : '正在工作',
-        detail: room.auto_title_pending ? '正在理解需求并命名群聊' : null,
+        text: room.auto_title_pending ? namingText : t('web.work_state.working_now'),
+        rawProgress: room.auto_title_pending ? 'auto_title_pending' : 'optimistic_work',
+        detail: room.auto_title_pending ? namingText : null,
         workSummary: null,
         phase: 'thinking',
         engine: null,
@@ -205,7 +222,7 @@ function updateRoomWorkEpoch(roomId, items) {
   ].filter(ts => ts > 0 && ts <= nowMs + 60000);
   const startedAt = candidateStarts.length ? Math.min(...candidateStarts) : nowMs;
 
-  const signatureText = items.map(it => `${it.botId}:${it.phase}:${it.text}:${it.workSummary || ''}`).join('|');
+  const signatureText = items.map(it => `${it.botId}:${it.phase}:${it.engine || ''}:${it.rawProgress || ''}:${it.workSummary || ''}`).join('|');
   const candidateUpdates = [
     prev?.lastUpdateAt || 0,
     ...items.map(it => it.updatedAt),
@@ -251,16 +268,18 @@ export function summarizeRoomWork(room, items) {
   const primary = ranked[0];
   const substantive = ranked.filter(it => it.phase !== 'fast_read');
   const displayItems = substantive.length ? substantive : ranked;
-  const actorLabel = displayItems.length > 1 ? `${primary.name} 等 ${displayItems.length} 位` : primary.name;
+  const actorLabel = displayItems.length > 1
+    ? t('activity.actor_group', { name: primary.name, count: displayItems.length })
+    : primary.name;
   const headerText = hasWaitingInput
-    ? '等待你的输入'
+    ? t('activity.waiting_input')
     : isQuiet
-      ? `${primary.name} 等待响应`
+      ? t('activity.member_waiting_response', { name: primary.name })
       : displayItems.length > 1
-        ? `${displayItems.length} 位伙伴工作中`
-        : `${primary.name} 工作中`;
+        ? t('activity.members_working', { count: displayItems.length })
+        : t('activity.member_working', { name: primary.name });
   const batchText = totalCount >= 2
-    ? (doneCount > 0 ? `${doneCount} / ${totalCount}` : `${liveCount} 项并行`)
+    ? (doneCount > 0 ? `${doneCount} / ${totalCount}` : t('activity.parallel_count', { count: liveCount }))
     : '';
   const progressPct = totalCount >= 3 && doneCount > 0
     ? Math.max(6, Math.min(96, Math.round((doneCount / totalCount) * 100)))
@@ -320,7 +339,7 @@ export function roomLiveActivities(room) {
   const activeNodeId = hub?.state?.activeNodeId || '';
   const sameNode = !room._nodeId || room._nodeId === activeNodeId;
   if (sameNode && room.id === ui.roomId && ui.view === 'chat' && !ui.creatingRoom) {
-    const members = (room.members || []).filter(id => id !== 'user').map(botById).filter(Boolean);
+    const members = (room.members || []).filter(id => id !== 'user').map(id => roomBotById(room, id)).filter(Boolean);
     return collectRoomActivityItems(room, members);
   }
   const seen = new Set(), items = [];
@@ -332,15 +351,19 @@ export function roomLiveActivities(room) {
   }
   for (const act of room.activities || []) {
     const botId = act.bot_id;
-    if (!botId || !botById(botId) || seen.has(botId)) continue;
+    if (!botId || !roomBotById(room, botId)) continue;
+    if (seen.has(botId)) continue;
     seen.add(botId);
     const refId = act.execution_ref?.id;
-    const detail = cleanLiveDetail(act.detail) || cleanLiveDetail(act.work_summary) || (!('detail' in act) ? cleanLiveDetail(act.text) : null);
+    const progress = packProgress(act);
+    const detail = progress || cleanLiveDetail(act.detail) || cleanLiveDetail(act.work_summary) || (!('detail' in act) ? cleanLiveDetail(act.text) : null);
     items.push({
       botId,
-      name: nameOf(botId),
-      text: act.text || '正在处理中',
+      name: roomBotById(room, botId)?.name || botId,
+      text: progress || formatLiveStatusText(act.text),
+      rawProgress: act.text || act.detail || '',
       detail,
+      progressLabel: progress,
       workSummary: act.work_summary || null,
       phase: act.phase || 'thinking',
       engine: act.engine || (refId ? engineByRefId.get(refId) || null : null),
@@ -355,13 +378,16 @@ export function roomLiveActivities(room) {
     const key = rawBotId || exec.id || exec.execution_ref?.id;
     if (!key || seen.has(key)) continue;
     seen.add(key);
-    const knownBot = Boolean(rawBotId && botById(rawBotId));
+    const knownBot = Boolean(rawBotId && roomBotById(room, rawBotId));
     const meta = classifyExecutionItem(exec);
     items.push({
       botId: knownBot ? rawBotId : null,
-      name: knownBot ? nameOf(rawBotId) : (exec.execution_actor?.name || formatEngineShortName(exec.engine) || '工作引擎'),
+      name: knownBot ? (roomBotById(room, rawBotId).name || rawBotId) : (exec.execution_actor?.name || formatEngineShortName(exec.engine) || t('web.work_state.engine_fallback')),
       text: meta.text,
+      rawProgress: meta.rawProgress || '',
       detail: meta.detail,
+      approvalLabel: meta.approvalLabel,
+      progressLabel: packProgress(exec),
       workSummary: exec.work_summary || null,
       phase: meta.phase,
       engine: meta.engine,
@@ -372,12 +398,14 @@ export function roomLiveActivities(room) {
   }
   if (!items.length && room.work_state?.summary?.live) {
     const summary = room.work_state.summary;
-    const summaryDetail = cleanLiveDetail(summary.detail || summary.progress || summary.title);
+    const summaryDetail = packProgress(summary) || cleanLiveDetail(summary.detail || summary.progress || summary.title);
     items.push({
       botId: null,
-      name: summary.title || '工作中',
-      text: summaryDetail || '正在执行任务',
+      name: summary.title || t('activity.working'),
+      text: summaryDetail || t('activity.running_task'),
+      rawProgress: summary.detail || summary.progress || summary.title || '',
       detail: summaryDetail,
+      progressLabel: packProgress(summary),
       workSummary: summary.detail || summary.title || null,
       phase: 'session',
       engine: null,
@@ -388,12 +416,14 @@ export function roomLiveActivities(room) {
   }
   if (!items.length && sameNode) {
     const opt = ui.optimisticRoomWork?.[room.id];
-    if (opt && Date.now() - opt.startedAt <= 12000 && botById(opt.botId)) {
+    if (opt && Date.now() - opt.startedAt <= 12000 && roomBotById(room, opt.botId)) {
+      const namingText = t('activity.naming_room');
       items.push({
         botId: opt.botId,
         name: nameOf(opt.botId),
-        text: room.auto_title_pending ? '正在理解需求并命名群聊' : '正在工作',
-        detail: room.auto_title_pending ? '正在理解需求并命名群聊' : null,
+        text: room.auto_title_pending ? namingText : t('web.work_state.working_now'),
+        rawProgress: room.auto_title_pending ? 'auto_title_pending' : 'optimistic_work',
+        detail: room.auto_title_pending ? namingText : null,
         workSummary: null,
         phase: 'thinking',
         engine: null,
@@ -409,5 +439,6 @@ export function roomLiveActivities(room) {
 export function roomWorkingBotIds(room) {
   const live = ui.streamConnected && !ui.connectionNotice;
   if (!live || !room?.id || isArchivedRoom(room)) return new Set();
-  return new Set(roomLiveActivities(room).map(item => item.botId).filter(Boolean));
+  return new Set(roomLiveActivities(room).map(item => item.botId)
+    .filter(id => id && !isBotPaused(roomBotById(room, id))));
 }

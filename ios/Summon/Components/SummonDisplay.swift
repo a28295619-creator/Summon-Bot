@@ -3,13 +3,15 @@ import SwiftUI
 enum SummonAppearance: String, CaseIterable, Identifiable, Sendable {
     case system, light, dark
     var id: String { rawValue }
-    var label: String {
+
+    func localizedLabel(_ i18n: SummonI18n = .active) -> String {
         switch self {
-        case .system: "跟随系统"
-        case .light: "浅色"
-        case .dark: "深色"
+        case .system: i18n.t("settings.display.theme_system")
+        case .light: i18n.t("settings.display.theme_light")
+        case .dark: i18n.t("settings.display.theme_dark")
         }
     }
+
     var colorScheme: ColorScheme? {
         switch self {
         case .system: nil
@@ -102,6 +104,7 @@ extension View {
 struct SummonDisplaySettingsView: View {
     var embedded = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.summonI18n) private var i18n
     @AppStorage(SummonDisplayKey.zoom) private var zoom = 100.0
     @AppStorage(SummonDisplayKey.font) private var font = 100.0
     @AppStorage(SummonDisplayKey.appearance) private var appearanceRaw = SummonAppearance.system.rawValue
@@ -112,63 +115,79 @@ struct SummonDisplaySettingsView: View {
         } else {
             NavigationStack {
                 displayForm
-                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button(i18n.t("common.done")) { dismiss() } } }
             }
         }
     }
 
     private var displayForm: some View {
         Form {
-                Section {
-                    Picker("外观模式", selection: $appearanceRaw) {
-                        ForEach(SummonAppearance.allCases) { item in
-                            Text(item.label).tag(item.rawValue)
-                        }
+            Section {
+                SummonLanguageSettingsRow()
+            } header: {
+                Text("🌐 \(i18n.t("protect.lang.title"))")
+            } footer: {
+                Text(i18n.t("mobile.lang.current_desc"))
+            }
+            Section {
+                SummonAppearancePicker(selection: $appearanceRaw)
+            } header: {
+                Text(i18n.t("settings.display.theme"))
+            } footer: {
+                Text(i18n.t("mobile.display.mode_desc"))
+            }
+            Section {
+                LabeledContent(i18n.t("settings.display.zoom"), value: "\(Int(zoom))%")
+                Slider(value: $zoom, in: 50...160, step: 1).accessibilityLabel(i18n.t("settings.display.zoom"))
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 90))]) {
+                    Button(i18n.t("mobile.display.zoom_compact")) { zoom = 85 }
+                    Button(i18n.t("mobile.display.zoom_default")) { zoom = 100 }
+                    Button(i18n.t("mobile.display.zoom_spacious")) { zoom = 115 }
+                }.buttonStyle(.bordered)
+            } footer: {
+                Text(i18n.t("settings.display.zoom_desc"))
+            }
+            Section {
+                LabeledContent(i18n.t("settings.display.font_size"), value: "\(Int(font))%")
+                Slider(value: $font, in: 90...160, step: 5).accessibilityLabel(i18n.t("settings.display.font_size"))
+            } footer: {
+                Text(i18n.t("mobile.display.font_desc_full"))
+            }
+            Section(i18n.t("mobile.display.preview_section")) {
+                HStack(spacing: 12) {
+                    MemberAvatar(bot: nil, size: 42)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(i18n.t("mobile.display.preview_title")).summonFont(.body)
+                        Text(i18n.t("mobile.display.preview_subtitle")).summonFont(.subheadline).foregroundStyle(.secondary)
                     }
-                    .pickerStyle(.segmented)
-                } header: {
-                    Text("外观")
-                } footer: {
-                    Text("浅色与深色模式均使用系统原生材质，Bot 头像会自动切换纸片与透亮暗色玻璃质感。")
-                }
-                Section {
-                    LabeledContent("界面缩放", value: "\(Int(zoom))%")
-                    Slider(value: $zoom, in: 50...160, step: 1).accessibilityLabel("界面缩放")
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 90))]) {
-                        Button("紧凑 85%") { zoom = 85 }
-                        Button("默认 100%") { zoom = 100 }
-                        Button("宽松 115%") { zoom = 115 }
-                    }.buttonStyle(.bordered)
-                } footer: {
-                    Text("一起调整头像、控件、间距与文字的大小。")
-                }
-                Section {
-                    LabeledContent("文字大小", value: "\(Int(font))%")
-                    Slider(value: $font, in: 90...160, step: 5).accessibilityLabel("文字大小")
-                } footer: {
-                    Text("统一调整聊天、统计、管理页面及操作记录的文字大小，同时保留系统文字大小设置。")
-                }
-                Section("显示效果预览") {
-                    HStack(spacing: 12) {
-                        MemberAvatar(bot: nil, size: 42)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("聊天内容、工具调用与操作结果").summonFont(.body)
-                            Text("Bot 正在读取文件…").summonFont(.subheadline).foregroundStyle(.secondary)
-                        }
-                    }.padding(.vertical, 4)
-                    Text("即时生效并保存到当前设备，手机和电脑分别设置。")
-                        .summonFont(.footnote).foregroundStyle(.secondary)
-                }
-                Section {
-                    Button("恢复默认") {
-                        zoom = 100
-                        font = 100
-                        appearanceRaw = SummonAppearance.system.rawValue
-                    }
+                }.padding(.vertical, 4)
+                Text(i18n.t("mobile.display.device_local_note"))
+                    .summonFont(.footnote).foregroundStyle(.secondary)
+            }
+            Section {
+                Button(i18n.t("common.reset_default")) {
+                    zoom = 100
+                    font = 100
+                    appearanceRaw = SummonAppearance.system.rawValue
                 }
             }
-            .scrollContentBackground(.hidden)
-            .navigationTitle("显示与外观")
-            .navigationBarTitleDisplayMode(.inline)
+        }
+        .scrollContentBackground(.hidden)
+        .navigationTitle(i18n.t("settings.display.title"))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+struct SummonAppearancePicker: View {
+    @Environment(\.summonI18n) private var i18n
+    @Binding var selection: String
+
+    var body: some View {
+        Picker(i18n.t("mobile.display.mode_label"), selection: $selection) {
+            ForEach(SummonAppearance.allCases) { item in
+                Text(item.localizedLabel(i18n)).tag(item.rawValue)
+            }
+        }
+        .pickerStyle(.segmented)
     }
 }

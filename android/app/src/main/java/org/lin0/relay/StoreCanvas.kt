@@ -127,7 +127,7 @@ fun SummonStore.resolveAllowedWorkspace(room: SummonRoom, handle: String?): Stri
     if (trimmed.isEmpty() || trimmed == "room" || trimmed == roomWsId) return roomWsId
     val attached = room.attachedWorkspaces.firstOrNull { it.id == trimmed || it.name == trimmed }
     if (attached != null) return attached.id
-    throw SummonApiException("工作区 $trimmed 不属于当前群聊", 403)
+    throw SummonApiException(tr("mobile.canvas.rpc_ws_foreign", "id" to trimmed), 403)
 }
 
 fun SummonStore.captureNormalDraftForCanvas(roomId: String): SummonCanvasDraftSnapshot {
@@ -168,7 +168,7 @@ fun SummonStore.startCanvasDesignMode(roomId: String, file: String, viewportHint
     if (room.isArchived || room.isHub) return false
     val leadId = resolveCanvasDesignLeadId(room)
     if (leadId == null) {
-        errorMessage = "当前群未配置 Summon 群主，请在群成员中加入主对话后再使用「改页面」。"
+        errorMessage = tr("mobile.canvas.err_no_lead_for_design")
         return false
     }
     val targetFile = file.ifBlank { "index.html" }
@@ -291,7 +291,7 @@ suspend fun SummonStore.readRoomFileOrAttachmentForCanvas(
         else -> null
     }
     val id = (params["id"].string ?: params["path"].string).orEmpty().trim()
-    if (id.isEmpty()) throw SummonApiException("缺少文件或附件 ID", 400)
+    if (id.isEmpty()) throw SummonApiException(tr("mobile.canvas.rpc_missing_file_id"), 400)
     val roomMessages = messagesForRoom(room.id)
     var matchedAtt: SummonAttachment? = null
     for (msg in roomMessages.asReversed()) {
@@ -311,7 +311,7 @@ suspend fun SummonStore.readRoomFileOrAttachmentForCanvas(
         if (!inKnown && !inMessages) {
             val latest = loadRoomFilesForCanvas(room.id)
             if (latest.none { it["id"].string == id }) {
-                throw SummonApiException("该群文件不属于当前群聊", 403)
+                throw SummonApiException(tr("mobile.canvas.rpc_file_foreign"), 403)
             }
         }
         val revVal = params["revision"].int ?: matchedAtt?.revision
@@ -319,12 +319,12 @@ suspend fun SummonStore.readRoomFileOrAttachmentForCanvas(
         val raw = withContext(Dispatchers.IO) {
             api.rawBytes("/api/files/${SummonApiClient.component(id)}/download?preview=1$revQuery")
         }
-        if (raw.bytes.size > CANVAS_MAX_READ_BYTES) throw SummonApiException("文件过大，超出画布单次读取限制", 413)
+        if (raw.bytes.size > CANVAS_MAX_READ_BYTES) throw SummonApiException(tr("mobile.canvas.rpc_file_too_large"), 413)
         val mime = inferCanvasMimeType(raw.contentType, matchedAtt?.name.orEmpty(), matchedAtt?.mimeType.orEmpty())
         return SummonCanvasReadFileResult(id, null, "file", mime, raw.bytes.size, raw.revision, raw.bytes)
     }
     if (kind == "attachment") {
-        val att = matchedAtt ?: throw SummonApiException("该附件不在当前群消息记录中", 403)
+        val att = matchedAtt ?: throw SummonApiException(tr("mobile.canvas.rpc_att_foreign"), 403)
         val isImageAtt = !att.previewUrl.isNullOrBlank() || att.mimeType.lowercase().startsWith("image/")
         val primaryPath = if (isImageAtt) {
             "/api/attachments/${SummonApiClient.component(id)}/preview"
@@ -337,11 +337,11 @@ suspend fun SummonStore.readRoomFileOrAttachmentForCanvas(
                 else throw err
             }
         }
-        if (raw.bytes.size > CANVAS_MAX_READ_BYTES) throw SummonApiException("附件过大，超出画布单次读取限制", 413)
+        if (raw.bytes.size > CANVAS_MAX_READ_BYTES) throw SummonApiException(tr("mobile.canvas.rpc_attachment_too_large"), 413)
         val mime = inferCanvasMimeType(raw.contentType, att.name, att.mimeType)
         return SummonCanvasReadFileResult(id, null, "attachment", mime, raw.bytes.size, raw.revision, raw.bytes)
     }
-    throw SummonApiException("不支持的文件来源类型", 400)
+    throw SummonApiException(tr("mobile.canvas.rpc_unsupported_source"), 400)
 }
 
 suspend fun SummonStore.sendCanvasDirectedMessage(
@@ -439,7 +439,7 @@ fun SummonStore.buildCanvasRoomSnapshot(
                 add(
                     SummonJson.obj(
                         "type" to SummonJson.Str("prompt"),
-                        "title" to SummonJson.Str(m.prompt["title"].string ?: "待处理"),
+                        "title" to SummonJson.Str(m.prompt["title"].string ?: tr("mobile.hub.tab_question")),
                         "text" to SummonJson.Str(m.content),
                         "messageId" to SummonJson.Str(m.id),
                         "taskId" to m.taskId.strOrNull(),
@@ -452,7 +452,7 @@ fun SummonStore.buildCanvasRoomSnapshot(
             add(
                 SummonJson.obj(
                     "type" to SummonJson.Str("reply"),
-                    "title" to SummonJson.Str(reply.title ?: "$sender 等你回复"),
+                    "title" to SummonJson.Str(reply.title ?: tr("android.canvas.reply", "sender" to sender)),
                     "text" to SummonJson.Str(reply.content ?: reply.preview.orEmpty()),
                     "messageId" to SummonJson.Str(reply.messageId),
                     "taskId" to reply.taskId.strOrNull(),
@@ -506,7 +506,7 @@ fun SummonStore.buildCanvasRoomSnapshot(
             SummonJson.obj(
                 "id" to SummonJson.Str(roomWsId),
                 "role" to SummonJson.Str("room"),
-                "name" to SummonJson.Str(room.roomWorkspace?.name ?: "群默认工作区"),
+                "name" to SummonJson.Str(room.roomWorkspace?.name ?: tr("mobile.canvas.default_workspace_name")),
             )
         )
         for (ws in room.attachedWorkspaces) {

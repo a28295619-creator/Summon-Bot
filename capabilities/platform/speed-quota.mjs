@@ -40,6 +40,7 @@ export function projectTankQuota(windowSamples, tank) {
   const windows = Array.isArray(tank.usage?.windows) ? tank.usage.windows.map(w => ({
     window_key: windowKeyOf(w),
     name: w.name,
+    ...(w.name_ui ? { name_ui: w.name_ui } : {}),
     label: w.name,
     limit_id: w.limitId || null,
     duration_minutes: w.durationMinutes ?? null,

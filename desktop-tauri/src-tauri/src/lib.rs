@@ -1,5 +1,6 @@
 mod boot;
 mod files;
+mod language;
 mod menus;
 mod quit;
 mod runtime;
@@ -13,8 +14,9 @@ use std::sync::atomic::Ordering;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
 use boot::{reveal_intro_and_handoff, spawn_boot_local_instance};
-use menus::{setup_menu, setup_tray};
-use runtime::load_release_meta;
+use language::{LanguageChangedEvent, LanguageSnapshot, LanguageStore, SaveLanguageReply, SaveLanguageRequest};
+use menus::{refresh_menus, setup_menu, setup_tray};
+use runtime::{load_release_meta, profile_root};
 use session::{inject_session_cookie, verify_sender};
 use state::{AppState, UpdateState};
 use updates::{
@@ -57,6 +59,46 @@ fn set_theme(
     verify_sender(&window, &state, false, true)?;
     let _ = window.set_background_color(Some(theme_bg_color(dark)));
     Ok(true)
+}
+
+#[tauri::command]
+fn read_language(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    scope: Option<String>,
+) -> Result<LanguageSnapshot, String> {
+    verify_sender(&window, &state, false, true)?;
+    let root = state.connection.lock().unwrap().as_ref().map(|c| c.data_root.clone());
+    let account = runtime::language_account(root.as_deref());
+    let requested = scope.as_deref().filter(|s| *s == account);
+    let snapshot = state
+        .language
+        .read_language(requested, true)
+        .map_err(|e| e.message(&state.language))?;
+    refresh_menus(&state);
+    Ok(snapshot)
+}
+
+#[tauri::command]
+fn save_language(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    request: SaveLanguageRequest,
+) -> Result<SaveLanguageReply, String> {
+    verify_sender(&window, &state, false, true)?;
+    let root = state.connection.lock().unwrap().as_ref().map(|c| c.data_root.clone());
+    let scope = match &request {
+        SaveLanguageRequest::Commit(t) => Some(t.scope.clone()),
+        _ => None,
+    };
+    let reply = state.language.save_language(request, root.as_deref())
+        .map_err(|e| e.message(&state.language))?;
+    if let (Some(scope), SaveLanguageReply::Committed(snapshot)) = (scope, &reply) {
+        refresh_menus(&state);
+        let event = LanguageChangedEvent::from_snapshot(&scope, snapshot);
+        let _ = window.emit("summon:language-changed", &event);
+    }
+    Ok(reply)
 }
 
 #[tauri::command]
@@ -242,6 +284,8 @@ pub fn run() {
             desktop_info,
             desktop_ensure_session,
             set_theme,
+            read_language,
+            save_language,
             pick_directory,
             open_attachment,
             morph_window,
@@ -260,10 +304,15 @@ pub fn run() {
         ])
         .setup(move |app| {
             let handle = app.handle();
+            let language = LanguageStore::open(profile_root());
             let (release, is_packaged) = load_release_meta(handle);
-            let state = AppState::new(release, is_packaged, from_installer);
-            let _ = setup_menu(handle, &state.release);
-            let _ = setup_tray(handle);
+            let state = AppState::with_language(release, is_packaged, from_installer, language);
+            if let Ok(app_menu) = setup_menu(handle, &state.release, &state.language) {
+                *state.menu_handles.lock().unwrap() = Some(app_menu);
+            }
+            if let Ok(tray) = setup_tray(handle, &state.language) {
+                *state.tray_handles.lock().unwrap() = Some(tray);
+            }
             app.manage(state);
 
             spawn_boot_local_instance(handle.clone(), 0);

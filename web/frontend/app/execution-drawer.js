@@ -1,5 +1,7 @@
+import { approvalQuestion, packProgress, reinviteSummary } from './ui-hints.js';
 import { executionLabel } from './bot-editor.js';
 import { esc } from './dom.js';
+import { t } from './i18n.js';
 import { nameOf } from './identity.js';
 import { mergedRoomMessages, ui } from './state.js';
 import { findPromptAnswer } from './timeline.js';
@@ -10,12 +12,12 @@ import {
 
 function formatCompactNextDue(ms) {
   const diff = Math.max(0, Number(ms || 0) - Date.now());
-  if (diff < 60_000) return '即将执行';
+  if (diff < 60_000) return t('time.soon');
   const min = Math.round(diff / 60_000);
-  if (min < 60) return `${min}m 后`;
+  if (min < 60) return t('time.in_minutes', { count: min });
   const h = Math.floor(min / 60);
   const rem = min % 60;
-  return rem ? `${h}h ${rem}m 后` : `${h}h 后`;
+  return rem ? t('time.in_hours_minutes', { hours: h, minutes: rem }) : t('time.in_hours', { count: h });
 }
 
 function formatGoalProgress(task) {
@@ -27,14 +29,14 @@ function formatGoalProgress(task) {
     const doneOnly = steps.filter(s => s.status === 'done').length;
     const skippedOnly = steps.filter(s => s.status === 'skipped').length;
     if (task.status === 'completed') {
-      if (doneOnly === steps.length) return `${steps.length}/${steps.length} 阶段`;
+      if (doneOnly === steps.length) return t('web.exec_drawer.all_stages_count', { done: steps.length, total: steps.length });
       return skippedOnly > 0
-        ? `已结案 · 完成 ${doneOnly}/${steps.length}（跳过 ${skippedOnly}）`
-        : `已结案 · 完成 ${doneOnly}/${steps.length}`;
+        ? t('web.exec_drawer.closed_done_skipped', { done: doneOnly, total: steps.length, skipped: skippedOnly })
+        : t('web.exec_drawer.closed_done', { done: doneOnly, total: steps.length });
     }
     const settled = doneOnly + skippedOnly;
     const activeIdx = task.progress?.current_step_index || Math.min(steps.length, settled + 1);
-    return `阶段 ${activeIdx}/${steps.length}`;
+    return t('work.stage_progress', { current: activeIdx, total: steps.length });
   }
   return '';
 }
@@ -49,13 +51,14 @@ function renderLiveExecRow(ex, compact = true) {
   const isLive = !isWait && !isQuiet;
   // Prioritize Bot's clean work_summary over raw truncated live_progress!
   const primaryText = isWait
-    ? (ex.waiting_reason || ex.pending_requests?.[0]?.question || '等待处理')
-    : (ex.work_summary || ex.live_progress || executionLabel(ex));
+    ? (approvalQuestion(ex.pending_requests?.[0]) || ex.waiting_reason || ex.pending_requests?.[0]?.question || t('web.exec_drawer.waiting_action'))
+    : (packProgress(ex) || ex.work_summary || ex.live_progress || executionLabel(ex));
   const startedMs = parseTimestampMs(ex.created_at) || 0;
   const elapsed = isLive && startedMs ? formatElapsedClock(Date.now() - startedMs) : '';
   const openAttrs = ex.execution_ref
     ? `data-action="open-execution" data-kind="${esc(ex.execution_ref.kind)}" data-id="${esc(ex.execution_ref.id)}"`
     : '';
+  const logsLabel = esc(t('work.logs'));
   if (compact) {
     return `
         <div class="work-live-item ${ex.execution_ref ? 'is-clickable' : ''}" ${openAttrs}>
@@ -67,7 +70,7 @@ function renderLiveExecRow(ex, compact = true) {
           </div>
           <div class="work-live-right">
             ${elapsed ? `<span class="work-row-time" ${startedMs ? `data-live-timer data-started-at="${startedMs}"` : ''}>${esc(elapsed)}</span>` : ''}
-            ${ex.execution_ref ? '<span class="work-row-log-hint">日志 ›</span>' : ''}
+            ${ex.execution_ref ? `<span class="work-row-log-hint">${logsLabel}</span>` : ''}
           </div>
         </div>
       `;
@@ -82,7 +85,7 @@ function renderLiveExecRow(ex, compact = true) {
           </div>
           <div class="work-row-right">
             ${elapsed ? `<span class="work-row-time" ${startedMs ? `data-live-timer data-started-at="${startedMs}"` : ''}>${esc(elapsed)}</span>` : ''}
-            ${ex.execution_ref ? '<span class="work-row-log-hint">日志 ›</span>' : ''}
+            ${ex.execution_ref ? `<span class="work-row-log-hint">${logsLabel}</span>` : ''}
           </div>
         </div>
       </div>
@@ -122,26 +125,34 @@ function renderWorkMenu(goalModels, looseExecs, wakeups, lockedTask) {
   const hasMultipleThings = multiGoal || (goalModels.length + looseExecs.length) > 1 || wakeups.length > 0;
   const singleGoal = goalModels.length === 1 ? goalModels[0].task : null;
   const singleGoalIdle = Boolean(singleGoal && singleGoal.status === 'waiting' && !singleGoal.gate?.locked && !goalModels[0].matched.length);
+  const stopTriggerLabel = lockedTask
+    ? t('protect.room.stop.trigger_end')
+    : (hasMultipleThings || singleGoalIdle)
+      ? t('protect.room.stop.trigger_all')
+      : t('protect.room.stop.trigger');
 
   return `
     <div class="work-menu-wrap">
-      <button type="button" class="work-menu-trigger" data-action="toggle-work-menu" aria-label="更多操作" aria-expanded="${Boolean(ui.workMenuOpen)}">⋯</button>
+      <button type="button" class="work-menu-trigger" data-action="toggle-work-menu" aria-label="${esc(t('common.more_actions'))}" aria-expanded="${Boolean(ui.workMenuOpen)}">⋯</button>
       ${ui.workMenuOpen ? `<div class="work-menu-pop" role="menu">
-        ${singleGoal && (singleGoalIdle || hasMultipleThings) ? `<button type="button" class="work-menu-item is-danger" data-action="cancel-room-task" data-task-id="${esc(singleGoal.id)}">${singleGoalIdle ? (hasMultipleThings ? '关闭此项' : '关闭任务') : '取消当前项'}</button>` : ''}
-        <button type="button" class="work-menu-item is-danger" data-action="stop-room">${lockedTask ? '结束任务' : singleGoalIdle ? (hasMultipleThings ? '停止全部' : '停止本群') : hasMultipleThings ? '停止全部' : '停止任务'}</button>
+        ${singleGoal && (singleGoalIdle || hasMultipleThings) ? `<button type="button" class="work-menu-item is-danger" data-action="cancel-room-task" data-task-id="${esc(singleGoal.id)}">${esc(singleGoalIdle ? (hasMultipleThings ? t('web.exec_drawer.close_this_item') : t('web.exec_drawer.close_task')) : t('web.exec_drawer.cancel_current_item'))}</button>` : ''}
+        <button type="button" class="work-menu-item is-danger" data-action="stop-room">${esc(stopTriggerLabel)}</button>
       </div>` : ''}
     </div>
   `;
 }
 
 function renderPromptBanner(openPrompts) {
-  return openPrompts.length ? `
-    <button type="button" class="work-prompt-banner" data-action="jump-open-prompt" data-msg-id="${esc(openPrompts[0].message_id)}">
+  const first = openPrompts[0];
+  if (!first) return '';
+  const title = reinviteSummary(first)?.question || first.title || first.preview || t('web.exec_drawer.click_to_view');
+  return `
+    <button type="button" class="work-prompt-banner" data-action="jump-open-prompt" data-msg-id="${esc(first.message_id)}">
       <span class="work-dot is-warn"></span>
-      <span class="work-prompt-text">待你确认 · ${esc(openPrompts[0].title || openPrompts[0].preview || '点击查看')}</span>
-      <span class="work-prompt-go">查看 ›</span>
+      <span class="work-prompt-text">${esc(t('web.exec_drawer.pending_confirm_banner', { title }))}</span>
+      <span class="work-prompt-go">${esc(t('web.exec_drawer.view_arrow'))}</span>
     </button>
-  ` : '';
+  `;
 }
 
 function renderStageStatus({ task, displayExecs, livenessState, isGoalLive }, flat) {
@@ -149,15 +160,15 @@ function renderStageStatus({ task, displayExecs, livenessState, isGoalLive }, fl
     return `<div class="work-stage-live-list${flat ? ' is-flat' : ''}">${displayExecs.map(ex => renderLiveExecRow(ex, true)).join('')}</div>`;
   }
   if (task.gate?.locked) {
-    const fallback = flat ? '等你确认' : '已完成当前阶段，等你确认';
+    const fallback = flat ? t('room.pending_confirm') : t('web.exec_drawer.stage_done_awaiting_confirm');
     return `<div class="work-stage-note is-warn">● ${esc(task.gate.reason || fallback)}</div>`;
   }
   if (task.stalled || livenessState === 'stalled' || livenessState === 'quiet') {
     const min = Math.max(1, Math.floor((task.liveness?.silent_ms || 120_000) / 60_000));
-    return `<div class="work-stage-note is-warn">无运行进程 · ${min} 分钟没动静</div>`;
+    return `<div class="work-stage-note is-warn">${esc(t('work.no_process_quiet', { minutes: min }))}</div>`;
   }
   if (task.status === 'waiting') {
-    return `<div class="work-stage-note is-warn">${esc(task.waiting_reason || '等待中')}</div>`;
+    return `<div class="work-stage-note is-warn">${esc(task.waiting_reason || t('work.waiting'))}</div>`;
   }
   if (task.live_summary) {
     return `<div class="work-stage-note ${isGoalLive ? 'shimmer-status' : ''}">${esc(task.live_summary)}</div>`;
@@ -215,7 +226,7 @@ function renderRoadmap(model, steps) {
       : `<div class="work-stage-done-group">
                <button type="button" class="work-stage-done-toggle" data-action="toggle-done-stages" data-task-id="${esc(task.id)}" aria-expanded="${doneExpanded}">
                  <span class="work-stage-check">✓</span>
-                 <span>已完成 ${doneStages.length} 个阶段</span>
+                 <span>${esc(t('work.done_stages', { count: doneStages.length }))}</span>
                  <span class="work-stage-caret">${doneExpanded ? '▾' : '▸'}</span>
                </button>
                ${doneExpanded ? `<div class="work-stage-done-list">
@@ -226,7 +237,7 @@ function renderRoadmap(model, steps) {
 
   const skippedHtml = skippedStages.length
     ? `<div class="work-stage-pending-list">
-        ${skippedStages.map(s => `<div class="work-stage-pending"><div class="work-stage-pending-left"><span class="work-stage-circle">⊘</span><span class="work-stage-pending-title">${esc(s.title)}（已跳过）</span></div></div>`).join('')}
+        ${skippedStages.map(s => `<div class="work-stage-pending"><div class="work-stage-pending-left"><span class="work-stage-circle">⊘</span><span class="work-stage-pending-title">${esc(t('web.exec_drawer.stage_skipped_title', { title: s.title }))}</span></div></div>`).join('')}
       </div>`
     : '';
 
@@ -244,8 +255,8 @@ function renderDrawerGoal({ task, displayExecs }, gIdx, multiGoal, menuHtml) {
   const hasIncompleteSteps = steps.some(s => s.status !== 'done');
   const bodyHtml = task.status === 'completed'
     ? (steps.length >= 1 && hasIncompleteSteps
-      ? `<div class="work-stage-note is-ok">✓ 已结案（保留未完成/跳过阶段真实状态）</div>${renderRoadmap(model, steps)}`
-      : '<div class="work-stage-note is-ok">✓ 已完成交付</div>')
+      ? `<div class="work-stage-note is-ok">✓ ${esc(t('web.exec_drawer.closed_preserving_steps'))}</div>${renderRoadmap(model, steps)}`
+      : `<div class="work-stage-note is-ok">✓ ${esc(t('work.completed'))}</div>`)
     : steps.length > 1 ? renderRoadmap(model, steps) : renderStageStatus(model, true);
 
   return `
@@ -257,7 +268,7 @@ function renderDrawerGoal({ task, displayExecs }, gIdx, multiGoal, menuHtml) {
             ${progText ? `<span class="work-goal-prog">${esc(progText)}</span>` : ''}
           </div>
           <div class="work-goal-right">
-            ${multiGoal ? `<button type="button" class="work-row-cancel" data-action="cancel-room-task" data-task-id="${esc(task.id)}">${isIdleWaiting ? '关闭' : '取消'}</button>` : ''}
+            ${multiGoal ? `<button type="button" class="work-row-cancel" data-action="cancel-room-task" data-task-id="${esc(task.id)}">${esc(isIdleWaiting ? t('common.close') : t('common.cancel'))}</button>` : ''}
             ${gIdx === 0 ? menuHtml : ''}
           </div>
         </div>
@@ -283,7 +294,7 @@ function renderLooseExecutions(looseExecs, fallbackLive, hasGoals, menuHtml) {
           <div class="work-row-top">
             <div class="work-row-left">
               <span class="work-dot is-ok is-live"></span>
-              <span class="work-row-title">${esc(it.text || '处理中')}</span>
+              <span class="work-row-title">${esc(it.text || t('activity.processing'))}</span>
               <span class="work-row-owner">${esc(it.name || '')}</span>
             </div>
             <div class="work-row-right">${idx === 0 ? menuHtml : ''}</div>
@@ -297,12 +308,15 @@ function renderLooseExecutions(looseExecs, fallbackLive, hasGoals, menuHtml) {
 function renderActiveWakeups(wakeups) {
   return wakeups.length ? `
     <div class="work-wakeups-list">
-      ${wakeups.map(w => `
+      ${wakeups.map(w => {
+        const label = w.note || (w.bot_name ? t('web.exec_drawer.bot_scheduled_reminder', { bot: w.bot_name }) : t('web.exec_drawer.scheduled_reminder'));
+        return `
         <div class="work-wakeup-row">
-          <span class="work-wakeup-text">⏰ ${esc(w.note || `${w.bot_name || ''} 定时提醒`)} · <span class="work-wakeup-due">${esc(formatCompactNextDue(w.next_due))}</span></span>
-          <button type="button" class="work-wakeup-close" data-action="pause-room-wakeup" data-wakeup-id="${esc(w.id)}" data-bot-id="${esc(w.bot_id)}" data-revision="${esc(w.revision || 1)}">关闭</button>
+          <span class="work-wakeup-text">⏰ ${esc(label)} · <span class="work-wakeup-due">${esc(formatCompactNextDue(w.next_due))}</span></span>
+          <button type="button" class="work-wakeup-close" data-action="pause-room-wakeup" data-wakeup-id="${esc(w.id)}" data-bot-id="${esc(w.bot_id)}" data-revision="${esc(w.revision || 1)}">${esc(t('common.close'))}</button>
         </div>
-      `).join('')}
+      `;
+      }).join('')}
     </div>
   ` : '';
 }
@@ -310,11 +324,11 @@ function renderActiveWakeups(wakeups) {
 function renderGateAction(lockedTask, stalledTask) {
   return lockedTask ? `
     <div class="work-gate-action">
-      <button type="button" class="work-gate-approve-btn" data-action="approve-room-gate" data-task-id="${esc(lockedTask.id)}" ${lockedTask.gate?.gate_id ? `data-gate-id="${esc(lockedTask.gate.gate_id)}"` : ''} data-goal-revision="${esc(lockedTask.goal_revision || 1)}" data-task-revision="${esc(lockedTask.revision ?? 0)}">继续下一阶段</button>
+      <button type="button" class="work-gate-approve-btn" data-action="approve-room-gate" data-task-id="${esc(lockedTask.id)}" ${lockedTask.gate?.gate_id ? `data-gate-id="${esc(lockedTask.gate.gate_id)}"` : ''} data-goal-revision="${esc(lockedTask.goal_revision || 1)}" data-task-revision="${esc(lockedTask.revision ?? 0)}">${esc(t('work.continue_next_stage'))}</button>
     </div>
   ` : stalledTask ? `
     <div class="work-gate-action">
-      <button type="button" class="work-gate-approve-btn" data-action="resume-room-task" data-task-id="${esc(stalledTask.id)}">继续推进</button>
+      <button type="button" class="work-gate-approve-btn" data-action="resume-room-task" data-task-id="${esc(stalledTask.id)}">${esc(t('work.resume_task'))}</button>
     </div>
   ` : '';
 }
@@ -346,7 +360,7 @@ export function renderRoomExecutionDrawer(room, liveItems) {
   const wakeupsHtml = renderActiveWakeups(wakeups);
   const gateActionHtml = renderGateAction(lockedTask, stalledTask);
 
-  return `<section class="bot-execution-drawer work-panel-drawer" role="region" aria-label="任务进度">
+  return `<section class="bot-execution-drawer work-panel-drawer" role="region" aria-label="${esc(t('web.exec_drawer.region_a11y'))}">
     ${promptBannerHtml}
     <div class="work-goals-scroll">${goalsHtml}${looseHtml}</div>
     ${wakeupsHtml}
@@ -376,18 +390,18 @@ function goalStepSnapshot(task) {
 
 function goalIntentBadge(task) {
   if (task?.intent === 'execute') {
-    return { text: '施工执行', cls: 'is-execute', title: '你已授权施工执行模式' };
+    return { text: t('web.exec_drawer.intent_execute'), cls: 'is-execute', title: t('web.exec_drawer.intent_execute_title') };
   }
-  return { text: '调研探讨', cls: 'is-inquiry', title: '只读调研与方案探讨模式（不动线上服务）' };
+  return { text: t('web.exec_drawer.intent_inquiry'), cls: 'is-inquiry', title: t('web.exec_drawer.intent_inquiry_title') };
 }
 
 function renderGoalStepMarker(step, index) {
-  if (step.status === 'done') return '<span class="goal-step-marker is-done" aria-label="已完成">✓</span>';
-  if (step.status === 'in_progress') return '<span class="goal-step-marker is-progress" aria-label="进行中"><span class="goal-step-pulse"></span></span>';
-  if (step.status === 'waiting' || step.status === 'awaiting_user') return '<span class="goal-step-marker is-waiting" aria-label="等待中">◷</span>';
-  if (step.status === 'blocked') return '<span class="goal-step-marker is-blocked" aria-label="受阻">!</span>';
-  if (step.status === 'skipped') return '<span class="goal-step-marker is-skipped" aria-label="已跳过">—</span>';
-  return `<span class="goal-step-marker is-pending" aria-label="待执行">${index + 1}</span>`;
+  if (step.status === 'done') return `<span class="goal-step-marker is-done" aria-label="${esc(t('web.exec_drawer.step_done'))}">✓</span>`;
+  if (step.status === 'in_progress') return `<span class="goal-step-marker is-progress" aria-label="${esc(t('web.exec_drawer.step_in_progress'))}"><span class="goal-step-pulse"></span></span>`;
+  if (step.status === 'waiting' || step.status === 'awaiting_user') return `<span class="goal-step-marker is-waiting" aria-label="${esc(t('work.waiting'))}">◷</span>`;
+  if (step.status === 'blocked') return `<span class="goal-step-marker is-blocked" aria-label="${esc(t('web.exec_drawer.step_blocked'))}">!</span>`;
+  if (step.status === 'skipped') return `<span class="goal-step-marker is-skipped" aria-label="${esc(t('prompt.skipped'))}">—</span>`;
+  return `<span class="goal-step-marker is-pending" aria-label="${esc(t('web.exec_drawer.step_pending'))}">${index + 1}</span>`;
 }
 
 function findUnansweredRoomPrompt(room) {
@@ -410,7 +424,7 @@ function goalAwaitingContext(room, task, snap) {
   return {
     hasExplicitQuestion: Boolean(detail),
     detail,
-    badgeText: task?.status_label || (promptText ? '待你确认' : '等待中'),
+    badgeText: task?.status_label || (promptText ? t('room.pending_confirm') : t('work.waiting')),
     promptMsg,
   };
 }

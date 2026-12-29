@@ -79,23 +79,23 @@ internal fun ChatRoomContext.hasAnyCanvasBanner(canvas: RoomCanvasController): B
 @Composable
 internal fun ChatRoomContext.CanvasSettings(canvas: RoomCanvasController, onDesign: () -> Unit) {
     Column {
-        Text("画布", style = MaterialTheme.typography.titleSmall)
+        Text(tr("room.canvas"), style = MaterialTheme.typography.titleSmall)
         if (canvas.catalogError != null || !canvas.catalogChecked) {
             TextButton(enabled = store.protocolReady && !canvas.catalogLoading, onClick = { canvas.probe(store, force = true) }) {
-                Text(if (canvas.catalogLoading) "正在检查画布…" else "重新检查画布")
+                Text(if (canvas.catalogLoading) tr("mobile.canvas.checking") else tr("mobile.canvas.recheck"))
             }
         }
         TextButton(
             enabled = canvas.canDesign(store),
             onClick = { ui.showDetails = false; onDesign() },
         ) {
-            Text(if (canvas.hasCanvasFiles) "改页面" else "让 AI 定制画布")
+            Text(if (canvas.hasCanvasFiles) tr("mobile.canvas.edit_page") else tr("mobile.canvas.customize_ai"))
         }
         if (canvas.confirmedEmpty) {
             TextButton(
                 enabled = canvas.canDesign(store) && !canvas.catalogLoading && room?.roomWorkspace?.write != false,
                 onClick = { ui.showDetails = false; canvas.applyWorkbenchTemplate(store) },
-            ) { Text("套用工作台模板") }
+            ) { Text(tr("mobile.canvas.apply_workbench")) }
         }
     }
 }
@@ -148,7 +148,7 @@ internal fun ChatRoomContext.CanvasModeScreen(
                     CanvasSplitDivider(canvas, totalWidth)
                 } else if (canSplit) {
                     IconButton(onClick = { canvas.setSplitCollapsed(false, store) }, modifier = Modifier.width(32.dp)) {
-                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "展开群聊栏")
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, tr("mobile.canvas.expand_chat_pane_a11y"))
                     }
                 }
             }
@@ -163,13 +163,13 @@ internal fun ChatRoomContext.CanvasSplitChatHeader(canvas: RoomCanvasController)
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text("群聊", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold), color = palette.textSecondary)
+        Text(tr("room.groups"), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold), color = palette.textSecondary)
         Row(
             modifier = Modifier.clip(CircleShape).clickable { canvas.setSplitCollapsed(true, store) }
                 .padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("收起", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+            Text(tr("common.collapse"), style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = palette.textSecondary, modifier = Modifier.size(14.dp))
         }
     }
@@ -256,18 +256,18 @@ internal fun ChatRoomContext.CanvasOptionsDropdown(
     val isHome = canvas.homeIsCanvas && canvas.homeFile == canvas.activeFile
     DropdownMenu(expanded, onDismiss) {
         DropdownMenuItem(
-            text = { Text("重新加载") },
+            text = { Text(tr("update.reload_web")) },
             enabled = !canvas.reloadPending && !canvas.mountLoading,
             leadingIcon = { Icon(Icons.Filled.Refresh, null, modifier = Modifier.size(18.dp)) },
             onClick = { onDismiss(); if (canvas.isCanvasActive && canvas.current(store)) canvas.reloadCanvas(store) },
         )
         DropdownMenuItem(
-            text = { Text("群聊设置") },
+            text = { Text(tr("mobile.canvas.group_settings")) },
             leadingIcon = { Icon(Icons.Filled.Settings, null, modifier = Modifier.size(18.dp)) },
             onClick = { onDismiss(); if (canvas.isCanvasActive && canvas.current(store)) ui.showDetails = true },
         )
         DropdownMenuItem(
-            text = { Text(if (isHome) "取消设为首页" else "设置成首页") },
+            text = { Text(if (isHome) tr("mobile.canvas.unset_home") else tr("mobile.canvas.set_home")) },
             leadingIcon = { Icon(Icons.Filled.PushPin, null, modifier = Modifier.size(18.dp)) },
             onClick = { onDismiss(); canvas.toggleHomePreference(store) },
         )
@@ -300,20 +300,20 @@ internal fun ChatRoomContext.CanvasNoticeBanners(
                         Icon(Icons.Filled.Warning, null, tint = palette.warn, modifier = Modifier.size(16.dp).padding(top = 2.dp))
                         Text(notice, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
                         IconButton(onClick = { canvas.dismissCrashNotice() }, modifier = Modifier.size(22.dp)) {
-                            Icon(Icons.Filled.Close, "关闭提示", tint = palette.textSecondary, modifier = Modifier.size(14.dp))
+                            Icon(Icons.Filled.Close, tr("mobile.canvas.dismiss_notice_a11y"), tint = palette.textSecondary, modifier = Modifier.size(14.dp))
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { canvas.openCanvas(store, file = canvas.activeFile, fresh = true, isDark = palette.isDark, navigate = true) }) {
-                            Text("重试", style = MaterialTheme.typography.labelMedium)
+                            Text(tr("common.retry"), style = MaterialTheme.typography.labelMedium)
                         }
                         if (fileHist.isNotEmpty()) {
                             OutlinedButton(onClick = { canvas.rollbackLatest(store) }) {
-                                Text("回滚上一版", style = MaterialTheme.typography.labelMedium)
+                                Text(tr("mobile.canvas.rollback_prev"), style = MaterialTheme.typography.labelMedium)
                             }
                         }
                         OutlinedButton(onClick = onStartDesign) {
-                            Text("改页面", style = MaterialTheme.typography.labelMedium)
+                            Text(tr("mobile.canvas.edit_page"), style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
@@ -333,16 +333,16 @@ internal fun ChatRoomContext.CanvasNoticeBanners(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Icon(Icons.Filled.AutoAwesome, null, tint = palette.ok, modifier = Modifier.size(16.dp))
-                    Text("画布已有新版本", style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium), modifier = Modifier.weight(1f))
+                    Text(tr("mobile.canvas.new_version_ready"), style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium), modifier = Modifier.weight(1f))
                     Button(
                         onClick = { canvas.reloadCanvas(store) },
                         enabled = !canvas.reloadPending && !canvas.mountLoading,
                         colors = ButtonDefaults.buttonColors(containerColor = palette.ok),
                     ) {
-                        Text("重新加载", style = MaterialTheme.typography.labelMedium)
+                        Text(tr("update.reload_web"), style = MaterialTheme.typography.labelMedium)
                     }
                     IconButton(onClick = { canvas.dismissUpdateBanner() }, modifier = Modifier.size(24.dp)) {
-                        Icon(Icons.Filled.Close, "忽略更新", tint = palette.textSecondary, modifier = Modifier.size(14.dp))
+                        Icon(Icons.Filled.Close, tr("mobile.canvas.ignore_update_a11y"), tint = palette.textSecondary, modifier = Modifier.size(14.dp))
                     }
                 }
             }
@@ -361,7 +361,7 @@ internal fun ChatRoomContext.CanvasNoticeBanners(
                 ) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            "画布请求定向发给 @${pending.targetName}",
+                            tr("mobile.protect.canvas_send.heading", "name" to pending.targetName),
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                         )
                         if (isLong && expanded) {
@@ -388,7 +388,7 @@ internal fun ChatRoomContext.CanvasNoticeBanners(
                         }
                         if (isLong) {
                             Text(
-                                if (expanded) "收起全文" else "展开全文",
+                                if (expanded) tr("mobile.canvas.collapse_full_text") else tr("mobile.canvas.expand_full_text"),
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
                                 color = palette.ok,
                                 modifier = Modifier.clickable { expanded = !expanded },
@@ -399,13 +399,13 @@ internal fun ChatRoomContext.CanvasNoticeBanners(
                                 onClick = { canvas.confirmPendingSend(store, pending) },
                                 colors = ButtonDefaults.buttonColors(containerColor = palette.ok),
                             ) {
-                                Text("确认发送", style = MaterialTheme.typography.labelMedium)
+                                Text(tr("mobile.protect.canvas_send.confirm"), style = MaterialTheme.typography.labelMedium)
                             }
                             OutlinedButton(onClick = { canvas.prefillPendingSend(store, pending, onRevealChat) }) {
-                                Text("填到输入框", style = MaterialTheme.typography.labelMedium)
+                                Text(tr("mobile.protect.canvas_send.prefill"), style = MaterialTheme.typography.labelMedium)
                             }
-                            OutlinedButton(onClick = { if (canvas.pendingSend === pending) canvas.clearPendingSend("用户已取消发送") }) {
-                                Text("取消", style = MaterialTheme.typography.labelMedium)
+                            OutlinedButton(onClick = { if (canvas.pendingSend === pending) canvas.clearPendingSend(tr("mobile.canvas.rpc_cancelled_user")) }) {
+                                Text(tr("mobile.protect.canvas_send.cancel"), style = MaterialTheme.typography.labelMedium)
                             }
                         }
                     }
@@ -436,7 +436,7 @@ internal fun ChatRoomContext.CanvasComposerBanner() {
     val design = store.canvasDesignModes[roomID]
     val prefill = if (design == null) store.canvasPrefills[roomID] else null
     if (design != null) {
-        val recipient = design.leadId?.let { "@${store.name(it)}" } ?: "主对话"
+        val recipient = design.leadId?.let { "@${store.name(it)}" } ?: tr("mobile.canvas.lead_fallback")
         Surface(
             shape = RoundedCornerShape(11.dp),
             color = palette.surface.copy(alpha = 0.65f),
@@ -450,14 +450,14 @@ internal fun ChatRoomContext.CanvasComposerBanner() {
             ) {
                 Surface(shape = CircleShape, color = palette.ok.copy(alpha = 0.14f)) {
                     Text(
-                        "改页面",
+                        tr("mobile.canvas.edit_page"),
                         color = palette.ok,
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
                     )
                 }
                 Text(
-                    "调整 canvas/${design.file} · 定向交给 $recipient",
+                    tr("mobile.canvas.design_target", "file" to design.file, "recipient" to recipient),
                     color = palette.textSecondary,
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.weight(1f),
@@ -465,7 +465,7 @@ internal fun ChatRoomContext.CanvasComposerBanner() {
                     overflow = TextOverflow.Ellipsis,
                 )
                 IconButton(onClick = { store.restoreCanvasDesignDraft(roomID) }, modifier = Modifier.size(24.dp)) {
-                    Icon(Icons.Filled.Close, "退出改页面模式", tint = palette.textSecondary, modifier = Modifier.size(14.dp))
+                    Icon(Icons.Filled.Close, tr("mobile.canvas.exit_design_a11y"), tint = palette.textSecondary, modifier = Modifier.size(14.dp))
                 }
             }
         }
@@ -483,14 +483,14 @@ internal fun ChatRoomContext.CanvasComposerBanner() {
             ) {
                 Surface(shape = CircleShape, color = palette.ok.copy(alpha = 0.14f)) {
                     Text(
-                        "画布指令",
+                        tr("mobile.canvas.prefill_badge"),
                         color = palette.ok,
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
                     )
                 }
                 Text(
-                    "定向发给 @${prefill.targetName}（不串用原草稿）",
+                    tr("mobile.canvas.prefill_target", "name" to prefill.targetName),
                     color = palette.textSecondary,
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.weight(1f),
@@ -498,7 +498,7 @@ internal fun ChatRoomContext.CanvasComposerBanner() {
                     overflow = TextOverflow.Ellipsis,
                 )
                 IconButton(onClick = { store.restoreCanvasPrefillDraft(roomID) }, modifier = Modifier.size(24.dp)) {
-                    Icon(Icons.Filled.Close, "取消画布预填并恢复原草稿", tint = palette.textSecondary, modifier = Modifier.size(14.dp))
+                    Icon(Icons.Filled.Close, tr("mobile.canvas.cancel_prefill_a11y"), tint = palette.textSecondary, modifier = Modifier.size(14.dp))
                 }
             }
         }

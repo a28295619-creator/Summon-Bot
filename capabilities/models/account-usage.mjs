@@ -180,11 +180,22 @@ async function codexUsage(connection, key, signal, { getCodexDaemon = null } = {
   const claims = decodeModelToken(key), accountId = claims['https://api.openai.com/auth']?.chatgpt_account_id;
   const identity = claims.email || claims['https://api.openai.com/profile']?.email || connection.identity || null;
   const usage = await fetchJson('https://chatgpt.com/backend-api/wham/usage', { Authorization: `Bearer ${key}`, ...(accountId ? { 'ChatGPT-Account-Id': accountId } : {}) }, signal);
-  const buckets = [{ name: 'Codex', limitId: 'codex', value: usage.rate_limit }, ...(usage.additional_rate_limits || []).map(value => ({ name: value.limit_name || value.metered_feature || '模型', limitId: value.limit_name || value.metered_feature || 'extra', value: value.rate_limit }))];
+  const buckets = [
+    { name: 'Codex', limitId: 'codex', value: usage.rate_limit },
+    ...(usage.additional_rate_limits || []).map(value => {
+      const name = value.limit_name || value.metered_feature;
+      return { name, limitId: name || 'extra', value: value.rate_limit };
+    }),
+  ];
   const windows = buckets.flatMap(bucket => ['primary_window', 'secondary_window'].flatMap(field => {
     const value = bucket.value?.[field], used = number(value?.used_percent);
     if (!value || used === null) return [];
-    return [{ name: `${bucket.name} · ${windowLabel(number(value.limit_window_seconds) / 60)}`, limitId: bucket.limitId, durationMinutes: number(value.limit_window_seconds) === null ? null : number(value.limit_window_seconds) / 60,
+    const sourceName = typeof bucket.name === 'string' && bucket.name.trim() ? bucket.name : null;
+    const seconds = number(value.limit_window_seconds);
+    const durationMinutes = seconds === null ? null : seconds / 60;
+    return [{ name: `${bucket.name || '模型'} · ${windowLabel(durationMinutes)}`,
+      name_ui: { kind: 'model_period', ...(sourceName ? { sourceName } : {}) },
+      limitId: bucket.limitId, durationMinutes,
       remainingPercent: clamp(100 - used), resetsAt: date(value.reset_at) }];
   }));
   let resetCredits = normalizeResetCredits(usage.rate_limit_reset_credits || usage.rateLimitResetCredits, new Date().toISOString());
@@ -211,7 +222,8 @@ async function grokUsage(connection, key, signal) {
     try { identity = localGrokLogin(JSON.parse(readFileSync(connection.authFile, 'utf8'))).identity || null; } catch {}
   }
   return { source: 'Grok 订阅', plan: settings?.subscription_tier_display || null,
-    windows: used === null ? [] : [{ name: weekly ? '每周共享额度' : '共享额度', durationMinutes: weekly ? 10080 : null, remainingPercent: clamp(100 - used), resetsAt }],
+    windows: used === null ? [] : [{ name: weekly ? '每周共享额度' : '共享额度', name_ui: { kind: 'shared' },
+      durationMinutes: weekly ? 10080 : null, remainingPercent: clamp(100 - used), resetsAt }],
     balance: prepaid === null ? null : amount(prepaid / 100, 'USD'), ...(identity ? { identity } : {}), note: used === null ? '供应商未返回已用比例' : null };
 }
 
@@ -230,7 +242,7 @@ async function openCodeGoUsage(headers, signal) {
     const resetsAt = raw.resetsAt
       ? date(raw.resetsAt)
       : (number(raw.resetInSec) !== null ? new Date(Date.now() + number(raw.resetInSec) * 1000).toISOString() : null);
-    return { name, limitId, durationMinutes, remainingPercent: clamp(100 - used), resetsAt };
+    return { name, name_ui: { kind: 'period' }, limitId, durationMinutes, remainingPercent: clamp(100 - used), resetsAt };
   };
   const windows = [
     parseWindow(root?.rolling ?? root?.rolling5h, '每 5 小时', 'primary', 300),

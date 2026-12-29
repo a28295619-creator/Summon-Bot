@@ -32,25 +32,26 @@ fun SummonConnectionGuide(store: SummonStore, scope: CoroutineScope) {
             .verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        LanguageButton()
         Text("Summon Bot", style = MaterialTheme.typography.labelLarge)
-        Text("连接你的电脑中枢", style = MaterialTheme.typography.headlineMedium)
-        Text("登录账号后，手机会自动聚合你名下所有在线电脑的群聊。", color = palette.textSecondary)
+        Text(tr("mobile.guide.title"), style = MaterialTheme.typography.headlineMedium)
+        Text(tr("mobile.guide.subtitle"), color = palette.textSecondary)
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (!isRegister) {
-                Button(onClick = { isRegister = false }, modifier = Modifier.weight(1f)) { Text("账号登录") }
-                OutlinedButton(onClick = { isRegister = true }, modifier = Modifier.weight(1f)) { Text("邀请码注册") }
+                Button(onClick = { isRegister = false }, modifier = Modifier.weight(1f)) { Text(tr("mobile.guide.tab_login")) }
+                OutlinedButton(onClick = { isRegister = true }, modifier = Modifier.weight(1f)) { Text(tr("mobile.guide.tab_register")) }
             } else {
-                OutlinedButton(onClick = { isRegister = false }, modifier = Modifier.weight(1f)) { Text("账号登录") }
-                Button(onClick = { isRegister = true }, modifier = Modifier.weight(1f)) { Text("邀请码注册") }
+                OutlinedButton(onClick = { isRegister = false }, modifier = Modifier.weight(1f)) { Text(tr("mobile.guide.tab_login")) }
+                Button(onClick = { isRegister = true }, modifier = Modifier.weight(1f)) { Text(tr("mobile.guide.tab_register")) }
             }
         }
 
         if (isRegister) {
             OutlinedTextField(
                 inviteCode, { inviteCode = it },
-                label = { Text("邀请码") },
-                placeholder = { Text("例如 SUMMON-XXXX-XXXX-XXXX") },
+                label = { Text(tr("mobile.guide.invite_code")) },
+                placeholder = { Text(tr("mobile.guide.invite_placeholder")) },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 enabled = !saving,
@@ -58,7 +59,7 @@ fun SummonConnectionGuide(store: SummonStore, scope: CoroutineScope) {
         }
         OutlinedTextField(
             username, { username = it },
-            label = { Text("用户名") },
+            label = { Text(tr("mobile.guide.username")) },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             enabled = !saving,
@@ -66,7 +67,7 @@ fun SummonConnectionGuide(store: SummonStore, scope: CoroutineScope) {
         if (isRegister) {
             OutlinedTextField(
                 displayName, { displayName = it },
-                label = { Text("显示名称（可选）") },
+                label = { Text(tr("mobile.guide.display_name_optional")) },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 enabled = !saving,
@@ -74,7 +75,7 @@ fun SummonConnectionGuide(store: SummonStore, scope: CoroutineScope) {
         }
         OutlinedTextField(
             password, { password = it },
-            label = { Text(if (isRegister) "密码（至少 8 位）" else "密码") },
+            label = { Text(if (isRegister) tr("mobile.guide.password_min") else tr("mobile.guide.password")) },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -83,12 +84,12 @@ fun SummonConnectionGuide(store: SummonStore, scope: CoroutineScope) {
         )
 
         TextButton(onClick = { showAdvanced = !showAdvanced }, enabled = !saving) {
-            Text(if (showAdvanced) "收起自定义中枢地址" else "自定义自部署中枢地址")
+            Text(if (showAdvanced) tr("mobile.guide.custom_hub_hide") else tr("mobile.guide.custom_hub_show"))
         }
         if (showAdvanced) {
             OutlinedTextField(
                 hubURL, { hubURL = it },
-                label = { Text("中枢地址") },
+                label = { Text(tr("mobile.guide.hub_url")) },
                 placeholder = { Text("https://hub.example.com") },
                 modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
@@ -115,14 +116,14 @@ fun SummonConnectionGuide(store: SummonStore, scope: CoroutineScope) {
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (failure: Exception) {
-                        error = failure.localizedMessage ?: "连接失败"
+                        error = failure.localizedMessage ?: tr("mobile.guide.connect_failed")
                     } finally {
                         saving = false
                     }
                 }
             },
         ) {
-            Text(if (saving) "正在连接中枢…" else if (isRegister) "注册并连接" else "登录")
+            Text(if (saving) tr("mobile.guide.connecting") else if (isRegister) tr("mobile.guide.register_connect") else tr("account.sign_in"))
         }
         error?.let { Text(it, color = palette.warn) }
     }

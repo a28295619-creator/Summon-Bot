@@ -1,4 +1,5 @@
 import { icon } from './dom.js';
+import { t } from './i18n.js';
 import { DRAFT_ROOM_ID, attachmentDrafts, botById, composerKey, sendBusy, ui } from './state.js';
 
 const supportsFieldSizing = typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('field-sizing', 'content');
@@ -20,7 +21,9 @@ export function updateComposerButton(input) {
   const textValue = getComposerText(input);
   const hasContent = Boolean(textValue.trim() || (!isDraft && (attachmentDrafts(targetRoomId).length || ui.draftReferences[composerKey(targetRoomId)]?.length)));
   const speedLabel = button.dataset.speedLabel || '';
-  const label = isDraft ? '创建并发送' : (speedLabel ? `发送消息（${speedLabel} 加速）` : '发送消息');
+  const label = isDraft
+    ? t('web.input.create_and_send')
+    : (speedLabel ? t('web.input.send_with_speed', { speed: speedLabel }) : t('composer.send'));
   const iconSlot = button.querySelector('.composer-send-icon');
   if (iconSlot) {
     if (!iconSlot.firstElementChild) iconSlot.innerHTML = icon(button.dataset.sendIcon || 'send', 22);

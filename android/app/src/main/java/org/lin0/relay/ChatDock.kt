@@ -139,20 +139,20 @@ internal fun ChatRoomContext.ChatDock(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Filled.Archive, null, tint = palette.textSecondary, modifier = Modifier.size(18.dp))
-                        Text("该群聊已归档", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+                        Text(tr("mobile.chat.room_archived_banner"), style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
                     }
                     TextButton(onClick = {
                         scope.launch {
                             runCatching { store.restoreRoom(room) }
                                 .onFailure { ui.localError = it.localizedMessage }
                         }
-                    }) { Text("移出归档") }
+                    }) { Text(tr("mobile.chat.unarchive_short")) }
                 }
             }
             room != null && !room.members.contains("user") -> Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.Visibility, null, tint = palette.textSecondary)
                 Spacer(Modifier.width(8.dp))
-                Text("正在查看 Bot 之间的对话", color = palette.textSecondary)
+                Text(tr("mobile.chat.viewing_bot_dialogue"), color = palette.textSecondary)
             }
             else -> Composer(draft, prompts, editor, pickers, visibleMessages, listState)
         }
@@ -170,12 +170,12 @@ private fun ChatRoomContext.PromptDock(prompts: ChatPrompts) {
             val dockKey = topStructured.id
             val collapsed = dockKey in ui.collapsedPromptDockKeys
             val badgeText = when (kind) {
-                "secret" -> "隐私输入"
-                "permission" -> "权限确认"
-                "confirm" -> "待你确认"
-                else -> "待你选择"
+                "secret" -> tr("protect.auth.secret.badge")
+                "permission" -> tr("protect.auth.grant.badge_permission")
+                "confirm" -> tr("protect.auth.grant.badge_pending")
+                else -> tr("prompt.pending_choice")
             }
-            val titleText = topStructured.prompt["title"].string
+            val titleText = topStructured.prompt.reinviteLabels()?.title ?: topStructured.prompt["title"].string
                 ?: topStructured.prompt["questions"].array?.firstOrNull()?.get("label")?.string
                 ?: badgeText
             val extra = unansweredStructuredPrompts.size + (if (unansweredOpenReply != null) 1 else 0) - 1
@@ -214,7 +214,7 @@ private fun ChatRoomContext.PromptDock(prompts: ChatPrompts) {
                             Text("+$extra", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = Color(0xFFEA580C))
                         }
                         Text(
-                            if (collapsed) "展开" else "收起",
+                            if (collapsed) tr("common.expand") else tr("common.collapse"),
                             color = Color(0xFFEA580C),
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                             modifier = Modifier
@@ -269,7 +269,7 @@ private fun ChatRoomContext.PendingExecutions(pendingInputExecutions: List<Summo
                                     val storeErr = store.errorMessage?.takeIf(String::isNotBlank)
                                         ?: store.protocolNotice?.takeIf(String::isNotBlank)
                                     if (result.isFailure || storeErr != null) {
-                                        ui.localError = "刷新待处理请求失败：${storeErr ?: result.exceptionOrNull()?.localizedMessage ?: "网络异常"}"
+                                        ui.localError = tr("mobile.prompt.refresh_failed", "detail" to (storeErr ?: result.exceptionOrNull()?.localizedMessage ?: tr("android.chat.offline")))
                                     } else {
                                         val latest = store.executionsForRoom(roomID).firstOrNull { ex ->
                                             ex["execution_ref"]["id"].string == targetExecId &&
@@ -277,7 +277,7 @@ private fun ChatRoomContext.PendingExecutions(pendingInputExecutions: List<Summo
                                         }
                                         ui.localError = when {
                                             latest == null || latest["status"].stringValue !in setOf("needs_input", "awaiting_input") -> null
-                                            latest["pending_requests"].array.orEmpty().isEmpty() -> "已刷新，该待确认请求仍暂无详情（可能已过期或需在桌面端查看）"
+                                            latest["pending_requests"].array.orEmpty().isEmpty() -> tr("mobile.prompt.refresh_empty")
                                             else -> null
                                         }
                                     }
@@ -290,8 +290,8 @@ private fun ChatRoomContext.PendingExecutions(pendingInputExecutions: List<Summo
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Icon(Icons.AutoMirrored.Filled.HelpOutline, null, tint = palette.warn, modifier = Modifier.size(18.dp))
-                            Text("待处理确认正在同步，点击刷新查看", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                            Text("刷新", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold), color = palette.warn)
+                            Text(tr("mobile.prompt.syncing_banner"), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                            Text(tr("common.refresh"), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold), color = palette.warn)
                         }
                     }
                 }
@@ -342,7 +342,7 @@ private fun DraftToken(title: String, remove: () -> Unit) {
         Row(Modifier.padding(start = 12.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, modifier = Modifier.widthIn(max = 140.dp))
             IconButton(onClick = remove, modifier = Modifier.size(30.dp)) {
-                Icon(Icons.Filled.Close, "移除 $title", tint = palette.textSecondary, modifier = Modifier.size(15.dp))
+                Icon(Icons.Filled.Close, tr("mobile.chat.remove_item_a11y", "title" to title), tint = palette.textSecondary, modifier = Modifier.size(15.dp))
             }
         }
     }

@@ -104,10 +104,12 @@ function finishRoomTools(turn, message, toolResults) {
   const { inbox, runId, job, completedEvents } = turn;
   const toolCalls = (message.content || []).filter(part => part.type === 'toolCall');
   const callRecordsByModelId = new Map(inbox.calls(runId).map(call => [call.model_call_id, call]));
+  let packDelivered = false;
   for (const part of toolCalls) {
     const rec = callRecordsByModelId.get(part.id);
     if (part.name === 'send' && rec?.state === 'completed' && rec.result?.sent !== false && Boolean(rec.result?.message?.id)) {
       turn.cycleSentMessage = true;
+      if (rec.result.ui_pack_delivered === true) packDelivered = true;
     }
     if (part.name === 'detach_to_focus' && rec?.state === 'completed' && Boolean(rec.result?.id)) {
       turn.cycleSentMessage = true;
@@ -144,12 +146,17 @@ function finishRoomTools(turn, message, toolResults) {
       }
     }
     const allowedEndTools = new Set(['send', 'open_session', 'send_input', 'update_task']);
-    if (toolCalls.length > 0 && toolCalls.every(part => allowedEndTools.has(part.name))) {
+    const finishedPackRead = part => packDelivered && (part.name === 'read' || part.name === 'find') &&
+      callRecordsByModelId.get(part.id)?.state === 'completed';
+    if (toolCalls.length > 0 && toolCalls.every(part => allowedEndTools.has(part.name) || finishedPackRead(part))) {
       if (!hasToolError) {
         const sendCalls = toolCalls.filter(part => part.name === 'send');
         const dispatchCalls = toolCalls.filter(part => part.name === 'open_session' || part.name === 'send_input');
         const endTurnCandidates = [...sendCalls, ...dispatchCalls];
-        const requestedEndTurn = endTurnCandidates.some(part => part.arguments?.message?.end_turn === true || part.arguments?.end_turn === true);
+        const requestedEndTurn = packDelivered || endTurnCandidates.some(part =>
+          part.arguments?.message?.end_turn === true
+          || part.arguments?.end_turn === true,
+        );
         const allSendsDelivered = sendCalls.every(part => {
           const rec = callRecordsByModelId.get(part.id);
           return rec?.state === 'completed' && rec.result?.sent !== false && Boolean(rec.result?.message?.id);

@@ -67,6 +67,8 @@ test('main bridge preserves command arguments, one session retry, and custom win
   handlers.DOMContentLoaded();
   await main.getInfo();
   await main.setTheme(1);
+  await main.readLanguage('account-1');
+  await main.saveLanguage({ op: 'prepare', scope: 'account-1', nodeId: 'node-1', expectedEpoch: 2, mode: 'builtin', locale: 'ja' });
   await main.pickDirectory();
   await main.openAttachment({ url: '/api/attachments/file' });
   await main.morphWindow('engine', { duration: '500' });
@@ -80,7 +82,10 @@ test('main bridge preserves command arguments, one session retry, and custom win
   await main.isMaximized();
   await main.readDroppedFile('drop-2');
   assert.deepEqual(calls, [
-    ['desktop_ensure_session', {}], ['desktop_info', {}], ['set_theme', { dark: true }], ['pick_directory', {}],
+    ['desktop_ensure_session', {}], ['desktop_info', {}], ['set_theme', { dark: true }],
+    ['read_language', { scope: 'account-1' }],
+    ['save_language', { request: { op: 'prepare', scope: 'account-1', nodeId: 'node-1', expectedEpoch: 2, mode: 'builtin', locale: 'ja' } }],
+    ['pick_directory', {}],
     ['open_attachment', { url: '/api/attachments/file', name: 'file' }], ['morph_window', { stage: 'engine', duration: 500 }],
     ['preview_desktop_intro', {}], ['check_update', {}], ['install_update', {}], ['window_start_dragging', {}],
     ['window_minimize', {}], ['window_toggle_maximize', {}], ['window_close', {}], ['window_is_maximized', {}],
@@ -118,6 +123,7 @@ test('Tauri emits the event names used by both bridges and listeners detach clea
   assert.deepEqual(events, new Set([
     'summon:boot-state', 'summon:window-maximized', 'summon:native-file-drop', 'summon:open-updates',
     'summon:request-install', 'summon:update-state', 'summon:window-active', 'summon:window-occluded',
+    'summon:language-changed',
   ]));
   assert.deepEqual(new Set(emitted), events);
 });

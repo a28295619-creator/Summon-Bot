@@ -151,7 +151,7 @@ internal fun ChatRoomContext.ReportVisibleMessages(listState: LazyListState, vis
                         .distinctBy { "${it.resultId}:v${it.resultRevision}" }
                     val visibleMsgs = settledMsgs.filterNot { it.card?.get("kind")?.string == "focus_handoff" }
                     val maxSeq = visibleMsgs.mapNotNull { it.sequence }.maxOrNull()
-                    if (metas.isNotEmpty() || (maxSeq != null && maxSeq > 0)) {
+                    if (!covered() && (metas.isNotEmpty() || (maxSeq != null && maxSeq > 0))) {
                         store.reportVisibilitySnapshot(roomID, lastReadSeq = maxSeq, visibleResults = metas)
                     }
                 }
@@ -214,7 +214,7 @@ internal fun ChatRoomContext.Stream(
         if (visibleMessages.isEmpty() && !store.isLoading) {
             item {
                 Text(
-                    if (isHub) "Summon\n随手问点什么、搜动态，或说“几天后提醒我…”" else "开始聊天\n发一条消息给 $title。",
+                if (isHub) "Summon\n" + tr("composer.placeholder_hub") else tr("room.start_chat") + "\n" + tr("mobile.chat.empty_send_to", "name" to title),
                     color = palette.textSecondary,
                     modifier = Modifier.padding(top = 70.dp, start = 4.dp),
                 )
@@ -223,7 +223,7 @@ internal fun ChatRoomContext.Stream(
         if (store.canLoadOlder(roomID)) {
             item {
                 TextButton(onClick = { scope.launch { store.loadRoom(roomID, older = true) } }, enabled = store.protocolReady) {
-                    Text("加载更早消息")
+                    Text(tr("chat.older_messages"))
                 }
             }
         }

@@ -21,7 +21,7 @@ extension ChatView {
         }
         return VStack(spacing: 0) {
             if showTimeDivider {
-                let label = SummonFormat.dividerTime(message.createdAt)
+                let label = SummonFormat.dividerTime(message.createdAt, i18n: i18n)
                 if !label.isEmpty {
                     Text(label)
                         .summonFont(.caption2)
@@ -64,7 +64,7 @@ extension ChatView {
 
     private var timelineRows: some View {
         let displayed = chatData.visibleMessages
-        let reportVisibility = !chatCoveredByCanvas
+        let reportVisibility = !chatCoveredByCanvas && !language.isPreviewCovering
         let context = store.visibilityContext(for: roomID)
         let handoffMap = chatData.handoffsByTask
         let lastBotByTask = chatData.lastBotMsgIdByTask
@@ -97,7 +97,8 @@ extension ChatView {
                         Color.clear
                             .allowsHitTesting(false)
                             .onScrollVisibilityChange(threshold: 0.3) { isVisible in
-                                if isVisible && !chatCoveredByCanvas && context == store.visibilityContext(for: roomID)
+                                if isVisible && !chatCoveredByCanvas && !language.isPreviewCovering
+                                    && context == store.visibilityContext(for: roomID)
                                     && item.element.roomId == roomID && store.isCurrentMessage(item.element) {
                                     if item.element.card?["kind"].string == "focus_handoff" {
                                         store.noteVisibleMessage(
@@ -133,10 +134,10 @@ extension ChatView {
         ScrollViewReader { proxy in
             timelineViewport(proxy)
         }
-        .alert("停止本群全部工作？", isPresented: $confirmStopRoom) {
+        .alert(i18n.t("protect.room.stop.title"), isPresented: $confirmStopRoom) {
             stopRoomActions
         } message: {
-            Text("在途任务和工作进程会立即结束。")
+            Text(i18n.t("mobile.protect.task_stop.room_body"))
         }
     }
 
@@ -199,7 +200,7 @@ extension ChatView {
                 .buttonBorderShape(.circle)
                 .padding(.bottom, 2)
                 .transition(.scale(scale: 0.85).combined(with: .opacity))
-                .accessibilityLabel("回到最新消息")
+                .accessibilityLabel(i18n.t("mobile.chat.scroll_latest_a11y"))
             }
         }
     }
@@ -208,14 +209,14 @@ extension ChatView {
     private func timelineContent(_ proxy: ScrollViewProxy) -> some View {
         if chatData.visibleMessages.isEmpty && !store.isLoading {
             ContentUnavailableView(
-                isHub ? "Summon" : "开始聊天",
+                isHub ? "Summon" : i18n.t("room.start_chat"),
                 systemImage: "bubble.left.and.text.bubble.right",
-                description: Text(isHub ? "随手问点什么、搜动态，或说“几天后提醒我…”" : "发一条消息给 \(title)。")
+                description: Text(isHub ? i18n.t("composer.placeholder_hub") : i18n.t("mobile.chat.empty_send_to", ["name": title]))
             )
             .padding(.top, 70)
         }
         if store.canLoadOlder(roomID) {
-            Button("加载更早消息") {
+            Button(i18n.t("chat.older_messages")) {
                 let first = chatData.visibleMessages.first?.stableListID, gesture = scrollGesture
                 nearBottom = false
                 Task { @MainActor in
@@ -253,18 +254,18 @@ extension ChatView {
     private var stopRoomActions: some View {
         let hasWakeups = !(roomWorkState?.active_wakeups ?? []).isEmpty
         if hasWakeups {
-            Button("停止并暂停定时提醒", role: .destructive) {
+            Button(i18n.t("mobile.protect.task_stop.stop_and_pause_reminders"), role: .destructive) {
                 stopRoom(pauseWakeups: true)
             }
-            Button("仅停止当前工作", role: .destructive) {
+            Button(i18n.t("mobile.protect.task_stop.stop_work_only"), role: .destructive) {
                 stopRoom(pauseWakeups: false)
             }
         } else {
-            Button("停止全部", role: .destructive) {
+            Button(i18n.t("protect.room.stop.trigger_all"), role: .destructive) {
                 stopRoom(pauseWakeups: true)
             }
         }
-        Button("取消", role: .cancel) {}
+        Button(i18n.t("protect.room.stop.cancel"), role: .cancel) {}
     }
 
     private func stopRoom(pauseWakeups: Bool) {

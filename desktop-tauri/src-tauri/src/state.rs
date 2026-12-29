@@ -6,16 +6,32 @@ use std::sync::Mutex;
 use serde::{Deserialize, Serialize};
 use tokio::sync::oneshot;
 
-pub(super) fn stage_progress(stage: &str) -> (u8, &'static str) {
+use crate::language::LanguageStore;
+#[cfg(test)]
+use crate::language::LanguageCatalog;
+use crate::menus::{AppMenuHandles, TrayHandles};
+
+fn stage_spec(stage: &str) -> (u8, &'static str) {
     match stage {
-        "extract" => (64, "正在准备核心运行组件…"),
-        "prepare" => (74, "正在准备本机环境…"),
-        "upgrade" => (78, "正在平滑升级本机运行时…"),
-        "gateway" => (84, "正在启动核心服务…"),
-        "web" => (92, "正在启动本机工作台…"),
-        "connect" => (97, "正在唤醒 Summon Bot…"),
-        _ => (74, "正在准备本机环境…"),
+        "extract" => (64, "desktop.boot.stage_extract"),
+        "prepare" => (74, "desktop.boot.stage_prepare"),
+        "upgrade" => (78, "desktop.boot.stage_upgrade"),
+        "gateway" => (84, "desktop.boot.stage_gateway"),
+        "web" => (92, "desktop.boot.stage_web"),
+        "connect" => (97, "desktop.boot.stage_connect"),
+        _ => (74, "desktop.boot.stage_prepare"),
     }
+}
+
+pub(super) fn stage_progress_for(language: &LanguageStore, stage: &str) -> (u8, String) {
+    let (pct, key) = stage_spec(stage);
+    (pct, language.t(key))
+}
+
+#[cfg(test)]
+pub(super) fn stage_progress(stage: &str) -> (u8, &'static str) {
+    let (pct, key) = stage_spec(stage);
+    (pct, LanguageCatalog::global().static_builtin("zh-Hans", key))
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -99,6 +115,9 @@ pub(super) struct InstallerCache {
 
 pub(super) struct AppState {
     pub(super) release: ReleaseMeta,
+    pub(super) language: LanguageStore,
+    pub(super) tray_handles: Mutex<Option<TrayHandles>>,
+    pub(super) menu_handles: Mutex<Option<AppMenuHandles>>,
     pub(super) is_packaged: bool,
     pub(super) from_installer: bool,
     pub(super) installer_handed_off: AtomicBool,
@@ -143,25 +162,42 @@ impl AppState {
     pub(super) fn boot_info(&self) -> serde_json::Value {
         let boot = self.boot_state.lock().unwrap().clone();
         let update = self.update_state.lock().unwrap().clone();
+        let language = self.language.boot_payload();
         serde_json::json!({
             "status": boot.status,
             "percent": boot.percent,
             "stage": boot.stage,
             "error": boot.error,
             "version": self.release.version,
-            "update": update
+            "update": update,
+            "language": language
         })
     }
 
+    #[cfg(test)]
     pub(super) fn new(release: ReleaseMeta, is_packaged: bool, from_installer: bool) -> Self {
+        Self::with_language(
+            release,
+            is_packaged,
+            from_installer,
+            LanguageStore::in_memory_builtin("zh-Hans"),
+        )
+    }
+
+    pub(super) fn with_language(
+        release: ReleaseMeta,
+        is_packaged: bool,
+        from_installer: bool,
+        language: LanguageStore,
+    ) -> Self {
         let current_version = release.version.clone();
         let init_boot = BootState {
             status: "booting".into(),
             percent: if from_installer { 56 } else { 14 },
             stage: if from_installer {
-                stage_progress("extract").1.into()
+                stage_progress_for(&language, "extract").1
             } else {
-                stage_progress("prepare").1.into()
+                stage_progress_for(&language, "prepare").1
             },
             error: String::new(),
         };
@@ -176,6 +212,9 @@ impl AppState {
 
         Self {
             release,
+            language,
+            tray_handles: Mutex::new(None),
+            menu_handles: Mutex::new(None),
             is_packaged,
             from_installer,
             installer_handed_off: AtomicBool::new(false),

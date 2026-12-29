@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ChatSpeedSheetView: View {
     @Environment(SummonStore.self) private var store
+    @Environment(\.summonI18n) private var i18n
     @Environment(\.dismiss) private var dismiss
     let roomID: String
 
@@ -18,12 +19,12 @@ struct ChatSpeedSheetView: View {
         let chatSupported = ready && (chat?.isSupported == true)
         let chatOn = chatSupported && (chat?.isEnabled == true)
         let chatSub: String? = {
-            if !ready && loading { return "正在读取…" }
+            if !ready && loading { return i18n.t("common.loading") }
             if !chatSupported {
-                let r = chat?.reason?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                return r.isEmpty ? "当前模型不支持加速" : r
+                let r = chat?.displayReason(i18n)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                return r.isEmpty ? i18n.t("mobile.protect.speed.unsupported_model") : r
             }
-            if !chatOn, chat?.isPaused == true, let r = chat?.reason, !r.isEmpty {
+            if !chatOn, chat?.isPaused == true, let r = chat?.displayReason(i18n), !r.isEmpty {
                 return r
             }
             let m = chat?.model_id?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -32,7 +33,7 @@ struct ChatSpeedSheetView: View {
 
         VStack(spacing: 0) {
             HStack {
-                Text("加速设置")
+                Text(i18n.t("protect.billing.speed.title"))
                     .summonFont(.headline, weight: .semibold)
                 Spacer()
                 Button {
@@ -45,7 +46,7 @@ struct ChatSpeedSheetView: View {
                         .background(SummonTheme.surface, in: Circle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("关闭")
+                .accessibilityLabel(i18n.t("protect.billing.speed.close"))
             }
             .padding(.horizontal, 20)
             .padding(.top, 18)
@@ -55,7 +56,7 @@ struct ChatSpeedSheetView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     VStack(alignment: .leading, spacing: 0) {
                         switchRow(
-                            title: "聊天",
+                            title: i18n.t("protect.billing.speed.target_chat"),
                             subtitle: chatSub,
                             paidBadge: chatSupported && (chat?.requiresExplicitCostAuth == true),
                             isOn: chatOn,
@@ -70,15 +71,15 @@ struct ChatSpeedSheetView: View {
 
                         if !ready && loading {
                             switchRow(
-                                title: "工作引擎",
-                                subtitle: "正在读取…",
+                                title: i18n.t("protect.billing.speed.target_engines"),
+                                subtitle: i18n.t("common.loading"),
                                 paidBadge: false,
                                 isOn: false,
                                 enabled: false,
                                 onToggle: {}
                             )
                         } else if !engines.isEmpty {
-                            Text("工作引擎")
+                            Text(i18n.t("protect.billing.speed.target_engines"))
                                 .summonFont(.caption, weight: .semibold)
                                 .foregroundStyle(.secondary)
                                 .padding(.horizontal, 16)
@@ -90,17 +91,17 @@ struct ChatSpeedSheetView: View {
                                 let isOn = supported && eng.isEnabled
                                 let sub: String? = {
                                     if !supported {
-                                        let r = eng.reason?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                                        return r.isEmpty ? "当前不支持加速" : r
+                                        let r = eng.displayReason(i18n)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                                        return r.isEmpty ? i18n.t("mobile.work.speed_unsupported_short") : r
                                     }
-                                    if !isOn, eng.isPaused, let r = eng.reason, !r.isEmpty {
+                                    if !isOn, eng.isPaused, let r = eng.displayReason(i18n), !r.isEmpty {
                                         return r
                                     }
                                     let m = eng.model_id?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                                     return m.isEmpty ? nil : m
                                 }()
                                 switchRow(
-                                    title: (eng.name?.isEmpty == false ? eng.name : eng.engine_id) ?? "工作引擎",
+                                    title: (eng.name?.isEmpty == false ? eng.name : eng.engine_id) ?? i18n.t("protect.billing.speed.target_engines"),
                                     subtitle: sub,
                                     paidBadge: supported && eng.requiresExplicitCostAuth,
                                     isOn: isOn,
@@ -120,8 +121,8 @@ struct ChatSpeedSheetView: View {
                             }
                         } else {
                             switchRow(
-                                title: "工作引擎",
-                                subtitle: "暂无可设置加速的工作引擎",
+                                title: i18n.t("protect.billing.speed.target_engines"),
+                                subtitle: i18n.t("mobile.protect.speed.no_engines"),
                                 paidBadge: false,
                                 isOn: false,
                                 enabled: false,
@@ -148,6 +149,8 @@ struct ChatSpeedSheetView: View {
             }
         }
         .background(SummonTheme.background)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(i18n.t("protect.billing.speed.a11y_dialog"))
         .presentationDetents([.height(272), .medium])
         .presentationDragIndicator(.visible)
         .task(id: roomID) {
@@ -164,6 +167,9 @@ struct ChatSpeedSheetView: View {
         enabled: Bool,
         onToggle: @escaping () -> Void
     ) -> some View {
+        let badge = paidBadge ? i18n.t("protect.billing.speed.paid_badge") : nil
+        let notice = paidBadge && !isOn ? i18n.t("protect.billing.speed.cost_notice") : nil
+        let spoken = [title, badge, subtitle, notice].compactMap { $0 }.joined(separator: " · ")
         Toggle(isOn: Binding(
             get: { isOn },
             set: { _ in if enabled { onToggle() } }
@@ -174,8 +180,8 @@ struct ChatSpeedSheetView: View {
                         .summonFont(.body, weight: .semibold)
                         .foregroundStyle(.primary)
                         .lineLimit(1)
-                    if paidBadge {
-                        Text("另行计费")
+                    if let badge {
+                        Text(badge)
                             .summonFont(.caption2, weight: .semibold)
                             .foregroundStyle(SummonTheme.warn)
                             .padding(.horizontal, 7)
@@ -187,10 +193,15 @@ struct ChatSpeedSheetView: View {
                     Text(subtitle)
                         .summonFont(.footnote)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let notice {
+                    Text(notice).summonFont(.footnote).foregroundStyle(SummonTheme.warn)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
+        .accessibilityLabel(Text(spoken))
         .tint(SummonTheme.warn)
         .disabled(!enabled)
         .opacity(enabled ? 1.0 : 0.48)

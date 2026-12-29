@@ -1,3 +1,4 @@
+import { t as tr, translatedHtml as th } from './app/i18n.js';
 import { animateCamera, applyTransform, fitView, focusSubtree } from './canvas-overview/camera.js';
 import { renderInspector } from './canvas-overview/inspector.js';
 import { bezierPath, computeLayout } from './canvas-overview/layout.js';
@@ -48,11 +49,11 @@ function patchCanvasDom(host) {
     } else {
       detachedBanner.hidden = false;
       detachedBanner.innerHTML = `<button type="button" class="cv-detached-pill" data-cv-toggle-detached>
-            <i class="cv-live-dot is-warn"></i><span>${detached.length} 个后台脱钩进程</span>
+            <i class="cv-live-dot is-warn"></i><span>${detached.length} ${th('web.overview.detached_background_processes')}</span>
           </button>
           ${cv.detachedOpen ? `<div class="cv-detached-popover">${detached.map(item => `<div class="cv-detached-row">
-            <div><strong>${ctx.esc(item.connection_name || item.connection_id)}</strong><small>${item.alive ? '进程仍在运行' : '已退出'}${item.child_pid || item.runner_pid ? ` · PID ${ctx.esc(item.child_pid || item.runner_pid)}` : ''}</small></div>
-            <div class="cv-detached-actions">${item.alive ? `<button type="button" class="secondary-button small-button" data-action="kill-detached" data-id="${ctx.esc(item.id)}">强杀</button>` : ''}<button type="button" class="text-button" data-action="dismiss-detached" data-id="${ctx.esc(item.id)}">清理</button></div>
+            <div><strong>${ctx.esc(item.connection_name || item.connection_id)}</strong><small>${item.alive ? tr('web.overview.process_still_running') : tr('web.overview.exited')}${item.child_pid || item.runner_pid ? ` · PID ${ctx.esc(item.child_pid || item.runner_pid)}` : ''}</small></div>
+            <div class="cv-detached-actions">${item.alive ? `<button type="button" class="secondary-button small-button" data-action="kill-detached" data-id="${ctx.esc(item.id)}">${th('web.overview.force_quit')}</button>` : ''}<button type="button" class="text-button" data-action="dismiss-detached" data-id="${ctx.esc(item.id)}">${th('web.overview.clean_up')}</button></div>
           </div>`).join('')}</div>` : ''}`;
     }
   }
@@ -233,19 +234,19 @@ function renderShell() {
           <div class="cv-nodes" data-cv-nodes></div>
         </div>
         <div class="cv-empty" data-cv-empty hidden>
-          <p>还没有群聊，点击左上角新建群聊开始协作</p>
+          <p>${th('web.overview.no_groups_yet_create_one_at')}</p>
         </div>
       </div>
-      <div class="cv-controls" role="toolbar" aria-label="画布控制">
-        <button type="button" data-cv-ctrl="zoom-out" title="缩小" aria-label="缩小">−</button>
-        <button type="button" class="cv-zoom-readout" data-cv-ctrl="zoom-reset" data-cv-zoom-label title="重置缩放">100%</button>
-        <button type="button" data-cv-ctrl="zoom-in" title="放大" aria-label="放大">+</button>
+      <div class="cv-controls" role="toolbar" aria-label="${th('web.overview.canvas_controls')}">
+        <button type="button" data-cv-ctrl="zoom-out" title="${th('web.overview.zoom_out')}" aria-label="${th('web.overview.zoom_out')}">−</button>
+        <button type="button" class="cv-zoom-readout" data-cv-ctrl="zoom-reset" data-cv-zoom-label title="${th('web.overview.reset_zoom')}">100%</button>
+        <button type="button" data-cv-ctrl="zoom-in" title="${th('web.overview.zoom_in')}" aria-label="${th('web.overview.zoom_in')}">+</button>
         <span class="cv-ctrl-sep" aria-hidden="true"></span>
-        <button type="button" data-cv-ctrl="fit" title="适应画面">适应</button>
-        <button type="button" data-cv-ctrl="collapse-all" title="收起所有展开的层级">收起</button>
-        <button type="button" data-action="more-list" data-kind="executions" data-endpoint="/api/executions?order=recent">更多执行记录</button>
+        <button type="button" data-cv-ctrl="fit" title="${th('web.overview.fit_to_screen')}">${th('web.overview.fit')}</button>
+        <button type="button" data-cv-ctrl="collapse-all" title="${th('web.overview.collapse_all_levels')}">${th('common.collapse')}</button>
+        <button type="button" data-action="more-list" data-kind="executions" data-endpoint="/api/executions?order=recent">${th('web.overview.more_runs')}</button>
         <span class="cv-ctrl-sep" aria-hidden="true"></span>
-        <button type="button" data-action="new-bot" title="创建独立 Bot">${icon('plus', 14)}<span>Bot</span></button>
+        <button type="button" data-action="new-bot" title="${th('web.overview.create_standalone_bot')}">${icon('plus', 14)}<span>Bot</span></button>
       </div>
       <div class="cv-inspector-slot" data-cv-inspector-slot></div>
     </div>`;
@@ -304,7 +305,7 @@ function focusExecution(ref) {
 
 function focusFile(fileId) {
   if (!fileId || !ctx) return;
-  const file = (ctx.state.files || []).find(f => f.id === fileId) || { id: fileId, name: '资料' };
+  const file = (ctx.state.files || []).find(f => f.id === fileId) || { id: fileId, name: tr('room.tab.library') };
   const roomId = file.space?.kind === 'room' ? file.space.id : null;
   const botId = file.space?.kind === 'bot' ? file.space.id : null;
   if (roomId) {
@@ -450,7 +451,7 @@ async function handleCanvasClick(event, host, stage) {
     stopBtn.disabled = true;
     try {
       await ctx.api('/api/executions/stop', 'POST', { targets: [{ kind: stopBtn.dataset.cvStopKind, id: stopBtn.dataset.cvStopExec }] });
-      ctx.toast('已发送打断请求');
+      ctx.toast(tr('web.overview.interrupt_requested'));
       await ctx.refresh();
       if (cv.inspector?.kind === 'execution') void openInspector(cv.inspector, host);
     } catch (err) { ctx.toast(err.message, true); }

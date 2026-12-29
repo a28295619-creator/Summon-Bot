@@ -2,11 +2,35 @@ import SwiftUI
 import UIKit
 
 @MainActor enum AvatarPalette {
-    static var shapes:[(id:String,label:String)] {Array(zip(PaperLibrary.ids,PaperLibrary.names)).map {($0.0,$0.1)}}
+    static var shapes:[(id:String,label:String)] { shapes(using: .active) }
+    static func shapes(using i18n: SummonI18n) -> [(id: String, label: String)] {
+        PaperLibrary.ids.map { ($0, PaperLibrary.localizedShapeName($0, i18n: i18n)) }
+    }
     static var colors:[String] {PaperLibrary.templates.compactMap {$0["color"]}}
 }
 
-struct BotAvatar:View {
+struct BotAvatar: View {
+    let shape:String
+    let color:String
+    var size:CGFloat=48
+    var secondary:String?=nil
+    var ink:String?=nil
+    var paper:String?=nil
+    var motion:String?="idle"
+    var animated:Bool=false
+    var groupOutline:Color?=nil
+    var identity:String=""
+    var onIdleSettled: (() -> Void)? = nil
+
+    var body: some View {
+        PaperAvatarView(shape: shape, color: color, size: size, secondary: secondary,
+                        ink: ink, paper: paper, motion: motion, animated: animated,
+                        groupOutline: groupOutline, identity: identity, onIdleSettled: onIdleSettled)
+            .id(identity)
+    }
+}
+
+private struct PaperAvatarView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
@@ -15,6 +39,7 @@ struct BotAvatar:View {
     @State private var lookSignature: String = ""
     @State private var isMorphingLook = false
     @State private var completing = false
+    @State private var priorMotion = ""
     @State private var isScrollVisible = true
     let shape:String
     let color:String
@@ -26,11 +51,12 @@ struct BotAvatar:View {
     var animated:Bool=false
     var groupOutline:Color?=nil
     var identity:String=""
+    var onIdleSettled: (() -> Void)? = nil
     private var role:String {PaperLibrary.role(shape)}
     private var requestedMotion: String { motion ?? "idle" }
     private var isStaticPose: Bool { requestedMotion == "idle" || requestedMotion == "asleep" || requestedMotion == "sleep" }
     private var canAnimate: Bool { motion != nil && !reduceMotion && scenePhase == .active }
-    private var shouldAnimate: Bool { canAnimate && isScrollVisible && (animated || !isStaticPose || completing) }
+    private var shouldAnimate: Bool { canAnimate && isScrollVisible && (animated || !isStaticPose || completing || (priorMotion == "work" && requestedMotion == "idle")) }
     private var currentLookSignature: String { "\(role)|\(color)|\(secondary ?? "")|\(ink ?? "")|\(paper ?? "")" }
     @MainActor private static let bodySpriteCache: NSCache<NSString, UIImage> = {
         let cache = NSCache<NSString, UIImage>()
@@ -42,12 +68,13 @@ struct BotAvatar:View {
         let inset = groupOutline == nil ? 0 : min(4, size * 0.08)
         let canvasSize = shouldAnimate ? size * 1.5 : size
         let scale = (size - inset * 2) / 316 * 1.5
+        let changingLook = !lookSignature.isEmpty && lookSignature != currentLookSignature
         let appearance = look ?? PaperLook.make(shape: shape, color: color, secondary: secondary, ink: ink, paper: paper)
         let isDarkGlass = colorScheme == .dark
         let glass = isDarkGlass ? Self.glassStyle(for: color, fallback: appearance.color(0)) : nil
         let strokeW = max(2.2, 2.0 / max(scale, 0.2))
         let strokeBucket = Int((strokeW * 2).rounded())
-        let cachedSprite: Image? = (!isMorphingLook && size <= 96)
+        let cachedSprite: Image? = (!changingLook && !isMorphingLook && size <= 96)
             ? Self.bodySprite(
                 key: isDarkGlass ? "D|\(currentLookSignature)|\(strokeBucket)" : "L|\(currentLookSignature)",
                 body: appearance.body,
@@ -81,11 +108,14 @@ struct BotAvatar:View {
                 isScrollVisible = visible
             }
         }
-        .onChange(of: requestedMotion) { oldMotion, newMotion in
+        .onChange(of: requestedMotion, initial: true) { oldMotion, newMotion in
+            priorMotion = newMotion
             if oldMotion == "work", newMotion == "idle", canAnimate, PaperLibrary.completionDuration(for: shape) != nil {
                 completing = true
             } else if newMotion == "work" {
                 completing = false
+            } else if newMotion == "idle", !completing {
+                onIdleSettled?()
             }
         }
         .task(id: completing) {
@@ -95,6 +125,7 @@ struct BotAvatar:View {
                 do { try await Task.sleep(for: .milliseconds(Int((dur + 0.08) * 1000))) } catch { return }
             }
             completing = false
+            if requestedMotion == "idle" { onIdleSettled?() }
         }
         .task(id: currentLookSignature) {
             let sig = currentLookSignature
@@ -212,7 +243,7 @@ struct BotAvatar:View {
         context = decorationContext
         if !frame.dotsBehind && !frame.dots.isEmpty { drawDots(context) }
         if let n = frame.notification {
-            context.fill(Path(ellipseIn: CGRect(x: n.x - n.radius, y: n.y - n.radius, width: n.radius * 2, height: n.radius * 2)), with: .color(Self.notifDotColor))
+            context.fill(Path(ellipseIn: CGRect(x: n.x - n.radius, y: n.y - n.radius, width: n.radius * 2, height: n.radius * 2)), with: .color(Self.notifDotColor.opacity(n.alpha)))
         }
         for arc in arcs {
             var c = context

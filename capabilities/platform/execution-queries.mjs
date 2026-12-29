@@ -305,6 +305,7 @@ export function baseView(executions, target, record, context, observation) {
   const liveProgress = conversation
     ? (executions.platform.runtime?.conversationLiveProgress?.(record.id) || null)
     : (record.live_progress || null);
+  const progressHint = conversation && liveProgress && executions.platform.runtime?.conversationLiveUiHint?.(record.id);
   const canSubmit = controlled && !record.authority_revoked && control.state === 'active';
   const rawPending = !conversation ? (observation?.pending_input ?? record.pending_input ?? []) : [];
   const pendingRequests = !conversation && canSubmit
@@ -312,6 +313,7 @@ export function baseView(executions, target, record, context, observation) {
         request_id: req.id,
         kind: req.kind || 'question',
         question: req.question ?? req.text ?? '',
+        ...(record.engine === 'codex' && req.kind === 'approval' && req.ui_hint ? { ui_hint: req.ui_hint } : {}),
         choices: req.choices ?? [],
         plain_text: req.plain_text,
       }))
@@ -358,6 +360,7 @@ export function baseView(executions, target, record, context, observation) {
     source_space: !isBusinessViewOnly && record.source_space && executions.platform.canReadSpace(context.actor, record.source_space, context) ? record.source_space : undefined,
     model: record.model, execution_actor: record.execution_actor, submitted_by: record.submitted_by, latest_call_id: record.latest_call_id,
     status, ...(liveProgress ? { live_progress: liveProgress } : {}),
+    ...(progressHint ? { ui_hint: progressHint } : {}),
     ...(error?.message || error?.code ? { last_error: { code: error.code || 'execution_failed', message: error.message || '', ...(error.exit_code != null ? { exit_code: error.exit_code } : {}) } } : {}),
     ...sessionMeta,
     ...(pendingRequests.length ? { pending_requests: pendingRequests } : {}),

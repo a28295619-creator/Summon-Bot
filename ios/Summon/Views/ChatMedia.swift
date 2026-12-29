@@ -50,7 +50,7 @@ struct ChatMediaItem: Identifiable, Hashable {
     static func extract(from message: SummonMessage) -> [ChatMediaItem] {
         var result: [ChatMediaItem] = []
         for att in message.attachments {
-            guard att.isImage, let preview = att.resolvedPreviewPath else { continue }
+            guard att.uiPack == nil, att.isImage, let preview = att.resolvedPreviewPath else { continue }
             let thumb = preview + (preview.contains("?") ? "&" : "?") + "thumb=1"
             result.append(ChatMediaItem(
                 id: "att:\(att.id)",
@@ -82,6 +82,7 @@ struct ChatMediaItem: Identifiable, Hashable {
 
 struct StagedImageThumbView: View {
     @Environment(SummonStore.self) private var store
+    @Environment(\.summonI18n) private var i18n
     let item: SummonAttachment
     let onRemove: () -> Void
     @State private var thumb: UIImage?
@@ -115,7 +116,7 @@ struct StagedImageThumbView: View {
             }
             .buttonStyle(.plain)
             .offset(x: 5, y: -5)
-            .accessibilityLabel("移除图片 \(item.name)")
+            .accessibilityLabel(i18n.t("mobile.chat.remove_item_a11y", ["title": item.name]))
         }
         .padding(.top, 5)
         .padding(.trailing, 5)
@@ -280,11 +281,12 @@ private enum PhotoSaveError: LocalizedError, Sendable {
     case unsupportedImage
 
     var errorDescription: String? {
-        switch self {
+        let i18n = SummonI18n.active
+        return switch self {
         case .permissionDenied:
-            return "未开启相册权限，请在系统设置中允许 Summon Bot 添加照片。"
+            i18n.t("mobile.error.photos_permission_denied")
         case .unsupportedImage:
-            return "无法将此图片写入系统相册。"
+            i18n.t("mobile.error.photos_write_failed")
         }
     }
 }
@@ -561,6 +563,7 @@ private struct LightboxStatusBanner: Equatable {
 
 private struct ChatImageLightboxSheet: View {
     @Environment(SummonStore.self) private var store
+    @Environment(\.summonI18n) private var i18n
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     let items: [ChatMediaItem]
@@ -637,7 +640,7 @@ private struct ChatImageLightboxSheet: View {
                     .background(Color.white.opacity(0.16), in: Circle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("关闭")
+            .accessibilityLabel(i18n.t("common.close"))
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(current.name)
@@ -679,7 +682,7 @@ private struct ChatImageLightboxSheet: View {
                         Image(systemName: alreadySaved ? "checkmark.circle.fill" : "arrow.down.to.line")
                             .font(.system(size: 15, weight: .semibold))
                     }
-                    Text(savingToPhotos ? "保存中..." : (alreadySaved ? "已保存到相册" : "保存到相册"))
+                    Text(savingToPhotos ? i18n.t("mobile.chat.saving_to_photos") : (alreadySaved ? i18n.t("mobile.chat.saved_to_photos") : i18n.t("mobile.chat.save_to_photos")))
                         .font(.system(size: 14, weight: .semibold))
                 }
                 .foregroundStyle(.white)
@@ -703,7 +706,7 @@ private struct ChatImageLightboxSheet: View {
                         Image(systemName: "square.and.arrow.up")
                             .font(.system(size: 15, weight: .semibold))
                     }
-                    Text(preparingShare ? "准备中..." : "分享")
+                    Text(preparingShare ? i18n.t("mobile.chat.preparing_share") : i18n.t("mobile.chat.share"))
                         .font(.system(size: 14, weight: .semibold))
                 }
                 .foregroundStyle(.white)
@@ -737,7 +740,7 @@ private struct ChatImageLightboxSheet: View {
                 .font(.system(size: 13, weight: .medium))
                 .multilineTextAlignment(.leading)
             if banner.showSettingsButton {
-                Button("去设置") {
+                Button(i18n.t("mobile.chat.open_settings")) {
                     if let url = URL(string: UIApplication.openSettingsURLString) {
                         openURL(url)
                     }
@@ -791,7 +794,7 @@ private struct ChatImageLightboxSheet: View {
                 try await SummonPhotoSaver.saveImage(at: url, name: item.name)
                 savedIDs.insert(item.id)
                 showBanner(
-                    LightboxStatusBanner(text: "已保存到系统相册", isError: false, showSettingsButton: false),
+                    LightboxStatusBanner(text: i18n.t("mobile.chat.saved_to_photos"), isError: false, showSettingsButton: false),
                     autoDismiss: true
                 )
             } catch let photoError as PhotoSaveError {
@@ -832,37 +835,128 @@ private struct ChatImageLightboxSheet: View {
 
 struct AttachmentRow: View {
     @Environment(SummonStore.self) private var store
+    @Environment(SummonLanguageController.self) private var language
+    @Environment(\.summonI18n) private var i18n
     let attachment: SummonAttachment
+    var message: SummonMessage? = nil
     @State private var fileURL: URL?
     @State private var previewURL: URL?
     @State private var errorMessage: String?
     @State private var downloading = false
 
+    private var canInteract: Bool {
+        !downloading && attachment.staged != true && attachment.unavailable != true && store.protocolReady
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Button {
-                Task {
-                    downloading = true
-                    defer { downloading = false }
-                    do { let url = try await store.attachmentFileURL(attachment); fileURL = url; previewURL = url }
-                    catch { errorMessage = error.localizedDescription }
-                }
-            } label: {
-                HStack(spacing: 10) {
-                    if downloading { ProgressView() }
-                    else { Image(systemName: attachment.mimeType?.hasPrefix("image/") == true ? "photo" : "doc") }
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(attachment.name).summonFont(.subheadline).lineLimit(2)
-                        Text(attachment.formattedSize).summonFont(.caption2).foregroundStyle(.secondary)
+            if let uiPack = attachment.uiPack, let message {
+                let originAccount = store.languageScope
+                let originNode = store.activeNodeID
+                let localeName = SummonLanguageMatcher.platformDisplayName(for: uiPack.locale, in: i18n.locale)
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 10) {
+                        Text("🌐")
+                            .font(.system(size: 22))
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(spacing: 6) {
+                                Text(i18n.t("protect.lang.personal_badge"))
+                                    .summonFont(.caption2, weight: .semibold)
+                                    .foregroundStyle(SummonTheme.ok)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 2)
+                                    .background(SummonTheme.ok.opacity(0.14), in: Capsule())
+                                Text(localeName)
+                                    .summonFont(.caption, weight: .semibold)
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(1)
+                            }
+                            Text(attachment.name)
+                                .summonFont(.subheadline)
+                                .lineLimit(1)
+                            Text(attachment.formattedSize)
+                                .summonFont(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 4)
+                        Button {
+                            downloadToLocalPreview()
+                        } label: {
+                            if downloading {
+                                ProgressView()
+                            } else {
+                                Image(systemName: "arrow.down.circle")
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!canInteract)
+                        .accessibilityLabel(i18n.t("chat.download_file"))
                     }
-                    Spacer(minLength: 4)
-                    Image(systemName: "arrow.down.circle").foregroundStyle(.secondary)
-                }.padding(12).background(SummonTheme.surface, in: RoundedRectangle(cornerRadius: 16))
-            }.buttonStyle(.plain).disabled(downloading || attachment.staged == true || attachment.unavailable == true || !store.protocolReady)
-            if attachment.unavailable == true { Text("附件不可用").summonFont(.caption2) }
-            if let fileURL { ShareLink(item: fileURL) { Label("分享文件", systemImage: "square.and.arrow.up") }.summonFont(.caption) }
+
+                    Button {
+                        language.loadPersonalPackForPreview(
+                            from: store,
+                            message: message,
+                            attachment: attachment,
+                            originAccount: originAccount,
+                            originNodeID: originNode
+                        )
+                    } label: {
+                        Text(i18n.t("protect.preview.open_action"))
+                            .summonFont(.footnote, weight: .semibold)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 4)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(attachment.staged == true || attachment.unavailable == true || !store.protocolReady)
+                }
+                .padding(12)
+                .background(SummonTheme.surface, in: RoundedRectangle(cornerRadius: 16))
+                .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(SummonTheme.bubbleStroke, lineWidth: 0.7) }
+            } else {
+                Button {
+                    downloadToLocalPreview()
+                } label: {
+                    HStack(spacing: 10) {
+                        if downloading { ProgressView() }
+                        else { Image(systemName: attachment.mimeType?.hasPrefix("image/") == true ? "photo" : "doc") }
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(attachment.name).summonFont(.subheadline).lineLimit(2)
+                            Text(attachment.formattedSize).summonFont(.caption2).foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 4)
+                        Image(systemName: "arrow.down.circle").foregroundStyle(.secondary)
+                    }.padding(12).background(SummonTheme.surface, in: RoundedRectangle(cornerRadius: 16))
+                }
+                .buttonStyle(.plain)
+                .disabled(!canInteract)
+            }
+            if attachment.unavailable == true {
+                Text(i18n.t("chat.attachment_unavailable")).summonFont(.caption2)
+            }
+            if let fileURL {
+                ShareLink(item: fileURL) {
+                    Label(i18n.t("mobile.chat.share_file"), systemImage: "square.and.arrow.up")
+                }
+                .summonFont(.caption)
+            }
             if let errorMessage { InlineError(message: errorMessage) }
         }
         .quickLookPreview($previewURL)
+    }
+
+    private func downloadToLocalPreview() {
+        Task {
+            downloading = true
+            defer { downloading = false }
+            do {
+                let url = try await store.attachmentFileURL(attachment)
+                fileURL = url
+                previewURL = url
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
     }
 }

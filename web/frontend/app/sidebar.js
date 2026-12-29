@@ -4,6 +4,7 @@ import {
   renderHomePinnedTile, roomUnreadInfo, unreadRoomBadge,
 } from './conversation-list.js';
 import { $, esc, icon } from './dom.js';
+import { currentLocale, i18nStamp, t } from './i18n.js';
 import { ownerIdentity } from './identity.js';
 import { renderCollapsedSpeedCount, renderSidebarSpeedBolt } from './inference-speed.js';
 import { parseSingleElement, reconcileKeyedChildren } from './reconcile.js';
@@ -38,19 +39,30 @@ function mountSidebar(sidebar) {
   if (!sidebar._persistentMounted) {
     sidebar._persistentMounted = true;
     sidebar.innerHTML = `<div class="sidebar-toolbar"><summon-wordmark></summon-wordmark>
-        <button type="button" class="sidebar-toggle-btn sidebar-toolbar-toggle" data-action="toggle-sidebar" title="收起侧栏" aria-label="收起侧栏">${icon('panel', 18)}</button></div>
+        <button type="button" class="sidebar-toggle-btn sidebar-toolbar-toggle" data-action="toggle-sidebar" title="${esc(t('web.sidebar.collapse_a11y'))}" aria-label="${esc(t('web.sidebar.collapse_a11y'))}">${icon('panel', 18)}</button></div>
       <div class="sidebar-node-strip"></div>
       <div class="contacts-scroll"></div>
       <div class="sidebar-controls"></div>`;
+    sidebar._toolbarToggle = $('.sidebar-toolbar-toggle', sidebar);
     sidebar._nodeStrip = $('.sidebar-node-strip', sidebar);
     sidebar._scroll = $('.contacts-scroll', sidebar);
     sidebar._controls = $('.sidebar-controls', sidebar);
   }
+  const stamp = i18nStamp();
+  if (sidebar._i18nSig !== stamp) {
+    sidebar._i18nSig = stamp;
+    sidebar.setAttribute('aria-label', t('room.groups'));
+    if (sidebar._toolbarToggle) {
+      sidebar._toolbarToggle.setAttribute('title', t('web.sidebar.collapse_a11y'));
+      sidebar._toolbarToggle.setAttribute('aria-label', t('web.sidebar.collapse_a11y'));
+    }
+  }
 }
 
 function sortFocusEntries(entries) {
+  const sortLocale = currentLocale() || 'en';
   return [...entries].sort((a, b) =>
-    String(b.sortDate).localeCompare(String(a.sortDate)) || a.title.localeCompare(b.title, 'zh-Hans-CN'),
+    String(b.sortDate).localeCompare(String(a.sortDate)) || a.title.localeCompare(b.title, sortLocale),
   );
 }
 
@@ -68,8 +80,9 @@ function collectSidebarEntries() {
   const visibleEntries = buildHomeEntries(sourceVisible);
   const shelvedEntries = buildHomeEntries(sourceShelved);
   const archivedEntries = buildHomeEntries(sourceArchived);
+  const sortLocale = currentLocale() || 'en';
   const assistantEntries = [...shelvedEntries, ...archivedEntries].sort(
-    (a, b) => String(b.sortDate).localeCompare(String(a.sortDate)) || a.title.localeCompare(b.title, 'zh-Hans-CN'),
+    (a, b) => String(b.sortDate).localeCompare(String(a.sortDate)) || a.title.localeCompare(b.title, sortLocale),
   );
   const allSearchEntries = [...visibleEntries, ...shelvedEntries, ...archivedEntries];
   const filteredEntries = query
@@ -106,8 +119,8 @@ function collectSidebarEntries() {
 // Only the first visible folder gets the search and create actions.
 function createListActions(creatingActive) {
   const listActionsHtml = ui.searchOpen ? '' : `<div class="folder-header-actions">
-    <button type="button" class="folder-action-btn" data-action="toggle-search" title="搜索群聊" aria-label="搜索群聊">${icon('search', 16)}</button>
-    <button type="button" class="folder-action-btn is-create ${creatingActive ? 'selected' : ''}" data-action="new-room" title="新建群聊" aria-label="新建群聊" aria-pressed="${creatingActive}">${icon('plus', 17)}</button>
+    <button type="button" class="folder-action-btn" data-action="toggle-search" title="${esc(t('room.search_placeholder'))}" aria-label="${esc(t('room.search_placeholder'))}">${icon('search', 16)}</button>
+    <button type="button" class="folder-action-btn is-create ${creatingActive ? 'selected' : ''}" data-action="new-room" title="${esc(t('room.new_group'))}" aria-label="${esc(t('room.new_group'))}" aria-pressed="${creatingActive}">${icon('plus', 17)}</button>
   </div>`;
   let listActionsRendered = false;
   return () => {
@@ -141,8 +154,8 @@ function hubSection(hubEntry) {
   const pp = hubEntry.room?.pending_prompt;
   const pendingTag = pp
     ? (['confirm', 'permission', 'secret'].includes(pp.kind)
-        ? '<span class="contact-pending-tag is-confirm">待确认</span>'
-        : '<span class="contact-pending-tag is-reply">等你回复</span>')
+        ? `<span class="contact-pending-tag is-confirm">${esc(t('room.pending_confirm'))}</span>`
+        : `<span class="contact-pending-tag is-reply">${esc(t('room.pending_reply'))}</span>`)
     : '';
   const hubBolt = renderSidebarSpeedBolt(hubEntry.room);
   const hubHtml = `<section class="sidebar-section summon-hub-anchor-section">
@@ -181,25 +194,25 @@ function focusSection(focusEntries) {
   }
   const collapsedSpeed = !open ? renderCollapsedSpeedCount(focusEntries, true) : '';
   const collapsedPending = !open
-    ? (anyConfirm ? '<span class="contact-pending-tag is-confirm">待确认</span>' : anyReply ? '<span class="contact-pending-tag is-reply">等你回复</span>' : '')
+    ? (anyConfirm ? `<span class="contact-pending-tag is-confirm">${esc(t('room.pending_confirm'))}</span>` : anyReply ? `<span class="contact-pending-tag is-reply">${esc(t('room.pending_reply'))}</span>` : '')
     : '';
   const unreadLabel = totalUnread > 0
     ? (totalUnread > 99 ? '99+' : `${totalUnread}${anyUnknownUnread ? '+' : ''}`)
     : '';
   const collapsedUnread = !open && anyUnread
     ? (unreadLabel
-        ? `<span class="unread-count ${anyConfirm ? 'is-confirm' : ''}" aria-label="${unreadLabel} 条未读">${unreadLabel}</span>`
-        : '<i class="unread-dot" aria-label="有新消息"></i>')
+        ? `<span class="unread-count ${anyConfirm ? 'is-confirm' : ''}" aria-label="${esc(t('room.unread_count', { count: unreadLabel }))}">${unreadLabel}</span>`
+        : `<i class="unread-dot" aria-label="${esc(t('room.new_messages'))}"></i>`)
     : '';
   const rightHtml = !open
     ? `<div class="focus-section-summary">${collapsedSpeed}${collapsedPending}${collapsedUnread}</div>`
     : canExpandAll
-      ? `<button type="button" class="focus-expand-btn ${expandedAll ? 'is-expanded' : ''}" data-action="toggle-focus-expand-all" aria-expanded="${expandedAll}">${expandedAll ? '收起' : '展开全部'}</button>`
+      ? `<button type="button" class="focus-expand-btn ${expandedAll ? 'is-expanded' : ''}" data-action="toggle-focus-expand-all" aria-expanded="${expandedAll}">${esc(expandedAll ? t('common.collapse') : t('common.expand_all'))}</button>`
       : '';
   const headerHtml = `<div class="focus-section-head">
-    <button type="button" class="focus-section-toggle ${open ? '' : 'collapsed'}" data-action="toggle-focus-dropdown" aria-expanded="${open}" title="${open ? '收起轻量对话' : '展开轻量对话'}">
+    <button type="button" class="focus-section-toggle ${open ? '' : 'collapsed'}" data-action="toggle-focus-dropdown" aria-expanded="${open}" title="${esc(open ? t('web.sidebar.focus_collapse_title') : t('web.sidebar.focus_expand_title'))}">
       ${anyRunning ? '<i class="focus-section-pulse" aria-hidden="true"></i>' : ''}
-      <span>轻量对话</span>
+      <span>${esc(t('room.focus_talks'))}</span>
       <span class="focus-section-count ${anyRunning ? 'is-live' : ''}">${focusEntries.length}</span>
       ${icon('chevronDown', 13)}
     </button>
@@ -214,7 +227,8 @@ function focusSection(focusEntries) {
         : anyUnread
           ? '<i class="focus-rail-status is-unread" aria-hidden="true"></i>'
           : '';
-  const railHtml = `<button type="button" class="focus-rail-trigger ${anySelected ? 'selected' : ''} ${anyConfirm ? 'has-confirm' : ''}" data-action="open-focus-rail-menu" title="轻量对话（${focusEntries.length}）" aria-label="轻量对话（${focusEntries.length}）">
+  const railTitle = t('web.sidebar.focus_rail_title', { count: focusEntries.length });
+  const railHtml = `<button type="button" class="focus-rail-trigger ${anySelected ? 'selected' : ''} ${anyConfirm ? 'has-confirm' : ''}" data-action="open-focus-rail-menu" title="${esc(railTitle)}" aria-label="${esc(railTitle)}">
     ${icon('spark', 19)}
     <span class="focus-rail-count">${focusEntries.length > 99 ? '99+' : focusEntries.length}</span>
     ${railStatusDot}
@@ -228,14 +242,16 @@ function focusSection(focusEntries) {
 }
 
 function archiveRow(assistantEntries) {
-  const previewNames = assistantEntries.slice(0, 3).map(e => e.title).join('、')
-    + (assistantEntries.length > 3 ? ` 等 ${assistantEntries.length} 个` : '');
+  const shortNames = assistantEntries.slice(0, 3).map(e => e.title).join(', ');
+  const previewNames = assistantEntries.length > 3
+    ? t('web.sidebar.archive_more_count', { names: shortNames, count: assistantEntries.length })
+    : shortNames;
   const hasSelected = assistantEntries.some(e => e.selected);
   const hasRunning = assistantEntries.some(e => !e.archived && e.running);
   const speedBadge = renderCollapsedSpeedCount(assistantEntries);
-  const archHtml = `<button type="button" class="contact-row archive-assistant-row ${hasSelected ? 'selected' : ''}" data-action="open-archive-assistant" title="群助手（${assistantEntries.length} 个已收纳会话）">
+  const archHtml = `<button type="button" class="contact-row archive-assistant-row ${hasSelected ? 'selected' : ''}" data-action="open-archive-assistant" title="${esc(t('web.sidebar.archive_row_title', { count: assistantEntries.length }))}">
             <span class="contact-avatar-wrap"><span class="archive-assistant-avatar" aria-hidden="true">${icon('archive', 20)}</span>${hasRunning ? '<i class="presence-dot running" aria-hidden="true"></i>' : ''}</span>
-            <span class="contact-copy"><span class="contact-heading"><strong>群助手</strong><span class="archive-assistant-count">${assistantEntries.length}</span>${speedBadge}</span><span class="contact-preview">${esc(previewNames)}</span></span>
+            <span class="contact-copy"><span class="contact-heading"><strong>${esc(t('room.assistant'))}</strong><span class="archive-assistant-count">${assistantEntries.length}</span>${speedBadge}</span><span class="contact-preview">${esc(previewNames)}</span></span>
           </button>`;
   return { key: 'row:__archive_assistant__', sig: archHtml, renderHtml: () => archHtml };
 }
@@ -247,17 +263,16 @@ function buildSidebarSections(entries, creatingActive, claimListActions) {
       ? assistantEntries.filter(entry => entry.title.toLowerCase().includes(query) || entry.preview.toLowerCase().includes(query))
       : assistantEntries;
     const headerHtml = `<div class="archive-assistant-header">
-        <button type="button" class="archive-assistant-back" data-action="close-archive-assistant" aria-label="返回群聊列表">${icon('chevronBack', 16)}<span>返回</span></button>
-        <strong>群助手</strong>
+        <button type="button" class="archive-assistant-back" data-action="close-archive-assistant" aria-label="${esc(t('web.chat.back_to_list'))}">${icon('chevronBack', 16)}<span>${esc(t('common.back'))}</span></button>
+        <strong>${esc(t('room.assistant'))}</strong>
         <span class="archive-assistant-count">${assistantEntries.length}</span>
       </div>`;
     return [
       folderSection('sec:archive-head', 'sidebar-section archive-assistant-head', headerHtml, [], ''),
-      { key: 'sec:archive-search', kind: 'search', creatingActive, placeholder: '搜索群助手内的会话', hideCreate: true, hideClose: !query },
-      folderSection('sec:archive-panel', 'sidebar-section archive-assistant-panel', '', makeRowItems(filteredAssistant, { showArchivedBadge: true }), '<p class="sidebar-empty">没有匹配的已收纳会话</p>'),
+      { key: 'sec:archive-search', kind: 'search', creatingActive, placeholder: t('web.sidebar.archive_search_placeholder'), hideCreate: true, hideClose: !query },
+      folderSection('sec:archive-panel', 'sidebar-section archive-assistant-panel', '', makeRowItems(filteredAssistant, { showArchivedBadge: true }), `<p class="sidebar-empty">${esc(t('web.sidebar.archive_empty'))}</p>`),
     ];
   }
-
   const sections = [];
   if (hubEntry) sections.push(hubSection(hubEntry));
   if (!query && focusEntries.length) sections.push(focusSection(focusEntries));
@@ -265,7 +280,7 @@ function buildSidebarSections(entries, creatingActive, claimListActions) {
     sections.push({ key: 'sec:search', kind: 'search', creatingActive });
   }
   if (query) {
-    sections.push(folderSection('sec:query', 'sidebar-section', '', makeRowItems(filteredEntries, { showArchivedBadge: true, showShelfBadge: true }), '<p class="sidebar-empty">没有匹配的群聊</p>'));
+    sections.push(folderSection('sec:query', 'sidebar-section', '', makeRowItems(filteredEntries, { showArchivedBadge: true, showShelfBadge: true }), `<p class="sidebar-empty">${esc(t('web.sidebar.search_empty'))}</p>`));
     return sections;
   }
 
@@ -288,8 +303,8 @@ function buildFolderSections(entries, claimListActions) {
     const rows = makeRowItems(defaultEntries);
     if (assistantEntries.length) rows.push(archiveRow(assistantEntries));
     const speedCount = collapsed ? renderCollapsedSpeedCount([...defaultEntries, ...assistantEntries]) : '';
-    const headerHtml = `<div class="folder-header-row"><button type="button" class="folder-header ${collapsed ? 'collapsed' : ''}" data-action="toggle-folder" data-id="${DEFAULT_FOLDER_ID}"><span class="folder-header-label"><span>群聊</span>${icon('chevronDown', 13)}</span><span class="folder-count">${defaultEntries.length + assistantEntries.length}</span>${speedCount}</button>${claimListActions()}</div>`;
-    sections.push(folderSection('sec:default', `sidebar-section folder-section ${collapsed ? 'is-collapsed' : ''}`, headerHtml, rows, '<p class="sidebar-empty">点右侧 + 开始建一个新群</p>'));
+    const headerHtml = `<div class="folder-header-row"><button type="button" class="folder-header ${collapsed ? 'collapsed' : ''}" data-action="toggle-folder" data-id="${DEFAULT_FOLDER_ID}"><span class="folder-header-label"><span>${esc(t('room.groups'))}</span>${icon('chevronDown', 13)}</span><span class="folder-count">${defaultEntries.length + assistantEntries.length}</span>${speedCount}</button>${claimListActions()}</div>`;
+    sections.push(folderSection('sec:default', `sidebar-section folder-section ${collapsed ? 'is-collapsed' : ''}`, headerHtml, rows, `<p class="sidebar-empty">${esc(t('web.sidebar.default_empty'))}</p>`));
   }
   for (const folder of homeOrg.folders) {
     const folderKeys = new Set(folder.keys || []);
@@ -297,23 +312,25 @@ function buildFolderSections(entries, claimListActions) {
     const collapsed = isFolderCollapsed(folder.id);
     const speedCount = collapsed ? renderCollapsedSpeedCount(folderEntries) : '';
     const headerHtml = `<div class="folder-header-row"><button type="button" class="folder-header ${collapsed ? 'collapsed' : ''}" data-action="toggle-folder" data-id="${esc(folder.id)}" data-folder-id="${esc(folder.id)}"><span class="folder-header-label"><span>${esc(folder.name)}</span>${icon('chevronDown', 13)}</span><span class="folder-count">${folderEntries.length}</span>${speedCount}</button>${claimListActions()}</div>`;
-    sections.push(folderSection(`sec:folder:${folder.id}`, `sidebar-section folder-section ${collapsed ? 'is-collapsed' : ''}`, headerHtml, makeRowItems(folderEntries), '<p class="sidebar-empty">右键任意群聊可移入此分组</p>'));
+    sections.push(folderSection(`sec:folder:${folder.id}`, `sidebar-section folder-section ${collapsed ? 'is-collapsed' : ''}`, headerHtml, makeRowItems(folderEntries), `<p class="sidebar-empty">${esc(t('web.sidebar.folder_empty'))}</p>`));
   }
   return sections;
 }
 
 function reconcileSearch(secMap, spec) {
   let rec = secMap.get(spec.key);
-  const placeholder = spec.placeholder || '搜索群聊';
+  const placeholder = spec.placeholder || t('room.search_placeholder');
+  const closeLabel = t('web.sidebar.close_search');
+  const newGroupLabel = t('room.new_group');
   if (!rec) {
     const el = parseSingleElement(`<section class="sidebar-section sidebar-search-section">
           <div class="sidebar-search-row">
             <div class="sidebar-search-bar">
               <span class="sidebar-search-icon" aria-hidden="true">${icon('search', 15)}</span>
               <input id="room-search" value="${esc(ui.roomQuery)}" placeholder="${esc(placeholder)}" aria-label="${esc(placeholder)}">
-              <button type="button" class="sidebar-search-close" data-action="toggle-search" title="关闭搜索" aria-label="关闭搜索" ${spec.hideClose ? 'hidden' : ''}>${icon('close', 14)}</button>
+              <button type="button" class="sidebar-search-close" data-action="toggle-search" title="${esc(closeLabel)}" aria-label="${esc(closeLabel)}" ${spec.hideClose ? 'hidden' : ''}>${icon('close', 14)}</button>
             </div>
-            ${spec.hideCreate ? '' : `<button type="button" class="folder-action-btn is-create ${spec.creatingActive ? 'selected' : ''}" data-action="new-room" title="新建群聊" aria-label="新建群聊" aria-pressed="${spec.creatingActive}">${icon('plus', 17)}</button>`}
+            ${spec.hideCreate ? '' : `<button type="button" class="folder-action-btn is-create ${spec.creatingActive ? 'selected' : ''}" data-action="new-room" title="${esc(newGroupLabel)}" aria-label="${esc(newGroupLabel)}" aria-pressed="${spec.creatingActive}">${icon('plus', 17)}</button>`}
           </div>
         </section>`);
     rec = { el };
@@ -325,11 +342,17 @@ function reconcileSearch(secMap, spec) {
       if (input.placeholder !== placeholder) { input.placeholder = placeholder; input.setAttribute('aria-label', placeholder); }
     }
     const closeBtn = $('.sidebar-search-close', rec.el);
-    if (closeBtn) closeBtn.hidden = Boolean(spec.hideClose);
+    if (closeBtn) {
+      closeBtn.hidden = Boolean(spec.hideClose);
+      closeBtn.setAttribute('title', closeLabel);
+      closeBtn.setAttribute('aria-label', closeLabel);
+    }
     const createBtn = $('.is-create', rec.el);
     if (createBtn) {
       createBtn.classList.toggle('selected', spec.creatingActive);
       createBtn.setAttribute('aria-pressed', String(spec.creatingActive));
+      createBtn.setAttribute('title', newGroupLabel);
+      createBtn.setAttribute('aria-label', newGroupLabel);
     }
   }
 }
@@ -398,13 +421,14 @@ function reconcileFocus(secMap, spec) {
     const list = document.createElement('div');
     list.className = 'focus-note-list';
     list.setAttribute('role', 'list');
-    list.setAttribute('aria-label', '轻量对话');
+    list.setAttribute('aria-label', t('room.focus_talks'));
     list.addEventListener('scroll', () => syncFocusScrollFades(shell, list), { passive: true });
     shell.append(list);
     el.append(railSlot, headSlot, shell);
     rec = { el, railSlot, headSlot, shell, list, railSig: '', headSig: '', lastSelectedId: null };
     secMap.set(spec.key, rec);
   }
+  rec.list.setAttribute('aria-label', t('room.focus_talks'));
   rec.el.classList.toggle('is-collapsed', !spec.open);
   rec.shell.hidden = !spec.open;
   rec.list.classList.toggle('is-windowed', spec.windowed);
@@ -478,31 +502,40 @@ function updateSidebarControls(sidebar, creatingActive) {
   const desktopUpdate = ui.desktopUpdate || window.SummonClients?.getDesktopUpdate?.() || null;
   const updateReady = Boolean(window.SummonDesktop && ['downloaded', 'manual'].includes(desktopUpdate?.status));
   const updateDownloading = Boolean(window.SummonDesktop && desktopUpdate?.status === 'downloading');
+  const updateLabel = desktopUpdate?.version
+    ? t('update.install_version', { version: desktopUpdate.version })
+    : t('update.install');
   const updateMenuItem = updateReady
-    ? `<button class="apps-menu-update" data-action="install-desktop-update">${icon('install', 17)}<span>安装更新${desktopUpdate?.version ? ` v${esc(desktopUpdate.version)}` : ''}</span></button><div class="apps-menu-divider"></div>`
+    ? `<button class="apps-menu-update" data-action="install-desktop-update">${icon('install', 17)}<span>${esc(updateLabel)}</span></button><div class="apps-menu-divider"></div>`
     : updateDownloading
-      ? `<div class="apps-menu-update-progress">${icon('install', 15)}<span>正在下载更新 ${Number(desktopUpdate?.percent) || 0}%</span></div><div class="apps-menu-divider"></div>`
+      ? `<div class="apps-menu-update-progress">${icon('install', 15)}<span>${esc(t('update.downloading', { percent: Number(desktopUpdate?.percent) || 0 }))}</span></div><div class="apps-menu-divider"></div>`
       : '';
   const settings = ui.menu === 'apps' ? `<div class="context-menu apps-menu">
     ${updateMenuItem}
     ${identity.signedIn
-      ? `<div class="apps-menu-account"><strong>${esc(identity.name)}</strong><small>@${esc(identity.username || '')} · 云端账号</small></div>`
-      : `<button class="apps-menu-login" data-action="open-account-login">${icon('link', 17)}<span>登录云端账号</span></button>`}
+      ? `<div class="apps-menu-account"><strong>${esc(identity.name)}</strong><small>${esc(t('web.sidebar.cloud_account_sub', { username: identity.username || '' }))}</small></div>`
+      : `<button class="apps-menu-login" data-action="open-account-login">${icon('link', 17)}<span>${esc(t('account.sign_in_cloud'))}</span></button>`}
     <div class="apps-menu-divider"></div>
-    <button data-action="edit-user-profile">${icon('edit', 17)}<span>编辑资料</span></button>
-    <button data-action="open-panel">${icon('layers', 18)}<span>面板</span></button>
-    <button data-action="open-settings">${icon('settings', 18)}<span>设置</span></button>
-    ${identity.signedIn ? `<div class="apps-menu-divider"></div><button data-hub-action="logout">${icon('close', 16)}<span>退出账号</span></button>` : ''}
+    <button data-action="edit-user-profile">${icon('edit', 17)}<span>${esc(t('account.edit_profile'))}</span></button>
+    <button data-action="open-panel">${icon('layers', 18)}<span>${esc(t('room.panel'))}</span></button>
+    <button data-action="open-settings">${icon('settings', 18)}<span>${esc(t('settings.title'))}</span></button>
+    ${identity.signedIn ? `<div class="apps-menu-divider"></div><button data-hub-action="logout">${icon('close', 16)}<span>${esc(t('protect.account.logout.trigger'))}</span></button>` : ''}
   </div>` : '';
   const connected = ui.streamConnected && ui.protocolReady;
   const modelsSidebarHtml = globalThis.SummonModels.sidebar({ esc, icon, invalidate: scheduleRenderTopbar });
+  const ownerTitle = updateReady
+    ? t('web.sidebar.owner_update_title', { version: desktopUpdate?.version || '' })
+    : (identity.signedIn ? identity.name : t('web.sidebar.owner_guest_title'));
+  const ownerAria = updateReady
+    ? t('web.sidebar.owner_update_a11y')
+    : (identity.signedIn ? identity.name : t('web.sidebar.owner_guest_a11y'));
   const controlsHtml = `<div class="rail-quick-actions">
-        <button type="button" class="rail-action-btn ${creatingActive ? 'selected' : ''}" data-action="new-room" title="新建群聊" aria-label="新建群聊" aria-pressed="${creatingActive}">${icon('plus', 20)}</button>
-        <button type="button" class="rail-action-btn ${ui.view !== 'chat' ? 'selected' : ''}" data-action="open-panel" title="面板" aria-label="面板">${icon('layers', 18)}</button>
-        <button type="button" class="rail-action-btn" data-action="open-settings" title="设置" aria-label="设置">${icon('settings', 18)}</button>
+        <button type="button" class="rail-action-btn ${creatingActive ? 'selected' : ''}" data-action="new-room" title="${esc(t('room.new_group'))}" aria-label="${esc(t('room.new_group'))}" aria-pressed="${creatingActive}">${icon('plus', 20)}</button>
+        <button type="button" class="rail-action-btn ${ui.view !== 'chat' ? 'selected' : ''}" data-action="open-panel" title="${esc(t('room.panel'))}" aria-label="${esc(t('room.panel'))}">${icon('layers', 18)}</button>
+        <button type="button" class="rail-action-btn" data-action="open-settings" title="${esc(t('settings.title'))}" aria-label="${esc(t('settings.title'))}">${icon('settings', 18)}</button>
       </div>
     <div class="sidebar-footer"><div class="menu-anchor sidebar-owner-anchor">
-      <button class="sidebar-owner ${identity.signedIn ? '' : 'is-guest'} ${updateReady ? 'has-update' : ''}" data-action="owner-click" title="${updateReady ? `有新版本 v${esc(desktopUpdate?.version || '')} 可安装` : (identity.signedIn ? esc(identity.name) : '点击登录云端账号或管理设置')}" aria-label="${updateReady ? '有新版本可安装' : (identity.signedIn ? esc(identity.name) : '登录或设置')}" aria-expanded="${ui.menu === 'apps'}">
+      <button class="sidebar-owner ${identity.signedIn ? '' : 'is-guest'} ${updateReady ? 'has-update' : ''}" data-action="owner-click" title="${esc(ownerTitle)}" aria-label="${esc(ownerAria)}" aria-expanded="${ui.menu === 'apps'}">
       <span class="sidebar-owner-visual"><span class="contact-avatar-wrap"><img class="sidebar-owner-frame" src="/icons/owner-paper-frame.png" width="100" height="100" alt="">
         ${avatar('user', 48)}<i class="presence-dot ${connected ? (identity.signedIn ? 'idle' : 'local') : 'unknown'}" aria-hidden="true"></i>${updateReady ? '<i class="update-ready-dot" aria-hidden="true"></i>' : ''}</span></span>
       <span class="sidebar-owner-name">${esc(identity.sidebarLabel)}</span></button>${settings}</div>

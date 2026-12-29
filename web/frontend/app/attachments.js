@@ -1,6 +1,7 @@
 import { readList } from './client.js';
 import { api, render, toast } from './commands.js';
 import { esc, icon } from './dom.js';
+import { t } from './i18n.js';
 import { attachmentSize, attachmentUrl } from './media.js';
 import { persistClientSession } from './session.js';
 import {
@@ -12,25 +13,29 @@ export function renderAttachmentDrafts() {
   const items = attachmentDrafts();
   if (!items.length) return '';
   const sending = ui.sendingRooms.has(composerKey(ui.roomId));
-  return `<div class="attachment-drafts" aria-label="待发送附件">${items.map(item => {
+  return `<div class="attachment-drafts" aria-label="${esc(t('web.attachments.drafts_a11y'))}">${items.map(item => {
     const preview = item.preview || attachmentUrl(item.attachment, true);
-    const status = { uploading:'上传中…', staged:'已暂存', error:item.error || '上传失败' }[item.status] ?? attachmentSize(item.size);
+    const status = {
+      uploading: t('web.attachments.uploading'),
+      staged: t('web.attachments.staged'),
+      error: item.error || t('web.attachments.upload_failed'),
+    }[item.status] ?? attachmentSize(item.size);
     const canUpload = item.file && ['error','staged'].includes(item.status);
     if (preview) {
       return `<div class="attachment-draft is-image ${item.status === 'error' ? 'attachment-error' : ''}" title="${esc(item.name)}">
         <img src="${esc(preview)}" alt="${esc(item.name)}" decoding="async">
-        ${item.status === 'uploading' ? '<span class="attachment-draft-overlay" aria-label="正在上传">…</span>' : ''}
-        ${canUpload ? `<button type="button" class="attachment-draft-retry" data-action="retry-attachment" data-id="${esc(item.key)}" aria-label="重新上传 ${esc(item.name)}" ${ui.protocolReady ? '' : 'disabled'}>${icon('upload', 14)}</button>` : ''}
-        <button type="button" class="attachment-draft-remove" data-action="remove-attachment" data-id="${esc(item.key)}" aria-label="移除 ${esc(item.name)}" ${sending ? 'disabled' : ''}>${icon('close', 12)}</button>
+        ${item.status === 'uploading' ? `<span class="attachment-draft-overlay" aria-label="${esc(t('web.attachments.uploading'))}">…</span>` : ''}
+        ${canUpload ? `<button type="button" class="attachment-draft-retry" data-action="retry-attachment" data-id="${esc(item.key)}" aria-label="${esc(t('web.attachments.reupload_a11y', { name: item.name }))}" ${ui.protocolReady ? '' : 'disabled'}>${icon('upload', 14)}</button>` : ''}
+        <button type="button" class="attachment-draft-remove" data-action="remove-attachment" data-id="${esc(item.key)}" aria-label="${esc(t('web.attachments.remove_a11y', { name: item.name }))}" ${sending ? 'disabled' : ''}>${icon('close', 12)}</button>
       </div>`;
     }
     return `<div class="attachment-draft is-file ${item.status === 'error' ? 'attachment-error' : ''}">
       <span class="attachment-draft-icon">${icon('file', 20)}</span>
       <span class="attachment-draft-copy"><strong>${esc(item.name)}</strong><small role="status">${esc(status)}</small></span>
       ${canUpload ? `<button type="button" class="icon-button" data-action="retry-attachment" data-id="${esc(item.key)}"
-        aria-label="上传 ${esc(item.name)}" ${ui.protocolReady ? '' : 'disabled'}>${icon('upload', 16)}</button>` : ''}
+        aria-label="${esc(t('web.attachments.reupload_a11y', { name: item.name }))}" ${ui.protocolReady ? '' : 'disabled'}>${icon('upload', 16)}</button>` : ''}
       <button type="button" class="attachment-draft-remove" data-action="remove-attachment" data-id="${esc(item.key)}"
-        aria-label="移除附件 ${esc(item.name)}" ${sending ? 'disabled' : ''}>${icon('close', 12)}</button></div>`;
+        aria-label="${esc(t('web.attachments.remove_a11y', { name: item.name }))}" ${sending ? 'disabled' : ''}>${icon('close', 12)}</button></div>`;
   }).join('')}</div>`;
 }
 export function chooseAttachments(accept = '') {
@@ -96,11 +101,11 @@ export async function addAttachments(roomId, files) {
     const wsRef = localPath ? matchAuthorizedWorkspaceFile(localPath) : null;
     if (wsRef) {
       addDraftReference(roomId, wsRef);
-      toast(`已关联工作区活文件：${wsRef.path}`);
+      toast(t('web.attachments.linked_ws_file', { path: wsRef.path }));
       continue;
     }
-    if (items.length >= attachmentLimit) { toast('每条消息最多添加 8 个附件。', true); break; }
-    if (file.size > attachmentMaxBytes) { toast(`${file.name} 超过 100 MB，请选择小一些的文件。`, true); continue; }
+    if (items.length >= attachmentLimit) { toast(t('web.attachments.limit_exceeded', { limit: attachmentLimit }), true); break; }
+    if (file.size > attachmentMaxBytes) { toast(t('web.attachments.size_exceeded_100mb', { name: file.name }), true); continue; }
     const item = { key: newClientId(), file, name: file.name || 'clipboard-file', size: file.size, status: 'staged',
       preview: /^image\/(png|jpeg|gif|webp)$/.test(file.type) ? URL.createObjectURL(file) : '' };
     items.push(item); added.push(item);
@@ -131,16 +136,16 @@ export async function uploadAttachment(roomId, item) {
         body: item.file,
       });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data?.error?.message || data?.error || `附件上传失败（${response.status}）`);
+      if (!response.ok) throw new Error(data?.error?.message || data?.error || t('web.attachments.upload_failed_status', { status: response.status }));
       attachment = data;
     } else {
       const data = await new Promise((resolve, reject) => {
         const reader = new FileReader(); reader.onload = () => resolve(String(reader.result).split(',')[1]);
-        reader.onerror = () => reject(new Error('文件读取失败，请重新选择。')); reader.readAsDataURL(item.file);
+        reader.onerror = () => reject(new Error(t('web.attachments.read_failed'))); reader.readAsDataURL(item.file);
       });
       attachment = await api('/api/attachments', 'POST', { name: item.name, mimeType, data }, { clientId:item.key, nodeId });
     }
-    if (!attachmentUrl(attachment)) throw new Error('附件上传未完成，请重试。');
+    if (!attachmentUrl(attachment)) throw new Error(t('web.attachments.upload_incomplete'));
     item.attachment = attachment; item.status = 'ready'; delete item.file;
   } catch (error) { item.status = 'error'; item.error = error.message; }
   persistClientSession();

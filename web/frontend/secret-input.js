@@ -1,3 +1,4 @@
+import { withLanguageContextChange, onI18nChange, refreshLanguageMarkup, t as tr, translatedHtml as th } from './app/i18n.js';
 import {
   SVG, compactTargetHint, esc, isPromptQuestionSecret, renderPromptModeBody, supportsVaultSave,
 } from './secret-input/fields.js';
@@ -29,12 +30,12 @@ function wipeAndClose() {
   state = null;
 }
 
-async function copyText(text, label = '已复制') {
+async function copyText(text, label = tr('web.vault.copied')) {
   try {
     await navigator.clipboard.writeText(String(text ?? ''));
     deps.toast?.(label);
   } catch {
-    deps.toast?.('复制失败，请手动复制', true);
+    deps.toast?.(tr('web.vault.copy_failed_copy_manually'), true);
   }
 }
 
@@ -47,9 +48,17 @@ async function hubPost(path, body) {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw Object.assign(new Error(data.error || `请求失败（${res.status}）`), { status: res.status, code: data.code });
+    throw Object.assign(new Error(data.error || tr('web.hub.request_failed', { value: res.status })), { status: res.status, code: data.code });
   }
   return data;
+}
+
+function changeHubAccount(path, body) {
+  return withLanguageContextChange(async () => {
+    const result = await hubPost(path, body);
+    await window.SummonHub?.applyAuthResult?.(result);
+    return result;
+  });
 }
 
 async function callApi(path, method = 'GET', body) {
@@ -64,11 +73,12 @@ async function callApi(path, method = 'GET', body) {
     cache: 'no-store',
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(data.error || `请求失败（${res.status}）`), { status: res.status });
+  if (!res.ok) throw Object.assign(new Error(data.error || tr('web.hub.request_failed', { value: res.status })), { status: res.status });
   return data;
 }
 
-function render() {
+onI18nChange(() => { if (state) render(true); });
+function render(languageOnly = false) {
   if (!state) return;
   let root = document.getElementById('summon-secret-root');
   if (!root) {
@@ -83,43 +93,44 @@ function render() {
   const isPrompt = state.mode === 'prompt';
   const isVaultTab = !isPrompt && (state.tab || 'vault') === 'vault';
   const isVaultList = isVaultTab && !state.vaultDraft;
-  const title = isPrompt ? (state.prompt.title || '隐私输入') : (isVaultTab ? '凭据保险箱' : '隐私输入');
+  const title = isPrompt ? tr('protect.auth.secret.badge') : (isVaultTab ? tr('web.vault.credential_vault') : tr('protect.auth.secret.badge'));
   const targetHint = isPrompt ? compactTargetHint(state.prompt.secret_target) : '';
   const submitLabel = isPrompt
-    ? (state.prompt.submit_label || (state.prompt.secret_target?.kind === 'hub_login' ? '登录' : '确定'))
-    : (state.tab === 'hub' ? (state.hubSub === 'password' ? '修改' : state.hubSub === 'register' ? '注册' : '登录') : '保存');
+    ? ({ hub_login: tr('protect.auth.secret.open_login'), hub_register: tr('web.vault.register'),
+          hub_password: tr('web.vault.change') }[state.prompt.secret_target?.kind] || tr('protect.auth.secret.submit'))
+    : (state.tab === 'hub' ? (state.hubSub === 'password' ? tr('web.vault.change') : state.hubSub === 'register' ? tr('web.vault.register') : tr('protect.auth.secret.open_login')) : tr('web.model.save'));
 
   const tabsHtml = !isPrompt ? `
       <div class="secret-tabs" role="tablist">
-        <button type="button" class="secret-tab ${isVaultTab ? 'active' : ''}" data-secret-tab="vault">保险箱${state.vaultItems?.length ? ` (${state.vaultItems.length})` : ''}</button>
-        <button type="button" class="secret-tab ${state.tab === 'env' ? 'active' : ''}" data-secret-tab="env">环境变量</button>
-        <button type="button" class="secret-tab ${state.tab === 'hub' ? 'active' : ''}" data-secret-tab="hub">云端中枢</button>
-        <button type="button" class="secret-tab ${state.tab === 'model' ? 'active' : ''}" data-secret-tab="model">模型 Key</button>
-        <button type="button" class="secret-tab ${state.tab === 'file_env' ? 'active' : ''}" data-secret-tab="file_env">.env 文件</button>
+        <button type="button" class="secret-tab ${isVaultTab ? 'active' : ''}" data-secret-tab="vault">${th('web.vault.vault')}${state.vaultItems?.length ? ` (${state.vaultItems.length})` : ''}</button>
+        <button type="button" class="secret-tab ${state.tab === 'env' ? 'active' : ''}" data-secret-tab="env">${th('web.vault.environment_variables')}</button>
+        <button type="button" class="secret-tab ${state.tab === 'hub' ? 'active' : ''}" data-secret-tab="hub">${th('web.vault.cloud_hub')}</button>
+        <button type="button" class="secret-tab ${state.tab === 'model' ? 'active' : ''}" data-secret-tab="model">${th('web.vault.model_key')}</button>
+        <button type="button" class="secret-tab ${state.tab === 'file_env' ? 'active' : ''}" data-secret-tab="file_env">${th('web.vault.env_file')}</button>
       </div>` : '';
 
   const footHtml = isVaultList
     ? `<div class="secret-foot">
-           <span class="vault-foot-hint">点击 <code>{{vault:...}}</code> 复制替代符；AI 永不见明文</span>
-           <button type="button" class="secondary-button secret-cancel-btn" data-secret-action="close">关闭</button>
+           <span class="vault-foot-hint">${th('web.vault.click')} <code>{{vault:...}}</code> ${th('web.vault.to_copy_the_placeholder_ai_never')}</span>
+           <button type="button" class="secondary-button secret-cancel-btn" data-secret-action="close">${th('common.close')}</button>
          </div>`
     : `<div class="secret-foot">
-           <button type="button" class="secondary-button secret-cancel-btn" data-secret-action="${state.vaultDraft ? 'vault-cancel' : 'close'}">取消</button>
+           <button type="button" class="secondary-button secret-cancel-btn" data-secret-action="${state.vaultDraft ? 'vault-cancel' : 'close'}">${th('protect.auth.secret.cancel')}</button>
            <button type="submit" form="secret-modal-form" class="secret-submit-btn">${esc(submitLabel)}</button>
          </div>`;
 
-  root.innerHTML = `
+  const markup = `
       <div class="secret-window ${isVaultTab ? 'is-wide' : ''}">
         <div class="secret-head">
           <div class="secret-head-copy">
             <div class="secret-head-title-row">
               <span class="secret-shield-dot">${SVG.shield}</span>
               <h2 class="secret-title">${esc(title)}</h2>
-              <span class="secret-zero-ai-pill">${isVaultTab ? esc(state.vaultProtection?.label || '本机加密存储') : '不进 AI 上下文'}</span>
+              <span class="secret-zero-ai-pill">${isVaultTab ? esc(tr('web.vault.encrypted_on_this_computer')) : tr('protect.auth.secret.zero_ai_notice')}</span>
             </div>
             ${targetHint ? `<p class="secret-subtitle">${esc(targetHint)}</p>` : ''}
           </div>
-          <button type="button" class="secret-close-btn" data-secret-action="close" aria-label="关闭">${SVG.close}</button>
+          <button type="button" class="secret-close-btn" data-secret-action="close" aria-label="${th('common.close')}">${SVG.close}</button>
         </div>
         ${tabsHtml}
         <div class="secret-body">
@@ -128,6 +139,11 @@ function render() {
         ${footHtml}
       </div>`;
 
+  if (languageOnly) {
+    refreshLanguageMarkup(root, markup);
+    return;
+  }
+  root.innerHTML = markup;
   bindEvents(root);
   if (!isVaultList) {
     const firstEmpty = [...root.querySelectorAll('.secret-input')].find(el => !el.value) || root.querySelector('.secret-input');
@@ -138,7 +154,7 @@ function render() {
 function showError(root, message) {
   const el = root.querySelector('#secret-modal-error');
   if (!el) return;
-  el.textContent = message || '请检查输入';
+  el.textContent = message || tr('web.vault.check_your_input');
   el.hidden = false;
 }
 
@@ -158,7 +174,7 @@ function collectPromptSubmission(form) {
     const trimmed = val.trim();
     const isSecret = isPromptQuestionSecret(q);
     if (q.required !== false && !trimmed) {
-      throw new Error(`请填写${q.label}`);
+      throw new Error(tr('web.vault.enter', { value: q.label }));
     }
     if (!trimmed) continue;
     const semanticKey = q.field || q.env_name || q.id;
@@ -181,13 +197,13 @@ function collectPromptSubmission(form) {
   }
 
   if (target.kind === 'hub_login' && (!values.username || !values.password)) {
-    throw new Error('请输入用户名和密码');
+    throw new Error(tr('web.vault.enter_username_and_password'));
   }
   if (target.kind === 'hub_register' && (!(values.invite_code || values.inviteCode) || !values.username || !values.password)) {
-    throw new Error('请填写邀请码、用户名和密码');
+    throw new Error(tr('web.vault.enter_invite_code_username_and_password'));
   }
   if (target.kind === 'hub_password' && (!(values.current_password || values.currentPassword) || !(values.new_password || values.newPassword))) {
-    throw new Error('请输入当前密码和新密码');
+    throw new Error(tr('web.vault.enter_current_and_new_passwords'));
   }
 
   const saveCheckbox = form.elements.namedItem('__save_to_vault');
@@ -207,30 +223,28 @@ async function executePromptSubmission({ prompt, target, values, answers, visibl
     let placeholders = [];
     if (target.kind === 'hub_login') {
       const hubUrl = values.hub_url || target.hub_url || window.SummonHub?.state?.hubUrl || undefined;
-      const res = await hubPost('/hub/auth/login', {
+      const res = await changeHubAccount('/hub/auth/login', {
         username: values.username,
         password: values.password,
         ...(hubUrl ? { hubUrl } : {}),
       });
-      await window.SummonHub?.applyAuthResult?.(res);
-      delivery = { target_kind: 'hub_login', detail: `已登录 ${res?.user?.username || values.username}` };
+      delivery = { target_kind: 'hub_login', detail: tr('web.vault.signed_in_as', { value: res?.user?.username || values.username }) };
     } else if (target.kind === 'hub_register') {
       const hubUrl = values.hub_url || target.hub_url || window.SummonHub?.state?.hubUrl || undefined;
-      const res = await hubPost('/hub/auth/register', {
+      const res = await changeHubAccount('/hub/auth/register', {
         inviteCode: values.invite_code || values.inviteCode,
         username: values.username,
         password: values.password,
         ...(values.display_name || values.displayName ? { displayName: values.display_name || values.displayName } : {}),
         ...(hubUrl ? { hubUrl } : {}),
       });
-      await window.SummonHub?.applyAuthResult?.(res);
-      delivery = { target_kind: 'hub_register', detail: `已注册 ${res?.user?.username || values.username}` };
+      delivery = { target_kind: 'hub_register', detail: tr('web.vault.registered', { value: res?.user?.username || values.username }) };
     } else if (target.kind === 'hub_password') {
       await hubPost('/hub/auth/password', {
         currentPassword: values.current_password || values.currentPassword,
         newPassword: values.new_password || values.newPassword,
       });
-      delivery = { target_kind: 'hub_password', detail: '已修改密码' };
+      delivery = { target_kind: 'hub_password', detail: tr('web.vault.password_changed') };
     } else {
       const res = await callApi('/api/secrets/deliver', 'POST', {
         target,
@@ -245,24 +259,24 @@ async function executePromptSubmission({ prompt, target, values, answers, visibl
         target_kind: res.target_kind || target.kind,
         ...(res.target_label ? { target_label: res.target_label } : {}),
         configured_keys: Array.isArray(res.configured_keys) ? res.configured_keys : [],
-        detail: res.detail || '已提交',
+        detail: res.detail || tr('protect.auth.secret.done'),
       };
     }
 
-    const label = prompt.title || compactTargetHint(target) || '隐私输入';
+    const label = prompt.title || compactTargetHint(target) || tr('protect.auth.secret.badge');
     const placeholderHint = placeholders.length
-      ? ` · 保险箱替代符：${placeholders.join('、')}`
+      ? ` ${tr('web.vault.vault_placeholders', { value: placeholders.join('、') })}`
       : '';
     const extra = visibleValues.length
       ? `（${visibleValues.join(' · ')}）`
       : (delivery.configured_keys?.length ? `（${delivery.configured_keys.join('、')}）` : '');
-    const summaryText = `已提交：${label}${extra}${placeholderHint}`;
+    const summaryText = tr('web.vault.submitted', { value: label, detail: extra, total: placeholderHint });
 
     deps.onAfterChange?.(delivery);
     await callbacks.onSubmitted?.({ answers, secret_delivery: delivery, summaryText });
   } catch (error) {
     callbacks.onError?.(error);
-    deps.toast?.(error.message || '提交失败，请重试', true);
+    deps.toast?.(error.message || tr('web.vault.submission_failed_retry'), true);
   } finally {
     for (const k of Object.keys(values)) values[k] = '';
     for (const item of envEntries) item.value = '';
@@ -300,13 +314,13 @@ function collectStandaloneSubmission(root, form) {
   const tab = state.tab || 'vault';
   if (tab === 'vault' && state.vaultDraft) {
     const snap = snapshotVaultDraftFromDom(root);
-    if (!snap.name) throw new Error('请填写条目名称');
+    if (!snap.name) throw new Error(tr('web.vault.enter_entry_name'));
     const rawFields = (snap.fields || []).filter(f => f.label || f.key || f.value || f.hasExisting);
-    if (!rawFields.length) throw new Error('请填写至少一个字段');
+    if (!rawFields.length) throw new Error(tr('web.vault.enter_at_least_one_field'));
     const fields = rawFields.map(f => {
-      if (!f.label && !f.key) throw new Error('请填写字段名');
+      if (!f.label && !f.key) throw new Error(tr('web.vault.enter_field_name'));
       const keepExisting = Boolean(f.hasExisting && !f.value);
-      if (!f.value && !keepExisting) throw new Error(`请填写「${f.label || f.key}」的值`);
+      if (!f.value && !keepExisting) throw new Error(tr('web.vault.enter_a_value_for', { value: f.label || f.key }));
       return {
         key: f.key,
         ...(f.originalKey ? { original_key: f.originalKey } : {}),
@@ -329,10 +343,10 @@ function collectStandaloneSubmission(root, form) {
       const name = row.querySelector('[data-kv-name]')?.value?.trim() || '';
       const value = row.querySelector('[data-kv-value]')?.value ?? '';
       if (!name && !value) continue;
-      if (!name || !value) throw new Error('请填写变量名和值');
+      if (!name || !value) throw new Error(tr('web.vault.enter_variable_name_and_value'));
       entries.push({ name, value });
     }
-    if (!entries.length) throw new Error('请填写至少一项');
+    if (!entries.length) throw new Error(tr('web.vault.enter_at_least_one_item'));
     return { tab, entries };
   }
   const data = Object.fromEntries(new FormData(form).entries());
@@ -348,8 +362,8 @@ function collectStandaloneSubmission(root, form) {
   const path = String(data.path || '.env').trim();
   const name = String(data.env_name || '').trim();
   const value = String(data.env_value || '');
-  if (!workspace) throw new Error('请选择工作区');
-  if (!name || !value) throw new Error('请填写变量名和值');
+  if (!workspace) throw new Error(tr('web.vault.select_workspace'));
+  if (!name || !value) throw new Error(tr('web.vault.enter_variable_name_and_value'));
   return { tab, workspace, path, name, value };
 }
 
@@ -374,7 +388,7 @@ async function executeStandaloneSubmission(collected) {
     let delivery;
     if (collected.tab === 'vault') {
       const res = await callApi('/api/vault', 'POST', collected.payload);
-      deps.toast?.(`已保存到保险箱「${res.item?.name || collected.payload.name}」`);
+      deps.toast?.(tr('web.vault.saved_to_vault_as', { value: res.item?.name || collected.payload.name }));
       deps.onAfterChange?.({ target_kind: 'vault', item: res.item });
       if (state && state.mode === 'standalone') {
         state.vaultDraft = null;
@@ -388,24 +402,22 @@ async function executeStandaloneSubmission(collected) {
       const { sub, data } = collected;
       if (sub === 'password') {
         await hubPost('/hub/auth/password', { currentPassword: data.currentPassword, newPassword: data.newPassword });
-        delivery = { target_kind: 'hub_password', detail: '已修改密码' };
+        delivery = { target_kind: 'hub_password', detail: tr('web.vault.password_changed') };
       } else if (sub === 'register') {
-        const res = await hubPost('/hub/auth/register', {
+        const res = await changeHubAccount('/hub/auth/register', {
           inviteCode: String(data.inviteCode || '').trim(),
           username: String(data.username || '').trim(),
           password: String(data.password || ''),
           ...(String(data.hubUrl || '').trim() ? { hubUrl: String(data.hubUrl).trim() } : {}),
         });
-        await window.SummonHub?.applyAuthResult?.(res);
-        delivery = { target_kind: 'hub_register', detail: `已登录 ${res?.user?.username || data.username}` };
+        delivery = { target_kind: 'hub_register', detail: tr('web.vault.signed_in_as', { value: res?.user?.username || data.username }) };
       } else {
-        const res = await hubPost('/hub/auth/login', {
+        const res = await changeHubAccount('/hub/auth/login', {
           username: String(data.username || '').trim(),
           password: String(data.password || ''),
           ...(String(data.hubUrl || '').trim() ? { hubUrl: String(data.hubUrl).trim() } : {}),
         });
-        await window.SummonHub?.applyAuthResult?.(res);
-        delivery = { target_kind: 'hub_login', detail: `已登录 ${res?.user?.username || data.username}` };
+        delivery = { target_kind: 'hub_login', detail: tr('web.vault.signed_in_as', { value: res?.user?.username || data.username }) };
       }
     } else if (collected.tab === 'model') {
       const { sel, data } = collected;
@@ -425,10 +437,10 @@ async function executeStandaloneSubmission(collected) {
         entries: [{ name: collected.name, value: collected.value }],
       });
     }
-    deps.toast?.(delivery?.detail || '已保存');
+    deps.toast?.(delivery?.detail || tr('web.model.saved'));
     deps.onAfterChange?.(delivery);
   } catch (error) {
-    deps.toast?.(error.message || '提交失败，请重试', true);
+    deps.toast?.(error.message || tr('web.vault.submission_failed_retry'), true);
   }
 }
 
@@ -601,7 +613,7 @@ async function toggleVaultValue(revealBtn, root) {
         state.revealedKeys.add(key);
         render();
       } catch (err) {
-        showError(root, err.message || '读取明文失败');
+        showError(root, err.message || tr('web.vault.cant_reveal_value'));
       }
     }
   }
@@ -623,13 +635,13 @@ async function copyVaultValue(copyValBtn, root) {
             const res = await callApi(`/api/vault/${encodeURIComponent(revealKey.slice(0, dot))}/reveal`, 'POST', { key: revealKey.slice(dot + 1) });
             value = String(res.value ?? '');
           } catch (err) {
-            showError(root, err.message || '读取明文失败');
+            showError(root, err.message || tr('web.vault.cant_reveal_value'));
             return;
           }
         }
       }
     }
-    await copyText(value ?? '', `已复制「${field.label || field.key}」`);
+    await copyText(value ?? '', tr('web.vault.copied_detail', { value: field.label || field.key }));
   }
   return;
 }
@@ -663,10 +675,10 @@ function openVaultEditor(editVaultBtn) {
 async function deleteVaultItem(delVaultBtn, root) {
   const id = delVaultBtn.dataset.vaultDelete;
   const item = (state.vaultItems || []).find(i => i.id === id);
-  if (!confirm(`确定删除保险箱条目「${item?.name || id}」？`)) return;
+  if (!confirm(tr('protect.vault.delete.body', { name: item?.name || id }))) return;
   try {
     await callApi(`/api/vault/${encodeURIComponent(id)}`, 'DELETE');
-    deps.toast?.(`已删除「${item?.name || id}」`);
+    deps.toast?.(tr('web.vault.deleted', { value: item?.name || id }));
     await refreshStandaloneVault();
   } catch (err) {
     showError(root, err.message);
@@ -742,10 +754,10 @@ async function handleFormClick(event, root) {
   const delEnvBtn = event.target.closest('[data-secret-delete-env]');
   if (delEnvBtn && state) {
     const name = delEnvBtn.dataset.secretDeleteEnv;
-    if (!confirm(`删除 ${name}？`)) return;
+    if (!confirm(tr('web.vault.delete_variable', { value: name }))) return;
     try {
       await callApi(`/api/secrets/env/${encodeURIComponent(name)}`, 'DELETE');
-      deps.toast?.(`已删除 ${name}`);
+      deps.toast?.(tr('web.vault.deleted_variable', { value: name }));
       await refreshStandaloneVault();
     } catch (err) {
       showError(root, err.message);
@@ -779,7 +791,7 @@ async function handleSecretClick(event, root) {
   }
   const copyPhBtn = event.target.closest('[data-vault-copy-ph]');
   if (copyPhBtn) {
-    await copyText(copyPhBtn.dataset.vaultCopyPh, '已复制 AI 替代符');
+    await copyText(copyPhBtn.dataset.vaultCopyPh, tr('web.vault.ai_placeholder_copied'));
     return;
   }
   const editVaultBtn = event.target.closest('[data-vault-edit]');

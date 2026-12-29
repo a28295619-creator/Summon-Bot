@@ -44,16 +44,16 @@ fun SummonReferencePicker(store: SummonStore, roomID: String, onSelect: (SummonR
         catch (failure: Exception) { error = failure.localizedMessage }
         finally { loading = false }
     }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("引用资料") }, confirmButton = {
-        TextButton(enabled = fileID.isNotBlank(), onClick = { onSelect(SummonReference("file", fileID.trim())) }) { Text("加入消息") }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(tr("mobile.resources.quote_file_title")) }, confirmButton = {
+        TextButton(enabled = fileID.isNotBlank(), onClick = { onSelect(SummonReference("file", fileID.trim())) }) { Text(tr("mobile.resources.attach_to_message")) }
     }, dismissButton = {
-        TextButton(onClick = onDismiss) { Text("取消") }
+        TextButton(onClick = onDismiss) { Text(tr("common.cancel")) }
     }, text = {
         Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
             if (loading) CircularProgressIndicator()
             error?.let { SummonError(it) }
-            if (!loading && error == null && files.isEmpty()) Text("暂无可引用的群资料")
-            SummonTextField("文件 ID", fileID, { fileID = it })
+            if (!loading && error == null && files.isEmpty()) Text(tr("mobile.resources.no_quotable_files"))
+            SummonTextField(tr("mobile.resources.file_id_label"), fileID, { fileID = it })
             files.forEach { file ->
                 val ref = SummonReference.parse(file["ref"]) ?: return@forEach
                 TextButton(onClick = { onSelect(ref) }) { Text(file["path"].string ?: store.label(ref)) }
@@ -98,7 +98,7 @@ internal fun ReferenceDetail(store: SummonStore, ref: SummonReference, close: ()
                     catch (failure: Exception) { error = failure.localizedMessage }
                     finally { busy = false }
                 }
-            }) { Text("下载最新工作区文件") }
+            }) { Text(tr("android.resources.download_latest")) }
         }
         return
     }
@@ -114,7 +114,7 @@ internal fun ReferenceDetail(store: SummonStore, ref: SummonReference, close: ()
             if (ref.kind == "session" || ref.kind == "conversation") {
                 val readableSummary = executionReadableSummary(detail)
                 Text(executionTitle(store, detail), style = MaterialTheme.typography.titleSmall)
-                detail["status"].string?.let { Text("状态：${summonStatus(it)}") }
+                detail["status"].string?.let { Text(tr("android.resources.status", "value" to (summonStatus(it)))) }
                 if (readableSummary.isNotBlank()) {
                     SelectionContainer { Text(readableSummary, style = MaterialTheme.typography.bodyMedium) }
                 }
@@ -131,20 +131,20 @@ internal fun ReferenceDetail(store: SummonStore, ref: SummonReference, close: ()
                 val errText = detail["result"]["error"].string ?: detail["result"]["output"]["error"].string
                 val outText = detail["result"]["output"].string ?: detail["result"]["output"]["text"].string ?: detail["result"]["output"]["message"].string
                 var showRaw by remember(ref) { mutableStateOf(false) }
-                Text("工具：${detail["tool"].string ?: "—"}", style = MaterialTheme.typography.titleSmall)
-                Text("状态：${summonStatus(execStatus)}")
-                if (httpStatus != null) Text("HTTP 状态：$httpStatus")
-                if (exitCode != null) Text("退出码：$exitCode")
-                detail["submitted_by"]["id"].string?.let { Text("发起者：${store.name(it)}") }
-                SummonReference.parse(detail["target"])?.let { Text("目标：${store.label(it)}") }
+                Text(tr("android.resources.tool", "name" to (detail["tool"].string ?: "—")), style = MaterialTheme.typography.titleSmall)
+                Text(tr("android.resources.status", "value" to (summonStatus(execStatus))))
+                if (httpStatus != null) Text(tr("android.resources.http", "status" to httpStatus))
+                if (exitCode != null) Text(tr("android.resources.exit", "code" to exitCode))
+                detail["submitted_by"]["id"].string?.let { Text(tr("android.resources.initiator", "name" to (store.name(it)))) }
+                SummonReference.parse(detail["target"])?.let { Text(tr("android.resources.target", "target" to (store.label(it)))) }
                 if (errCode != null || errText != null) {
-                    Text("错误信息：${listOfNotNull(errCode, errText).joinToString(" · ")}", color = LocalSummonPalette.current.warn)
+                    Text(tr("android.resources.error", "detail" to (listOfNotNull(errCode, errText).joinToString(" · "))), color = LocalSummonPalette.current.warn)
                 }
                 if (!outText.isNullOrBlank()) {
-                    Text("结果摘要", style = MaterialTheme.typography.titleSmall)
+                    Text(tr("mobile.resources.result_summary"), style = MaterialTheme.typography.titleSmall)
                     SelectionContainer { Text(outText.take(2000), fontFamily = FontFamily.Monospace) }
                 }
-                TextButton(onClick = { showRaw = !showRaw }) { Text(if (showRaw) "收起原始数据" else "查看原始数据") }
+                TextButton(onClick = { showRaw = !showRaw }) { Text(if (showRaw) tr("mobile.resources.hide_raw_json") else tr("mobile.resources.view_raw_json")) }
                 if (showRaw) SelectionContainer { Text(detail.pretty, fontFamily = FontFamily.Monospace) }
             } else SelectionContainer { Text(detail.pretty, fontFamily = FontFamily.Monospace) }
         } else if (error == null && store.protocolReady) CircularProgressIndicator()
@@ -189,7 +189,7 @@ private class FileReader(
             if (rev != null) params.add("revision=$rev")
             val base = ref.path ?: ("/api/files/" + SummonApiClient.component(ref.id))
             val next = store.request(if (params.isEmpty()) base else base + "?" + params.joinToString("&"))
-            if (append && value["revision"] != next["revision"]) throw SummonApiException("资料已修订，请刷新后读取。")
+            if (append && value["revision"] != next["revision"]) throw SummonApiException(tr("mobile.resources.err_file_revised"))
             value = next
             text = (if (append) text else "") + next["content"].string.orEmpty()
             cursor = next["next_cursor"].string
@@ -205,21 +205,21 @@ internal fun FileDetail(store: SummonStore, ref: SummonReference, room: SummonRe
     with(FileReader(store, ref, scope, context, form)) {
         with(form) {
             LaunchedEffect(ref, store.protocolReady) { perform { load() } }
-            SummonDetailsPage(value["name"].string ?: "资料", close) {
+            SummonDetailsPage(value["name"].string ?: tr("room.tab.library"), close) {
                 Revisions()
                 FileActions(room)
                 val rawSources = value["sources"].array.orEmpty()
-                if (rawSources.isNotEmpty()) Text("来源", style = MaterialTheme.typography.titleSmall)
+                if (rawSources.isNotEmpty()) Text(tr("mobile.resources.sources_section"), style = MaterialTheme.typography.titleSmall)
                 rawSources.forEach { src ->
                     if (src["access"].string == "redacted") {
-                        Text("受限来源（" + src["id"].stringValue.take(8) + "）", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                        Text(tr("android.resources.restricted", "id" to src["id"].stringValue.take(8)), color = Color.Gray, style = MaterialTheme.typography.bodySmall)
                     } else {
                         SummonReference.parse(src)?.let { source -> TextButton(onClick = { nested = source }) { Text(store.label(source)) } }
                     }
                 }
                 if (text.isNotEmpty()) SelectionContainer { Text(text) }
-                if (value["content_status"].string == "unavailable") Text("正文不可用", color = Color.Gray)
-                if (cursor != null) TextButton(enabled = !busy && store.protocolReady, onClick = { perform { load(true) } }) { Text("读取后续正文") }
+                if (value["content_status"].string == "unavailable") Text(tr("mobile.resources.content_unavailable"), color = Color.Gray)
+                if (cursor != null) TextButton(enabled = !busy && store.protocolReady, onClick = { perform { load(true) } }) { Text(tr("mobile.resources.read_more_content")) }
             }
             if (editing) FileEditor(store, before = value, original = text, close = { editing = false; perform { load() } })
             nested?.let { SummonReferenceDialog(store, it) { nested = null } }
@@ -234,11 +234,11 @@ private fun FileReader.Revisions() {
         value["revision"].int?.let { rev ->
             val latest = value["latest_revision"].int ?: rev
             val scopeLabel = when (value["space"]["kind"].string) {
-                "bot" -> " · 私有记忆/资料"
-                "room" -> " · 本群共享资料"
+                "bot" -> " · " + tr("mobile.resources.scope_private")
+                "room" -> " · " + tr("mobile.resources.scope_room_shared")
                 else -> ""
             }
-            Text((if (rev == latest) "v$rev" else "v$rev（历史版本 · 最新 v$latest）") + scopeLabel, color = Color.Gray)
+            Text((if (rev == latest) "v$rev" else tr("mobile.resources.revision_historical", "rev" to rev, "latest" to latest)) + scopeLabel, color = Color.Gray)
         }
         val revisions = value["revisions"].array.orEmpty()
         if (revisions.size > 1) {
@@ -249,7 +249,7 @@ private fun FileReader.Revisions() {
                     TextButton(enabled = !busy && r != value["revision"].int, onClick = {
                         selectedRevision = if (r == latest) null else r
                         perform { load(append = false, rev = selectedRevision) }
-                    }) { Text(if (r == latest) "v$r (正式版)" else "v$r") }
+                    }) { Text(if (r == latest) tr("android.resources.current", "rev" to r) else "v$r") }
                 }
             }
         }
@@ -262,18 +262,18 @@ private fun FileReader.FileActions(room: SummonReference?) {
         if (busy) CircularProgressIndicator()
         error?.let { SummonError(it) }
         Row {
-            TextButton(enabled = !busy && store.protocolReady, onClick = { perform { load(rev = selectedRevision) } }) { Text("刷新") }
+            TextButton(enabled = !busy && store.protocolReady, onClick = { perform { load(rev = selectedRevision) } }) { Text(tr("common.refresh")) }
             if (value["url"].string != null) TextButton(enabled = !busy && store.protocolReady, onClick = {
                 perform {
-                    val name = value["name"].string ?: "资料"
+                    val name = value["name"].string ?: tr("room.tab.library")
                     val file = if (value["url"].string?.startsWith("/api/attachments/") == true) {
                         store.attachmentFile(SummonAttachment.parse(value))
                     } else store.downloadFile(ref.id, name, selectedRevision)
                     shareFile(context, file, value["mimeType"].string ?: "application/octet-stream")
                 }
-            }) { Text("下载文件") }
+            }) { Text(tr("chat.download_file")) }
             if (cursor == null && value["path"].string != null && value["content"].string != null) {
-                TextButton(enabled = !busy && store.protocolReady, onClick = { editing = true }) { Text("编辑资料") }
+                TextButton(enabled = !busy && store.protocolReady, onClick = { editing = true }) { Text(tr("mobile.resources.edit_file")) }
             }
         }
         room?.let { space ->
@@ -281,7 +281,7 @@ private fun FileReader.FileActions(room: SummonReference?) {
             if (record != null) {
                 val pinned = ref in record.pins
                 TextButton(enabled = !busy && store.protocolReady, onClick = { perform { store.setPin(ref, record, pinned) } }) {
-                    Text(if (pinned) "取消置顶" else "在群里置顶")
+                    Text(if (pinned) tr("room.unpin") else tr("mobile.resources.pin_in_group"))
                 }
             }
         }

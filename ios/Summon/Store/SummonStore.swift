@@ -287,7 +287,7 @@ final class SummonStore {
         let currentKey = profile.normalizedAvatarPath.map { avatarCacheKey(for: $0) }
         for key in userAvatarImages.keys.filter({ $0.hasPrefix(prefix) && $0 != currentKey }) { userAvatarImages.removeValue(forKey: key) }
         for key in avatarFetchTasks.keys.filter({ $0.hasPrefix(prefix) && $0 != currentKey }) { avatarFetchTasks.removeValue(forKey: key)?.cancel() }
-        let resolved = profile.trimmedDisplayName ?? "用户"
+        let resolved = profile.trimmedDisplayName ?? "本地账户"
         if settings.userName != resolved {
             settings.userName = resolved
             if let data = try? JSONEncoder().encode(settings) { defaults.set(data, forKey: settingsKey) }
@@ -383,7 +383,7 @@ final class SummonStore {
             guard connection == connectionGeneration, node == nodeGeneration, !Task.isCancelled else { return }
             if case SummonAPIError.http(401, _, _) = error {
                 await logoutHub()
-                errorMessage = "请使用 Summon Bot 账号登录。"
+                errorMessage = SummonI18n.active.t("mobile.error.sign_in_required")
                 return
             }
             if !protocolReady { protocolNotice = startupError(error).localizedDescription }
@@ -414,7 +414,7 @@ final class SummonStore {
         remoteNodeShelvedRooms = [:]
         remoteNodeBots = [:]
         protocolReady = false
-        protocolNotice = "当前没有在线电脑。请在任意电脑启动 Summon Bot 并登录同一账号。"
+        protocolNotice = SummonI18n.active.t("mobile.error.no_online_computers")
         errorMessage = nil
     }
 
@@ -498,10 +498,10 @@ final class SummonStore {
         if case SummonAPIError.http(426, _, _) = error {
             protocolReady = false
             isConnected = false
-            protocolNotice = "正在重新检查服务协议。"
+            protocolNotice = SummonI18n.active.t("mobile.error.protocol_rechecking")
             scheduleRefresh()
         } else if case SummonAPIError.http(503, _, "updating") = error {
-            protocolNotice = "服务正在更新。草稿和待确认的发送已保留。"
+            protocolNotice = SummonI18n.active.t("mobile.error.protocol_updating")
         } else { errorMessage = error.localizedDescription }
     }
 
@@ -871,7 +871,7 @@ final class SummonStore {
         guard pendingMessages.contains(where: { $0.clientID == item.clientID && $0.status == "rejected" }) else { return }
         guard draft(for: id).isEmpty, draftAttachments[id]?.isEmpty != false, draftMentions[id]?.isEmpty != false,
               draftReferences[id]?.isEmpty != false, draftReplies[id] == nil else {
-            throw SummonAPIError.http(0, "请先保存或清空输入框里的草稿，再恢复这条消息。")
+            throw SummonAPIError.http(0, SummonI18n.active.t("mobile.error.clear_draft_before_restore"))
         }
         let message = item.message
         if message.canvasDesign == true {
@@ -1010,7 +1010,7 @@ final class SummonStore {
             canvasStreamRevoked = true
         }
         if case SummonAPIError.http(401, _, _) = error {
-            self.protocolNotice = "账号会话已失效，请在设置中重新登录。"
+            self.protocolNotice = SummonI18n.active.t("mobile.error.session_expired_settings")
             return false
         }
         if (error as? SummonAPIError)?.interruptsProtocol == true { self.handle(error) }

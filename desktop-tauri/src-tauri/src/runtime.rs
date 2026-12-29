@@ -5,7 +5,8 @@ use serde::Deserialize;
 use tauri::{AppHandle, Manager};
 use tokio::io::{AsyncBufReadExt, BufReader};
 
-use crate::state::{LocalConnection, ReleaseMeta};
+use crate::language::LanguageStore;
+use crate::state::{AppState, LocalConnection, ReleaseMeta};
 
 pub(super) fn profile_root() -> PathBuf {
     #[cfg(target_os = "windows")]
@@ -63,6 +64,24 @@ fn resolve_local_data_root_sync(profile: &Path) -> PathBuf {
         return PathBuf::from(from_env);
     }
     profile.join("data")
+}
+
+// The embedded connector persists this identity before it acknowledges login or logout.
+// Only the account key is used. Never send connector configuration through the page bridge.
+pub(super) fn language_account(root: Option<&str>) -> String {
+    let root = root.filter(|s| !s.is_empty()).map(PathBuf::from)
+        .unwrap_or_else(|| resolve_local_data_root_sync(&profile_root()));
+    let Ok(bytes) = std::fs::read(root.join("config").join("relay.json")) else {
+        return String::new();
+    };
+    let Ok(config) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
+        return String::new();
+    };
+    if config["userToken"].as_str().is_some_and(|value| !value.is_empty()) {
+        config["user"]["id"].as_str().unwrap_or_default().to_string()
+    } else {
+        String::from("local")
+    }
 }
 
 pub(super) fn is_fresh_install_sync(profile: &Path) -> bool {
@@ -172,6 +191,8 @@ struct HelperEvent {
     event: String,
     stage: Option<String>,
     message: Option<String>,
+    reason: Option<String>,
+    exit_code: Option<i32>,
     origin: Option<String>,
     data_root: Option<String>,
     access_token: Option<String>,
@@ -182,10 +203,39 @@ struct HelperEvent {
     onboarding_stage: Option<String>,
 }
 
+#[derive(Debug)]
+struct HelperFailure {
+    reason: Option<String>,
+    message: String,
+    exit_code: Option<i32>,
+}
+
+impl std::ops::Deref for HelperFailure {
+    type Target = str;
+    fn deref(&self) -> &str { &self.message }
+}
+
+impl HelperFailure {
+    fn display(&self, language: &LanguageStore) -> String {
+        let title = match self.reason.as_deref() {
+            Some("auth_rate_limited") => language.t("desktop.runtime.auth_rate_limited"),
+            Some("auth_rejected") => language.t("desktop.runtime.auth_rejected"),
+            Some("invalid_session") => language.t("desktop.runtime.invalid_session"),
+            Some("extract") => match self.exit_code {
+                Some(code) => language.t_args("desktop.runtime.extract_exit", &[("code", &code.to_string())]),
+                None => language.t("desktop.runtime.extract_failed"),
+            },
+            _ if self.message.is_empty() => language.t("desktop.runtime.start_failed"),
+            _ => return self.message.clone(),
+        };
+        if self.message.is_empty() { title } else { format!("{title}\n{}", self.message) }
+    }
+}
+
 async fn read_boot_events(
     reader: &mut tokio::io::Lines<impl tokio::io::AsyncBufRead + Unpin>,
     on_stage: &impl Fn(&str),
-) -> Result<LocalConnection, Option<String>> {
+) -> Result<LocalConnection, Option<HelperFailure>> {
     while let Ok(Some(line)) = reader.next_line().await {
         let trimmed = line.trim();
         if trimmed.is_empty() || !trimmed.starts_with('{') {
@@ -214,23 +264,39 @@ async fn read_boot_events(
                     onboarding_stage: ev.onboarding_stage.unwrap_or_else(|| "main".into()),
                 });
             }
-            "error" => return Err(ev.message),
+            "error" => return Err(Some(HelperFailure {
+                reason: ev.reason,
+                message: ev.message.unwrap_or_default(),
+                exit_code: ev.exit_code,
+            })),
             _ => {}
         }
     }
     Err(None)
 }
 
-fn boot_error(message: Option<String>, code: Option<i32>, stderr: &str) -> String {
+fn boot_error_for(
+    language: &LanguageStore,
+    message: Option<String>,
+    code: Option<i32>,
+    stderr: &str,
+) -> String {
     if let Some(message) = message {
         return message;
     }
     let detail = stderr.trim();
     if detail.is_empty() {
-        format!("本机服务启动失败（exit {}）", code.unwrap_or(-1))
+        let code_str = code.unwrap_or(-1).to_string();
+        language.t_args("desktop.runtime.exit_failed", &[("code", &code_str)])
     } else {
         detail.chars().take(200).collect()
     }
+}
+
+#[cfg(test)]
+fn boot_error(message: Option<String>, code: Option<i32>, stderr: &str) -> String {
+    let lang = LanguageStore::in_memory_builtin("zh-Hans");
+    boot_error_for(&lang, message, code, stderr)
 }
 
 pub(super) async fn run_boot_helper(
@@ -238,6 +304,7 @@ pub(super) async fn run_boot_helper(
     profile: &Path,
     on_stage: impl Fn(&str),
 ) -> Result<LocalConnection, String> {
+    let st = app.state::<AppState>();
     let (runtime_root, node_bin, helper_path, _) = resolve_runtime_paths(app);
     let mut cmd = tokio::process::Command::new(&node_bin);
     cmd.arg(&helper_path)
@@ -254,14 +321,16 @@ pub(super) async fn run_boot_helper(
         cmd.creation_flags(0x08000000);
     }
 
-    let mut child = cmd
-        .spawn()
-        .map_err(|e| format!("无法启动本机运行环境：{e}"))?;
+    let mut child = cmd.spawn().map_err(|e| {
+        let detail = e.to_string();
+        st.language
+            .t_args("desktop.runtime.spawn_failed", &[("detail", &detail)])
+    })?;
 
     let stdout = child
         .stdout
         .take()
-        .ok_or_else(|| "无法读取本机启动输出".to_string())?;
+        .ok_or_else(|| st.language.t("desktop.runtime.stdout_failed"))?;
     let stderr = child.stderr.take();
 
     let stderr_task = tokio::spawn(async move {
@@ -285,12 +354,13 @@ pub(super) async fn run_boot_helper(
             let _ = child.start_kill();
             return Ok(conn);
         }
-        Err(message) => message,
+        Err(failure) => failure.map(|e| e.display(&st.language)),
     };
 
     let status = child.wait().await.ok();
     let err_out = stderr_task.await.unwrap_or_default();
-    Err(boot_error(
+    Err(boot_error_for(
+        &st.language,
         last_error,
         status.and_then(|s| s.code()),
         &err_out,

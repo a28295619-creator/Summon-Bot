@@ -1,3 +1,4 @@
+import { formatDateFull, formatDateShort, formatDayHeading, formatMonthDay, formatWeekday, t } from './i18n.js';
 import { labels, tabs, ui } from './state.js';
 
 export const $ = (selector, root = document) => root.querySelector(selector);
@@ -67,28 +68,21 @@ Object.assign(icons, {
   upload: '<path d="M12 16V3m-5 5 5-5 5 5M4 14v6a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-6"/>',
 });
 
-const fmtTimeShort = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
-const fmtTimeDate = new Intl.DateTimeFormat('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
-const fmtWeekday = new Intl.DateTimeFormat('zh-CN', { weekday: 'short' });
-const fmtMonthDay = new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric' });
-const fmtDayLong = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'short' });
-
 export function formatTime(value, date = false) {
   if (!value) return '—';
   const time = new Date(value);
   if (Number.isNaN(time.getTime())) return String(value);
-  return (date ? fmtTimeDate : fmtTimeShort).format(time);
+  return date ? formatDateFull(time) : formatDateShort(time);
 }
 export function contactTime(value) {
   const time = new Date(value); if (!value || Number.isNaN(time.getTime())) return '';
   const today = new Date(), day = new Date(time); today.setHours(0, 0, 0, 0); day.setHours(0, 0, 0, 0);
   const elapsed = Math.round((today - day) / 86400000);
-  return elapsed === 0 ? fmtTimeShort.format(time) : elapsed === 1 ? '昨天' : elapsed > 1 && elapsed < 7 ? fmtWeekday.format(time) : fmtMonthDay.format(time);
+  return elapsed === 0 ? formatDateShort(time) : elapsed === 1 ? t('time.yesterday') : elapsed > 1 && elapsed < 7 ? formatWeekday(time) : formatMonthDay(time);
 }
-export function formatDay(value) { const time = new Date(value); return Number.isNaN(time.getTime()) ? '' : fmtDayLong.format(time); }
+export function formatDay(value) { const time = new Date(value); return Number.isNaN(time.getTime()) ? '' : formatDayHeading(time); }
 
-export function statusPill(value) { return `<span class="status ${esc(value)}">${esc(labels[value] || value || '未知')}</span>`; }
+export function statusPill(value) { return `<span class="status ${esc(value)}">${esc(labels[value] || value || t('common.unknown'))}</span>`; }
 export function renderPageNavBar(activeView = ui.view) {
-  const shortTitles = { overview:'工作总览', usage:'Token 用量' };
-  return `<nav class="page-nav-bar" aria-label="页面导航"><div class="page-nav-left"><button type="button" class="float-pill-btn" data-action="navigate" data-view="chat">${icon('back', 15)}<span>聊天</span></button><div class="page-nav-tabs">${tabs.filter(tab => tab.id !== 'chat').map(tab => `<button type="button" class="${activeView === tab.id ? 'active' : ''}" data-action="navigate" data-view="${tab.id}">${shortTitles[tab.id] || tab.title}</button>`).join('')}</div></div></nav>`;
+  return `<nav class="page-nav-bar" aria-label="${esc(t('web.dom.page_nav_a11y'))}"><div class="page-nav-left"><button type="button" class="float-pill-btn" data-action="navigate" data-view="chat">${icon('back', 15)}<span>${esc(t('chat.title'))}</span></button><div class="page-nav-tabs">${tabs.filter(tab => tab.id !== 'chat').map(tab => `<button type="button" class="${activeView === tab.id ? 'active' : ''}" data-action="navigate" data-view="${tab.id}">${esc(tab.title)}</button>`).join('')}</div></div></nav>`;
 }

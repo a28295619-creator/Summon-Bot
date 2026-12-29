@@ -15,20 +15,21 @@ extension SummonStore {
     func name(for id: String) -> String {
         switch id {
         case "user": userDisplayName
-        case "system", "platform": "Summon 平台"
+        case "system", "platform": SummonI18n.active.t("mobile.ref.platform")
         default: bot(id: id)?.name ?? id
         }
     }
 
-    func label(_ ref: SummonReference) -> String {
+    func label(_ ref: SummonReference, using i18n: SummonI18n = SummonI18n.active) -> String {
         switch ref.kind {
         case "bot", "user": name(for: ref.id)
         case "room": room(id: ref.id)?.name ?? ref.id
-        case "event": "消息 · \(ref.id)"
-        case "file": "资料 · \(ref.id)"
-        case "workspace_file": "工作区 · \((ref.filePath as NSString?)?.lastPathComponent ?? ref.filePath ?? ref.id)"
-        case "session": "执行会话 · \(ref.id)"
-        case "conversation": "内部对话 · \(ref.id)"
+        case "event": i18n.t("mobile.ref.event", ["id": ref.id])
+        case "file": i18n.t("mobile.ref.file", ["id": ref.id])
+        case "workspace_file":
+            i18n.t("mobile.ref.workspace_file", ["name": (ref.filePath as NSString?)?.lastPathComponent ?? ref.filePath ?? ref.id])
+        case "session": i18n.t("mobile.ref.session", ["id": ref.id])
+        case "conversation": i18n.t("mobile.ref.conversation", ["id": ref.id])
         default: ref.id
         }
     }

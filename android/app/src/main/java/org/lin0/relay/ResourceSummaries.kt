@@ -16,7 +16,7 @@ private fun cleanSummaryLine(raw: String?, fallback: String = ""): String {
                     return if (extracted.length > 100) extracted.take(98) + "…" else extracted
                 }
             }
-            return fallback.ifEmpty { "结构化执行输出（点开可查看详情）" }
+            return fallback.ifEmpty { tr("mobile.panel.structured_output_fallback") }
         }
     }
     return if (trimmed.length > 100) trimmed.take(98) + "…" else trimmed
@@ -25,22 +25,24 @@ private fun cleanSummaryLine(raw: String?, fallback: String = ""): String {
 internal fun executionReadableSummary(item: SummonJson): String {
     val status = item["status"].stringValue
     if (status == "needs_input" || status == "awaiting_input") {
+        item.pendingApprovalText()?.let { return it }
         return cleanSummaryLine(
             item["waiting_summary"].string ?: item["live_progress"].string ?: item["work_summary"].string,
-            "等待确认或输入",
+            tr("mobile.panel.awaiting_confirm_or_input"),
         )
     }
     if (status in overviewLiveStatuses) {
+        item["ui_hint"].packProgress()?.let { return it }
         return cleanSummaryLine(
             item["live_progress"].string ?: item["work_summary"].string ?: item["waiting_summary"].string,
-            "正在执行任务…",
+            tr("mobile.panel.running_task_ellipsis"),
         )
     }
     if (status == "failed") {
         val err = item["last_error"]["message"].string
         if (!err.isNullOrBlank()) return cleanSummaryLine(item["work_summary"].string ?: err)
     }
-    val fallback = (if (item["kind"].string == "conversation") "内部对话" else item["engine"].string ?: "执行会话") +
+    val fallback = (if (item["kind"].string == "conversation") tr("mobile.work.internal_chat") else item["engine"].string ?: tr("mobile.work.session_fallback")) +
         " · " + summonStatus(status)
     return cleanSummaryLine(
         item["work_summary"].string ?: item["last_output_summary"].string ?: item["live_progress"].string,
@@ -54,19 +56,19 @@ internal fun memorySummaryText(item: SummonJson): String {
         val text = item[k].string?.trim()
         if (!text.isNullOrEmpty()) return cleanSummaryLine(text)
     }
-    return "长期记忆条目"
+    return tr("mobile.panel.memory_item_fallback")
 }
 
 internal fun memoryScopeLabel(item: SummonJson, rooms: List<SummonRoom>): String {
     val scopes = item["applies_to"].array.orEmpty()
-    if (scopes.isEmpty()) return "默认范围"
+    if (scopes.isEmpty()) return tr("mobile.panel.scope_default")
     return scopes.joinToString(" · ") { scope ->
         when (scope["kind"].stringValue) {
-            "bot" -> "全群通用"
+            "bot" -> tr("mobile.panel.scope_all_groups")
             "room" -> {
                 val rid = scope["id"].stringValue
                 val name = rooms.firstOrNull { it.id == rid }?.name ?: rid.take(8)
-                "仅限 $name"
+                tr("mobile.panel.scope_room_only", "name" to name)
             }
             else -> scope["kind"].stringValue
         }

@@ -6,7 +6,8 @@ import {
   act, api, openModal, openSettingsModal, refresh, refreshOpenSettingsBody, render, renderTopbar,
   toast,
 } from '../commands.js';
-import { $ } from '../dom.js';
+import { $, esc } from '../dom.js';
+import { t } from '../i18n.js';
 import { ownerIdentity, userProfileErrorMessage } from '../identity.js';
 import { closeFloatingMenus, openFocusRailMenu, openHomeEntryContextMenu } from '../menus.js';
 import { closeModal, field } from '../modals.js';
@@ -71,7 +72,7 @@ export const navigationActions = {
   'display-settings'() { return openSettingsModal('general'); },
   async 'copy-display-diagnostics'() {
     await navigator.clipboard.writeText(JSON.stringify({ beforeSettings:displayDiagnosticSnapshot,current:captureDisplayDiagnostics() },null,2));
-    return toast('显示诊断已复制');
+    return toast(t('web.nav_actions.diag_copied'));
   },
   'display-preset'({ element }) { return changeDisplayPreference('zoom',Number(element.dataset.zoom)); },
   'display-reset'() { displayPreferences[displayMode()] = { ...displayDefaults[displayMode()] }; return changeDisplayPreference('zoom',displayDefaults[displayMode()].zoom); },
@@ -103,9 +104,9 @@ export const navigationActions = {
       ui.lastSidebarHtml = null;
       ui.lastMainHtml = null;
       render();
-      toast('已恢复默认头像');
+      toast(t('web.profile.avatar_reset_done'));
     } catch (error) {
-      toast(userProfileErrorMessage(error, '恢复默认头像失败，请稍后重试'), true);
+      toast(userProfileErrorMessage(error, t('web.profile.avatar_reset_failed')), true);
     } finally {
       ui.userProfileSaving = false;
       refreshOpenSettingsBody();
@@ -114,7 +115,7 @@ export const navigationActions = {
   },
   'owner-click'() {
     const identity = ownerIdentity();
-    const hasProfile = Boolean(identity.hasServerAvatar || (identity.name && identity.name !== '用户'));
+    const hasProfile = Boolean(identity.hasServerAvatar || identity.hasCustomName);
     if (!identity.signedIn && !identity.localAccepted && !hasProfile && window.SummonHub?.openAuthOverlay) {
       window.SummonHub.openAuthOverlay({ mode: 'login', dismissible: true });
       return;
@@ -168,7 +169,7 @@ export const homeActions = {
         } catch (error) {
           setPinEntryLocal(key, wasPinned);
           renderTopbar();
-          toast(error?.message || '更新置顶状态失败', true);
+          toast(error?.message || t('web.nav_actions.pin_update_failed'), true);
         }
       }
     }
@@ -224,18 +225,29 @@ export const homeActions = {
   },
   'home-new-folder'({ element }) {
     const targetKey = element.dataset.key;
-    return openModal('新建分组', '', field('分组名称', 'name', '', { placeholder: '如 Tech、工作', required: true }), data => {
+    return openModal(t('room.new_folder'), '', field(t('web.nav_actions.folder_name_label'), 'name', '', { placeholder: t('web.nav_actions.folder_name_placeholder'), required: true }), data => {
       createHomeFolder(data.get('name'), targetKey);
-    }, '创建');
+    }, t('common.create'));
   },
   'folder-rename'({ id }) {
     const folder = homeOrg.folders.find(f => f.id === id);
     if (!folder) return;
-    return openModal('重命名分组', '', field('分组名称', 'name', folder.name, { required: true }), data => {
+    return openModal(t('room.rename_folder'), '', field(t('web.nav_actions.folder_name_label'), 'name', folder.name, { required: true }), data => {
       renameHomeFolder(id, data.get('name'));
-    }, '保存');
+    }, t('common.save'));
   },
-  'folder-delete'({ id }) { return deleteHomeFolder(id); },
+  'folder-delete'({ id }) {
+    const folder = homeOrg.folders.find(f => f.id === id);
+    if (!folder) return;
+    return openModal(
+      t('protect.folder.delete.title'),
+      '',
+      `<p>${esc(t('protect.folder.delete.body', { name: folder.name }))}</p>`,
+      () => deleteHomeFolder(id),
+      t('protect.folder.delete.confirm'),
+      { cancelLabel: t('protect.folder.delete.cancel'), danger: true },
+    );
+  },
   async 'home-details'({ element }) {
     const roomId = element.dataset.room, botId = element.dataset.bot, nodeId = element.dataset.nodeId || null;
     if (roomId) {

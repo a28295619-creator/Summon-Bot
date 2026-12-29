@@ -84,17 +84,17 @@ internal fun ChatRoomContext.Composer(
     val hasInlineContext = canvasDesign != null || canvasPrefill != null || draftTaskId != null || replyID != null
     val composerRadius = 24.dp
     val composerPlaceholder = when {
-        canvasDesign != null -> "说说想怎么调整画布 ${canvasDesign.file} 的布局、数据或交互…"
-        canvasPrefill != null -> "编辑后定向发送给 ${canvasPrefill.targetName}…"
+        canvasDesign != null -> tr("mobile.chat.placeholder_canvas_design", "file" to canvasDesign.file)
+        canvasPrefill != null -> tr("mobile.chat.placeholder_canvas_prefill", "name" to canvasPrefill.targetName)
         quotedReply != null -> {
-            val label = quotedReply.card?.let { it["source_room_name"].string ?: it["title"].string ?: "该动态" }
+            val label = quotedReply.card?.let { it["source_room_name"].string ?: it["title"].string ?: tr("chat.feed_fallback") }
                 ?: store.name(quotedReply)
-            "回复 $label…"
+            tr("composer.placeholder_reply", "name" to label)
         }
-        unansweredOpenReply != null -> "回复 ${unansweredOpenReply.senderName ?: store.name(unansweredOpenReply.senderId.orEmpty())}…"
-        waitingUserTask != null -> "输入回复以继续任务…"
-        isHub -> "随手问点什么、搜动态，或说“几天后提醒我…”"
-        else -> "给 $title 发消息"
+        unansweredOpenReply != null -> tr("composer.placeholder_reply", "name" to (unansweredOpenReply.senderName ?: store.name(unansweredOpenReply.senderId.orEmpty())))
+        waitingUserTask != null -> tr("composer.placeholder_continue_task")
+        isHub -> tr("composer.placeholder_hub")
+        else -> tr("composer.placeholder_room", "name" to title)
     }
     val canSend = store.protocolReady && room?.members?.contains("user") == true && roomID !in store.sendingRoomIDs &&
         !ui.staging && (text.isNotBlank() || attachments.isNotEmpty() || references.isNotEmpty())
@@ -157,14 +157,14 @@ private fun ChatRoomContext.TaskAnchor(draftTaskId: String, draftTaskTitle: Stri
         ) {
             Surface(shape = CircleShape, color = palette.ok.copy(alpha = 0.14f)) {
                 Text(
-                    "任务",
+                    tr("mobile.chat.task_badge"),
                     color = palette.ok,
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
                 )
             }
             Text(
-                "针对「${draftTaskTitle?.takeIf { it.isNotBlank() } ?: draftTaskId}」补充/纠偏",
+                tr("mobile.chat.task_followup", "title" to (draftTaskTitle?.takeIf { it.isNotBlank() } ?: draftTaskId)),
                 color = palette.textSecondary,
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.weight(1f),
@@ -172,7 +172,7 @@ private fun ChatRoomContext.TaskAnchor(draftTaskId: String, draftTaskTitle: Stri
                 overflow = TextOverflow.Ellipsis,
             )
             IconButton(onClick = { store.setDraftTask(null, null, roomID) }, modifier = Modifier.size(24.dp)) {
-                Icon(Icons.Filled.Close, "取消任务关联", tint = palette.textSecondary, modifier = Modifier.size(14.dp))
+                Icon(Icons.Filled.Close, tr("mobile.chat.task_unlink_a11y"), tint = palette.textSecondary, modifier = Modifier.size(14.dp))
             }
         }
     }
@@ -197,7 +197,7 @@ private fun ChatRoomContext.QuotedReply(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
-                if (quotedReply != null) "${store.name(quotedReply)}：${messageSummary(quotedReply)}" else "回复消息",
+                if (quotedReply != null) "${store.name(quotedReply)}：${messageSummary(quotedReply)}" else tr("mobile.chat.reply_message"),
                 color = palette.textSecondary,
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.weight(1f).clickable(enabled = quotedReply != null) {
@@ -211,7 +211,7 @@ private fun ChatRoomContext.QuotedReply(
                 overflow = TextOverflow.Ellipsis,
             )
             IconButton(onClick = { store.setDraftReply(null, roomID) }, modifier = Modifier.size(24.dp)) {
-                Icon(Icons.Filled.Close, "取消回复", tint = palette.textSecondary, modifier = Modifier.size(14.dp))
+                Icon(Icons.Filled.Close, tr("mobile.chat.cancel_reply_a11y"), tint = palette.textSecondary, modifier = Modifier.size(14.dp))
             }
         }
     }
@@ -283,18 +283,18 @@ private fun ChatRoomContext.AttachmentButton(
         ) {
             Box(contentAlignment = Alignment.Center) {
                 if (ui.staging) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                else Icon(Icons.Filled.Add, "添加附件", tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f), modifier = Modifier.size(18.dp))
+                else Icon(Icons.Filled.Add, tr("android.chat.add_attachment"), tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f), modifier = Modifier.size(18.dp))
             }
         }
         DropdownMenu(viewport.attachMenu, { viewport.attachMenu = false }) {
             DropdownMenuItem(
-                text = { Text("图片") },
+                text = { Text(tr("composer.attach_image")) },
                 enabled = attachments.size < 8,
                 leadingIcon = { Icon(Icons.Filled.Image, null) },
                 onClick = { viewport.attachMenu = false; pickers.launchImagePicker() },
             )
             DropdownMenuItem(
-                text = { Text("文件") },
+                text = { Text(tr("composer.attach_file")) },
                 enabled = attachments.size < 8,
                 leadingIcon = { Icon(Icons.Filled.Folder, null) },
                 onClick = {
@@ -327,7 +327,7 @@ private fun ChatRoomContext.SpeedButton(subtleBtnBg: Color) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
                 imageVector = if (isActive) Icons.Filled.Bolt else Icons.Outlined.Bolt,
-                contentDescription = if (isActive) "加速设置（已开启加速）" else "加速设置",
+                contentDescription = if (isActive) tr("protect.billing.speed.title_active") else tr("protect.billing.speed.title"),
                 tint = iconTint,
                 modifier = Modifier.size(18.dp),
             )
@@ -350,7 +350,7 @@ private fun ChatRoomContext.SendButton(canSend: Boolean, composerAccent: Color, 
         Box(contentAlignment = Alignment.Center) {
             Icon(
                 Icons.Filled.ArrowUpward,
-                "发送消息",
+                tr("composer.send"),
                 tint = if (canSend) Color.White else palette.textTertiary,
                 modifier = Modifier.size(18.dp),
             )
@@ -380,8 +380,8 @@ private fun ChatRoomContext.DismissWaitButton(unansweredOpenReply: SummonPending
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-            Text("不回复", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
-            Icon(Icons.Filled.Close, "关闭等待回复", tint = palette.textSecondary, modifier = Modifier.size(12.dp))
+            Text(tr("composer.dismiss_wait"), style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+            Icon(Icons.Filled.Close, tr("mobile.chat.dismiss_wait_a11y"), tint = palette.textSecondary, modifier = Modifier.size(12.dp))
         }
     }
 }

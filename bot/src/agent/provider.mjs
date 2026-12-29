@@ -35,6 +35,7 @@ async function runProviderStream({ provider, model, context, options, output, co
       customToolCount });
 
     const queuePriority = priorityForPurpose(usageContext?.purpose);
+    const allowRetry = usageContext?.purpose !== 'ui_pack';
     let retriedSearch = false;
     let retriedEncryptedReasoning = false;
     let retriedRateLimit = 0;
@@ -87,12 +88,12 @@ async function runProviderStream({ provider, model, context, options, output, co
             state.record.firstProgressAt ||= state.record.lastProgressAt;
             waitFor('stream-idle', streamIdleWaitMs);
           }
-          if (shouldRetrySearch({ model, signal, nativeSearch, state, connection, hasCustomTools, alreadyRetried: retriedSearch, attempt, event })) {
+          if (allowRetry && shouldRetrySearch({ model, signal, nativeSearch, state, connection, hasCustomTools, alreadyRetried: retriedSearch, attempt, event })) {
             retriedSearch = true;
             retryStream = true;
             break;
           }
-          if (shouldRetryEncryptedReasoning({ signal, state, alreadyRetried: retriedEncryptedReasoning, attempt, event })) {
+          if (allowRetry && shouldRetryEncryptedReasoning({ signal, state, alreadyRetried: retriedEncryptedReasoning, attempt, event })) {
             const stripped = stripOpaqueReasoningSignatures(context);
             if (stripped.stripped) {
               context = stripped.context;
@@ -101,7 +102,7 @@ async function runProviderStream({ provider, model, context, options, output, co
               break;
             }
           }
-          if (shouldRetryRateLimit({ signal, state, retriedRateLimit, event })) {
+          if (allowRetry && shouldRetryRateLimit({ signal, state, retriedRateLimit, event })) {
             provider.rateQueue.noteRateLimit(connection.id, state.retryAfterMs);
             retriedRateLimit += 1;
             retryStream = true;
@@ -123,7 +124,7 @@ async function runProviderStream({ provider, model, context, options, output, co
         if (!state.outputStarted && !signal.aborted && status === 429 && !isQuotaExhaustedErrorText(errText)) {
           provider.rateQueue.noteRateLimit(connection.id, state.retryAfterMs);
           const withinInlineWait = !Number.isFinite(state.retryAfterMs) || state.retryAfterMs <= MAX_INLINE_RETRY_AFTER_MS;
-          if (retriedRateLimit < 2 && withinInlineWait) {
+          if (allowRetry && retriedRateLimit < 2 && withinInlineWait) {
             retriedRateLimit += 1;
             retryStream = true;
           } else {

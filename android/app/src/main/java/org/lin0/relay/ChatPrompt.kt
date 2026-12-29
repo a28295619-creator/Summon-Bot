@@ -37,6 +37,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.VisualTransformation
@@ -144,8 +146,8 @@ internal fun MessagePromptCard(store: SummonStore, roomID: String, message: Summ
     val isClosed = remember(message.id, message.promptAnswer) {
         message.promptAnswer?.get("closed")?.bool == true
     }
-    val closedReason = remember(message.id, message.promptAnswer) {
-        message.promptAnswer?.get("reason")?.string?.takeIf { it.isNotBlank() } ?: "已随对话推进"
+    val closedReason = remember(activeStrings, message.id, message.promptAnswer) {
+        message.promptAnswer?.get("reason")?.string?.takeIf { it.isNotBlank() } ?: tr("prompt.closed_default_reason")
     }
     val isSkipped = remember(message.id, message.promptAnswer, store.messagesForRoom(roomID, includePending = false)) {
         message.promptAnswer?.get("skipped")?.bool == true ||
@@ -183,13 +185,22 @@ internal fun MessagePromptCard(store: SummonStore, roomID: String, message: Summ
         shape = RoundedCornerShape(16.dp),
         color = cardColor,
         border = BorderStroke(0.9.dp, borderColor),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().semantics {
+            when (kind) {
+                "secret" -> paneTitle = tr("protect.auth.secret.a11y_region")
+                "permission", "confirm" -> paneTitle = tr("protect.auth.grant.a11y_region")
+                else -> Unit
+            }
+        },
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             PromptHeader(prompt, kind, isClosed, isSkipped, answeredItems, closedReason)
             if (answeredItems != null) {
-                AnsweredPrompt(isClosed, isSkipped, answeredItems)
+                AnsweredPrompt(isClosed, isSkipped, answeredItems, prompt.reinviteLabels())
             } else {
+                if (kind == "secret") {
+                    Text(tr("protect.auth.secret.zero_ai_notice"), style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+                }
                 actions.Questions()
                 actions.PromptButtons()
             }
@@ -217,18 +228,18 @@ private fun PromptHeader(
             else -> palette.textSecondary
         }
         val badgeText = when {
-            isClosed -> "已翻篇"
-            isSkipped -> "已跳过"
+            isClosed -> tr("prompt.closed")
+            isSkipped -> tr(when (kind) { "permission", "confirm" -> "protect.auth.grant.skipped"; "secret" -> "protect.auth.secret.cancelled"; else -> "prompt.skipped" })
             answeredItems != null -> when (kind) {
-                "secret" -> "已安全提交"
-                "permission" -> "已确认权限"
-                "confirm" -> "已确认"
-                else -> "已提交选择"
+                "secret" -> tr("mobile.prompt.done_secret")
+                "permission" -> tr("protect.auth.grant.done_permission")
+                "confirm" -> tr("protect.auth.grant.done_confirm")
+                else -> tr("prompt.submitted_choice")
             }
-            kind == "secret" -> "隐私输入"
-            kind == "permission" -> "权限确认"
-            kind == "confirm" -> "操作确认"
-            else -> "待你选择"
+            kind == "secret" -> tr("protect.auth.secret.badge")
+            kind == "permission" -> tr("protect.auth.grant.badge_permission")
+            kind == "confirm" -> tr("protect.auth.grant.badge_confirm")
+            else -> tr("prompt.pending_choice")
         }
         Surface(shape = CircleShape, color = badgeBg) {
             Row(Modifier.padding(horizontal = 8.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -239,7 +250,7 @@ private fun PromptHeader(
         if (isClosed) {
             Text(closedReason, style = MaterialTheme.typography.labelSmall, color = palette.textTertiary)
         } else {
-            prompt["title"].string?.takeIf { it.isNotEmpty() }?.let { title ->
+            (prompt.reinviteLabels()?.title ?: prompt["title"].string)?.takeIf { it.isNotEmpty() }?.let { title ->
                 Text(title, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold))
             }
         }
@@ -247,25 +258,39 @@ private fun PromptHeader(
 }
 
 @Composable
-private fun AnsweredPrompt(isClosed: Boolean, isSkipped: Boolean, answeredItems: List<SummonJson>) {
+private fun AnsweredPrompt(isClosed: Boolean, isSkipped: Boolean, answeredItems: List<SummonJson>, reinvite: ReinviteLabels?) {
     val palette = LocalSummonPalette.current
     if (isClosed) {
         // Compact single-line closed state
     } else if (isSkipped) {
-        Text("已跳过本次选择，由 Bot 自行处理", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+        Text(tr("prompt.skipped_choice_note"), style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
     } else {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             answeredItems.forEach { ans ->
-                val labels = ans["selected_labels"].array.orEmpty().mapNotNull { it.string }
+                val labelsForQuestion = reinvite?.takeIf { ans["question_id"].string == "reinvite" }
+                val original = ans["selected_labels"].array.orEmpty().mapNotNull { it.string }
+                val ids = ans["selected_ids"].array.orEmpty()
+                val labels = if (labelsForQuestion != null && ids.isNotEmpty()) ids.mapIndexed { index, id ->
+                    labelsForQuestion.option(id.stringValue) ?: original.getOrNull(index) ?: id.stringValue
+                } else original
                 val custom = ans["custom_text"].string.orEmpty()
                 val summary = (labels + listOfNotNull(custom.takeIf { it.isNotEmpty() })).joinToString(" · ")
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(ans["label"].string ?: ans["question_id"].stringValue, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
-                    Text(if (ans["redacted"].bool == true) "已提交" else summary.ifEmpty { "—" }, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium))
+                    Text(labelsForQuestion?.question ?: ans["label"].string ?: ans["question_id"].stringValue, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+                    Text(if (ans["redacted"].bool == true) tr("protect.auth.secret.done") else summary.ifEmpty { "—" }, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium))
                 }
             }
         }
     }
+}
+
+private fun PromptActions.promptText(key: String): String {
+    val group = when (kind) {
+        "secret" -> "secret"
+        "permission", "confirm" -> "grant"
+        else -> return tr(key)
+    }
+    return tr("mobile.protect.$group." + key.substringAfterLast('.'))
 }
 
 @Composable
@@ -279,13 +304,13 @@ private fun PromptActions.Questions() {
         Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    (if (questions.size > 1) "${idx + 1}. " else "") + q["label"].stringValue,
+                    (if (questions.size > 1) "${idx + 1}. " else "") + (prompt.reinviteLabels()?.question ?: q["label"].stringValue),
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                     modifier = Modifier.weight(1f),
                 )
                 Text(
-                    (if (mode == "secret") "隐私输入" else if (mode == "multi") "多选" else if (mode == "text") "填写" else "单选") +
-                        (if (q["required"].bool == false) " · 选填" else ""),
+                    (if (mode == "secret") tr("protect.auth.secret.badge") else if (mode == "multi") promptText("prompt.mode_multi") else if (mode == "text") promptText("prompt.mode_text") else promptText("prompt.mode_single")) +
+                        (if (q["required"].bool == false) " · " + promptText("common.optional") else ""),
                     style = MaterialTheme.typography.labelSmall,
                     color = palette.textTertiary,
                 )
@@ -296,7 +321,7 @@ private fun PromptActions.Questions() {
             val masked = mode == "secret" || q["secret"].bool == true
             if (masked || mode == "text" || allowCustom) {
                 val placeholder = q["custom_placeholder"].string
-                    ?: if (mode == "text") "请输入回答…" else if (mode == "multi") "补充说明或自填其他选项（选填）" else "或自定义填写其他想法…"
+                    ?: if (mode == "text") promptText("mobile.prompt.placeholder_text") else if (mode == "multi") promptText("mobile.prompt.placeholder_multi") else promptText("mobile.prompt.placeholder_single")
                 OutlinedTextField(
                     value = form.customByQ[qid].orEmpty(),
                     onValueChange = { value ->
@@ -363,16 +388,16 @@ private fun PromptActions.QuestionOptions(options: List<SummonJson>, mode: Strin
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            opt["label"].stringValue,
+                            prompt.reinviteLabels()?.option(oid) ?: opt["label"].stringValue,
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal),
                         )
                         if (submitting && selected && isInstantSingle) {
                             Surface(shape = CircleShape, color = palette.ok.copy(alpha = 0.14f)) {
-                                Text("提交中…", style = MaterialTheme.typography.labelSmall, color = palette.ok, modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp))
+                                Text(tr(if (kind == "permission" || kind == "confirm") "mobile.protect.grant.busy" else "common.submitting"), style = MaterialTheme.typography.labelSmall, color = palette.ok, modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp))
                             }
                         } else if (opt["recommended"].bool == true) {
                             Surface(shape = CircleShape, color = palette.ok.copy(alpha = 0.14f)) {
-                                Text("推荐", style = MaterialTheme.typography.labelSmall, color = palette.ok, modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp))
+                                Text(promptText("prompt.recommended"), style = MaterialTheme.typography.labelSmall, color = palette.ok, modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp))
                             }
                         }
                     }
@@ -385,19 +410,20 @@ private fun PromptActions.QuestionOptions(options: List<SummonJson>, mode: Strin
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PromptActions.PromptButtons() {
     val palette = LocalSummonPalette.current
     if (kind == "secret" && targetKind !in setOf("hub_login", "hub_register", "hub_password", "model_api_key")) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             androidx.compose.material3.Checkbox(checked = form.saveToVault, onCheckedChange = { form.saveToVault = it }, enabled = !submitting && targetKind != "vault" && targetKind != "env")
-            Text("保存到凭据保险箱")
+            Text(tr("mobile.prompt.save_to_vault"))
         }
         if (form.saveToVault) OutlinedTextField(value = form.vaultName, onValueChange = { form.vaultName = it },
-            label = { Text("保险箱条目名称") }, singleLine = true)
+            label = { Text(tr("mobile.prompt.vault_entry_name")) }, singleLine = true)
     }
     form.deliveryError?.let { Text(it, color = palette.warn) }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
         TextButton(
             enabled = !submitting && store.protocolReady,
             onClick = {
@@ -410,13 +436,18 @@ private fun PromptActions.PromptButtons() {
                     } finally { form.localSubmitting = false }
                 }
             },
-        ) { Text("跳过") }
+        ) { Text(tr(when (kind) { "permission", "confirm" -> "protect.auth.grant.skip"; "secret" -> "protect.auth.secret.cancel"; else -> "prompt.skip" })) }
         if (!isInstantSingle || instantHasCustomText) {
             Button(
                 enabled = !submitting && store.protocolReady && isReady,
                 onClick = { doSubmit() },
             ) {
-                Text(if (submitting) "提交中…" else prompt["submit_label"].string ?: if (kind == "permission") "确认授权" else if (kind == "confirm") "确认" else "提交选择")
+                    Text(when (kind) {
+                        "permission" -> tr(if (submitting) "mobile.protect.grant.busy" else "protect.auth.grant.confirm_permission")
+                        "confirm" -> tr(if (submitting) "mobile.protect.grant.busy" else "protect.auth.grant.confirm_action")
+                        "secret" -> tr(if (submitting) "mobile.protect.secret.busy" else "protect.auth.secret.submit")
+                        else -> if (submitting) tr("common.submitting") else prompt["submit_label"].string ?: tr("prompt.submit_choice")
+                    })
             }
         }
     }
@@ -447,7 +478,7 @@ internal fun ExecutionPendingPromptCard(store: SummonStore, exec: SummonJson, re
                 )
                 selectedChoice = ""; freeText = ""
             } catch (failure: Exception) {
-                onError(failure.localizedMessage ?: "提交失败")
+                onError(failure.localizedMessage ?: tr("android.chat.submit_failed"))
             } finally { busy = false }
         }
     }
@@ -456,12 +487,14 @@ internal fun ExecutionPendingPromptCard(store: SummonStore, exec: SummonJson, re
         shape = RoundedCornerShape(16.dp),
         color = palette.surface,
         border = BorderStroke(0.9.dp, palette.warn.copy(alpha = 0.45f)),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp).semantics {
+            if (isApproval) paneTitle = tr("protect.auth.exec.a11y_region")
+        },
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ExecutionQuestion(store, exec, request, isApproval)
             if (choices.isNotEmpty()) {
-                ExecutionOptions(choices, selectedChoice, busy, store) { cid ->
+                ExecutionOptions(choices, selectedChoice, busy, store, isApproval) { cid ->
                     selectedChoice = cid
                     submitExecInput(cid)
                 }
@@ -469,7 +502,7 @@ internal fun ExecutionPendingPromptCard(store: SummonStore, exec: SummonJson, re
                 OutlinedTextField(
                     value = freeText,
                     onValueChange = { freeText = it },
-                    placeholder = { Text("输入回答…", style = MaterialTheme.typography.bodySmall) },
+                    placeholder = { Text(tr(if (isApproval) "mobile.protect.exec.placeholder_text" else "mobile.prompt.placeholder_text"), style = MaterialTheme.typography.bodySmall) },
                     enabled = !busy,
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
@@ -477,21 +510,21 @@ internal fun ExecutionPendingPromptCard(store: SummonStore, exec: SummonJson, re
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            val skipChoiceId = choices.firstOrNull { it["id"].stringValue in listOf("cancel", "decline", "deny") }?.get("id")?.string
+            val skipChoiceId = if (isApproval) null else choices.firstOrNull { it["id"].stringValue in listOf("cancel", "decline", "deny") }?.get("id")?.string
             if (choices.isEmpty() || skipChoiceId != null) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                     if (skipChoiceId != null) {
                         TextButton(
                             enabled = !busy && store.protocolReady,
                             onClick = { submitExecInput(skipChoiceId) },
-                        ) { Text("跳过") }
+                        ) { Text(tr("prompt.skip")) }
                     }
                     if (choices.isEmpty()) {
                         Button(
                             enabled = !busy && store.protocolReady && currentVal.isNotEmpty(),
                             onClick = { submitExecInput(currentVal) },
                         ) {
-                            Text(if (busy) "提交中…" else if (isApproval) "确认审批" else "提交回答")
+                            Text(if (busy) tr(if (isApproval) "mobile.protect.exec.busy" else "common.submitting") else if (isApproval) tr("protect.auth.exec.confirm") else tr("prompt.submit_answer"))
                         }
                     }
                 }
@@ -506,7 +539,7 @@ private fun ExecutionQuestion(store: SummonStore, exec: SummonJson, request: Sum
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Surface(shape = CircleShape, color = palette.warn.copy(alpha = 0.14f)) {
             Text(
-                if (isApproval) "执行权限审批" else "执行会话提问",
+                if (isApproval) tr("protect.auth.exec.badge") else tr("mobile.prompt.exec_question_badge"),
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                 color = palette.warn,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -521,7 +554,7 @@ private fun ExecutionQuestion(store: SummonStore, exec: SummonJson, request: Sum
             overflow = TextOverflow.Ellipsis,
         )
     }
-    request["question"].string?.takeIf { it.isNotEmpty() }?.let { q ->
+    (request.approvalText() ?: request["question"].string)?.takeIf { it.isNotEmpty() }?.let { q ->
         Text(q, style = MaterialTheme.typography.bodySmall)
     }
 }
@@ -529,14 +562,19 @@ private fun ExecutionQuestion(store: SummonStore, exec: SummonJson, request: Sum
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ExecutionOptions(
-    choices: List<SummonJson>, selectedChoice: String, busy: Boolean, store: SummonStore,
+    choices: List<SummonJson>, selectedChoice: String, busy: Boolean, store: SummonStore, isApproval: Boolean,
     onSelect: (String) -> Unit,
 ) {
     val palette = LocalSummonPalette.current
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         choices.forEach { choice ->
             val cid = choice["id"].stringValue
-            val label = choice["label"].string ?: cid
+            val label = if (isApproval) when (cid) {
+                "accept" -> tr("protect.auth.exec.confirm")
+                "deny", "decline" -> tr("protect.auth.exec.decline")
+                "cancel" -> tr("protect.auth.exec.cancel")
+                else -> choice["label"].string ?: cid
+            } else choice["label"].string ?: cid
             val selected = selectedChoice == cid
             val accent = when {
                 cid == "accept" -> palette.ok
@@ -552,7 +590,7 @@ private fun ExecutionOptions(
                 },
             ) {
                 Text(
-                    if (busy && selected) "$label · 提交中…" else label,
+                    if (busy && selected) tr("android.chat.submitting", "label" to label) else label,
                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal),
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                 )

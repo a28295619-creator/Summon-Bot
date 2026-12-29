@@ -27,10 +27,17 @@ fun parseSummonDate(value: String?): Instant? {
     return parsed
 }
 
-private val fmtTime = DateTimeFormatter.ofPattern("HH:mm", Locale.SIMPLIFIED_CHINESE)
-private val fmtWeekday = DateTimeFormatter.ofPattern("EEEE", Locale.SIMPLIFIED_CHINESE)
-private val fmtMonthDay = DateTimeFormatter.ofPattern("M月d日", Locale.SIMPLIFIED_CHINESE)
-private val fmtFull = DateTimeFormatter.ofPattern("M月d日 HH:mm", Locale.SIMPLIFIED_CHINESE)
+internal fun displayDateFormat(skeleton: String): DateTimeFormatter {
+    val locale = activeStrings.locale
+    val pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, skeleton)
+    return DateTimeFormatter.ofPattern(pattern, locale)
+        .withDecimalStyle(java.time.format.DecimalStyle.of(locale))
+}
+
+private val fmtTime get() = displayDateFormat("HHmm")
+private val fmtWeekday get() = displayDateFormat("EEEE")
+private val fmtMonthDay get() = displayDateFormat("MMMd")
+private val fmtFull get() = displayDateFormat("MMMdHHmm")
 
 fun formatSummonTime(value: String?): String {
     val instant = parseSummonDate(value) ?: return ""
@@ -39,7 +46,7 @@ fun formatSummonTime(value: String?): String {
     val today = LocalDate.now()
     return when {
         date == today -> fmtTime.format(zoned)
-        date == today.minusDays(1) -> "昨天"
+        date == today.minusDays(1) -> tr("time.yesterday")
         date.isAfter(today.minusDays(7)) -> fmtWeekday.format(zoned)
         else -> fmtMonthDay.format(zoned)
     }
@@ -53,7 +60,7 @@ fun formatSummonDividerTime(value: String?): String {
     val today = LocalDate.now()
     return when {
         date == today -> hm
-        date == today.minusDays(1) -> "昨天 $hm"
+        date == today.minusDays(1) -> tr("mobile.time.yesterday_hm", "time" to hm)
         date.isAfter(today.minusDays(7)) -> "${fmtWeekday.format(zoned)} $hm"
         else -> "${fmtMonthDay.format(zoned)} $hm"
     }
@@ -73,14 +80,14 @@ fun formatBytes(size: Int): String {
         value /= 1000
         index += 1
     }
-    val shown = if (index == 0) size.toString() else if (value >= 10) "%.0f".format(value) else "%.1f".format(value)
+    val shown = if (index == 0) uiNumber(size) else if (value >= 10) "%.0f".format(activeStrings.locale, value) else "%.1f".format(activeStrings.locale, value)
     return "$shown ${units[index]}"
 }
 
 fun summonStatus(value: String): String = mapOf(
-    "queued" to "等待投递", "pending" to "等待确认", "submitted" to "已提交", "accepted" to "已受理",
-    "received" to "Bot 已接收", "processed" to "本轮已处理", "access_revoked" to "访问已撤销", "rejected" to "未受理",
-    "running" to "运行中", "waiting" to "等待结果", "needs_input" to "待输入", "completed" to "执行已结束",
-    "failed" to "失败", "cancelled" to "已取消", "active" to "启用", "paused" to "已暂停", "suspended" to "运行已挂起",
-    "stopping" to "停止中", "stopped" to "已停止", "idle" to "空闲", "unknown" to "状态未知", "unsupported" to "连接不支持",
+    "queued" to tr("mobile.status.queued"), "pending" to tr("mobile.status.pending"), "submitted" to tr("mobile.status.submitted"), "accepted" to tr("mobile.status.accepted"),
+    "received" to tr("mobile.status.received"), "processed" to tr("mobile.status.processed"), "access_revoked" to tr("mobile.status.access_revoked"), "rejected" to tr("mobile.status.rejected"),
+    "running" to tr("mobile.status.running"), "waiting" to tr("mobile.status.waiting"), "needs_input" to tr("mobile.status.needs_input"), "completed" to tr("mobile.status.completed"),
+    "failed" to tr("mobile.status.failed"), "cancelled" to tr("mobile.status.cancelled"), "active" to tr("mobile.status.active"), "paused" to tr("mobile.status.paused"), "suspended" to tr("mobile.status.suspended"),
+    "stopping" to tr("mobile.status.stopping"), "stopped" to tr("mobile.status.stopped"), "idle" to tr("mobile.status.idle"), "unknown" to tr("mobile.status.unknown"), "unsupported" to tr("mobile.status.unsupported"),
 )[value] ?: value

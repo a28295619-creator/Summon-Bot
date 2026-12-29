@@ -1,5 +1,6 @@
 import { api, loadCurrent, render, scheduleRefresh, toast } from './commands.js';
 import { $, esc } from './dom.js';
+import { t } from './i18n.js';
 import { awaitPendingRoomSpeed } from './inference-speed.js';
 import { noteConfirmedVisibleMessage } from './presence.js';
 import { persistClientSession } from './session.js';
@@ -9,14 +10,14 @@ import { LIVE_EXEC_STATUSES } from './work-state.js';
 export function renderSendStatus(message) {
   if (!message._delivery) return '';
   if (message._delivery === 'sending' || message._delivery === 'queued') {
-    return '<div class="message-delivery is-sending" role="status" aria-label="正在发送"><span class="sending-progress-track"><span class="sending-progress-bar"></span></span></div>';
+    return `<div class="message-delivery is-sending" role="status" aria-label="${esc(t('web.outbox.sending_a11y'))}"><span class="sending-progress-track"><span class="sending-progress-bar"></span></span></div>`;
   }
   const rejected = message._delivery === 'rejected';
-  return `<div class="message-delivery failed" role="status"><span>${esc(message._sendError || '尚未确认消息是否保存')}</span>
+  return `<div class="message-delivery failed" role="status"><span>${esc(message._sendError || t('web.session.send_unconfirmed'))}</span>
     <span class="message-delivery-actions">
       <button type="button" class="text-button" data-action="${rejected ? 'restore-message-draft' : 'retry-message'}" data-id="${esc(message._retryId)}"
-        ${!rejected && (!ui.protocolReady || ui.sendingRooms.has(composerKey(message.roomId))) ? 'disabled' : ''}>${rejected ? '转回草稿' : '查询并重试'}</button>
-      <button type="button" class="text-button is-discard" data-action="cancel-local-message" data-id="${esc(message._retryId)}">取消</button>
+        ${!rejected && (!ui.protocolReady || ui.sendingRooms.has(composerKey(message.roomId))) ? 'disabled' : ''}>${esc(rejected ? t('web.outbox.restore_draft') : t('web.outbox.check_and_retry'))}</button>
+      <button type="button" class="text-button is-discard" data-action="cancel-local-message" data-id="${esc(message._retryId)}">${esc(t('common.cancel'))}</button>
     </span></div>`;
 }
 
@@ -113,7 +114,7 @@ export async function sendLocalMessage(entry, scrollToEnd = false) {
       }
     }
     const message = receipt.message;
-    if (!message?.id || message.clientId !== entry.clientId || message.roomId !== entry.roomId || message.senderId !== 'user') throw new Error('服务器回执不完整');
+    if (!message?.id || message.clientId !== entry.clientId || message.roomId !== entry.roomId || message.senderId !== 'user') throw new Error(t('web.outbox.incomplete_receipt'));
     entry.message = message; entry.status = 'saved';
     noteConfirmedVisibleMessage(entry.roomId, message, { nodeId: entry.nodeId, allowCatchup: false });
     if (activeNodeId() !== entry.nodeId) return;
@@ -141,10 +142,10 @@ export async function sendLocalMessage(entry, scrollToEnd = false) {
     if (error.code === 'plaintext_secret_blocked') {
       const bucket = ui.localMessages[composerKey(entry.roomId, entry.nodeId)];
       if (bucket?.[entry.clientId] === entry) delete bucket[entry.clientId];
-      toast(error.message || '检测到明文凭据，已拦截，请使用凭据保险箱安全提交', true);
+      toast(error.message || t('web.outbox.plaintext_secret_blocked'), true);
     } else if (ui.localMessages[composerKey(entry.roomId, entry.nodeId)]?.[entry.clientId] === entry) {
       entry.status = error.messageRejected ? 'rejected' : 'unconfirmed';
-      entry.error = entry.status === 'rejected' ? '服务器未受理。' + error.message : error.message;
+      entry.error = entry.status === 'rejected' ? t('web.outbox.server_rejected', { detail: error.message }) : error.message;
     }
   } finally {
     ui.sendingRooms.delete(key);

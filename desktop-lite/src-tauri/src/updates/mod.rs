@@ -16,14 +16,17 @@ use serde_json::json;
 use tauri::{AppHandle, Manager};
 use tempfile::TempDir;
 
-use crate::bridge::{error, full, Reply};
+use crate::{
+    bridge::{error, full, Reply},
+    language::LanguageStore,
+};
 use release::Release;
 pub use handoff::handoff_mode;
 
 type Result<T> = std::result::Result<T, &'static str>;
-const STORAGE: &str = "无法安全读写本机更新文件，请检查安装目录权限和可用空间后重试。";
-const FAILED: &str = "未能完成本机 Lite 更新，请重新检查。";
-const VERSION: &str = "无法确认本机 Lite 的正式版本和构建号，请使用已安装的正式版。";
+const STORAGE: &str = "desktop.lite_update.err_storage";
+const FAILED: &str = "desktop.lite_update.err_failed";
+const VERSION: &str = "desktop.lite_update.err_version";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -49,8 +52,12 @@ impl Build {
             && semver::Version::parse(&self.version).unwrap() > semver::Version::parse(&current.version).unwrap()
     }
 
-    fn label(&self) -> String {
-        format!("v{}（{}）", self.version, self.build_number)
+    fn label(&self, language: &LanguageStore) -> String {
+        let build = self.build_number.to_string();
+        language.t_args(
+            "desktop.lite_update.build_label",
+            &[("version", &self.version), ("build", &build)],
+        )
     }
 }
 
@@ -64,16 +71,19 @@ struct Task {
 
 pub struct Updater {
     app: AppHandle,
+    language: Arc<LanguageStore>,
     current: Option<Build>,
     task: Mutex<Task>,
 }
 
 impl Updater {
-    pub fn new(app: AppHandle) -> Arc<Self> {
+    pub fn new(app: AppHandle, language: Arc<LanguageStore>) -> Arc<Self> {
         let current = platform::current(&app).ok().filter(Build::valid);
         let message = current.is_none().then_some(VERSION);
         Arc::new(Self {
-            app, current,
+            app,
+            language,
+            current,
             task: Mutex::new(Task {
                 phase: if message.is_some() { "failed" } else { "idle" },
                 message, target: None, received: 0, package: None,
@@ -86,8 +96,22 @@ impl Updater {
         // and created its own window. Launching an installer alone is not success.
         if let Some(result) = handoff::outcome(self.current.as_ref()) {
             let (phase, message, level, text) = match result {
-                Ok(build) => ("installed", None, MessageLevel::Info, format!("本机 Summon Bot Lite 已更新到 {}。", build.label())),
-                Err(reason) => ("failed", Some(reason), MessageLevel::Error, reason.to_owned()),
+                Ok(build) => {
+                    let ver = build.label(&self.language);
+                    (
+                        "installed",
+                        None,
+                        MessageLevel::Info,
+                        self.language
+                            .t_args("desktop.lite_update.installed", &[("version", &ver)]),
+                    )
+                }
+                Err(reason) => (
+                    "failed",
+                    Some(reason),
+                    MessageLevel::Error,
+                    self.language.t(reason),
+                ),
             };
             let mut task = self.task.lock().unwrap();
             task.phase = phase;
@@ -125,7 +149,13 @@ impl Updater {
             "/lite/update/check" => Some("checking"),
             "/lite/update/download" => Some("downloading"),
             "/lite/update/install" => Some("confirming"),
-            _ => return error(StatusCode::NOT_FOUND, "not_found", "更新操作不存在"),
+            _ => {
+                return error(
+                    StatusCode::NOT_FOUND,
+                    "not_found",
+                    &self.language.t("desktop.lite_update.err_unknown_op"),
+                )
+            }
         };
         if let Some(op) = operation {
             let allowed = match op {
@@ -154,8 +184,11 @@ impl Updater {
                 });
             }
         }
+        let localized_message = task
+            .message
+            .map(|reason| self.language.t(reason));
         let state = json!({
-            "current": self.current, "phase": task.phase, "message": task.message,
+            "current": self.current, "phase": task.phase, "message": localized_message,
             "target": task.target.as_ref().map(|t| &t.build),
             "size": task.target.as_ref().map_or(0, |t| t.size), "received": task.received,
         });
@@ -174,7 +207,7 @@ impl Updater {
                 task.phase = "available";
                 task.target = Some(release);
             } else {
-                return Err("正式版的版本号和构建号未同时递增，已阻止覆盖本机版本。");
+                return Err("desktop.lite_update.err_downgrade");
             }
             return Ok(());
         }
@@ -195,12 +228,23 @@ impl Updater {
         }
 
         let window = self.app.get_webview_window("main").ok_or(FAILED)?;
-        let prompt = format!("将本机 Summon Bot Lite 从 {} 更新到 {}？\n\n确认后将退出并重启本机 Lite。工作电脑和完整版不受影响。",
-            current.label(), release.build.label());
+        let current_label = current.label(&self.language);
+        let target_label = release.build.label(&self.language);
+        let title = self.language.t("desktop.lite_update.confirm_title");
+        let prompt = self.language.t_args(
+            "desktop.lite_update.confirm_body",
+            &[("current", &current_label), ("target", &target_label)],
+        );
         let choice = tokio::task::spawn_blocking(move || {
-            MessageDialog::new().set_parent(&window).set_title("安装并重启 Summon Bot Lite")
-                .set_buttons(MessageButtons::OkCancel).set_description(prompt).show()
-        }).await.map_err(|_| FAILED)?;
+            MessageDialog::new()
+                .set_parent(&window)
+                .set_title(title)
+                .set_buttons(MessageButtons::OkCancel)
+                .set_description(prompt)
+                .show()
+        })
+        .await
+        .map_err(|_| FAILED)?;
         if choice != MessageDialogResult::Ok {
             self.task.lock().unwrap().phase = "ready";
             return Ok(());
@@ -208,7 +252,7 @@ impl Updater {
         // A release may have been superseded, withdrawn or re-uploaded while ready.
         self.task.lock().unwrap().phase = "installing";
         if release::check().await? != release {
-            return Err("正式发行已变化，请重新检查并下载。");
+            return Err("desktop.lite_update.err_release_changed");
         }
         let dir = self.task.lock().unwrap().package.take().ok_or(FAILED)?;
         let current = current.clone();

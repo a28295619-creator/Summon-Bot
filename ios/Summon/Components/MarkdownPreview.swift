@@ -116,7 +116,7 @@ extension SummonMarkdown {
                    closeBracket + 1 < n && chars[closeBracket + 1] == "(",
                    let dest = MarkdownInlineScanner.parseLinkDestination(chars, openParenIdx: closeBracket + 1) {
                     let alt = String(chars[(i + 2)..<closeBracket]).trimmingCharacters(in: .whitespacesAndNewlines)
-                    out.append(alt.isEmpty ? "[图片]" : alt)
+                    out.append(alt.isEmpty ? SummonI18n.active.t("mobile.chat.image_bracket") : alt)
                     i = dest.endIdx + 1
                     continue
                 }

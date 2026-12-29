@@ -10,6 +10,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -19,8 +21,8 @@ internal fun ModelEditor.Connections() {
     with(form) {
         Surface(shape = RoundedCornerShape(18.dp), color = palette.surface) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("聊天模型来源", style = MaterialTheme.typography.titleMedium)
-                Text("仅用于群聊对话、快读与独立 Pi，不影响下方工作引擎。", color = palette.textSecondary, style = MaterialTheme.typography.bodySmall)
+                Text(tr("mobile.models.chat_sources_section"), style = MaterialTheme.typography.titleMedium)
+                Text(tr("mobile.models.chat_sources_desc"), color = palette.textSecondary, style = MaterialTheme.typography.bodySmall)
 
                 val allConns = data["connections"].array.orEmpty()
                 val localSources = data["localSubscriptions"]["sources"].array.orEmpty()
@@ -32,13 +34,13 @@ internal fun ModelEditor.Connections() {
                 }
                 if (login["status"].stringValue in listOf("starting", "waiting")) {
                     HorizontalDivider(color = palette.hairline)
-                    Text("订阅授权码", style = MaterialTheme.typography.titleSmall)
+                    Text(tr("android.models.subscription_code"), style = MaterialTheme.typography.titleSmall)
                     Text(login["userCode"].stringValue, style = MaterialTheme.typography.headlineMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (login["verificationUri"].stringValue.isNotBlank()) {
-                            Button(onClick = { uriHandler.openUri(login["verificationUri"].stringValue) }) { Text("打开授权页") }
+                            Button(onClick = { uriHandler.openUri(login["verificationUri"].stringValue) }) { Text(tr("protect.auth.oauth.open_page")) }
                         }
-                        TextButton(onClick = { perform { login = store.request("/api/model-settings/connections/${SummonApiClient.component(login["id"].stringValue)}/login", "DELETE") } }) { Text("取消") }
+                        TextButton(onClick = { perform { login = store.request("/api/model-settings/connections/${SummonApiClient.component(login["id"].stringValue)}/login", "DELETE") } }) { Text(tr("protect.auth.oauth.cancel")) }
                     }
                 }
                 if (login["error"].stringValue.isNotBlank()) Text(login["error"].stringValue, color = palette.warn)
@@ -51,17 +53,17 @@ internal fun ModelEditor.Connections() {
 private fun ModelEditor.ConnectionTabs(allConns: List<SummonJson>, localSources: List<SummonJson>) {
     with(form) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("codex" to "Codex 订阅", "grok" to "Grok 订阅", "api" to "通用 API").forEach { (kind, title) ->
+            listOf("codex" to tr("mobile.models.codex_sub"), "grok" to tr("mobile.models.grok_sub"), "api" to tr("mobile.models.generic_api")).forEach { (kind, title) ->
                 val list = allConns.filter { it["kind"].stringValue == kind }
                 val isSelected = chatTab == kind
                 val hasDefault = list.any { it["active"].bool == true }
                 val hasConfigured = list.any { it["configured"].bool == true }
                 val localReady = kind != "api" && localSources.any { it["kind"].stringValue == kind && it["available"].bool == true }
                 val badgeText = when {
-                    hasDefault -> "默认"
-                    hasConfigured -> if (kind == "api" && list.size > 1) "${list.size} 个" else "已接入"
-                    localReady -> "可导入"
-                    else -> "未接入"
+                    hasDefault -> tr(if (kind == "api") "common.default" else "mobile.protect.oauth.default")
+                    hasConfigured -> if (kind == "api" && list.size > 1) tr("mobile.models.count_unit", "count" to list.size) else tr(if (kind == "api") "models.connected" else "mobile.protect.oauth.connected")
+                    localReady -> tr("mobile.models.importable")
+                    else -> tr(if (kind == "api") "models.not_connected" else "mobile.protect.oauth.not_connected")
                 }
                 Surface(
                     shape = RoundedCornerShape(12.dp),
@@ -93,7 +95,7 @@ private fun ModelEditor.ApiConnections(allConns: List<SummonJson>) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 apiList.forEach { item ->
                     val activeItem = draft["id"].stringValue == item["id"].stringValue
-                    val chipName = item["name"].stringValue + if (isVisionUnsupported(item)) " · 纯文本" else ""
+                    val chipName = item["name"].stringValue + if (isVisionUnsupported(item)) tr("android.models.plain_text") else ""
                     FilterChip(
                         selected = activeItem,
                         onClick = { draft = item; login = SummonJson.Null },
@@ -101,14 +103,14 @@ private fun ModelEditor.ApiConnections(allConns: List<SummonJson>) {
                     )
                 }
                 TextButton(enabled = !busy, onClick = { draft = defaultApiDraft(); login = SummonJson.Null }) {
-                    Text("+ 新增")
+                    Text(tr("android.models.add"))
                 }
             }
         }
         val apiDraft = if (draft["kind"].stringValue == "api") draft else defaultApiDraft()
         val apiSelected = apiList.firstOrNull { it["id"].stringValue == apiDraft["id"].stringValue } ?: SummonJson.Null
         if (isVisionUnsupported(apiSelected)) {
-            Text("纯文本 · 不支持看图（仅可用于快读与任务监督）", color = palette.warn, style = MaterialTheme.typography.bodySmall)
+            Text(tr("mobile.models.text_only_warning"), color = palette.warn, style = MaterialTheme.typography.bodySmall)
         }
         key(apiDraft["id"].stringValue, apiSelected["configured"].bool) {
             ModelApiCompactForm(
@@ -149,6 +151,12 @@ private fun ModelEditor.ApiConnections(allConns: List<SummonJson>) {
 }
 
 @Composable
+private fun LocalAuthorizationLabel(title: String, provider: String, fullTitle: String = title) {
+    val effect = tr("mobile.protect.oauth.local_effect", "label" to provider)
+    Text(title, Modifier.clearAndSetSemantics { contentDescription = "$fullTitle. $effect" })
+}
+
+@Composable
 private fun ModelEditor.SubscriptionConnections(allConns: List<SummonJson>, localSources: List<SummonJson>) {
     with(form) {
         val kind = chatTab
@@ -158,20 +166,20 @@ private fun ModelEditor.SubscriptionConnections(allConns: List<SummonJson>, loca
         val hasLocalConn = subList.any { it["authMode"].stringValue == "$kind-local" }
 
         if (subList.isEmpty()) {
-            Text(if (localAvailable) "检测到服务器本机已登录 $label 订阅，可直接复用。" else "尚未接入 $label 订阅，可通过网页设备码授权。", color = palette.textSecondary, style = MaterialTheme.typography.bodySmall)
+            Text(if (localAvailable) tr("android.models.reuse", "label" to label) else tr("android.models.connect", "label" to label), color = palette.textSecondary, style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (localAvailable) {
                     Button(enabled = !busy, onClick = {
                         perform {
                             data = store.request("/api/model-settings/local/import", "POST", SummonJson.obj("kind" to SummonJson.Str(kind)))
                             draft = data["connections"].array.orEmpty().firstOrNull { it["id"].stringValue == data["importedId"].stringValue } ?: SummonJson.Null
-                            notice = "已导入本机 $label 订阅"
+                            notice = tr("mobile.models.imported_local_notice", "label" to label)
                             store.refreshModelUsage(true)
                         }
-                    }) { Text("一键导入本机 $label") }
+                    }) { LocalAuthorizationLabel(tr("mobile.models.import_local_one_tap", "label" to label), label) }
                 }
                 OutlinedButton(enabled = !busy, onClick = { perform { quickStartOAuth(kind) } }) {
-                    Text(if (localAvailable) "网页授权其他" else "网页授权 $label")
+                    Text(if (localAvailable) tr("android.models.web_other") else tr("android.models.web_auth", "label" to label))
                 }
             }
         } else {
@@ -181,7 +189,7 @@ private fun ModelEditor.SubscriptionConnections(allConns: List<SummonJson>, loca
             if (subList.size > 1) {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     subList.forEach { item ->
-                        val chipName = item["name"].stringValue + if (isVisionUnsupported(item)) " · 纯文本" else ""
+                        val chipName = item["name"].stringValue + if (isVisionUnsupported(item)) tr("android.models.plain_text") else ""
                         FilterChip(
                             selected = item["id"].stringValue == activeConn["id"].stringValue,
                             onClick = { draft = item; login = SummonJson.Null },
@@ -194,12 +202,15 @@ private fun ModelEditor.SubscriptionConnections(allConns: List<SummonJson>, loca
                 ModelBrand(activeConn, Modifier.size(22.dp))
                 Column(Modifier.weight(1f)) {
                     Text(activeConn["name"].stringValue, style = MaterialTheme.typography.bodyMedium)
-                    Text(activeConn["identity"].stringValue.ifBlank { if (isLocal) "本机登录复用" else "网页订阅授权" }, color = palette.textSecondary, fontSize = 12.sp)
+                    Text(activeConn["identity"].stringValue.ifBlank { if (isLocal) tr("mobile.models.identity_local") else tr("mobile.models.identity_oauth") }, color = palette.textSecondary, fontSize = 12.sp)
                 }
-                Text(if (isDefault) "默认" else if (activeConn["configured"].bool == true) "已连接" else "待授权", color = if (activeConn["configured"].bool == true) palette.ok else palette.warn, fontSize = 12.sp)
+                Text(if (isDefault) tr("mobile.protect.oauth.default") else if (activeConn["configured"].bool == true) tr("mobile.protect.oauth.connected") else tr("mobile.protect.oauth.pending"), color = if (activeConn["configured"].bool == true) palette.ok else palette.warn, fontSize = 12.sp)
             }
             if (isVisionUnsupported(activeConn)) {
-                Text("纯文本 · 不支持看图（仅可用于快读与任务监督）", color = palette.warn, style = MaterialTheme.typography.bodySmall)
+                Text(tr("mobile.models.text_only_warning"), color = palette.warn, style = MaterialTheme.typography.bodySmall)
+            }
+            if (isLocal || (localAvailable && !hasLocalConn)) {
+                Text(tr("mobile.protect.oauth.local_effect", "label" to label), color = palette.textSecondary, style = MaterialTheme.typography.bodySmall)
             }
             SubscriptionActions(activeConn, kind, label, isLocal, isDefault, localAvailable, hasLocalConn)
             SubscriptionDetails(activeConn)
@@ -219,14 +230,16 @@ private fun ModelEditor.SubscriptionActions(
                     perform {
                         data = store.request("/api/model-settings/local/import", "POST", SummonJson.obj("kind" to SummonJson.Str(kind)))
                         draft = data["connections"].array.orEmpty().firstOrNull { it["id"].stringValue == data["importedId"].stringValue } ?: activeConn
-                        notice = "已同步本机 $label 登录"
+                        notice = tr("mobile.models.resynced_local_notice", "label" to label)
                         store.refreshModelUsage(true)
                     }
-                }) { Text("重新同步") }
+                }) {
+                    LocalAuthorizationLabel(tr("android.models.resync"), label, tr("mobile.models.resync_local", "label" to label))
+                }
             } else {
                 OutlinedButton(enabled = !busy, onClick = {
                     perform { login = store.request("/api/model-settings/connections/${SummonApiClient.component(activeConn["id"].stringValue)}/login", "POST", SummonJson.obj()) }
-                }) { Text(if (activeConn["configured"].bool == true) "重新授权" else "开始授权") }
+                }) { Text(if (activeConn["configured"].bool == true) tr("protect.auth.oauth.reauthorize") else tr("protect.auth.oauth.start")) }
             }
             if (activeConn["configured"].bool == true) {
                 OutlinedButton(enabled = !busy, onClick = {
@@ -240,7 +253,7 @@ private fun ModelEditor.SubscriptionActions(
                             refreshed["connections"].array.orEmpty().firstOrNull { it["id"].stringValue == activeConn["id"].stringValue }?.let { draft = it }
                         }
                     }
-                }) { Text("测试连通") }
+                }) { Text(tr("models.test_connection")) }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -249,16 +262,18 @@ private fun ModelEditor.SubscriptionActions(
                     data = store.request("/api/model-settings/active", "POST", SummonJson.obj("id" to if (isDefault) SummonJson.Null else activeConn["id"]))
                     store.refreshModelUsage(true)
                 }
-            }) { Text(if (isDefault) "取消默认" else "设为默认") }
+            }) { Text(if (isDefault) tr("mobile.models.unset_default") else tr("mobile.models.set_default")) }
             if (localAvailable && !hasLocalConn) {
                 TextButton(enabled = !busy, onClick = {
                     perform {
                         data = store.request("/api/model-settings/local/import", "POST", SummonJson.obj("kind" to SummonJson.Str(kind)))
                         store.refreshModelUsage(true)
                     }
-                }) { Text("导入本机") }
+                }) {
+                    LocalAuthorizationLabel(tr("android.models.import_local"), label, tr("mobile.models.import_local_one_tap", "label" to label))
+                }
             }
-            TextButton(enabled = !busy, onClick = { perform { quickStartOAuth(kind) } }) { Text("+ 授权其他账号") }
+            TextButton(enabled = !busy, onClick = { perform { quickStartOAuth(kind) } }) { Text(tr("android.models.other_account")) }
             if (!isDefault) {
                 TextButton(enabled = !busy, onClick = {
                     perform {
@@ -266,7 +281,7 @@ private fun ModelEditor.SubscriptionActions(
                         selectDraftForTab(kind)
                         store.refreshModelUsage(true)
                     }
-                }) { Text("移除", color = palette.warn) }
+                }) { Text(tr("protect.models.remove.trigger"), color = palette.warn) }
             }
         }
     }
@@ -277,7 +292,7 @@ private fun ModelEditor.SubscriptionDetails(activeConn: SummonJson) {
     with(form) {
         var subAdvancedOpen by remember(activeConn["id"].stringValue) { mutableStateOf(false) }
         TextButton(onClick = { subAdvancedOpen = !subAdvancedOpen }) {
-            Text(if (subAdvancedOpen) "收起更多设置" else "更多设置（名称、兜底模型与上下文）")
+            Text(if (subAdvancedOpen) tr("mobile.models.hide_more_settings") else tr("mobile.models.more_sub_settings"))
         }
         if (subAdvancedOpen) {
             key("sub-${activeConn["id"].stringValue}") {
@@ -299,15 +314,15 @@ private fun ModelEditor.SubscriptionDetails(activeConn: SummonJson) {
     var fields by remember { mutableStateOf(entry.obj.orEmpty()) }
     fun set(key: String, value: SummonJson) { fields = fields + (key to value) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(value = fields["name"]?.stringValue.orEmpty(), onValueChange = { set("name", SummonJson.Str(it)) }, label = { Text("连接名称") }, singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = fields["model"]?.stringValue.orEmpty(), onValueChange = { set("model", SummonJson.Str(it)) }, label = { Text("默认兜底模型 ID") }, singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth())
-        ModelThinkingField("默认思考深度", "默认", fields["thinkingLevel"]?.stringValue.orEmpty(), entry["thinkingLevels"].array, !busy) {
+        OutlinedTextField(value = fields["name"]?.stringValue.orEmpty(), onValueChange = { set("name", SummonJson.Str(it)) }, label = { Text(tr("mobile.models.connection_name")) }, singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = fields["model"]?.stringValue.orEmpty(), onValueChange = { set("model", SummonJson.Str(it)) }, label = { Text(tr("mobile.models.fallback_model_id")) }, singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth())
+        ModelThinkingField(tr("android.models.default_thinking"), tr("common.default"), fields["thinkingLevel"]?.stringValue.orEmpty(), entry["thinkingLevels"].array, !busy) {
             set("thinkingLevel", SummonJson.Str(it))
         }
         Button(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
             val payload = (fields - listOf("usage", "identity", "configured", "active", "effectiveBudget", "thinkingLevels", "effectivePurposes", "availableModels", "vision")).toMutableMap()
             payload["thinkingLevel"] = fields["thinkingLevel"]?.stringValue?.trim()?.takeIf { it.isNotEmpty() }?.let { SummonJson.Str(it) } ?: SummonJson.Null
             onSave(SummonJson.Obj(payload))
-        }) { Text("保存修改") }
+        }) { Text(tr("common.save_changes")) }
     }
 }

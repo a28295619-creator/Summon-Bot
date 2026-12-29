@@ -2,6 +2,7 @@ import SwiftUI
 import Foundation
 
 @MainActor struct ModelThinkingField: View {
+    @Environment(\.summonI18n) private var i18n
     let label: String
     let defaultLabel: String
     let suggestions: [SummonJSONValue]?
@@ -16,15 +17,16 @@ import Foundation
             TextField(label, text: $value, prompt: Text(defaultLabel)).textInputAutocapitalization(.never).autocorrectionDisabled()
             Menu {
                 Button(defaultLabel) { value = "" }
-                ForEach(options, id: \.self) { level in Button(level == "off" ? "关闭思考" : level) { value = level } }
+                ForEach(options, id: \.self) { level in Button(level == "off" ? i18n.t("mobile.models.thinking_off") : level) { value = level } }
             } label: {
-                Image(systemName: "chevron.up.chevron.down").accessibilityLabel("选择\(label)")
+                Image(systemName: "chevron.up.chevron.down").accessibilityLabel(label)
             }
         }
     }
 }
 
 @MainActor struct ModelConnectionAdvancedFields: View {
+    @Environment(\.summonI18n) private var i18n
     let entry: SummonJSONValue
     let selected: SummonJSONValue
     let presets: [SummonJSONValue]
@@ -40,24 +42,24 @@ import Foundation
     }
 
     var body: some View {
-        DisclosureGroup("更多设置（名称、兜底模型与上下文）") {
-            TextField("连接名称", text: binding("name"))
-            TextField("默认兜底模型 ID", text: binding("model")).textInputAutocapitalization(.never).autocorrectionDisabled()
-            Button("拉取模型目录") {
+        DisclosureGroup(i18n.t("mobile.models.more_sub_settings")) {
+            TextField(i18n.t("mobile.models.connection_name"), text: binding("name"))
+            TextField(i18n.t("mobile.models.fallback_model_id"), text: binding("model")).textInputAutocapitalization(.never).autocorrectionDisabled()
+            Button(i18n.t("mobile.models.fetch_catalog")) {
                 Task { do { choices = try await discover() } catch { self.error = error.localizedDescription } }
             }
             if !choices.isEmpty {
-                Menu("选择模型") {
+                Menu(i18n.t("mobile.models.choose_model")) {
                     ForEach(Array(choices.enumerated()), id: \.offset) { _, choice in
                         Button(choice["name"].string ?? choice["id"].stringValue) { fields["model"] = choice["id"] }
                     }
                 }
             }
-            ModelThinkingField(label: "思考强度", defaultLabel: "默认", suggestions: selected["thinkingLevels"].array, value: binding("thinkingLevel"))
-            TextField("上下文上限 · Token", text: binding("contextWindow"), prompt: Text("默认")).keyboardType(.numberPad)
-            TextField("输出上限 · Token", text: binding("maxTokens"), prompt: Text("默认")).keyboardType(.numberPad)
+            ModelThinkingField(label: i18n.t("mobile.models.thinking_strength"), defaultLabel: i18n.t("common.default"), suggestions: selected["thinkingLevels"].array, value: binding("thinkingLevel"))
+            TextField(i18n.t("mobile.models.context_window"), text: binding("contextWindow"), prompt: Text(i18n.t("common.default"))).keyboardType(.numberPad)
+            TextField(i18n.t("mobile.models.max_output_tokens"), text: binding("maxTokens"), prompt: Text(i18n.t("common.default"))).keyboardType(.numberPad)
             if let error { Text(error).foregroundStyle(.orange) }
-            Button("保存修改") {
+            Button(i18n.t("common.save_changes")) {
                 var payload = fields
                 for key in ["usage", "identity", "configured", "active", "effectiveBudget", "thinkingLevels", "effectivePurposes", "availableModels", "vision"] { payload.removeValue(forKey: key) }
                 let level = fields["thinkingLevel"]?.stringValue.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -71,6 +73,7 @@ import Foundation
 }
 
 @MainActor struct ModelApiCompactForm: View {
+    @Environment(\.summonI18n) private var i18n
     let entry: SummonJSONValue
     let selected: SummonJSONValue
     let presets: [SummonJSONValue]
@@ -83,6 +86,7 @@ import Foundation
     @State private var fields: [String: SummonJSONValue] = [:]
     @State private var choices: [SummonJSONValue] = []
     @State private var error: String?
+    @State private var confirmRemove = false
 
     private var modelChoices: [SummonJSONValue] {
         let preset = presets.first { $0["id"].string == fields["provider"]?.string }
@@ -101,19 +105,19 @@ import Foundation
     var body: some View {
         Group {
             providerPresets
-            TextField("名称", text: binding("name"), prompt: Text("例如 DeepSeek / 我的中转站"))
-            Picker("API 格式", selection: binding("api")) {
+            TextField(i18n.t("common.name"), text: binding("name"), prompt: Text(i18n.t("mobile.models.api_name_prompt")))
+            Picker(i18n.t("mobile.models.api_format"), selection: binding("api")) {
                 Text("OpenAI Chat Completions").tag("openai-completions")
                 Text("OpenAI Responses").tag("openai-responses")
                 Text("Anthropic Messages").tag("anthropic-messages")
             }
-            TextField("API 地址", text: binding("baseUrl"), prompt: Text("https://api.example.com/v1"))
+            TextField(i18n.t("mobile.models.api_base_url"), text: binding("baseUrl"), prompt: Text("https://api.example.com/v1"))
                 .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-            SecureField(selected["configured"].bool == true ? "API Key（留空保留）" : "API Key", text: binding("apiKey"))
+            SecureField(selected["configured"].bool == true ? i18n.t("mobile.models.api_key_keep") : "API Key", text: binding("apiKey"))
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
             modelOptions
             if let error { Text(error).foregroundStyle(.orange) }
-            Button(busy ? "正在保存…" : (selected.object != nil ? "保存" : "保存 API")) {
+            Button(busy ? i18n.t("common.saving") : i18n.t(selected.object != nil ? "common.save" : "mobile.models.save_api")) {
                 var payload = fields
                 payload["kind"] = .string("api")
                 for key in ["usage", "identity", "configured", "active", "effectiveBudget", "thinkingLevels", "effectivePurposes", "availableModels", "vision"] { payload.removeValue(forKey: key) }
@@ -124,11 +128,19 @@ import Foundation
             }
             if let id = selected["id"].string {
                 if selected["configured"].bool == true {
-                    Button("测试连通", action: test)
+                    Button(i18n.t("models.test_connection"), action: test)
                 }
                 let isDefault = selected["active"].bool == true
-                Button(isDefault ? "取消默认" : "设为默认") { setDefault(isDefault ? .null : .string(id)) }
-                if !isDefault { Button("移除此连接", role: .destructive, action: remove) }
+                Button(i18n.t(isDefault ? "mobile.models.unset_default" : "mobile.models.set_default")) { setDefault(isDefault ? .null : .string(id)) }
+                if !isDefault {
+                    Button(i18n.t("protect.models.remove.trigger"), role: .destructive) { confirmRemove = true }
+                        .confirmationDialog(i18n.t("protect.models.remove.title"), isPresented: $confirmRemove, titleVisibility: .visible) {
+                            Button(i18n.t("protect.models.remove.confirm"), role: .destructive, action: remove)
+                            Button(i18n.t("protect.models.remove.cancel"), role: .cancel) {}
+                        } message: {
+                            Text(i18n.t("protect.models.remove.body", ["name": selected["name"].stringValue.isEmpty ? id : selected["name"].stringValue]))
+                        }
+                }
             }
         }
         .disabled(busy)
@@ -142,9 +154,9 @@ import Foundation
 
     @ViewBuilder
     private var providerPresets: some View {
-        Menu("快速填入服务商预设") {
+        Menu(i18n.t("mobile.models.provider_preset")) {
             ForEach(Array(presets.enumerated()), id: \.offset) { _, preset in
-                Button(preset["id"].stringValue == "openai-compatible" ? "自定义" : preset["name"].stringValue) {
+                Button(preset["id"].stringValue == "openai-compatible" ? i18n.t("common.custom") : preset["name"].stringValue) {
                     fields["provider"] = preset["id"]
                     fields["baseUrl"] = preset["baseUrl"]
                     fields["api"] = preset["api"]
@@ -162,28 +174,28 @@ import Foundation
 
     @ViewBuilder
     private var modelOptions: some View {
-        DisclosureGroup("更多设置（默认模型、思考深度与余额）") {
-            TextField("默认模型 ID（留空自动探测）", text: binding("model")).textInputAutocapitalization(.never).autocorrectionDisabled()
+        DisclosureGroup(i18n.t("mobile.models.more_api_settings")) {
+            TextField(i18n.t("mobile.models.default_model_auto"), text: binding("model")).textInputAutocapitalization(.never).autocorrectionDisabled()
             if selected.object != nil {
-                Button("拉取模型目录") {
+                Button(i18n.t("mobile.models.fetch_catalog")) {
                     Task { do { choices = try await discover() } catch { self.error = error.localizedDescription } }
                 }
             }
             if !modelChoices.isEmpty {
-                Menu("选择模型") {
+                Menu(i18n.t("mobile.models.choose_model")) {
                     ForEach(Array(modelChoices.enumerated()), id: \.offset) { _, choice in
                         Button(choice["name"].string ?? choice["id"].stringValue) { fields["model"] = choice["id"] }
                     }
                 }
             }
-            ModelThinkingField(label: "思考强度", defaultLabel: "默认", suggestions: thinkingLevels, value: binding("thinkingLevel"))
-            TextField("服务商 ID", text: binding("provider")).textInputAutocapitalization(.never).autocorrectionDisabled()
-            Toggle("无需 API Key（本机 Ollama 等）", isOn: Binding(get: { fields["allowNoKey"]?.bool == true }, set: { fields["allowNoKey"] = .bool($0) }))
-            TextField("上下文上限 · Token", text: binding("contextWindow"), prompt: Text("默认")).keyboardType(.numberPad)
-            TextField("输出上限 · Token", text: binding("maxTokens"), prompt: Text("默认")).keyboardType(.numberPad)
-            TextField("余额查询路径（可选）", text: binding("balancePath")).textInputAutocapitalization(.never)
-            TextField("余额 JSON 字段（可选）", text: binding("balanceField")).textInputAutocapitalization(.never)
-            TextField("余额币种（默认 USD）", text: binding("balanceCurrency"))
+            ModelThinkingField(label: i18n.t("mobile.models.thinking_strength"), defaultLabel: i18n.t("common.default"), suggestions: thinkingLevels, value: binding("thinkingLevel"))
+            TextField(i18n.t("mobile.models.provider_id"), text: binding("provider")).textInputAutocapitalization(.never).autocorrectionDisabled()
+            Toggle(i18n.t("mobile.models.allow_no_key"), isOn: Binding(get: { fields["allowNoKey"]?.bool == true }, set: { fields["allowNoKey"] = .bool($0) }))
+            TextField(i18n.t("mobile.models.context_window"), text: binding("contextWindow"), prompt: Text(i18n.t("common.default"))).keyboardType(.numberPad)
+            TextField(i18n.t("mobile.models.max_output_tokens"), text: binding("maxTokens"), prompt: Text(i18n.t("common.default"))).keyboardType(.numberPad)
+            TextField(i18n.t("mobile.models.balance_path"), text: binding("balancePath")).textInputAutocapitalization(.never)
+            TextField(i18n.t("mobile.models.balance_field"), text: binding("balanceField")).textInputAutocapitalization(.never)
+            TextField(i18n.t("mobile.models.balance_currency"), text: binding("balanceCurrency"))
         }
     }
 }

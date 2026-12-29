@@ -87,6 +87,7 @@ fun BotAvatar(
     size: Dp = 48.dp, modifier: Modifier = Modifier, secondary: String? = null,
     ink: String? = null, paper: String? = null, motion: String? = "idle",
     animated: Boolean = false, groupOutline: Color? = null, identity: String = "",
+    onIdleSettled: (() -> Unit)? = null,
 ) {
     val inset = if (groupOutline == null) 0.dp else minOf(4.dp, size * .08f)
     val context = LocalContext.current
@@ -95,7 +96,7 @@ fun BotAvatar(
     val driver = remember(role, identity) { PaperMotion(model, identity) }
     val requested = motion ?: "idle"
     val targetLook = remember(role, color, secondary, ink, paper) { PaperLook.make(context, shape, color, secondary, ink, paper) }
-    val lookState = remember { mutableStateOf(targetLook) }
+    val lookState = remember(identity) { mutableStateOf(targetLook) }
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val isStaticPose = requested == "idle" || requested == "asleep" || requested == "sleep"
     val enabled = motion != null && paperAnimationEnabled() && lifecycle.isAtLeast(Lifecycle.State.RESUMED)
@@ -118,6 +119,7 @@ fun BotAvatar(
         if (!enabled) {
             completing = false
             driver.reset(requested)
+            if (requested == "idle") onIdleSettled?.invoke()
             return@LaunchedEffect
         }
         if (prev == "work" && requested == "idle" && completionDuration != null) {
@@ -127,6 +129,7 @@ fun BotAvatar(
         } else if (requested != "idle") {
             completing = false
         }
+        if (requested == "idle") onIdleSettled?.invoke()
     }
 
     val shouldAnimate = enabled && (animated || !isStaticPose || completing || startingCompletion)
@@ -148,7 +151,7 @@ fun BotAvatar(
 @Composable
 private fun AnimatePaperLook(lookState: MutableState<PaperLook>, targetLook: PaperLook, animateLook: Boolean) {
     var look by lookState
-    LaunchedEffect(targetLook, animateLook) {
+    LaunchedEffect(lookState, targetLook, animateLook) {
         if (look === targetLook) return@LaunchedEffect
         if (!animateLook) {
             look = targetLook

@@ -28,9 +28,16 @@ function sequence(source, ...fragments) {
 
 test('Bot profile preserves drafts on reconnect and restricts advanced fields and removal to regular Bots', () => {
   const bot = block('struct BotDetailsView:');
+  const common = JSON.parse(readFileSync(new URL('../../web/frontend/i18n/common.json', import.meta.url), 'utf8'));
+  const mobile = JSON.parse(readFileSync(new URL('../../web/frontend/i18n/mobile.json', import.meta.url), 'utf8'));
+  assert.equal(common['common.name']['zh-Hans'], '名称');
+  assert.equal(mobile['mobile.bot.advanced']['zh-Hans'], '高级');
+  assert.equal(mobile['mobile.bot.public_duty']['zh-Hans'], '团队公开职责');
+  assert.equal(mobile['mobile.bot.instructions']['zh-Hans'], '行为指令');
   sequence(bot, 'guard !isLead, let roomID', 'room.isGroup, !room.isArchived, room.members.contains(botID)',
-    'TextField("名称"', 'AvatarPicker(avatar: $avatar, showSummonPreset: isLead)', 'if !isLead {',
-    'DisclosureGroup("高级")', 'TextField("团队公开职责"', 'TextField("行为指令"', 'if let group {',
+    'TextField(i18n.t("common.name"), text: $name)', 'AvatarPicker(avatar: $avatar, showSummonPreset: isLead)', 'if !isLead {',
+    'DisclosureGroup(i18n.t("mobile.bot.advanced"))', 'TextField(i18n.t("mobile.bot.public_duty"), text: $publicDuty',
+    'TextField(i18n.t("mobile.bot.instructions"), text: $instructions', 'if let group {',
     '.confirmationDialog(', 'try await store.kickBot(botID, from: group)');
   sequence(bot, '.task(id: store.protocolReady)', 'guard current == nil else { return }', 'bot.revision != nil',
     'populate(bot)', 'else if store.protocolReady', 'try await store.fetchBot(botID)');

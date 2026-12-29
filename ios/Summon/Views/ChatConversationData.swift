@@ -98,15 +98,9 @@ struct ChatConversationData {
         unansweredStructuredPrompts.isEmpty && pendingInputExecutions.isEmpty && (unansweredOpenReply != nil || waitingUserTask != nil)
     }
 
-    private static func formatLiveText(_ raw: String?) -> String {
+    private static func formatLiveText(_ raw: String?, i18n: SummonI18n = .active) -> String {
         let trimmed = (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty { return "正在处理中" }
-        if trimmed.hasPrefix("正在") || trimmed.hasPrefix("等待") || trimmed.hasPrefix("准备") || trimmed.hasPrefix("已") {
-            return trimmed
-        }
-        let firstScalar = trimmed.unicodeScalars.first
-        let sep = (firstScalar.map { CharacterSet.alphanumerics.contains($0) && $0.isASCII } ?? false) ? " " : ""
-        return "正在\(sep)\(trimmed)"
+        return trimmed.isEmpty ? i18n.t("activity.processing") : trimmed
     }
 
     var activeBotItems: [ActiveBotItem] {
@@ -151,17 +145,19 @@ struct ChatConversationData {
                 }
             }
             let name = bot?.name ?? store.name(for: botID)
+            let i18n = SummonI18n.active
             result.append(ActiveBotItem(
                 id: botID,
                 bot: bot,
                 name: name,
-                status: activity.text.isEmpty ? "正在处理中" : activity.text,
+                status: activity.ui_hint?.packProgress(i18n) ?? (activity.text.isEmpty ? i18n.t("activity.processing") : activity.text),
                 ref: ref, speed: speed,
                 executionSpeed: WorkSpeed.execution(matched, fallback: speed),
                 startedAtMs: SummonDate.parse(activity.started_at ?? matched?["created_at"].string).map { $0.timeIntervalSince1970 * 1000 },
                 waiting: activity.phase == "waiting_input"
             ))
         }
+        let i18n = SummonI18n.active
         for exec in executions {
             let botID = exec["execution_actor"]["id"].string ?? exec["bot_id"].string ?? ""
             let bot = botID.isEmpty ? nil : store.bot(id: botID)
@@ -170,15 +166,15 @@ struct ChatConversationData {
             let ref = SummonReference(exec["execution_ref"])
             if let ref, !seen.insert(ref).inserted { continue }
             let speed = WorkSpeed.execution(ref.flatMap { byRef[$0] })
-            let name = bot?.name ?? (botID.isEmpty ? "执行会话" : store.name(for: botID))
+            let name = bot?.name ?? (botID.isEmpty ? i18n.t("mobile.work.session_fallback") : store.name(for: botID))
             let rawStatus = exec["status"].stringValue
             let status: String
             if ["needs_input", "awaiting_input"].contains(rawStatus) {
                 let waiting = exec["waiting_summary"].string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                status = waiting.isEmpty ? "等待你的输入" : "等待输入：\(waiting)"
+                status = exec.pendingApprovalText(i18n) ?? (waiting.isEmpty ? i18n.t("activity.waiting_input") : i18n.t("activity.waiting_input_detail", ["detail": waiting]))
             } else {
                 let live = exec["live_progress"].string ?? exec["work_summary"].string
-                status = Self.formatLiveText(live)
+                status = exec["ui_hint"].packProgress(i18n) ?? Self.formatLiveText(live, i18n: i18n)
             }
             result.append(ActiveBotItem(
                 id: key, bot: bot, name: name, status: status, ref: ref, speed: speed, executionSpeed: speed,
@@ -189,7 +185,7 @@ struct ChatConversationData {
         if result.isEmpty, let optimistic = store.optimisticWorkForRoom(roomID) {
             let bot = store.bot(id: optimistic.botID)
             let name = bot?.name ?? store.name(for: optimistic.botID)
-            let status = room?.auto_title_pending == true ? "等待 Bot 命名群聊" : "等待 Bot 响应"
+            let status = room?.auto_title_pending == true ? i18n.t("mobile.work.waiting_bot_title") : i18n.t("mobile.work.waiting_bot_reply")
             result.append(ActiveBotItem(id: optimistic.botID, bot: bot, name: name, status: status, ref: nil))
         }
         return result

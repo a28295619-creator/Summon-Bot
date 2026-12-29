@@ -1,3 +1,4 @@
+import { t as tr, translatedHtml as th } from './app/i18n.js';
 import { esc, toast } from './app/dom.js';
 import { attachmentSize, openImageLightbox } from './app/media.js';
 import { openModal } from './app/modals.js';
@@ -23,7 +24,7 @@ function extOf(name = '') {
 
 function downloadActionHtml(downloadUrl, fileName) {
   return `<div class="lite-preview-actions">
-    <a class="primary-button" href="${esc(downloadUrl)}" download="${esc(fileName)}">下载到当前电脑</a>
+    <a class="primary-button" href="${esc(downloadUrl)}" download="${esc(fileName)}">${th('web.hub.download_to_this_computer')}</a>
   </div>`;
 }
 
@@ -41,14 +42,14 @@ export async function openLiteAttachment({ url = '', view = '', fileId = '', nam
   }
 
   if (VIDEO_EXTS.has(ext)) {
-    openModal('视频预览', name,
+    openModal(tr('web.hub.video_preview'), name,
       `<div class="lite-preview-media"><video controls preload="metadata" src="${esc(targetUrl)}"></video></div>` +
       downloadActionHtml(targetUrl, name));
     return;
   }
 
   if (AUDIO_EXTS.has(ext)) {
-    openModal('音频预览', name,
+    openModal(tr('web.hub.audio_preview'), name,
       `<div class="lite-preview-media"><audio controls preload="metadata" src="${esc(targetUrl)}"></audio></div>` +
       downloadActionHtml(targetUrl, name));
     return;
@@ -59,13 +60,13 @@ export async function openLiteAttachment({ url = '', view = '', fileId = '', nam
   try {
     const head = await fetch(targetUrl, { method: 'HEAD' });
     if (!head.ok) {
-      toast(`无法读取文件（HTTP ${head.status}）`, true);
+      toast(tr('web.hub.couldnt_read_file_http', { value: head.status }), true);
       return;
     }
     contentLength = Number(head.headers.get('content-length') || 0);
     contentType = String(head.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
   } catch (error) {
-    toast(error?.message || '无法连接远端工作电脑读取文件', true);
+    toast(error?.message || tr('web.hub.cant_reach_the_remote_computer_to'), true);
     return;
   }
 
@@ -74,13 +75,13 @@ export async function openLiteAttachment({ url = '', view = '', fileId = '', nam
     return;
   }
   if (contentType.startsWith('video/')) {
-    openModal('视频预览', name,
+    openModal(tr('web.hub.video_preview'), name,
       `<div class="lite-preview-media"><video controls preload="metadata" src="${esc(targetUrl)}"></video></div>` +
       downloadActionHtml(targetUrl, name));
     return;
   }
   if (contentType.startsWith('audio/')) {
-    openModal('音频预览', name,
+    openModal(tr('web.hub.audio_preview'), name,
       `<div class="lite-preview-media"><audio controls preload="metadata" src="${esc(targetUrl)}"></audio></div>` +
       downloadActionHtml(targetUrl, name));
     return;
@@ -103,10 +104,10 @@ export async function openLiteAttachment({ url = '', view = '', fileId = '', nam
   const sizeInfo = contentLength > 0 ? attachmentSize(contentLength) : '';
   const metaLine = [sizeInfo, ext ? ext.slice(1).toUpperCase() : ''].filter(Boolean).join(' · ');
   const hintHtml = !previewBody
-    ? `<p class="subtle" style="margin-top:8px">${contentLength > MAX_TEXT_PREVIEW_BYTES ? '文件体积较大，请下载到当前电脑后查看完整内容。' : '此文件格式暂不支持窗口内直接渲染，可下载到当前电脑后打开。'}</p>`
+    ? `<p class="subtle" style="margin-top:8px">${contentLength > MAX_TEXT_PREVIEW_BYTES ? tr('web.hub.download_this_large_file_to_see') : tr('web.hub.this_format_cant_be_previewed_here')}</p>`
     : '';
 
-  openModal('文件预览与下载', metaLine || '远端工作电脑文件',
+  openModal(tr('web.hub.preview_and_download'), metaLine || tr('web.hub.remote_file'),
     `<p><strong>${esc(name)}</strong></p>` +
     previewBody +
     hintHtml +

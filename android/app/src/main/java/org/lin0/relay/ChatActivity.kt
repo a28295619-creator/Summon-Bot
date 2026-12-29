@@ -45,15 +45,15 @@ internal data class WorkSpeed(val label: String, val state: String, val scope: S
     companion object {
         fun parse(scope: String?, state: String?): WorkSpeed? {
             val source = when (scope) {
-                "chat" -> "聊天"
-                "task" -> "工作"
+                "chat" -> tr("chat.title")
+                "task" -> tr("mobile.work.speed_scope_task")
                 else -> return null
             }
             val status = when (state) {
-                "configured" -> "已设 Fast"
-                "sent" -> "已请求 Fast"
-                "confirmed" -> "加速中"
-                "downgraded" -> "已降档"
+                "configured" -> tr("mobile.work.speed_configured")
+                "sent" -> tr("mobile.work.speed_sent")
+                "confirmed" -> tr("mobile.work.speed_confirmed")
+                "downgraded" -> tr("mobile.work.speed_downgraded")
                 else -> return null
             }
             return WorkSpeed("$source·$status", state, scope)
@@ -82,13 +82,7 @@ internal data class ActiveBotStatus(
 }
 
 private fun formatLiveProgress(raw: String?): String {
-    val trimmed = raw?.trim().orEmpty()
-    if (trimmed.isEmpty()) return "正在处理中"
-    if (trimmed.startsWith("正在") || trimmed.startsWith("等待") || trimmed.startsWith("准备") || trimmed.startsWith("已")) {
-        return trimmed
-    }
-    val sep = if (trimmed.first().code in 48..57 || trimmed.first().code in 65..90 || trimmed.first().code in 97..122) " " else ""
-    return "正在$sep$trimmed"
+    return raw?.takeIf { it.isNotBlank() } ?: tr("activity.processing")
 }
 
 internal data class ChatActivity(
@@ -106,7 +100,7 @@ internal fun ChatRoomContext.rememberActivity(): ChatActivity {
     val workingBotIDs = if (room?.isArchived == true) emptySet() else store.workingBotIDsForRoom(roomID)
     val current = store.liveStatusRoomID == roomID && store.isRoomOpen(roomID) && store.isConnected
     val live = room?.workState?.liveExecutions
-    val activeBotItems = remember(roomID, current, roomActivities, room?.activities, live, room?.tasks, roomExecutions,
+    val activeBotItems = remember(activeStrings, roomID, current, roomActivities, room?.activities, live, room?.tasks, roomExecutions,
         store.bots, room?.members, room?.autoTitlePending, optimisticWork) {
         val executions = live?.filter { it["status"].string in LIVE_EXECUTION_STATUSES }
             ?: if (current) emptyList() else store.activeExecutionsForRoom(roomID)
@@ -141,7 +135,7 @@ internal fun ChatRoomContext.rememberActivity(): ChatActivity {
             }
             val name = bot?.name ?: store.name(activity.botId)
             items += ActiveBotStatus(
-                activity.botId, bot, name, activity.text.ifBlank { "正在处理中" }, ref, speed,
+                activity.botId, bot, name, activity.uiHint.packProgress() ?: activity.text.ifBlank { tr("activity.processing") }, ref, speed,
                 executionSpeed = WorkSpeed.fromExecution(matched, speed),
                 startedAtMs = parseWorkIsoMillis(activity.startedAt ?: matched?.get("created_at")?.string),
                 waiting = activity.phase == "waiting_input",
@@ -155,14 +149,14 @@ internal fun ChatRoomContext.rememberActivity(): ChatActivity {
             val key = botId.ifEmpty { ref?.id ?: exec.pretty }
             if (ref != null && !seen.add(ref)) continue
             val speed = WorkSpeed.fromExecution(ref?.let(byRef::get))
-            val name = bot?.name ?: if (botId.isEmpty()) "执行会话" else store.name(botId)
+            val name = bot?.name ?: if (botId.isEmpty()) tr("mobile.work.session_fallback") else store.name(botId)
             val rawStatus = exec["status"].stringValue
             val status = when (rawStatus) {
                 "needs_input", "awaiting_input" -> {
                     val waiting = exec["waiting_summary"].string?.trim().orEmpty()
-                    if (waiting.isEmpty()) "等待你的输入" else "等待输入：$waiting"
+                    exec.pendingApprovalText() ?: if (waiting.isEmpty()) tr("activity.waiting_input") else tr("activity.waiting_input_detail", "detail" to waiting)
                 }
-                else -> formatLiveProgress(exec["live_progress"].string ?: exec["work_summary"].string)
+                else -> exec["ui_hint"].packProgress() ?: formatLiveProgress(exec["live_progress"].string ?: exec["work_summary"].string)
             }
             items += ActiveBotStatus(
                 key, bot, name, status, ref, speed,
@@ -174,7 +168,7 @@ internal fun ChatRoomContext.rememberActivity(): ChatActivity {
         if (items.isEmpty() && optimisticWork != null) {
             val bot = store.bot(optimisticWork.botId)
             val name = bot?.name ?: store.name(optimisticWork.botId)
-            val status = if (room?.autoTitlePending == true) "等待 Bot 命名群聊" else "等待 Bot 响应"
+            val status = if (room?.autoTitlePending == true) tr("mobile.work.waiting_bot_title") else tr("mobile.work.waiting_bot_reply")
             items += ActiveBotStatus(optimisticWork.botId, bot, name, status, null)
         }
         items
@@ -360,7 +354,7 @@ internal fun ChatRoomContext.ActivityBand(activeBotItems: List<ActiveBotStatus>,
                 }
                 Icon(
                     if (ui.executionsExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                    if (ui.executionsExpanded) "收起执行过程" else "展开执行过程",
+                    if (ui.executionsExpanded) tr("mobile.work.collapse_executions_a11y") else tr("mobile.work.expand_executions_a11y"),
                     tint = palette.textSecondary,
                     modifier = Modifier.size(16.dp),
                 )
@@ -386,15 +380,15 @@ internal fun ChatRoomContext.SuspendedRuns(onOpenModels: () -> Unit) {
                 val isQuota = errCode == "quota_exhausted"
                 val isModelConfig = errCode == "connection_unconfigured" || errCode == "connection_forbidden" || errCode == "model_binding_changed"
                 val summary = when (errCode) {
-                    "auth_expired" -> "模型登录已失效"
-                    "quota_exhausted" -> "模型额度已用尽"
-                    "connection_unconfigured", "connection_forbidden", "model_binding_changed" -> "模型配置不可用"
-                    "context_limit" -> "上下文超出上限"
-                    "room_summary_incomplete", "session_summary_incomplete" -> "历史记忆整理失败"
-                    "model_transport_interrupted" -> "模型连接中断"
-                    "provider_request_rejected" -> "模型服务拒绝了请求"
-                    "model_response_incomplete" -> "模型响应未完成"
-                    else -> "暂时无法回复"
+                    "auth_expired" -> tr("mobile.failure.auth_expired")
+                    "quota_exhausted" -> tr("mobile.failure.quota_exhausted")
+                    "connection_unconfigured", "connection_forbidden", "model_binding_changed" -> tr("mobile.failure.config_unavailable")
+                    "context_limit" -> tr("mobile.failure.context_limit")
+                    "room_summary_incomplete", "session_summary_incomplete" -> tr("mobile.failure.summary_incomplete")
+                    "model_transport_interrupted" -> tr("mobile.failure.transport_interrupted")
+                    "provider_request_rejected" -> tr("mobile.failure.provider_rejected")
+                    "model_response_incomplete" -> tr("mobile.failure.response_incomplete")
+                    else -> tr("mobile.failure.default")
                 }
                 Surface(
                     shape = RoundedCornerShape(12.dp),
@@ -410,9 +404,9 @@ internal fun ChatRoomContext.SuspendedRuns(onOpenModels: () -> Unit) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             val convId = run["conversation_id"].string
                             if (isAuth) {
-                                TextButton(onClick = onOpenModels) { Text("重新登录") }
+                                TextButton(onClick = onOpenModels) { Text(tr("mobile.failure.relogin")) }
                             } else if (isQuota || isModelConfig) {
-                                TextButton(onClick = onOpenModels) { Text("更换模型") }
+                                TextButton(onClick = onOpenModels) { Text(tr("mobile.failure.switch_model")) }
                             } else if (convId != null) {
                                 TextButton(onClick = {
                                     scope.launch {
@@ -420,7 +414,7 @@ internal fun ChatRoomContext.SuspendedRuns(onOpenModels: () -> Unit) {
                                             .onSuccess { ui.localError = null }
                                             .onFailure { ui.localError = it.localizedMessage }
                                     }
-                                }) { Text("重试") }
+                                }) { Text(tr("common.retry")) }
                             }
                             TextButton(onClick = {
                                 scope.launch {
@@ -428,7 +422,7 @@ internal fun ChatRoomContext.SuspendedRuns(onOpenModels: () -> Unit) {
                                         .onSuccess { ui.localError = null }
                                         .onFailure { ui.localError = it.localizedMessage }
                                 }
-                            }) { Text("忽略", color = palette.textSecondary) }
+                            }) { Text(tr("mobile.failure.ignore"), color = palette.textSecondary) }
                         }
                     }
                 }
