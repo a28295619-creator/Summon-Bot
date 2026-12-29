@@ -13,6 +13,8 @@ struct ChatView: View {
     var onJumpRoom: ((String) -> Void)? = nil
     @State var canvasController: RoomCanvasController
     @State var canvasStageSize: CGSize = .zero
+    @State private var canvasPosition: CGFloat = 0
+    @State var focusAfterCanvas: UUID?
     @State var canvasDragStartWidth: CGFloat? = nil
     @State var canvasSendExpanded = false
     @State var hubFilter = "all"
@@ -252,25 +254,80 @@ struct ChatView: View {
 
     // A retained document stays at the same identity across chat/canvas switches.
     private var roomContent: AnyView {
-        AnyView(ZStack(alignment: .trailing) {
+        let interactive = showsRoomCanvas && canvasController.slide == nil
+        return AnyView(ZStack(alignment: .trailing) {
             chatPane
                 .frame(width: showsSplitChat ? canvasSplitWidth : nil)
                 .allowsHitTesting(!chatCoveredByCanvas)
                 .accessibilityHidden(chatCoveredByCanvas)
 
-            if showsRoomCanvas || canvasController.mountedHTML != nil {
+            // Keep the transform in place before a cold open. The page and its
+            // loading surface share it, independent of download and SDK readiness.
+            if hasRoomCanvas {
                 AnyView(canvasWorkspaceStage)
                     .padding(.trailing, showsSplitChat ? canvasSplitWidth : 0)
-                    .opacity(showsRoomCanvas ? 1 : 0)
-                    .allowsHitTesting(showsRoomCanvas)
-                    .accessibilityHidden(!showsRoomCanvas)
+                    .modifier(CanvasSlideOffset(animatableData: canvasProgress))
+                    .allowsHitTesting(interactive)
+                    .accessibilityHidden(!interactive)
+                    .transition(.identity)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
         .onGeometryChange(for: CGSize.self) { $0.size } action: { canvasStageSize = $0 }
+        .onChange(of: canvasNavigation, initial: true) { _, navigation in
+            moveCanvas(navigation)
+        }
         .onChange(of: chatCoveredByCanvas) { _, covered in
             if covered { composing = false }
         })
+    }
+
+    private struct CanvasNavigation: Equatable {
+        let token: UUID?
+        let active: Bool
+        let animated: Bool
+    }
+
+    private var canvasNavigation: CanvasNavigation {
+        CanvasNavigation(token: canvasController.slide, active: showsRoomCanvas,
+                         animated: hasRoomCanvas && !canvasSideSplitAvailable && !reduceMotion && !showDetails)
+    }
+
+    private var canvasProgress: CGFloat {
+        if canvasController.slide != nil && canvasNavigation.animated { return canvasPosition }
+        return showsRoomCanvas ? 1 : 0
+    }
+
+    var canvasAnimationsEnabled: Bool { !reduceMotion && UIView.areAnimationsEnabled }
+
+    private func moveCanvas(_ navigation: CanvasNavigation) {
+        let target: CGFloat = navigation.active ? 1 : 0
+        if focusAfterCanvas != navigation.token { focusAfterCanvas = nil }
+        guard let token = navigation.token else {
+            canvasPosition = target
+            return
+        }
+        guard navigation.animated, canvasAnimationsEnabled, target != canvasPosition else {
+            canvasPosition = target
+            finishCanvasSlide(token)
+            return
+        }
+        // Only this scalar changes in the animation transaction. Retargeting it
+        // continues from the presented position, without animating the timeline.
+        withAnimation(.timingCurve(0.2, 0.72, 0.25, 1, duration: 0.22), completionCriteria: .removed) {
+            canvasPosition = target
+        } completion: {
+            finishCanvasSlide(token)
+        }
+    }
+
+    private func finishCanvasSlide(_ token: UUID) {
+        guard canvasController.slide == token else { return }
+        canvasController.finishSlide(token)
+        if focusAfterCanvas == token {
+            focusAfterCanvas = nil
+            if hasRoomCanvas && !canvasOwnsBack { composing = true }
+        }
     }
 
     private var conversationLayout: some View {
@@ -278,10 +335,10 @@ struct ChatView: View {
         .background(SummonTheme.background)
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
-        .navigationBarBackButtonHidden(showsRoomCanvas)
+        .navigationBarBackButtonHidden(canvasOwnsBack)
         .toolbar(.hidden, for: .navigationBar)
         .safeAreaInset(edge: .top, spacing: 0) { roomToolbar }
-        .background(RoomPopGesture(enabled: !showsRoomCanvas))
+        .background(RoomPopGesture(enabled: !canvasOwnsBack))
     }
 
     private var conversationWithRoomLifecycle: some View {
@@ -339,15 +396,23 @@ struct ChatView: View {
         }
     }
 
-    private var roomToolbar: some View {
-        RoomHeaderLayout {
+    private var roomToolbar: AnyView {
+        let progress = canvasProgress
+        let focus = room?.isFocus == true && room?.isArchived != true
+        return AnyView(RoomHeaderLayout(animatableData: progress, hasCanvas: hasRoomCanvas) {
             Button {
                 if showsRoomCanvas { canvasController.switchToChat(store: store) }
-                else { dismiss() }
+                else if !canvasOwnsBack { dismiss() }
             } label: {
-                roomActionLabel("chevron.backward", text: showsRoomCanvas ? "群聊" : nil)
+                Color.clear
+                    .overlay(alignment: .leading) {
+                        // The arrow still responds when the label cannot fit.
+                        roomSymbol("chevron.backward").scaleEffect(1 - 0.1 * progress, anchor: .center)
+                    }
+                    .roomPill()
             }
-            .accessibilityLabel(showsRoomCanvas ? "返回群聊" : "返回")
+            .disabled(canvasController.returning)
+            .accessibilityLabel(canvasOwnsBack ? "返回群聊" : "返回")
 
             ZStack {
                 if isHub {
@@ -361,65 +426,87 @@ struct ChatView: View {
                         roomActionLabel("chevron.down", text: hubFilterTitle)
                     }
                     .accessibilityLabel("筛选，\(hubFilterTitle)")
-                } else if supportsRoomCanvas && canvasController.hasCanvasFiles {
-                    canvasTrailingToolbarControl
-                }
-            }
-
-            ZStack {
-                if showsRoomCanvas {
-                    roomTitleText
-                        .padding(.horizontal, 12)
-                        .roomPill()
-                        .accessibilityAddTraits(.isHeader)
-                } else {
-                    Button { showDetails = true } label: {
-                        ViewThatFits(in: .horizontal) {
-                            decoratedRoomTitle(size: 24)
-                            decoratedRoomTitle(size: 16)
-                            roomTitleText
+                } else if hasRoomCanvas {
+                    Color.clear
+                        .overlay(alignment: .leading) {
+                            roomSymbol("rectangle.3.group").opacity(1 - progress)
                         }
-                        .padding(.horizontal, 12)
+                        .overlay(alignment: .leading) {
+                            roomSymbol("ellipsis").opacity(progress)
+                        }
                         .roomPill()
-                    }
-                    .accessibilityLabel("\(title)，会话设置")
+                        .overlay { canvasTrailingToolbarControl }
                 }
             }
-        }
-        .buttonStyle(SummonPressStyle(compact: true))
-        .foregroundStyle(.primary)
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 6)
-    }
 
-    private var roomTitleText: some View {
-        VStack(spacing: 0) {
+            Color.clear.roomPill()
+                .overlay {
+                    if !canvasOwnsBack {
+                        Button {
+                            if !canvasOwnsBack { showDetails = true }
+                        } label: {
+                            Color.clear.contentShape(Capsule())
+                        }
+                        .accessibilityLabel("\(title)，会话设置")
+                    }
+                }
             Text(title)
                 .summonFont(.subheadline, weight: .semibold)
                 .lineLimit(1)
                 .truncationMode(.tail)
-            if !showsRoomCanvas && room?.isFocus == true && room?.isArchived != true {
-                Text("轻量关注")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(1)
+                .allowsHitTesting(false)
+                .accessibilityHidden(!canvasOwnsBack)
+                .accessibilityAddTraits(.isHeader)
+            Text("轻量关注")
+                .font(.system(size: 10))
+                .foregroundStyle(.tertiary)
+                .lineLimit(1)
+                .opacity(focus ? 1 - progress : 0)
+                .frame(height: focus ? 12 : 0)
+                .allowsHitTesting(false)
+                .accessibilityHidden(!focus || canvasOwnsBack)
+            GeometryReader { geometry in
+                if geometry.size.width > 0 { roomTitleAvatar(size: geometry.size.width) }
             }
+            .scaleEffect(1 - progress, anchor: .trailing)
+            .opacity(1 - progress)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            roomActionText("群聊").opacity(hasRoomCanvas ? progress : 0)
+            roomActionText("画布").opacity(hasRoomCanvas ? 1 - progress : 0)
         }
-        .frame(maxHeight: 40)
+        .buttonStyle(.plain)
+        .foregroundStyle(.primary)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 6))
     }
 
-    private func decoratedRoomTitle(size: CGFloat) -> some View {
-        roomTitleText
+    private func roomSymbol(_ name: String) -> some View {
+        Image(systemName: name)
+            .font(.system(size: 17, weight: .semibold))
+            .frame(width: 44, height: 44)
+            .accessibilityHidden(true)
+    }
+
+    private func roomActionText(_ text: String) -> some View {
+        Text(text)
+            .summonFont(.subheadline, weight: .medium)
+            .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
-            .padding(.horizontal, size + 4)
-            .overlay(alignment: .leading) {
-                if let bot = directBot {
-                    MemberAvatar(bot: bot, size: size, motion: workMotion(for: bot.id), animated: true)
-                } else if let room {
-                    RoomAvatar(room: room, size: size, showOutline: false, workingBotIDs: workingBotIDs, animated: !room.isArchived)
-                }
-            }
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            .clipped()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private func roomTitleAvatar(size: CGFloat) -> some View {
+        if let bot = directBot {
+            MemberAvatar(bot: bot, size: size, motion: workMotion(for: bot.id), animated: true)
+        } else if let room {
+            RoomAvatar(room: room, size: size, showOutline: false, workingBotIDs: workingBotIDs, animated: !room.isArchived)
+        }
     }
 
     func roomActionLabel(_ icon: String, text: String? = nil) -> some View {
@@ -608,21 +695,66 @@ private extension View {
     }
 }
 
+// A render transform keeps the WebView's bounds fixed, including on a reversal.
+// Read the actual layer width instead of waiting for a geometry state update.
+private struct CanvasSlideOffset: GeometryEffect {
+    var animatableData: CGFloat
+
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        let p = min(1, max(0, animatableData))
+        return ProjectionTransform(CGAffineTransform(translationX: size.width * (1 - p), y: 0))
+    }
+}
+
 private struct RoomHeaderLayout: Layout {
+    var animatableData: CGFloat
+    let hasCanvas: Bool
+
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         CGSize(width: proposal.width ?? 0, height: 44)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        guard subviews.count == 3 else { return }
+        guard subviews.count == 8 else { return }
+        let p = min(1, max(0, animatableData))
         let side = ProposedViewSize(width: max(44, bounds.width * 0.3), height: 44)
-        let left = subviews[0].sizeThatFits(side).width
-        let right = subviews[1].sizeThatFits(side).width
-        let width = max(0, bounds.width - 2 * (max(left, right) + 6))
-        subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: side)
-        subviews[1].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: side)
+        func expanded(_ label: Int) -> CGFloat {
+            let desired = 48 + subviews[label].sizeThatFits(.unspecified).width
+            return desired <= (side.width ?? 44) ? desired : 44
+        }
+        let left = hasCanvas ? expanded(6) : 44
+        let right = hasCanvas ? expanded(7) : subviews[1].sizeThatFits(side).width
+        let start = 44 + (left - 44) * p
+        let end = hasCanvas ? right + (44 - right) * p : right
+        subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading,
+                          proposal: ProposedViewSize(width: start, height: 44))
+        subviews[1].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing,
+                          proposal: ProposedViewSize(width: end, height: 44))
+        if hasCanvas {
+            subviews[6].place(at: CGPoint(x: bounds.minX + 36, y: bounds.midY), anchor: .leading,
+                              proposal: ProposedViewSize(width: max(0, start - 48), height: 44))
+            subviews[7].place(at: CGPoint(x: bounds.maxX - end + 36, y: bounds.midY), anchor: .leading,
+                              proposal: ProposedViewSize(width: max(0, end - 48), height: 44))
+        }
+
+        // Reserve the wider endpoint once. Both modes use the same room name,
+        // so one truncated line stays on axis as the glass and decoration change.
+        let limit = max(0, bounds.width - 2 * (max(left, right) + 6))
+        let text = ProposedViewSize(width: max(0, limit - 24), height: 32)
+        let name = subviews[3].sizeThatFits(text)
+        let caption = subviews[4].sizeThatFits(text)
+        let labelWidth = max(name.width, caption.height > 0 ? caption.width : 0)
+        let space = (limit - 24 - labelWidth) / 2 - 4
+        let avatar: CGFloat = space >= 24 ? 24 : (space >= 16 ? 16 : 0)
+        let chatWidth = labelWidth + 24 + (avatar > 0 ? 2 * (avatar + 4) : 0)
+        let width = max(44, chatWidth + (name.width + 20 - chatWidth) * p)
         subviews[2].place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center,
                           proposal: ProposedViewSize(width: width, height: 44))
+        let y = bounds.midY - caption.height * (1 - p) / 2
+        subviews[3].place(at: CGPoint(x: bounds.midX, y: y), anchor: .center, proposal: text)
+        subviews[4].place(at: CGPoint(x: bounds.midX, y: y + name.height / 2), anchor: .top, proposal: text)
+        subviews[5].place(at: CGPoint(x: bounds.midX - labelWidth / 2 - 4, y: bounds.midY),
+                          anchor: .trailing, proposal: ProposedViewSize(width: avatar, height: avatar))
     }
 }
 
@@ -939,14 +1071,14 @@ extension ChatView {
     }
 
     private func send() {
-        guard store.protocolReady, room?.members.contains("user") == true,
+        guard !chatCoveredByCanvas, store.protocolReady, room?.members.contains("user") == true,
               !store.sendingRoomIDs.contains(roomID), !staging, hasMessageContent else { return }
         activeMentionQuery = nil
         pendingMentionInsert = nil
         composerTextOverflows = false
         nearBottom = true; userScrolling = false; sentRevision += 1
         localError = nil
-        Task { await store.sendMessage(roomID: roomID) }
+        Task { if !chatCoveredByCanvas { await store.sendMessage(roomID: roomID) } }
     }
 
     func stageFiles(_ urls: [URL]) async {

@@ -337,12 +337,14 @@ private fun ChatRoomContext.SpeedButton(subtleBtnBg: Color) {
 
 @Composable
 private fun ChatRoomContext.SendButton(canSend: Boolean, composerAccent: Color, subtleBtnBg: Color) {
+    val covered = LocalChatCovered.current
     Surface(
         shape = CircleShape,
         color = if (canSend) composerAccent else subtleBtnBg,
         modifier = Modifier.size(34.dp).clip(CircleShape).clickable(enabled = canSend) {
+            if (covered()) return@clickable
             viewport.nearBottom = true; ui.sentRevision += 1; ui.localError = null
-            scope.launch { store.sendMessage(roomID) }
+            scope.launch { if (!covered()) store.sendMessage(roomID) }
         },
     ) {
         Box(contentAlignment = Alignment.Center) {

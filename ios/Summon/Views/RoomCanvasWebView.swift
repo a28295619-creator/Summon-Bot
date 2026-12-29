@@ -56,6 +56,7 @@ struct RoomCanvasWebView: UIViewRepresentable {
     }
 
     func updateUIView(_ webView: WKWebView, context: Context) {
+        guard controller.mountID == mountID else { return }
         context.coordinator.store = store
         context.coordinator.controller = controller
         context.coordinator.bindEventPush()
@@ -77,6 +78,7 @@ struct RoomCanvasWebView: UIViewRepresentable {
         var controller: RoomCanvasController
         weak var webView: WKWebView?
         private var loadedMountID: String = ""
+        private var documentNavigation: WKNavigation?
         private var finished = false
         private var parked = false
         private var paused = false
@@ -94,6 +96,10 @@ struct RoomCanvasWebView: UIViewRepresentable {
 
         func bindEventPush() {
             controller.parkWebView = { [weak self] in self?.park() ?? false }
+            controller.hideWebView = { [weak self] in
+                guard let self, self.parked else { return }
+                self.webView?.isHidden = true
+            }
             controller.resumeWebView = { [weak self] in self?.resume() ?? false }
             controller.pushEventToWebView = { [weak self] type, payload in
                 guard let self, self.live(self.loadedMountID) else { return }
@@ -112,14 +118,17 @@ struct RoomCanvasWebView: UIViewRepresentable {
 
         private func park() -> Bool {
             let id = loadedMountID
-            guard let webView, finished, live(id), activeTasks.isEmpty else { return false }
+            guard let webView, live(id) else { return false }
             parked = true
             webView.endEditing(true)
             webView.isUserInteractionEnabled = false
             webView.accessibilityElementsHidden = true
             webView.setAllMediaPlaybackSuspended(true, completionHandler: nil)
-            webView.isHidden = true
-            // The callback is a barrier for script messages sent just before hiding.
+            guard finished, activeTasks.isEmpty else {
+                cancelTasks()
+                return false
+            }
+            // This barrier closes the bridge immediately. Hiding the view belongs to slide completion.
             webView.evaluateJavaScript("document.activeElement?.blur?.(); true") { [weak self] value, error in
                 guard let self, self.loadedMountID == id, self.parked else { return }
                 self.pauseTimeout?.cancel()
@@ -149,7 +158,27 @@ struct RoomCanvasWebView: UIViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-            if webView === self.webView { finished = true }
+            let id = loadedMountID
+            guard webView === self.webView, navigation === documentNavigation, live(id), !finished else { return }
+            finished = true
+            // The head script posts ready before the body. Cross a rendering opportunity
+            // after navigation in an isolated content world, without changing the page SDK.
+            webView.callAsyncJavaScript(
+                "await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))); return true",
+                arguments: [:], in: nil, in: .defaultClient
+            ) { [weak self] result in
+                guard let self, self.live(id) else { return }
+                if case .success = result {
+                    self.controller.markPainted(store: self.store, id: id)
+                } else {
+                    self.controller.handleRuntimeError(store: self.store, mountID: id, message: "画布未能完成绘制")
+                }
+            }
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            guard webView === self.webView, navigation === documentNavigation, !finished, live(loadedMountID) else { return }
+            controller.handleRuntimeError(store: store, mountID: loadedMountID, message: error.localizedDescription)
         }
 
         func loadIfNeeded(html: String, mountID: String) {
@@ -157,15 +186,17 @@ struct RoomCanvasWebView: UIViewRepresentable {
             cancelTasks()
             finished = false
             loadedMountID = mountID
-            webView.loadHTMLString(html, baseURL: nil)
+            documentNavigation = webView.loadHTMLString(html, baseURL: nil)
         }
 
         func teardown() {
+            documentNavigation = nil
             cancelTasks()
             if controller.mountID == loadedMountID {
                 controller.clearDataAccess()
                 controller.pushEventToWebView = nil
                 controller.parkWebView = nil
+                controller.hideWebView = nil
                 controller.resumeWebView = nil
             }
             loadedMountID = ""

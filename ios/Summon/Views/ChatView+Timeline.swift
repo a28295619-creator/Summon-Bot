@@ -96,7 +96,7 @@ extension ChatView {
                         Color.clear
                             .allowsHitTesting(false)
                             .onScrollVisibilityChange(threshold: 0.3) { isVisible in
-                                if isVisible {
+                                if isVisible && !chatCoveredByCanvas {
                                     store.noteVisibleMessage(
                                         roomID: roomID,
                                         sequence: item.element.sequence,

@@ -1,5 +1,7 @@
 package org.lin0.relay
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -32,8 +34,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Dashboard
-import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
@@ -52,6 +52,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,13 +75,6 @@ internal fun ChatRoomContext.hasAnyCanvasBanner(canvas: RoomCanvasController): B
         (canvas.isCanvasActive && canvas.updateAvailable?.file == canvas.activeFile) ||
         (canvas.isCanvasActive && canvas.pendingSend != null) ||
         canvas.toastMessage != null
-
-@Composable
-internal fun ChatRoomContext.ChatCanvasHeaderButton(canvas: RoomCanvasController) {
-    HeaderPill({ canvas.openCanvas(store, isDark = palette.isDark) }) {
-        HeaderActionLabel(Icons.Filled.Dashboard, "打开画布", "画布")
-    }
-}
 
 @Composable
 internal fun ChatRoomContext.CanvasSettings(canvas: RoomCanvasController, onDesign: () -> Unit) {
@@ -110,23 +104,31 @@ internal fun ChatRoomContext.CanvasSettings(canvas: RoomCanvasController, onDesi
 internal fun ChatRoomContext.CanvasModeScreen(
     canvas: RoomCanvasController,
     visible: Boolean,
+    progress: () -> Float,
     totalWidth: Dp,
     splitWidth: Dp,
     canSplit: Boolean,
     onStartDesign: () -> Unit,
 ) {
-    val hidden = Modifier.graphicsLayer { alpha = 0f; translationX = size.width }
-        .clearAndSetSemantics { }.focusProperties { canFocus = false }
-    Column(Modifier.fillMaxSize().then(if (visible) Modifier else hidden)) {
-        if (visible) CanvasHeader(canvas)
-        else Spacer(Modifier.fillMaxWidth().statusBarsPadding().height(56.dp))
+    val inactive = Modifier.clearAndSetSemantics { }.focusProperties { canFocus = false }
+    Column(Modifier.fillMaxSize().graphicsLayer {
+        translationX = size.width * (1f - progress())
+    }.then(if (visible && canvas.slide == null) Modifier else inactive)) {
+        Spacer(Modifier.fillMaxWidth().statusBarsPadding().height(56.dp))
+        if (canvas.releasedDuringReturn) {
+            // The WebView has been retired. Let the edge finish moving without a new loading cover.
+            Box(Modifier.weight(1f).fillMaxWidth().background(palette.background.copy(alpha = 0.6f))) {
+                Box(Modifier.fillMaxHeight().width(1.dp).background(palette.hairline))
+            }
+            return@Column
+        }
         Surface(
             color = palette.background,
             modifier = Modifier.weight(1f).fillMaxWidth().padding(end = splitWidth),
         ) {
             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).fillMaxHeight()) {
-                    if (visible && hasAnyCanvasBanner(canvas)) {
+                    if ((visible || canvas.returning) && hasAnyCanvasBanner(canvas) && canvas.crashNotice == null) {
                         CanvasNoticeBanners(
                             canvas = canvas,
                             onStartDesign = onStartDesign,
@@ -151,28 +153,6 @@ internal fun ChatRoomContext.CanvasModeScreen(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun ChatRoomContext.CanvasHeader(canvas: RoomCanvasController) {
-    var menuOpen by remember { mutableStateOf(false) }
-    Surface(color = palette.background) {
-        RoomHeader(
-            leading = {
-                HeaderPill({ canvas.switchToChat(store) }) {
-                    HeaderActionLabel(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "返回群聊", "群聊")
-                }
-            },
-            trailing = {
-                Box {
-                    HeaderPill({ menuOpen = true }) {
-                        Icon(Icons.Filled.MoreHoriz, "画布选项", modifier = Modifier.size(20.dp))
-                    }
-                    CanvasOptionsDropdown(canvas, menuOpen) { menuOpen = false }
-                }
-            },
-        )
     }
 }
 
@@ -228,20 +208,27 @@ private fun ChatRoomContext.CanvasSplitDivider(canvas: RoomCanvasController, tot
 private fun ChatRoomContext.CanvasSurface(canvas: RoomCanvasController) {
     Box(Modifier.fillMaxSize().background(palette.background)) {
         val html = canvas.mountedHTML
-        if (html != null && canvas.mountID.isNotEmpty()) {
+        val revealed = canvas.painted && (canvas.mountReady || canvas.returning)
+        if (html != null && canvas.displayID.isNotEmpty()) {
             RoomCanvasWebView(
                 html = html,
-                mountID = canvas.mountID,
+                mountID = canvas.displayID,
                 store = store,
                 controller = canvas,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().then(if (revealed) Modifier else Modifier.clearAndSetSemantics { }),
             )
         }
-        if (!canvas.mountReady) {
+        val cover by animateFloatAsState(
+            if (revealed) 0f else 1f, tween(if (revealed) 140 else 0), label = "Canvas first paint",
+        )
+        val fading by remember { derivedStateOf { cover > 0f } }
+        if (fading || !revealed) {
             Column(
                 Modifier
                     .fillMaxSize()
-                    .background(palette.background.copy(alpha = 0.94f)),
+                    .blockTouches()
+                    .graphicsLayer { alpha = if (revealed) cover else 1f }
+                    .background(palette.background),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
@@ -254,14 +241,14 @@ private fun ChatRoomContext.CanvasSurface(canvas: RoomCanvasController) {
                     CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.4.dp)
                 }
                 Spacer(Modifier.height(12.dp))
-                Text(canvas.mountProgressText, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+                Text(canvas.crashNotice ?: canvas.mountProgressText, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
             }
         }
     }
 }
 
 @Composable
-private fun ChatRoomContext.CanvasOptionsDropdown(
+internal fun ChatRoomContext.CanvasOptionsDropdown(
     canvas: RoomCanvasController,
     expanded: Boolean,
     onDismiss: () -> Unit,
@@ -272,12 +259,12 @@ private fun ChatRoomContext.CanvasOptionsDropdown(
             text = { Text("重新加载") },
             enabled = !canvas.reloadPending && !canvas.mountLoading,
             leadingIcon = { Icon(Icons.Filled.Refresh, null, modifier = Modifier.size(18.dp)) },
-            onClick = { onDismiss(); canvas.reloadCanvas(store) },
+            onClick = { onDismiss(); if (canvas.isCanvasActive && canvas.current(store)) canvas.reloadCanvas(store) },
         )
         DropdownMenuItem(
             text = { Text("群聊设置") },
             leadingIcon = { Icon(Icons.Filled.Settings, null, modifier = Modifier.size(18.dp)) },
-            onClick = { onDismiss(); ui.showDetails = true },
+            onClick = { onDismiss(); if (canvas.isCanvasActive && canvas.current(store)) ui.showDetails = true },
         )
         DropdownMenuItem(
             text = { Text(if (isHome) "取消设为首页" else "设置成首页") },
@@ -317,7 +304,7 @@ internal fun ChatRoomContext.CanvasNoticeBanners(
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { canvas.openCanvas(store, file = canvas.activeFile, fresh = true, isDark = palette.isDark) }) {
+                        OutlinedButton(onClick = { canvas.openCanvas(store, file = canvas.activeFile, fresh = true, isDark = palette.isDark, navigate = true) }) {
                             Text("重试", style = MaterialTheme.typography.labelMedium)
                         }
                         if (fileHist.isNotEmpty()) {

@@ -183,6 +183,18 @@ final class RoomCanvasController {
     private(set) var catalogError: String? = nil
 
     private(set) var mountID: String = ""
+    // Only mountID grants access. The same view can finish drawing after revocation.
+    private(set) var displayID = ""
+    private(set) var painted = false
+    // Keep only the displayed revision on the transition, even when the mount is retired.
+    private struct Slide {
+        let id = UUID()
+        let outgoing: RoomCanvasUpdateNotice?
+    }
+    private var transition: Slide?
+    var slide: UUID? { transition?.id }
+    var returning: Bool { slide != nil && !isCanvasActive }
+    var releasedDuringReturn: Bool { returning && transition?.outgoing != nil && displayID.isEmpty }
     private(set) var mountedHTML: String? = nil
     private(set) var mountedFile: String = ""
     private(set) var mountLoading = false
@@ -209,7 +221,7 @@ final class RoomCanvasController {
     @ObservationIgnored private var probeAgain = false
     @ObservationIgnored private var probedStream = -1
     @ObservationIgnored private var probedFiles = -1
-    @ObservationIgnored private var initialFile: String?
+    @ObservationIgnored private var pendingOpen: (file: String, navigate: Bool)?
     @ObservationIgnored private var createRequested = false
     @ObservationIgnored private var actionTask: Task<Void, Never>?
     @ObservationIgnored private var historyTask: Task<Void, Never>?
@@ -217,6 +229,7 @@ final class RoomCanvasController {
     @ObservationIgnored private var themeDirty = false
     @ObservationIgnored private var dataDirty = false
     @ObservationIgnored var parkWebView: (() -> Bool)?
+    @ObservationIgnored var hideWebView: (() -> Void)?
     @ObservationIgnored var resumeWebView: (() -> Bool)?
     @ObservationIgnored private var checkedAt: Date? = nil
     @ObservationIgnored private var failedAt: Date? = nil
@@ -409,7 +422,7 @@ final class RoomCanvasController {
                     saveBootSentinel(nil, key: skey)
                     crashNotice = "上次加载画布「\(homeFile)」时异常中断，已自动安全打开群聊。"
                 } else {
-                    initialFile = homeFile
+                    pendingOpen = (homeFile, false)
                 }
             }
         }
@@ -497,9 +510,15 @@ final class RoomCanvasController {
                 self.failedAt = nil
                 self.checkedAt = Date()
                 self.catalogChecked = true
-                if !self.mountedFile.isEmpty {
-                    if let item = pages.first(where: { $0.name == self.mountedFile }) {
-                        if self.mountReady {
+                let outgoing = self.returning ? self.transition?.outgoing : nil
+                let displayedFile = outgoing?.file ?? self.mountedFile
+                if !displayedFile.isEmpty {
+                    if let item = pages.first(where: { $0.name == displayedFile }) {
+                        if let outgoing {
+                            if !self.displayID.isEmpty && (item.mtime != outgoing.mtime || item.size != outgoing.size) {
+                                self.dispose(store: store)
+                            }
+                        } else if self.mountReady {
                             let changed = !self.matches(item)
                             if !self.isCanvasActive && changed {
                                 self.discardPage(store)
@@ -515,13 +534,14 @@ final class RoomCanvasController {
                     }
                 }
                 if !pages.contains(where: { $0.name == self.activeFile }) {
+                    if self.returning { self.discardPage(store) }
                     self.crashNotice = nil
                     self.activeFile = self.resolvedDefaultFile()
                 }
-                let target = self.initialFile
-                self.initialFile = nil
-                if let target, pages.contains(where: { $0.name == target }) {
-                    self.openCanvas(store: store, file: target, isDark: self.isDarkSnapshot)
+                let target = self.pendingOpen
+                self.pendingOpen = nil
+                if let target, pages.contains(where: { $0.name == target.file }) {
+                    self.openCanvas(store: store, file: target.file, isDark: self.isDarkSnapshot, navigate: target.navigate)
                 }
                 if self.crashNotice != nil { self.fetchRecoveryHistory(store, ws) }
                 if self.createRequested {
@@ -622,7 +642,7 @@ final class RoomCanvasController {
         catalogChecked = false
         catalogError = "画布访问权限已失效"
         checkedAt = nil
-        initialFile = nil
+        pendingOpen = nil
         createRequested = false
         probeAgain = false
         actionTask?.cancel(); actionTask = nil
@@ -636,24 +656,26 @@ final class RoomCanvasController {
     }
 
     private func discardPage(_ store: SummonStore) {
+        transition = nil
         dispose(store: store)
         mode = "chat"
         history = []
         crashNotice = nil
     }
 
-    func openCanvas(store: SummonStore, file: String? = nil, fresh: Bool = false, isDark: Bool) {
+    func openCanvas(store: SummonStore, file: String? = nil, fresh: Bool = false, isDark: Bool, navigate: Bool = false) {
         guard current(store), hasCanvasFiles, !busyAction else { return }
-        initialFile = nil
+        pendingOpen = nil
         updateTheme(isDark: isDark)
         let targetFile = resolvedDefaultFile(preferred: file ?? activeFile)
         guard let item = files.first(where: { $0.name == targetFile }) else { return }
         if coveredByDetails {
-            initialFile = targetFile
+            pendingOpen = (targetFile, navigate)
             return
         }
-        let sameFileAlreadyMounted = !fresh && mountReady && matches(item) && mountedHTML != nil &&
+        let sameFileAlreadyMounted = !fresh && mountReady && painted && matches(item) && mountedHTML != nil &&
             (isCanvasActive || resumeWebView?() == true)
+        if !isCanvasActive { transition = navigate ? Slide(outgoing: nil) : nil }
         mode = "canvas"
         activeFile = targetFile
         crashNotice = nil
@@ -665,18 +687,37 @@ final class RoomCanvasController {
         }
     }
 
-    private func park(_ store: SummonStore) {
+    private func returnSlide() -> Slide {
+        let revision = mountedPage.map { RoomCanvasUpdateNotice(file: $0.file, mtime: $0.mtime, size: $0.size) }
+        return Slide(outgoing: mountReady && painted ? revision : nil)
+    }
+
+    private func park(_ store: SummonStore, departing: Bool = false) {
         reloadPending = false
-        let safe = current(store) && mountReady && pendingSend == nil &&
-            dataRevisions.values.allSatisfy { $0.read == nil && $0.write == nil } &&
-            files.contains(where: { $0.name == mountedFile && matches($0) }) && parkWebView?() == true
-        if !safe { dispose(store: store) }
+        // Input, media and bridge stop now, even if outstanding RPCs preclude reuse.
+        let parked = parkWebView?() == true
+        let displayable = current(store) && mountReady && painted && files.contains(where: { matches($0) })
+        let safe = parked && displayable && pendingSend == nil &&
+            dataRevisions.values.allSatisfy { $0.read == nil && $0.write == nil }
+        if !departing { hideWebView?() }
+        if !safe { dispose(store: store, keepDrawing: departing && displayable) }
     }
 
     func switchToChat(store: SummonStore) {
-        if !coveredByDetails { park(store) }
-        initialFile = nil
+        guard isCanvasActive, current(store) else { return }
+        transition = coveredByDetails ? nil : returnSlide()
+        if !coveredByDetails { park(store, departing: true) }
+        pendingOpen = nil
         mode = "chat"
+    }
+
+    func finishSlide(_ token: UUID) {
+        guard slide == token else { return }
+        if returning {
+            hideWebView?()
+            if mountID.isEmpty { clearDisplay() }
+        }
+        transition = nil
     }
 
     func setDetailsVisible(_ store: SummonStore, _ visible: Bool) {
@@ -692,13 +733,15 @@ final class RoomCanvasController {
             } else {
                 discardPage(store)
             }
-        } else if let target = initialFile, files.contains(where: { $0.name == target }) {
-            openCanvas(store: store, file: target, isDark: isDarkSnapshot)
+        } else if let target = pendingOpen, files.contains(where: { $0.name == target.file }) {
+            openCanvas(store: store, file: target.file, isDark: isDarkSnapshot, navigate: target.navigate)
         }
     }
 
     func dropParkedPage(_ store: SummonStore, _ id: String) {
-        if (!isCanvasActive || coveredByDetails) && mountID == id { dispose(store: store) }
+        if !id.isEmpty, (!isCanvasActive || coveredByDetails), mountID == id {
+            dispose(store: store, keepDrawing: returning && painted)
+        }
     }
 
     func reloadCanvas(store: SummonStore) {
@@ -774,7 +817,7 @@ final class RoomCanvasController {
                 guard !Task.isCancelled, self.current(store), store.protocolReady, self.confirmedEmpty else { return }
                 _ = try await store.writeWorkspaceFile(workspaceID: ws, relPath: "canvas/index.html", content: html, createOnly: true)
                 guard !Task.isCancelled, self.current(store) else { return }
-                self.initialFile = "index.html"
+                self.pendingOpen = ("index.html", false)
                 self.catalogChecked = false
                 self.showToast("已套用内置工作台模板，可在群聊设置中改页面")
             } catch {
@@ -814,7 +857,7 @@ final class RoomCanvasController {
                 guard !Task.isCancelled, self.current(store), self.crashNotice != nil, self.activeFile == target else { return }
                 _ = try await store.writeWorkspaceFile(workspaceID: ws, relPath: "canvas/\(target)", content: html)
                 guard !Task.isCancelled, self.current(store) else { return }
-                self.initialFile = target
+                self.pendingOpen = (file: target, navigate: true)
                 self.crashNotice = nil
                 self.showToast("已将 \(target) 回滚至 \(latest.name)")
             } catch {
@@ -839,7 +882,7 @@ final class RoomCanvasController {
         let skey = storageKey(store: store)
         mountID = nextMountID
         mountedFile = file
-        mountedHTML = nil
+        clearDisplay()
         mountLoading = true
         mountReady = false
         mountProgressText = "正在读取画布…"
@@ -891,6 +934,7 @@ final class RoomCanvasController {
                     self.handleCanvasFailure(store: store, file: file, reason: "画布文件为空白内容")
                     return
                 }
+                self.displayID = nextMountID
                 self.mountedHTML = injected
                 self.startReadyDeadline(store: store, mountID: nextMountID, file: file)
             } catch {
@@ -934,18 +978,32 @@ final class RoomCanvasController {
         readyTimerTask?.cancel()
         readyTimerTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(8))
-            guard !Task.isCancelled, let self, self.accepts(store, expectedMountID), !self.mountReady else { return }
-            self.handleCanvasFailure(store: store, file: file, reason: "画布脚本启动超时")
+            guard !Task.isCancelled, let self, self.accepts(store, expectedMountID),
+                  self.displayID == expectedMountID, !(self.mountReady && self.painted) else { return }
+            self.handleCanvasFailure(store: store, file: file,
+                                     reason: self.mountReady ? "画布首屏绘制超时" : "画布脚本启动超时")
         }
     }
 
+    func markPainted(store: SummonStore, id: String) {
+        guard accepts(store, id), displayID == id, !painted else { return }
+        painted = true
+        finishStartupIfReady(store)
+    }
+
     func markMountReady(store: SummonStore, mountID incomingMountID: String) {
-        guard accepts(store, incomingMountID), !mountReady else { return }
+        guard accepts(store, incomingMountID), displayID == incomingMountID, !mountReady else { return }
         mountReady = true
+        flushEvents()
+        finishStartupIfReady(store)
+    }
+
+    // SDK ready opens the bridge. Only the second signal completes this mount.
+    private func finishStartupIfReady(_ store: SummonStore) {
+        guard mountLoading, mountReady, painted else { return }
         mountLoading = false
         readyTimerTask?.cancel(); readyTimerTask = nil
         saveBootSentinel(RoomCanvasBootSentinel(file: mountedFile, state: "ready", at: Date().timeIntervalSince1970), key: storageKey(store: store))
-        flushEvents()
         if !mountedFromCache, let page = mountedPage {
             let roomKey = roomID
             Task.detached(priority: .utility) { RoomCanvasController.writeDiskCache(roomID: roomKey, page: page) }
@@ -956,7 +1014,7 @@ final class RoomCanvasController {
                     updateAvailable = RoomCanvasUpdateNotice(file: liveItem.name, mtime: liveItem.mtime, size: liveItem.size)
                 }
             } else if !mountedFile.isEmpty {
-                handleCanvasFailure(store: store, file: mountedFile, reason: "文件已移除或访问权限已变更")
+                discardPage(store)
             }
         }
     }
@@ -970,14 +1028,22 @@ final class RoomCanvasController {
     }
 
     func handleCanvasFailure(store: SummonStore, file: String, reason: String) {
-        dispose(store: store)
+        transition = isCanvasActive && current(store) && !coveredByDetails ? returnSlide() : nil
+        _ = parkWebView?()
+        dispose(store: store, keepDrawing: slide != nil && painted && mountReady)
         mode = "chat"
         activeFile = file.isEmpty ? "index.html" : file
         crashNotice = "画布未能打开（\(reason)），已退回群聊。底层任务仍在继续。"
         if let room = store.room(id: roomID) { fetchRecoveryHistory(store, store.roomWorkspaceID(for: room)) }
     }
 
-    func dispose(store: SummonStore, clearSentinel: Bool = true) {
+    private func clearDisplay() {
+        displayID = ""
+        mountedHTML = nil
+        painted = false
+    }
+
+    private func dispose(store: SummonStore, clearSentinel: Bool = true, keepDrawing: Bool = false) {
         loadTask?.cancel(); loadTask = nil
         readyTimerTask?.cancel(); readyTimerTask = nil
         clearPendingSend(reason: "画布已关闭")
@@ -985,10 +1051,11 @@ final class RoomCanvasController {
         updateAvailable = nil
         pushEventToWebView = nil
         parkWebView = nil
+        hideWebView = nil
         resumeWebView = nil
         clearDataAccess()
         cachedRoomFiles = nil
-        mountedHTML = nil
+        if !keepDrawing { clearDisplay() }
         mountedFile = ""
         mountLoading = false
         mountReady = false
@@ -1000,6 +1067,7 @@ final class RoomCanvasController {
     }
 
     func leaveRoom(store: SummonStore) {
+        transition = nil
         dispose(store: store, clearSentinel: !mountID.isEmpty)
         mode = "chat"
         scopeKey = ""
@@ -1014,7 +1082,7 @@ final class RoomCanvasController {
         failedAt = nil
         probeAgain = false
         createRequested = false
-        initialFile = nil
+        pendingOpen = nil
         busyAction = false
         crashNotice = nil
         toastMessage = nil

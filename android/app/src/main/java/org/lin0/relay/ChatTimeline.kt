@@ -149,13 +149,14 @@ internal fun ChatRoomContext.ObserveTimeline(listState: LazyListState, dragging:
 
 @Composable
 internal fun ChatRoomContext.ReportVisibleMessages(listState: LazyListState, visibleMessages: List<SummonMessage>) {
-    LaunchedEffect(roomID, visibleMessages) {
+    val covered = LocalChatCovered.current
+    LaunchedEffect(roomID, visibleMessages, covered) {
         val byKey = visibleMessages.associateBy { it.stableListID }
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String } }
             .distinctUntilChanged()
             .collect {
                 delay(600L)
-                if (listState.isScrollInProgress) return@collect
+                if (covered() || listState.isScrollInProgress) return@collect
                 val settledKeys = listState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String }
                 val visibleMsgs = settledKeys.mapNotNull { byKey[it] }
                 val metas = visibleMsgs

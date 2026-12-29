@@ -1,6 +1,9 @@
 package org.lin0.relay
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -34,7 +37,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -53,9 +58,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
@@ -68,9 +79,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -78,6 +94,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+internal val LocalChatCovered = staticCompositionLocalOf<() -> Boolean> { { false } }
 
 // A room switch clears its dialogs and transient actions. The viewport and picker
 // menu keep their original screen lifetime, independent of the selected room.
@@ -243,10 +262,13 @@ fun ChatScreen(
     val topBarClearance = statusBarTop + 62.dp
     val bottomClearance = with(density) { viewport.composerHeightPx.toDp() }.coerceAtLeast(86.dp) + 12.dp
 
-    val showingCanvas = chat.supportsRoomCanvas() && canvas.isCanvasActive && store.activeRoomID == roomID &&
-        !store.canvasStreamRevoked
+    val hasCanvas = chat.supportsRoomCanvas() && canvas.hasCanvasFiles && canvas.current(store)
+    val showingCanvas = hasCanvas && canvas.isCanvasActive
+    val returning = hasCanvas && canvas.returning
     val focusManager = LocalFocusManager.current
-    BackHandler(enabled = showingCanvas && !ui.showDetails) { canvas.switchToChat(store) }
+    BackHandler(enabled = (showingCanvas || returning) && !ui.showDetails) {
+        if (canvas.isCanvasActive) canvas.switchToChat(store)
+    }
 
     fun startCanvasDesign() {
         if (!canvas.canDesign(store)) return
@@ -258,7 +280,7 @@ fun ChatScreen(
         }
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(palette.background).imePadding()) {
+    BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().background(palette.background).imePadding()) {
         val totalWidth = maxWidth
         val tablet = maxWidth >= 900.dp
         val canSplit = tablet || (maxWidth >= 600.dp && maxWidth > maxHeight - topBarClearance)
@@ -268,67 +290,89 @@ fun ChatScreen(
             else -> (maxWidth * 0.42f).coerceIn(260.dp, 340.dp)
         }
         val showSplit = showingCanvas && splitWidth > 0.dp
-        val covered = showingCanvas && !showSplit
-        LaunchedEffect(covered) {
-            if (covered) focusManager.clearFocus()
+        val covered = (showingCanvas && !showSplit) || (returning && !canSplit)
+        val slide = canvas.slide
+        val moving = hasCanvas && slide != null && !canSplit && !ui.showDetails
+        val target = if (showingCanvas) 1f else 0f
+        val position = remember(canvas) { Animatable(target) }
+        // Only explicit navigation animates. Reading the float in layer/layout blocks
+        // keeps the timeline and AndroidView out of frame-by-frame recomposition.
+        val progress = remember(position, moving, target) {
+            { if (moving) position.value else target }
         }
-        if (!covered) chat.ReportVisibleMessages(listState, timeline.visibleMessages)
+        LaunchedEffect(position, slide, moving, target) {
+            if (moving) {
+                position.animateTo(target, tween(220, easing = CubicBezierEasing(.2f, .72f, .25f, 1f)))
+            } else position.snapTo(target)
+            if (slide != null) canvas.finishSlide(slide)
+        }
+        val isCovered = remember(canvas, canSplit) {
+            { (canvas.returning && !canSplit) || (canvas.isCanvasActive && (!canSplit || canvas.splitChatCollapsed)) }
+        }
+        LaunchedEffect(covered) {
+            if (covered) focusManager.clearFocus(force = true)
+        }
 
         // One chat list and composer serve both full-width and split layouts.
-        Column(
-            Modifier.align(Alignment.TopEnd)
-                .fillMaxHeight()
-                .width(if (showSplit) splitWidth else totalWidth)
-                .focusProperties { canFocus = !covered }
-                .then(if (covered) Modifier.clearAndSetSemantics { } else Modifier),
-        ) {
-            if (showSplit) {
-                Box(Modifier.height(statusBarTop + 56.dp))
-                chat.CanvasSplitChatHeader(canvas)
-            }
-            Box(Modifier.fillMaxSize()) {
-                chat.Stream(timeline, listState, if (showSplit) 8.dp else topBarClearance, bottomClearance, onJumpRoom)
-                if (!showingCanvas) {
-                    ChatHeader(
-                        chat = chat,
-                        canvas = canvas,
-                        topBarClearance = topBarClearance,
-                        workingBotIDs = activity.workingBotIDs,
-                        onBack = onBack,
-                    )
+        CompositionLocalProvider(LocalChatCovered provides isCovered) {
+            if (!covered) chat.ReportVisibleMessages(listState, timeline.visibleMessages)
+            Column(
+                Modifier.align(Alignment.TopEnd)
+                    .fillMaxHeight()
+                    .width(if (showSplit) splitWidth else totalWidth)
+                    .focusProperties { canFocus = !covered }
+                    .then(if (covered) Modifier.clearAndSetSemantics { } else Modifier),
+            ) {
+                if (showSplit) {
+                    Box(Modifier.height(statusBarTop + 56.dp))
+                    chat.CanvasSplitChatHeader(canvas)
                 }
-                if (!showingCanvas && chat.supportsRoomCanvas() && chat.hasAnyCanvasBanner(canvas)) {
-                    chat.CanvasNoticeBanners(
-                        canvas = canvas,
-                        onStartDesign = ::startCanvasDesign,
-                        onRevealChat = {},
-                        modifier = Modifier.align(Alignment.TopCenter).padding(top = topBarClearance),
-                    )
-                }
-                Column(
-                    Modifier.fillMaxWidth().align(Alignment.BottomCenter),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    chat.ScrollToBottom(listState)
-                    chat.ChatDock(
-                        timeline.visibleMessages, listState, activity, ticker, prompts, draft, editor, pickers, onOpenModels,
-                    )
+                Box(Modifier.fillMaxSize()) {
+                    chat.Stream(timeline, listState, if (showSplit) 8.dp else topBarClearance, bottomClearance, onJumpRoom)
+                    if (!showingCanvas && chat.supportsRoomCanvas() && chat.hasAnyCanvasBanner(canvas)) {
+                        chat.CanvasNoticeBanners(
+                            canvas = canvas,
+                            onStartDesign = ::startCanvasDesign,
+                            onRevealChat = {},
+                            modifier = Modifier.align(Alignment.TopCenter).padding(top = topBarClearance),
+                        )
+                    }
+                    Column(
+                        Modifier.fillMaxWidth().align(Alignment.BottomCenter),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        chat.ScrollToBottom(listState)
+                        chat.ChatDock(
+                            timeline.visibleMessages, listState, activity, ticker, prompts, draft, editor, pickers, onOpenModels,
+                        )
+                    }
                 }
             }
         }
+        // Shield the entire underlying chat, including the exposed part during a slide.
+        if (covered && !moving) Box(Modifier.fillMaxSize().blockTouches())
         // Keep the AndroidView at a stable composition site. Only mount after the first open.
-        if (showingCanvas || canvas.mountedHTML != null) {
+        if (hasCanvas && (showingCanvas || returning || canvas.mountedHTML != null)) {
             chat.CanvasModeScreen(
                 canvas = canvas,
                 visible = showingCanvas,
+                progress = progress,
                 totalWidth = totalWidth,
                 splitWidth = splitWidth,
                 canSplit = canSplit,
                 onStartDesign = ::startCanvasDesign,
             )
         }
+        if (moving) Box(Modifier.fillMaxSize().blockTouches())
+        ChatHeader(chat, canvas, topBarClearance, activity.workingBotIDs, onBack, hasCanvas, progress)
     }
     chat.ChatDialogs(draft.references, canvas, ::startCanvasDesign)
+}
+
+internal fun Modifier.blockTouches() = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) awaitPointerEvent().changes.forEach { it.consume() }
+    }
 }
 
 @Composable
@@ -362,104 +406,189 @@ private fun BoxScope.ChatHeader(
     topBarClearance: Dp,
     workingBotIDs: Set<String>,
     onBack: () -> Unit,
-) {
-    with(chat) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(topBarClearance + 18.dp)
-                .align(Alignment.TopCenter)
-                .background(
-                    Brush.verticalGradient(
-                        0f to palette.background.copy(alpha = 0.92f),
-                        0.55f to palette.background.copy(alpha = 0.58f),
-                        1f to Color.Transparent,
-                    )
-                ),
-        )
-        RoomHeader(
-            leading = {
-                HeaderPill(onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", modifier = Modifier.size(20.dp))
-                }
-            },
-            trailing = {
-                if (isHub) HubFilter(ui)
-                else if (supportsRoomCanvas() && canvas.hasCanvasFiles && store.activeRoomID == roomID &&
-                    !store.canvasStreamRevoked) ChatCanvasHeaderButton(canvas)
-            },
-            onTitle = { ui.showDetails = true },
-            workingBotIDs = workingBotIDs,
-        )
-    }
-}
+    hasCanvas: Boolean,
+    progress: () -> Float,
+) = with(chat) {
+    val active = hasCanvas && canvas.isCanvasActive
+    val leaving = hasCanvas && canvas.returning
+    val menuAvailable = active && canvas.slide == null
+    var menuOpen by remember(canvas, menuAvailable) { mutableStateOf(false) }
+    Box(
+        Modifier.fillMaxWidth().height(topBarClearance + 18.dp).align(Alignment.TopCenter)
+            .graphicsLayer { alpha = 1f - progress() }
+            .background(Brush.verticalGradient(
+                0f to palette.background.copy(alpha = 0.92f),
+                0.55f to palette.background.copy(alpha = 0.58f),
+                1f to Color.Transparent,
+            )),
+    )
+    Box(Modifier.fillMaxWidth().graphicsLayer { alpha = progress() }
+        .background(palette.background).statusBarsPadding().height(56.dp))
 
-// Measure the two actions first. The title and its text share the screen axis,
-// even when the trailing action is absent or wider than the back button.
-@Composable
-internal fun ChatRoomContext.RoomHeader(
-    leading: @Composable () -> Unit,
-    trailing: @Composable () -> Unit,
-    onTitle: (() -> Unit)? = null,
-    workingBotIDs: Set<String> = emptySet(),
-) {
     val density = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.35f))) {
         Layout(
             modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 14.dp, vertical = 4.dp),
             content = {
-                Box { leading() }
-                Box { trailing() }
-                HeaderPill(onTitle) {
-                    Layout(content = {
-                        val focus = onTitle != null && room?.isFocus == true && !room.isArchived
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                title, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.titleSmall.copy(
-                                    fontWeight = FontWeight.SemiBold, lineHeight = 17.sp,
-                                ),
-                            )
-                            if (focus) Text(
-                                "轻量关注", maxLines = 1, color = palette.textTertiary,
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
-                            )
+                Box {
+                    if (!hasCanvas) {
+                        HeaderPill(onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", modifier = Modifier.size(20.dp))
                         }
-                        if (onTitle != null) Box {
-                            if (directBot != null) {
-                                MemberAvatar(directBot, 24.dp, motion = workMotion(directBot.id), animated = true)
-                            } else if (room != null) {
-                                RoomAvatar(room, store.bots, 24.dp, showOutline = false, workingBotIDs = workingBotIDs, animated = !room.isArchived)
-                            }
-                        }
-                    }) { children, bounds ->
-                        val label = children.first().measure(bounds.copy(minWidth = 0, minHeight = 0))
-                        val space = (bounds.maxWidth - label.width) / 2 - 4.dp.roundToPx()
-                        val size = minOf(24.dp.roundToPx(), space)
-                        val avatar = if (size >= 16.dp.roundToPx()) children.getOrNull(1)?.measure(
-                            androidx.compose.ui.unit.Constraints.fixed(size, size)
-                        ) else null
-                        val inset = if (avatar == null) 0 else size + 4.dp.roundToPx()
-                        val h = maxOf(label.height, avatar?.height ?: 0)
-                        layout(label.width + 2 * inset, h) {
-                            avatar?.placeRelative(0, (h - size) / 2)
-                            label.placeRelative(inset, (h - label.height) / 2)
-                        }
+                    } else {
+                        HeaderSide(true, progress, if (active || leaving) "返回群聊" else "返回",
+                            if (leaving) null else ({
+                                if (canvas.isCanvasActive) canvas.switchToChat(store)
+                                else if (!active && !canvas.returning && canvas.current(store)) onBack()
+                            }))
                     }
+                }
+                Box {
+                    if (isHub) HubFilter(ui)
+                    else if (hasCanvas) {
+                        HeaderSide(false, progress, if (active) "画布选项" else "打开画布",
+                            when {
+                                menuAvailable -> ({ if (canvas.isCanvasActive && canvas.slide == null) menuOpen = true })
+                                active -> null
+                                else -> ({
+                                    if (!canvas.isCanvasActive) canvas.openCanvas(store, isDark = palette.isDark, navigate = true)
+                                })
+                            })
+                        if (menuAvailable) CanvasOptionsDropdown(canvas, menuOpen) { menuOpen = false }
+                    }
+                }
+                HeaderTitle(workingBotIDs, progress, !active && !leaving) {
+                    if (!canvas.isCanvasActive && !canvas.returning) ui.showDetails = true
                 }
             },
         ) { children, bounds ->
             val width = bounds.maxWidth
             val h = 48.dp.roundToPx()
-            val side = bounds.copy(minWidth = 0, maxWidth = maxOf(h, width * 3 / 10), minHeight = 0, maxHeight = h)
+            val side = Constraints(maxWidth = maxOf(h, width * 3 / 10), maxHeight = h)
             val start = children[0].measure(side)
             val end = children[1].measure(side)
+            // The side slots report their expanded endpoint, independent of progress.
             val margin = maxOf(start.width, end.width) + 6.dp.roundToPx()
             val center = children[2].measure(side.copy(maxWidth = (width - 2 * margin).coerceAtLeast(0)))
             layout(width, h) {
                 start.placeRelative(0, (h - start.height) / 2)
                 end.placeRelative(width - end.width, (h - end.height) / 2)
                 center.placeRelative((width - center.width) / 2, (h - center.height) / 2)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatRoomContext.MovingPill(description: String, onClick: (() -> Unit)?, isTitle: Boolean = false) {
+    val touch = if (onClick == null) Modifier else Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = onClick)
+    Box(
+        Modifier.fillMaxWidth().height(48.dp).then(touch).semantics {
+            contentDescription = description
+            if (isTitle && onClick == null) heading()
+        }, contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            shape = CircleShape, color = palette.glassPill,
+            border = BorderStroke(0.8.dp, palette.bubbleStroke), shadowElevation = 2.dp,
+            modifier = Modifier.fillMaxWidth().height(44.dp),
+        ) {}
+    }
+}
+
+@Composable
+private fun ChatRoomContext.HeaderSide(
+    leading: Boolean, progress: () -> Float, description: String, onClick: (() -> Unit)?,
+) {
+    Layout(content = {
+        MovingPill(description, onClick)
+        Icon(if (leading) Icons.AutoMirrored.Filled.ArrowBack else Icons.Filled.Dashboard,
+            contentDescription = null, modifier = Modifier.size(20.dp))
+        Text(if (leading) "群聊" else "画布", style = MaterialTheme.typography.labelLarge,
+            maxLines = 1, softWrap = false, modifier = Modifier.clearAndSetSemantics { }.drawWithContent {
+                val fraction = if (leading) progress() else 1f - progress()
+                clipRect(right = size.width * fraction) { this@drawWithContent.drawContent() }
+            })
+        if (!leading) Icon(Icons.Filled.MoreHoriz, null, modifier = Modifier.size(20.dp))
+    }) { children, bounds ->
+        val p = progress()
+        val h = 48.dp.roundToPx()
+        val icon = children[1].measure(bounds)
+        val label = children[2].measure(bounds.copy(maxWidth = Constraints.Infinity))
+        val dots = children.getOrNull(3)?.measure(bounds)
+        val expanded = h + label.width
+        val fits = expanded <= bounds.maxWidth
+        val slot = if (fits) expanded else h
+        val fraction = if (leading) p else 1f - p
+        val width = h + ((slot - h) * fraction).roundToInt()
+        val pill = children[0].measure(Constraints.fixed(width, h))
+        val x = if (leading) 0 else slot - width
+        layout(slot, h) {
+            pill.placeRelative(x, 0)
+            val iconX = x + (h - icon.width) / 2
+            icon.placeRelativeWithLayer(iconX, (h - icon.height) / 2) {
+                alpha = if (leading) 1f else (1f - p * 2f).coerceIn(0f, 1f)
+                if (leading) {
+                    scaleX = 1f - 0.1f * p
+                    scaleY = scaleX
+                }
+            }
+            if (fits) label.placeRelativeWithLayer(iconX + icon.width + 4.dp.roundToPx(), (h - label.height) / 2) {
+                alpha = if (leading) fraction else (1f - p * 2.4f).coerceIn(0f, 1f)
+            }
+            dots?.placeRelativeWithLayer(slot - (h + dots.width) / 2, (h - dots.height) / 2) {
+                alpha = ((p - .42f) / .58f).coerceIn(0f, 1f)
+            }
+        }
+    }
+}
+
+// Both modes use the room name. Keep one laid-out line on the screen axis even
+// when the avatar does not fit. Only the glass, avatar and focus caption move.
+@Composable
+private fun ChatRoomContext.HeaderTitle(
+    workingBotIDs: Set<String>, progress: () -> Float, interactive: Boolean, onClick: () -> Unit,
+) {
+    val focus = room?.isFocus == true && !room.isArchived
+    Layout(content = {
+        MovingPill(if (interactive) "$title，会话设置" else title, if (interactive) onClick else null, isTitle = true)
+        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clearAndSetSemantics { },
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold, lineHeight = 17.sp))
+        Box(Modifier.clearAndSetSemantics { }) {
+            if (directBot != null) {
+                MemberAvatar(directBot, 24.dp, motion = workMotion(directBot.id), animated = true)
+            } else if (room != null) {
+                RoomAvatar(room, store.bots, 24.dp, showOutline = false, workingBotIDs = workingBotIDs, animated = !room.isArchived)
+            }
+        }
+        if (focus) Text("轻量关注", maxLines = 1, color = palette.textTertiary, modifier = Modifier.clearAndSetSemantics { },
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp))
+    }) { children, bounds ->
+        val p = progress()
+        val h = 48.dp.roundToPx()
+        val textBounds = bounds.copy(maxWidth = (bounds.maxWidth - 24.dp.roundToPx()).coerceAtLeast(0))
+        val name = children[1].measure(textBounds)
+        val caption = children.getOrNull(3)?.measure(textBounds)
+        val textWidth = maxOf(name.width, caption?.width ?: 0)
+        val size = minOf(24.dp.roundToPx(), (textBounds.maxWidth - textWidth) / 2 - 4.dp.roundToPx())
+        val avatar = if (size >= 16.dp.roundToPx()) children[2].measure(Constraints.fixed(size, size)) else null
+        val inset = if (avatar == null) 0 else size + 4.dp.roundToPx()
+        val chatWidth = textWidth + 2 * inset + 24.dp.roundToPx()
+        val canvasWidth = name.width + 20.dp.roundToPx()
+        val width = (chatWidth + (canvasWidth - chatWidth) * p).roundToInt()
+            .coerceAtLeast(h).coerceAtMost(bounds.maxWidth)
+        val pill = children[0].measure(Constraints.fixed(width, h))
+        layout(width, h) {
+            pill.placeRelative(0, 0)
+            val captionHeight = caption?.height ?: 0
+            val y = (h - name.height - (captionHeight * (1f - p)).roundToInt()) / 2
+            name.placeRelative((width - name.width) / 2, y)
+            caption?.placeRelativeWithLayer((width - caption.width) / 2, y + name.height) { alpha = 1f - p }
+            val avatarX = (width - textWidth) / 2 - inset
+            avatar?.placeRelativeWithLayer(avatarX, (h - size) / 2) {
+                alpha = (1f - p * 2.6f).coerceIn(0f, 1f)
+                scaleX = 1f - p * .65f
+                scaleY = scaleX
             }
         }
     }

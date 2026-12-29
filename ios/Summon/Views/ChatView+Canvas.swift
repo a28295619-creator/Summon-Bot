@@ -10,11 +10,15 @@ extension ChatView {
         colorScheme == .dark
     }
 
-    var showsRoomCanvas: Bool {
-        supportsRoomCanvas && canvasController.isCanvasActive && canvasController.current(store)
+    var hasRoomCanvas: Bool {
+        supportsRoomCanvas && canvasController.hasCanvasFiles && canvasController.current(store)
     }
 
-    private var canvasSideSplitAvailable: Bool {
+    var showsRoomCanvas: Bool {
+        hasRoomCanvas && canvasController.isCanvasActive
+    }
+
+    var canvasSideSplitAvailable: Bool {
         canvasStageSize.width >= 900
             || (canvasStageSize.width >= 600 && canvasStageSize.width > canvasStageSize.height)
     }
@@ -24,7 +28,11 @@ extension ChatView {
     }
 
     var chatCoveredByCanvas: Bool {
-        showsRoomCanvas && !showsSplitChat
+        (showsRoomCanvas && !showsSplitChat) || (!canvasSideSplitAvailable && hasRoomCanvas && canvasController.returning)
+    }
+
+    var canvasOwnsBack: Bool {
+        showsRoomCanvas || (hasRoomCanvas && canvasController.returning)
     }
 
     var canvasSplitWidth: CGFloat {
@@ -36,13 +44,14 @@ extension ChatView {
 
     @ViewBuilder
     var canvasTrailingToolbarControl: some View {
-        if showsRoomCanvas {
+        if showsRoomCanvas && canvasController.slide == nil {
             canvasOptionsMenu
-        } else if canvasController.current(store) && canvasController.hasCanvasFiles {
+        } else if hasRoomCanvas && !showsRoomCanvas {
             Button {
-                canvasController.openCanvas(store: store, isDark: canvasIsDark)
+                guard !showsRoomCanvas else { return }
+                canvasController.openCanvas(store: store, isDark: canvasIsDark, navigate: true)
             } label: {
-                roomActionLabel("rectangle.3.group", text: "画布")
+                Color.clear.contentShape(Capsule())
             }
             .accessibilityLabel("打开画布")
         }
@@ -84,25 +93,32 @@ extension ChatView {
 
     private var canvasOptionsMenu: some View {
         let isHome = canvasController.homeIsCanvas && canvasController.homeFile == canvasController.activeFile
+        let mount = canvasController.mountID
+        func canAct() -> Bool {
+            showsRoomCanvas && canvasController.slide == nil && mount == canvasController.mountID
+        }
         return Menu {
             Button {
+                guard canAct() else { return }
                 canvasController.reloadCanvas(store: store)
             } label: {
                 Label("重新加载", systemImage: "arrow.clockwise")
             }
             .disabled(canvasController.reloadPending || canvasController.mountLoading)
             Button {
+                guard canAct() else { return }
                 showDetails = true
             } label: {
                 Label("群聊设置", systemImage: "slider.horizontal.3")
             }
             Button {
+                guard canAct() else { return }
                 canvasController.toggleHomePreference(store: store)
             } label: {
                 Label(isHome ? "取消设为首页" : "设置成首页", systemImage: isHome ? "pin.slash" : "pin")
             }
         } label: {
-            roomActionLabel("ellipsis")
+            Color.clear.contentShape(Capsule())
         }
         .accessibilityLabel("画布选项")
     }
@@ -167,7 +183,7 @@ extension ChatView {
             }
             HStack(spacing: 8) {
                 Button("重试") {
-                    canvasController.openCanvas(store: store, file: canvasController.activeFile, fresh: true, isDark: canvasIsDark)
+                    canvasController.openCanvas(store: store, file: canvasController.activeFile, fresh: true, isDark: canvasIsDark, navigate: true)
                 }
                 .summonFont(.caption, weight: .medium)
                 .buttonStyle(.bordered)
@@ -318,10 +334,23 @@ extension ChatView {
         }
     }
 
+    @ViewBuilder
     var canvasWorkspaceStage: some View {
+        if canvasController.releasedDuringReturn {
+            // A retired revision cannot be drawn. Keep the moving edge without a new loading cover.
+            SummonTheme.background.opacity(0.6)
+                .overlay(alignment: .leading) {
+                    Rectangle().fill(SummonTheme.hairline).frame(width: 0.6)
+                }
+        } else {
+            canvasWorkspaceContent
+        }
+    }
+
+    private var canvasWorkspaceContent: some View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
-                if showsRoomCanvas && hasAnyCanvasBanner {
+                if canvasOwnsBack && hasAnyCanvasBanner && canvasController.crashNotice == nil {
                     canvasNoticeBanners
                 }
                 canvasSurfaceView
@@ -357,20 +386,30 @@ extension ChatView {
 
     @ViewBuilder
     private var canvasSurfaceView: some View {
+        let revealed = canvasController.painted && (canvasController.mountReady || canvasController.returning)
         ZStack {
             SummonTheme.background
-            if let html = canvasController.mountedHTML, !canvasController.mountID.isEmpty {
+            if let html = canvasController.mountedHTML, !canvasController.displayID.isEmpty {
                 RoomCanvasWebView(
                     html: html,
-                    mountID: canvasController.mountID,
+                    mountID: canvasController.displayID,
                     store: store,
                     controller: canvasController,
                     isDark: canvasIsDark
                 )
-                .id(canvasController.mountID)
+                .id(canvasController.displayID)
+                .transition(.identity)
+                .allowsHitTesting(revealed && showsRoomCanvas)
+                .accessibilityHidden(!revealed || !showsRoomCanvas)
                 .ignoresSafeArea(.container, edges: .bottom)
             }
-            if !canvasController.mountReady {
+            canvasLoadingCover(revealed: revealed)
+        }
+    }
+
+    private func canvasLoadingCover(revealed: Bool) -> some View {
+        ZStack {
+            if !revealed && canvasOwnsBack {
                 VStack(spacing: 12) {
                     if let leadID = room.flatMap({ store.resolveCanvasDesignLeadID(for: $0) }) ?? room?.members.first(where: { $0 != "user" }),
                        let bot = store.bot(id: leadID) {
@@ -378,14 +417,18 @@ extension ChatView {
                     } else {
                         ProgressView()
                     }
-                    Text(canvasController.mountProgressText)
+                    Text(canvasController.crashNotice ?? canvasController.mountProgressText)
                         .summonFont(.footnote)
                         .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(SummonTheme.background.opacity(0.94))
+                .background(SummonTheme.background.ignoresSafeArea(.container, edges: .bottom))
+                .transition(.opacity)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .animation(revealed && canvasAnimationsEnabled ? .easeOut(duration: 0.14) : nil, value: revealed)
     }
 
     @ViewBuilder
@@ -433,6 +476,10 @@ extension ChatView {
                 canvasController.setSplitCollapsed(false, store: store)
             } else {
                 canvasController.switchToChat(store: store)
+                if let token = canvasController.slide {
+                    focusAfterCanvas = token
+                    return
+                }
             }
         }
         composing = true

@@ -243,6 +243,17 @@ class RoomCanvasController(
 
     var mountID by mutableStateOf("")
         private set
+    // A departing document may still be drawn after its RPC identity has been retired.
+    var displayID by mutableStateOf("")
+        private set
+    var painted by mutableStateOf(false)
+        private set
+    // Retain the displayed revision independently of the mount, never the page itself.
+    internal class Slide(val outgoing: RoomCanvasUpdateNotice? = null)
+    internal var slide by mutableStateOf<Slide?>(null)
+        private set
+    val returning get() = slide != null && !isCanvasActive
+    val releasedDuringReturn get() = returning && slide?.outgoing != null && displayID.isEmpty()
     var mountedHTML by mutableStateOf<String?>(null)
         private set
     var mountedFile by mutableStateOf("")
@@ -288,7 +299,8 @@ class RoomCanvasController(
     private var probeAgain = false
     private var probedStream = -1
     private var probedFiles = -1
-    private var initialFile: String? = null
+    private data class PendingOpen(val file: String, val navigate: Boolean = false)
+    private var pendingOpen: PendingOpen? = null
     private var createRequested = false
     private var actionJob: Job? = null
     private var historyJob: Job? = null
@@ -296,10 +308,11 @@ class RoomCanvasController(
     private var themeDirty = false
     private var dataDirty = false
     internal var parkWebView: (() -> Boolean)? = null
+    internal var hideWebView: (() -> Unit)? = null
     internal var resumeWebView: (() -> Boolean)? = null
     val confirmedEmpty get() = catalogChecked && catalogError == null && files.isEmpty()
 
-    private fun current(store: SummonStore) = !store.canvasStreamRevoked && scopeKey.isNotEmpty() && store.activeRoomID == roomID &&
+    internal fun current(store: SummonStore) = !store.canvasStreamRevoked && scopeKey.isNotEmpty() && store.activeRoomID == roomID &&
         scopeKey == canvasScopeKey(store, store.room(roomID))
 
     internal fun accepts(store: SummonStore, id: String) = id.isNotEmpty() && id == mountID &&
@@ -451,7 +464,7 @@ class RoomCanvasController(
                     activeFile = target
                     crashNotice = "上次加载画布「$target」时异常中断，已自动安全打开群聊。"
                 } else {
-                    initialFile = target
+                    pendingOpen = PendingOpen(target)
                     activeFile = target
                 }
             } else {
@@ -541,10 +554,16 @@ class RoomCanvasController(
                 failedAtMs = 0L
                 checkedAtMs = System.currentTimeMillis()
                 catalogChecked = true
-                val item = pages.firstOrNull { it.name == mountedFile }
-                if (mountedFile.isNotEmpty() && item == null) {
+                val outgoing = if (returning) slide?.outgoing else null
+                val displayedFile = outgoing?.file ?: mountedFile
+                val item = pages.firstOrNull { it.name == displayedFile }
+                if ((displayedFile.isNotEmpty() && item == null) || (returning && pages.none { it.name == activeFile })) {
                     discardPage(store)
                     clearDiskCache()
+                } else if (item != null && outgoing != null) {
+                    if (displayID.isNotEmpty() && (item.mtime != outgoing.mtime || item.size != outgoing.size)) {
+                        dispose(store)
+                    }
                 } else if (item != null && mountReady) {
                     val changed = !matches(item)
                     when {
@@ -558,10 +577,10 @@ class RoomCanvasController(
                     crashNotice = null
                     activeFile = resolvedDefaultFile()
                 }
-                val target = initialFile
-                initialFile = null
-                if (target != null && pages.any { it.name == target }) {
-                    openCanvas(store, target, isDark = isDarkSnapshot)
+                val target = pendingOpen
+                pendingOpen = null
+                if (target != null && pages.any { it.name == target.file }) {
+                    openCanvas(store, target.file, isDark = isDarkSnapshot, navigate = target.navigate)
                 }
                 session.view = mode to activeFile
                 if (crashNotice != null) fetchRecoveryHistory(store, wsId)
@@ -665,7 +684,7 @@ class RoomCanvasController(
         catalogChecked = false
         catalogError = "画布访问权限已失效"
         checkedAtMs = 0L
-        initialFile = null
+        pendingOpen = null
         createRequested = false
         probeAgain = false
         actionJob?.cancel(); actionJob = null
@@ -679,6 +698,7 @@ class RoomCanvasController(
     }
 
     private fun discardPage(store: SummonStore) {
+        slide = null
         dispose(store)
         mode = "chat"
         session.view = mode to activeFile
@@ -686,18 +706,19 @@ class RoomCanvasController(
         crashNotice = null
     }
 
-    fun openCanvas(store: SummonStore, file: String? = null, fresh: Boolean = false, isDark: Boolean) {
+    fun openCanvas(store: SummonStore, file: String? = null, fresh: Boolean = false, isDark: Boolean, navigate: Boolean = false) {
         if (!current(store) || busyAction || !hasCanvasFiles) return
-        initialFile = null
+        pendingOpen = null
         updateTheme(isDark)
         val targetFile = resolvedDefaultFile(file ?: activeFile)
         val item = files.firstOrNull { it.name == targetFile } ?: return
         if (coveredByDetails) {
-            initialFile = targetFile
+            pendingOpen = PendingOpen(targetFile, navigate)
             return
         }
-        val sameMounted = !fresh && mountReady && matches(item) && mountedHTML != null &&
+        val sameMounted = !fresh && mountReady && painted && matches(item) && mountedHTML != null &&
             (isCanvasActive || resumeWebView?.invoke() == true)
+        if (!isCanvasActive) slide = if (navigate) Slide() else null
         mode = "canvas"
         activeFile = targetFile
         session.view = mode to activeFile
@@ -706,19 +727,38 @@ class RoomCanvasController(
         if (sameMounted) flushEvents() else loadCanvas(store, targetFile, fresh = fresh, isDark = isDark)
     }
 
-    private fun park(store: SummonStore) {
+    private fun returnSlide() = Slide(
+        if (mountReady && painted) mountedPage?.let { RoomCanvasUpdateNotice(it.file, it.mtime, it.size) } else null
+    )
+
+    private fun park(store: SummonStore, departing: Boolean = false) {
         reloadPending = false
-        val safe = current(store) && mountReady && pendingSend == null &&
-            dataRevisions.values.none { it.read != null || it.write != null } &&
-            files.any { it.name == mountedFile && matches(it) } && parkWebView?.invoke() == true
-        if (!safe) dispose(store)
+        // Revoke input, media and bridge even when pending work precludes reuse.
+        val parked = parkWebView?.invoke() == true
+        val displayable = current(store) && mountReady && painted && files.any { matches(it) }
+        val safe = parked && displayable && pendingSend == null &&
+            dataRevisions.values.none { it.read != null || it.write != null }
+        if (!departing) hideWebView?.invoke()
+        if (!safe) dispose(store, keepDrawing = departing && displayable)
     }
 
     fun switchToChat(store: SummonStore) {
-        if (!coveredByDetails) park(store)
-        initialFile = null
+        if (!current(store)) return
+        pendingOpen = null
+        if (!isCanvasActive) return
+        slide = if (coveredByDetails) null else returnSlide()
+        if (!coveredByDetails) park(store, departing = true)
         mode = "chat"
         session.view = mode to activeFile
+    }
+
+    internal fun finishSlide(token: Slide) {
+        if (slide !== token) return
+        if (returning) {
+            hideWebView?.invoke()
+            if (mountID.isEmpty()) clearDisplay()
+        }
+        slide = null
     }
 
     fun setDetailsVisible(store: SummonStore, visible: Boolean) {
@@ -726,17 +766,23 @@ class RoomCanvasController(
         if (visible && isCanvasActive) park(store)
         coveredByDetails = visible
         if (visible) return
+        val target = pendingOpen
         if (isCanvasActive) {
             if (mountReady && files.any { matches(it) } && resumeWebView?.invoke() == true) flushEvents()
             else if (files.any { it.name == activeFile }) loadCanvas(store, activeFile, false, isDarkSnapshot)
             else discardPage(store)
-        } else if (initialFile != null && files.any { it.name == initialFile }) {
-            openCanvas(store, initialFile, isDark = isDarkSnapshot)
+        } else if (target != null && files.any { it.name == target.file }) {
+            openCanvas(store, target.file, isDark = isDarkSnapshot, navigate = target.navigate)
         }
     }
 
-    fun dropParkedPage(store: SummonStore, id: String) {
-        if ((!isCanvasActive || coveredByDetails) && mountID == id) dispose(store)
+    fun dropParkedPage(store: SummonStore, id: String, unsafeMedia: Boolean = false) {
+        if (id.isEmpty() || (isCanvasActive && !coveredByDetails)) return
+        if (mountID == id) {
+            dispose(store, keepDrawing = returning && painted && !unsafeMedia)
+        } else if (unsafeMedia && returning && displayID == id) {
+            clearDisplay()
+        }
     }
 
     fun reloadCanvas(store: SummonStore) {
@@ -804,7 +850,7 @@ class RoomCanvasController(
                 if (!current(store) || !confirmedEmpty || !store.protocolReady) return@launch
                 store.writeWorkspaceFile(wsId, "canvas/index.html", html, createOnly = true)
                 if (!current(store)) return@launch
-                initialFile = "index.html"
+                pendingOpen = PendingOpen("index.html")
                 catalogChecked = false
                 showToast("已套用内置工作台模板，可在群聊设置中改页面")
             } catch (error: CancellationException) {
@@ -846,7 +892,7 @@ class RoomCanvasController(
                 if (html.isEmpty()) throw SummonApiException.invalidResponse
                 store.writeWorkspaceFile(wsId, "canvas/$targetFile", html)
                 if (!current(store)) return@launch
-                initialFile = targetFile
+                pendingOpen = PendingOpen(targetFile, navigate = true)
                 crashNotice = null
                 showToast("已将 $targetFile 回滚至 ${latest.name}")
             } catch (error: CancellationException) {
@@ -883,7 +929,7 @@ class RoomCanvasController(
         val skey = storageKey(store)
         mountID = nextMountId
         mountedFile = file
-        mountedHTML = null
+        clearDisplay()
         mountLoading = true
         mountReady = false
         mountProgressText = "正在读取画布…"
@@ -921,6 +967,7 @@ class RoomCanvasController(
                     RoomCanvasRuntimeBundle.injectHTML(context, rawHtml, nextMountId, isDark)
                 }
                 if (!accepts(store, nextMountId)) return@launch
+                displayID = nextMountId
                 mountedHTML = html
                 startReadyDeadline(store, nextMountId, file)
             } catch (error: CancellationException) {
@@ -968,19 +1015,31 @@ class RoomCanvasController(
         readyTimerJob?.cancel()
         readyTimerJob = scope.launch {
             delay(8000L)
-            if (accepts(store, expectedMountId) && !mountReady) {
-                handleCanvasFailure(store, file, "画布脚本启动超时")
+            if (accepts(store, expectedMountId) && displayID == expectedMountId && !(mountReady && painted)) {
+                handleCanvasFailure(store, file, if (mountReady) "画布首屏绘制超时" else "画布脚本启动超时")
             }
         }
     }
 
+    fun markPainted(store: SummonStore, id: String) {
+        if (!accepts(store, id) || displayID != id || painted) return
+        painted = true
+        finishStartupIfReady(store)
+    }
+
     fun markMountReady(store: SummonStore, incomingMountId: String) {
-        if (!accepts(store, incomingMountId) || mountReady) return
+        if (!accepts(store, incomingMountId) || displayID != incomingMountId || mountReady) return
         mountReady = true
+        flushEvents()
+        finishStartupIfReady(store)
+    }
+
+    // SDK ready opens the bridge. Only the second signal completes this mount.
+    private fun finishStartupIfReady(store: SummonStore) {
+        if (!mountLoading || !mountReady || !painted) return
         mountLoading = false
         readyTimerJob?.cancel(); readyTimerJob = null
         writeBootSentinel(storageKey(store), "ready", mountedFile)
-        flushEvents()
         if (!mountedFromCache) mountedPage?.let { page -> scope.launch(Dispatchers.IO) { writeDiskCache(page) } }
         if (catalogChecked && !catalogLoading) {
             val liveItem = files.firstOrNull { it.name == mountedFile }
@@ -990,7 +1049,7 @@ class RoomCanvasController(
                     updateAvailable = RoomCanvasUpdateNotice(liveItem.name, liveItem.mtime, liveItem.size)
                 }
             } else if (mountedFile.isNotEmpty()) {
-                handleCanvasFailure(store, mountedFile, "文件已移除或访问权限已变更")
+                discardPage(store)
             }
         }
     }
@@ -1004,7 +1063,9 @@ class RoomCanvasController(
     }
 
     fun handleCanvasFailure(store: SummonStore, file: String, reason: String) {
-        dispose(store)
+        slide = if (isCanvasActive && current(store) && !coveredByDetails) returnSlide() else null
+        parkWebView?.invoke()
+        dispose(store, keepDrawing = slide != null && painted && mountReady)
         mode = "chat"
         activeFile = file.ifBlank { "index.html" }
         session.view = mode to activeFile
@@ -1012,7 +1073,13 @@ class RoomCanvasController(
         store.room(roomID)?.let { fetchRecoveryHistory(store, store.roomWorkspaceId(it)) }
     }
 
-    fun dispose(store: SummonStore, clearSentinel: Boolean = true) {
+    private fun clearDisplay() {
+        displayID = ""
+        mountedHTML = null
+        painted = false
+    }
+
+    private fun dispose(store: SummonStore, clearSentinel: Boolean = true, keepDrawing: Boolean = false) {
         loadJob?.cancel(); loadJob = null
         readyTimerJob?.cancel(); readyTimerJob = null
         clearPendingSend("画布已关闭")
@@ -1020,10 +1087,11 @@ class RoomCanvasController(
         updateAvailable = null
         pushEventToWebView = null
         parkWebView = null
+        hideWebView = null
         resumeWebView = null
         clearDataAccess()
         cachedRoomFiles = null
-        mountedHTML = null
+        if (!keepDrawing) clearDisplay()
         mountedFile = ""
         mountLoading = false
         mountReady = false
@@ -1035,6 +1103,7 @@ class RoomCanvasController(
     }
 
     fun leaveRoom(store: SummonStore) {
+        slide = null
         dispose(store, clearSentinel = mountID.isNotEmpty())
         mode = "chat"
         scopeKey = ""
@@ -1049,7 +1118,7 @@ class RoomCanvasController(
         failedAtMs = 0L
         probeAgain = false
         createRequested = false
-        initialFile = null
+        pendingOpen = null
         busyAction = false
         crashNotice = null
         toastMessage = null

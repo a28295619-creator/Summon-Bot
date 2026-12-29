@@ -62,6 +62,7 @@ private class AndroidCanvasWebBridge(
     private val decodeOrder = Mutex()
     val receipts = CanvasDeliveryReceipts()
     @Volatile private var parked = false
+    private var parkGeneration = 0L
     private var paused = false
     var finished = false
 
@@ -70,31 +71,39 @@ private class AndroidCanvasWebBridge(
     fun park(): Boolean {
         val view = webViewRef() ?: return false
         val id = loadedMountId
-        if (!finished || !live(id) || outstanding.get() != 0) return false
+        if (!live(id)) return false
         parked = true
+        val generation = ++parkGeneration
         view.clearFocus()
         view.isFocusable = false
         view.isEnabled = false
         view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-        view.visibility = View.INVISIBLE
+        val reusable = finished && outstanding.get() == 0
         view.postDelayed({
-            if (loadedMountId == id && parked && !paused) controller.dropParkedPage(store, id)
+            if (parkGeneration == generation && loadedMountId == id && parked && !paused) controller.dropParkedPage(store, id)
         }, 1000L)
         view.evaluateJavascript("window.__summonParkCanvas?.(true)") { ok ->
-            if (loadedMountId == id && parked) {
-                if (ok == "true" && outstanding.get() == 0) {
-                    view.onPause()
+            if (parkGeneration == generation && loadedMountId == id && parked) {
+                if (ok == "true" && reusable && outstanding.get() == 0) {
                     paused = true
-                } else controller.dropParkedPage(store, id)
+                    if (view.visibility == View.INVISIBLE) view.onPause()
+                } else controller.dropParkedPage(store, id, unsafeMedia = ok != "true")
             }
         }
-        return true
+        return reusable
+    }
+
+    fun hide() {
+        if (!parked) return
+        val view = webViewRef() ?: return
+        view.visibility = View.INVISIBLE
+        if (paused) view.onPause()
     }
 
     fun resume(): Boolean {
         val view = webViewRef() ?: return false
         if (!paused || !parked || outstanding.get() != 0 || loadedMountId != controller.mountID) return false
-        view.onResume()
+        if (view.visibility == View.INVISIBLE) view.onResume()
         paused = false
         parked = false
         view.evaluateJavascript("window.__summonParkCanvas(false)", null)
@@ -263,6 +272,7 @@ private fun CanvasDocument(
 
     DisposableEffect(mountID) {
         controller.parkWebView = bridge::park
+        controller.hideWebView = bridge::hide
         controller.resumeWebView = bridge::resume
         controller.pushEventToWebView = { type, payload ->
             bridge.sendEvent(
@@ -279,6 +289,7 @@ private fun CanvasDocument(
                 controller.clearDataAccess()
                 controller.pushEventToWebView = null
                 controller.parkWebView = null
+                controller.hideWebView = null
                 controller.resumeWebView = null
             }
             bridge.loadedMountId = ""
@@ -341,7 +352,17 @@ private fun CanvasDocument(
                     }
 
                     override fun onPageFinished(view: WebView?, url: String?) {
-                        if (view === holder[0] && bridge.loadedMountId == mountID) bridge.finished = true
+                        if (view == null || view !== holder[0] || bridge.loadedMountId != mountID ||
+                            bridge.finished || !controller.accepts(store, mountID)) return
+                        bridge.finished = true
+                        // SDK ready precedes the body. Wait until the renderer can draw this DOM.
+                        view.postVisualStateCallback(0L, object : WebView.VisualStateCallback() {
+                            override fun onComplete(requestId: Long) {
+                                if (view === holder[0] && bridge.loadedMountId == mountID) {
+                                    controller.markPainted(store, mountID)
+                                }
+                            }
+                        })
                     }
 
                     override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
