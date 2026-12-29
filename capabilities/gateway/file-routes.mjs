@@ -17,7 +17,7 @@ function download(platform, ref, params, userContext) {
     uiPackSource = { roomId, messageId };
   }
   return platform.files.download(ref.id, userContext, rev, {
-    uiPackSource,
+    ...(uiPackSource ? { uiPackSource } : {}),
     preview: params.get('preview') === '1',
     thumb: params.get('thumb') === '1',
   });

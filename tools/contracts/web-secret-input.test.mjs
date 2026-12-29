@@ -38,13 +38,16 @@ test('only secret questions open the panel, sensitive fields stay masked and clo
   panel.openForPrompt({ prompt: { kind: 'choice' } });
   assert.equal(panel.isOpen(), false);
   panel.openForPrompt({ id: 'p', prompt: { kind: 'secret', title: '<title>', questions: [
-    { id: 'u', field: 'username', label: 'name' },
-    { id: 't', field: 'password', label: 'text' },
+    { id: 'u', field: 'username', mode: 'text', label: 'name' },
+    { id: 't', field: 'password', mode: 'secret', secret: true, label: 'text' },
     { id: 's', label: 'API Key' },
   ] } });
   assert.equal(panel.isOpen(), true);
   assert.match(root.innerHTML, /&lt;title&gt;/);
   assert.equal(root.innerHTML.match(/type="password"/g)?.length, 2);
+  assert.match(root.innerHTML, /name="u" type="text"[^>]*autocomplete="username"/);
+  assert.match(root.innerHTML, /name="t" type="password"[^>]*autocomplete="current-password"/);
+  assert.match(root.innerHTML, /name="s" type="password"/);
   assert.match(root.innerHTML, /autocomplete="current-password"/);
   escape();
   assert.deepEqual(fields.map(x => x.value), ['', '']);
@@ -88,12 +91,13 @@ test('required answers validate before close and sensitive values stay out of th
   const values = { name: '  demo  ', secret: '' };
   form = { elements: { namedItem: id => ({ value: values[id] }) } };
   panel.configure({ api: async (path, method, body) => {
-    events.push({ path, method, body });
+    // Capture what is sent before the panel wipes the in-memory fields.
+    events.push({ path, method, body: structuredClone(body) });
     return { vault_item: { placeholders: ['reference'] } };
   } });
   panel.openForPrompt({ id: 'm', prompt: {
     kind: 'secret', secret_target: { kind: 'vault' },
-    questions: [{ id: 'name', label: 'Name' }, { id: 'secret', label: 'Value', secret: true }],
+    questions: [{ id: 'name', label: 'Name', mode: 'text' }, { id: 'secret', label: 'Value', mode: 'secret', secret: true }],
   } }, {
     onStart: () => events.push(panel.isOpen()), onSubmitted: result.resolve, onError: result.reject,
   });
@@ -109,6 +113,9 @@ test('required answers validate before close and sensitive values stay out of th
   assert.equal(events[1].path, '/api/secrets/deliver');
   assert.equal(events[1].method, 'POST');
   assert.deepEqual(events[1].body.fields, { name: 'demo', secret: values.secret });
+  assert.deepEqual(events[1].body.field_meta, [
+    { key: 'name', label: 'Name', secret: false }, { key: 'secret', label: 'Value', secret: true },
+  ]);
   assert.equal(receipt.answers[1].redacted, true);
   assert.equal(receipt.answers[0].custom_text, 'demo');
   assert.doesNotMatch(JSON.stringify(receipt), /synthetic input/);

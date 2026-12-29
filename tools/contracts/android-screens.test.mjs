@@ -66,11 +66,11 @@ test('home organization and conversations stay scoped to the appropriate node', 
 test('home swipe stays item keyed, bounded, and handles release and cancellation', () => {
   assert.match(home, /remember\(entry\.key\) \{ mutableFloatStateOf\(0f\) \}/);
   assert.match(home, /LaunchedEffect\(isSwipedOpen\)/);
-  assert.match(home, /pointerInput\(entry\.key, revealWidthPx\)/);
+  assert.match(home, /\.pointerInput\(entry\.key, revealWidthPx, sampleOnly\) \{\s*if \(sampleOnly\) return@pointerInput/);
   assert.match(home, /coerceIn\(-revealWidthPx, 0f\)/);
   assert.match(home, /dragOffset < -revealWidthPx \* 0\.42f/);
-  assert.match(home, /onDragEnd = /);
-  assert.match(home, /onDragCancel = /);
+  assert.match(home, /onDragEnd = ::settleDrag,/);
+  assert.match(home, /onDragCancel = ::settleDrag,/);
 });
 
 test('settings refreshes on node changes and a new group accepts multiple optional writable projects', () => {

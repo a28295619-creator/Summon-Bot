@@ -26,6 +26,54 @@ function viewport() {
   });
 }
 
+// Retain the actual prompt inputs and treat the markup between them as opaque
+// siblings. Moving a sibling must not replace a focused input or its live value.
+function promptRegion(html = '') {
+  const children = [];
+  const region = {
+    childNodes: children,
+    get firstChild() { return children[0]; },
+    get innerHTML() { return children.map(child => child.html).join(''); },
+    contains: node => children.includes(node),
+    querySelectorAll: selector => children.filter(child => child.matches?.(selector)),
+    insertBefore(node, before) {
+      node.remove();
+      children.splice(before ? children.indexOf(before) : children.length, 0, node);
+      node.parentNode = this;
+    },
+    appendChild(node) { this.insertBefore(node, null); },
+    replaceChildren(fragment) {
+      for (const node of [...children]) node.remove();
+      for (const node of [...fragment.childNodes]) this.appendChild(node);
+    },
+  };
+  for (const [i, part] of html.split(/(<input\b[^>]*class="prompt-custom-input"[^>]*>)/).entries()) {
+    if (!part) continue;
+    const node = {
+      html: part, parentNode: region,
+      remove() {
+        const siblings = this.parentNode.childNodes;
+        siblings.splice(siblings.indexOf(this), 1);
+        this.parentNode = null;
+      },
+      get previousSibling() { const list = this.parentNode.childNodes; return list[list.indexOf(this) - 1]; },
+      get nextSibling() { const list = this.parentNode.childNodes; return list[list.indexOf(this) + 1]; },
+    };
+    if (i % 2) {
+      const attrs = new Map([...part.matchAll(/([\w-]+)="([^"]*)"/g)].map(([, key, value]) => [key, value]));
+      Object.assign(node, {
+        nodeName: 'INPUT', value: attrs.get('value'), disabled: /\sdisabled\b/.test(part),
+        matches: selector => selector.split(',').some(s => s.trim() === '.prompt-custom-input'),
+        getAttributeNames: () => [...attrs.keys()], hasAttribute: key => attrs.has(key),
+        getAttribute: key => attrs.get(key) ?? null, setAttribute: (key, value) => attrs.set(key, value),
+        removeAttribute: key => attrs.delete(key),
+      });
+    }
+    children.push(node);
+  }
+  return region;
+}
+
 // Keep persistent node references across patches. Templates expose their generated HTML
 // so these tests can check message contents without starting a browser or web server.
 async function chatPage() {
@@ -37,7 +85,10 @@ async function chatPage() {
   context.cancelAnimationFrame = () => {};
   context.document.createElement = tag => {
     assert.equal(tag, 'template');
-    return { content: {}, set innerHTML(html) { this.content.firstElementChild = { ...element(), html }; } };
+    return { set innerHTML(html) {
+      this.content = promptRegion(html);
+      this.content.firstElementChild = html ? { ...element(), html } : null;
+    } };
   };
   const main = {
     dataset: {}, querySelector: () => main.firstElementChild?._refs.messages,
@@ -52,6 +103,7 @@ async function chatPage() {
       }
       layout.querySelector = selector => {
         if (selector === '.messages') return viewport();
+        if (selector === '.prompts-host' || selector === '.composer-banners') return promptRegion();
         if (selector.startsWith(':scope') || (selector === '#message-input' && fixture.room.archived_at)) return null;
         return element();
       };
@@ -148,20 +200,33 @@ test('composer keeps pending replies, quotes and attachments scoped to the room 
   assert.ok(refs.shell.classes.has('is-awaiting-reply'));
   assert.match(refs.tools.innerHTML, /data-msg-id="m"/);
   assert.match(refs.attachMenuHost.innerHTML, /attach-image/);
+  ui.messagesRoomId = room.id;
+  ui.messages = [{
+    id: 'dock', roomId: room.id, senderId: 'ada', createdAt: '2026-01-10T12:00:00Z',
+    prompt: { kind: 'question', questions: [{ id: 'q', mode: 'text', label: 'Note' }] },
+  }];
+  patch();
+  const [active] = refs.banners.querySelectorAll('.prompt-custom-input');
+  assert.equal(active.getAttribute('data-msg-id'), 'dock');
+  active.value = '未完成';
+  context.document.activeElement = active;
+  const dock = refs.banners.innerHTML;
+  assert.doesNotMatch(dock, /remove-reference/);
   ui.sendingRooms.add(id);
   ui.draftReplies[id] = { id: 'reply', card: { title: 'Card' } };
   ui.draftReferences[id] = [{ kind: 'room', id: 'target' }];
   refs.input.value = 'IME';
   refs.input._composing = true;
-  context.document.activeElement = { matches: s => s === '.prompt-custom-input' };
-  refs.banners.contains = () => true;
   patch();
   assert.equal(refs.plusBtn.disabled, true);
   assert.equal(refs.plusBtn.attributes.get('aria-expanded'), 'false');
   assert.equal(refs.attachMenuHost.innerHTML, '');
   assert.equal(refs.input.placeholder, '回复 Card…');
   assert.equal(refs.input.value, 'IME');
-  assert.doesNotMatch(refs.banners.innerHTML, /remove-reference/);
+  assert.equal(refs.banners.querySelectorAll('.prompt-custom-input')[0], active);
+  assert.equal(active.value, '未完成');
+  assert.equal(refs.banners.innerHTML.slice(0, dock.length), dock);
+  assert.match(refs.banners.innerHTML.slice(dock.length), /data-action="remove-reference" data-kind="room" data-id="target"/);
   context.document.activeElement = null;
   patch();
   assert.match(refs.banners.innerHTML, /remove-reference/);

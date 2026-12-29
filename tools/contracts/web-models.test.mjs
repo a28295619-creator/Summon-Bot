@@ -61,15 +61,33 @@ test('sidebar honors explicit slots, hidden alerts, quota details and close', as
   assert.equal(models.sidebar(ui), closed);
 });
 
-test('active selection, clearing and removal preserve API payloads and refresh ordering', async () => {
+test('active selection, clearing and removal preserve API payloads and refresh ordering', async t => {
   const el = { dataset: { id: 'a/b' } };
+  const connection = { id: 'a/b', name: 'Team API', kind: 'api' };
+  const provided = {
+    ...hooks, refresh: () => calls.push(['refresh']),
+    async api(...args) {
+      const response = await api(...args);
+      // Clearing the default does not remove the saved connection.
+      return args[0] === '/api/model-settings/active'
+        ? { ...response, activeId: args[2].id, connections: [connection] }
+        : response;
+    },
+  };
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'confirm');
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'confirm', previous);
+    else delete globalThis.confirm;
+  });
+  globalThis.confirm = message => { calls.push(['confirm', message]); return true; };
   calls.length = 0;
   for (const action of ['models-activate', 'models-deactivate', 'models-remove']) {
-    await models.act(action, el, { ...hooks, refresh: () => calls.push(['refresh']) });
+    await models.act(action, el, provided);
   }
   assert.deepEqual(calls, [
     ['/api/model-settings/active', 'POST', { id: 'a/b' }], ['refresh'],
     ['/api/model-settings/active', 'POST', { id: null }], ['refresh'],
+    ['confirm', '确定移除模型连接「Team API」？已保存的授权或密钥将被一并清除。'],
     ['/api/model-settings/connections/a%2Fb', 'DELETE', {}], ['refresh'],
   ]);
 });

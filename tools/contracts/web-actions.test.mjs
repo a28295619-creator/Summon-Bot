@@ -173,7 +173,7 @@ test('a prompt keeps multi-select order, optional fields and select-all toggling
 });
 
 test('prompt docking and masking do not consume answers', async () => {
-  const { act, ui } = await page();
+  const { act, ui, context } = await page();
   await act('prompt-dock-toggle-form', { dockKey: 'd' });
   assert.equal(ui.expandedPromptDocks.has('d'), true);
   await act('prompt-dock-collapse', { dockKey: 'd' });
@@ -181,8 +181,16 @@ test('prompt docking and masking do not consume answers', async () => {
   assert.equal(ui.expandedPromptDocks.has('d'), false);
   await act('prompt-dock-expand', { dockKey: 'd' });
   assert.equal(ui.collapsedPromptDocks.has('d'), false);
-  await act('exec-prompt-toggle-secret', { execKey: 'e', question: '密码' });
-  assert.equal(ui.execPromptMasked.get('e'), false);
+  const ref = { kind: 'session', id: 'e' };
+  ui.roomExecutions = [{
+    execution_ref: ref, control_version: 3,
+    pending_requests: [{ request_id: 'r', kind: 'secret', question: '输入值', choices: [] }],
+  }];
+  const execKey = JSON.stringify([ref, 3, 'r']);
+  assert.match(context.renderRoomPendingPrompts(), /<input type="password"/);
+  await act('exec-prompt-toggle-secret', { execKey });
+  assert.equal(ui.execPromptMasked.get(execKey), false);
+  assert.match(context.renderRoomPendingPrompts(), /<input type="text"/);
   assert.equal(ui.execPromptDrafts.size, 0);
 });
 

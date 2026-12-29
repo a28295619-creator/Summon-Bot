@@ -79,11 +79,12 @@ test('compact and staged goals preserve waiting, progress, quiet, completed and 
   const allDoneStages = stages.map(s => ({ ...s, status: 'done' }));
   for (const steps of [[], stages]) {
     const draw = options => render({ tasks: [{ ...goal, steps, ...options }] });
-    assert.match(draw({ status: 'waiting', waiting_reason: '待处理' }), /关闭任务[\s\S]*停止本群[\s\S]*待处理/);
+    assert.match(draw({ status: 'waiting', waiting_reason: '待处理' }),
+      /data-action="cancel-room-task" data-task-id="g">关闭任务<\/button>[\s\S]*data-action="stop-room">停止全部<\/button>[\s\S]*class="work-stage-note is-warn">待处理<\/div>/);
     assert.match(draw({ stalled: true, liveness: { silent_ms: 180000 } }), /3 分钟没动静[\s\S]*resume-room-task/);
     assert.match(draw({ status: 'completed' }), steps.length ? /已结案（保留未完成\/跳过阶段真实状态）/ : /已完成交付/);
     assert.match(draw({ live_summary: '<汇总>', liveness: { state: 'working' } }), /shimmer-status">&lt;汇总&gt;/);
-    assert.match(draw({ gate: { locked: true } }), steps.length ? /● 已完成当前阶段，等你确认/ : /● 等你确认/);
+    assert.match(draw({ gate: { locked: true } }), steps.length ? /● 已完成当前阶段，等你确认<\/div>/ : /● 待确认<\/div>/);
     const live = render({ tasks: [{ ...goal, steps }], live_executions: [execution('only')] });
     assert.match(live, steps.length ? /class="work-stage-live-list"/ : /class="work-stage-live-list is-flat"/);
     assert.doesNotMatch(live, /work-loose-list/);
@@ -123,15 +124,20 @@ test('work summary ranks waiting ahead of sessions and drops fast reads only whe
 });
 
 test('work epoch excludes old and far-future times, remembers quiet work and resets on status or text changes', async () => {
-  const { context, room, ui } = await page();
+  const { context, room, state, ui } = await page();
   const now = Date.now();
-  const item = { botId: 'b', name: 'B', phase: 'tool', text: '读取', startedAt: now - 100_000, updatedAt: now - 90_000 };
+  const bot = { id: 'bot', name: 'B' };
+  state.bots = [bot];
+  room.members.push(bot.id);
+  const item = { bot_id: bot.id, phase: 'tool', text: '读取', started_at: now - 100_000, updated_at: now - 90_000 };
+  ui.roomActivities = [item];
   ui.roomExecutions = [
     execution('one', { created_at: now - 110_000 }), execution('two', { created_at: now + 300_000 }),
     execution('done', { status: 'completed', created_at: now - 120_000 }),
     execution('unrelated', { status: 'failed', created_at: now - 500_000 }),
   ];
-  const current = () => context.summarizeRoomWork(room, [item]);
+  // Feed the same raw progress as the chat renderer. A translated label alone is not activity.
+  const current = () => context.summarizeRoomWork(room, context.collectRoomActivityItems(room, [bot]));
   const first = current();
   assert.deepEqual([first.startedAt, first.liveCount, first.doneCount, first.progressPct, first.batchText], [now - 110_000, 2, 1, 33, '1 / 3']);
   ui.roomWorkEpoch[room.id].lastUpdateAt = now - 90_000;
@@ -208,7 +214,7 @@ test('Bot profiles show scoped group work and collapsed shelves only for regular
   ui.connectionNotice = '';
   const html = context.renderDetailPanel(room, bot);
   assert.match(html, /back-to-room-details[\s\S]*&lt;职责&gt;[\s\S]*参与的群聊[\s\S]*edit-bot[\s\S]*kick-bot/);
-  assert.match(html, /aria-current="true"[\s\S]*空闲[\s\S]*等你确认[\s\S]*运维[\s\S]*&lt;发布&gt;[\s\S]*is-working/);
+  assert.match(html, /aria-current="true"[\s\S]*is-idle">空闲<\/span>[\s\S]*data-id="wait"[\s\S]*is-waiting">待确认<\/span>[\s\S]*data-id="busy"[\s\S]*运维[\s\S]*&lt;发布&gt;[\s\S]*is-working">工作中<\/span>/);
   assert.match(html, /<details class="bot-rooms-shelved" data-bot-id="b">[\s\S]*已收纳（1）[\s\S]*data-action="select-room" data-id="shelf"[\s\S]*旧项目[\s\S]*<\/details>/);
   assert.doesNotMatch(html, /add-webhook|toggle-bot|private|其他群|私聊|<发布>|模型策略/);
   assert.doesNotMatch(context.renderDetailPanel(room, lead), /参与的群聊|bot-rooms-shelved|kick-bot/);

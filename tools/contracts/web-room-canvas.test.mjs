@@ -128,7 +128,7 @@ for (const lite of [false, true]) {
       context.notifyAllCanvasesThemeChanged();
       const event = await changed;
       assert.equal(event.type, 'theme.changed');
-      assert.deepEqual(event.payload, { dark: true, vars: { '--accent': '#abc' } });
+      assert.deepEqual(event.payload, { dark: true, locale: 'zh-Hans', vars: { '--accent': '#abc' } });
     });
 }
 

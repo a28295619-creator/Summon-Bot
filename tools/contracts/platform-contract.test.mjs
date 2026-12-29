@@ -62,7 +62,7 @@ test('lean schemas share primitives and keep their distinct reference and model 
     'to', 'text', 'details', 'attachments', 'references', 'mentions', 'reply_to', 'task_id',
     'delivery_result_id', 'delivery_result_revision',
     'presentation', 'supersedes', 'correction_note', 'directed', 'compact',
-    'awaiting_reply', 'urgent', 'severity', 'surface_to_summon', 'close_prompts', 'end_turn', 'prompt',
+    'awaiting_reply', 'urgent', 'severity', 'surface_to_summon', 'close_prompts', 'end_turn', 'ui_pack', 'prompt',
   ]);
   assert.deepEqual(tools.find(tool => tool.name === 'send').inputSchema.required, ['message']);
   assert.equal(Object.hasOwn(tools.find(tool => tool.name === 'update_task').inputSchema, 'required'), false);

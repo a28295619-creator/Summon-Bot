@@ -27,8 +27,11 @@ function sidebarFixture(context) {
   search.setAttribute = (name, value) => { search[name] = value; };
   function element(tag = '') {
     const children = [];
+    const attributes = new Map();
     return {
       children, style: {}, classList: { toggle() {} }, writes: 0,
+      setAttribute(name, value) { attributes.set(name, String(value)); },
+      getAttribute(name) { return attributes.get(name) ?? null; },
       get firstElementChild() { return children[0]; },
       get nextElementSibling() { return this.parent.children[this.parent.children.indexOf(this) + 1]; },
       get isConnected() { return Boolean(this.parent); },
@@ -57,16 +60,19 @@ function sidebarFixture(context) {
     };
   }
   const sidebar = element(), scroll = element(), controls = element(), strip = element(), shell = element();
-  sidebar.querySelector = key => ({ '.contacts-scroll': scroll, '.sidebar-controls': controls, '.sidebar-node-strip': strip })[key];
+  const toggle = element('button');
+  sidebar.querySelector = key => ({
+    '.contacts-scroll': scroll, '.sidebar-controls': controls, '.sidebar-node-strip': strip, '.sidebar-toolbar-toggle': toggle,
+  })[key];
   context.document.querySelector = key => ({ '#contact-sidebar': sidebar, '.app-shell': shell })[key];
   context.document.createElement = element;
   context.SummonModels = { sidebar: () => '<quota>' };
-  return { sidebar, scroll, controls, strip, search };
+  return { sidebar, scroll, controls, strip, search, toggle };
 }
 
 test('sidebar preserves unchanged contacts and orders the hub, pins, other rooms and archive drawer', async () => {
   const { context, state, room, ui, act, events } = await page();
-  const { sidebar, scroll, controls, strip } = sidebarFixture(context);
+  const { sidebar, scroll, controls, strip, toggle } = sidebarFixture(context);
   context.SummonHub.renderNodeFilterBar = () => '<node>';
   state.rooms.push({ ...room, id: 'room-default-summon', name: 'Hub', pending_prompt: { kind: 'confirm' } },
     { ...room, id: 'project', name: 'Project' });
@@ -76,6 +82,9 @@ test('sidebar preserves unchanged contacts and orders the hub, pins, other rooms
   context.renderTopbar();
   assert.equal(scroll.firstElementChild, first);
   assert.deepEqual([sidebar.writes, controls.writes, strip.writes], [1, 1, 1]);
+  assert.equal(sidebar.getAttribute('aria-label'), '群聊');
+  assert.equal(toggle.getAttribute('title'), '收起侧栏');
+  assert.equal(toggle.getAttribute('aria-label'), '收起侧栏');
   assert.match(first.markup, /待确认/);
   assert.equal(scroll.markup.match(/data-action="toggle-search"/g)?.length, 1);
   room.revision = 1;

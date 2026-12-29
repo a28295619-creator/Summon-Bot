@@ -65,7 +65,10 @@ test('iOS sources belong to the synchronized app group, with one environment own
   const project = read('Summon.xcodeproj/project.pbxproj');
   ordered(project, 'isa = PBXFileSystemSynchronizedRootGroup;', 'path = Summon;', 'fileSystemSynchronizedGroups = (');
   assert.doesNotMatch(project.match(/membershipExceptions = \([\s\S]*?\);/)[0], /\.swift/);
-  assert.match(read('Summon/SummonApp.swift'), /@State private var store = SummonStore\(\)/);
+  const app = body(read('Summon/SummonApp.swift'), 'struct SummonApp: App');
+  assert.equal(app.match(/\bSummonStore\(\)/g)?.length, 1);
+  ordered(app, '@State private var store: SummonStore', 'init() {', 'let initial = SummonStore()',
+    '_store = State(initialValue: initial)', 'var body: some Scene', 'WindowGroup {', '.environment(store)', 'await store.start()');
   assert.match(store, /@MainActor\s+@Observable\s+final class SummonStore/);
   assert.equal(chat.match(/struct ChatView: View/g).length, 1);
   assert.match(files('Views', /^Conversation.*\.swift$/), /ChatView\(roomID: id, onJumpRoom:/);
@@ -126,8 +129,14 @@ test('attachments enforce selection, cancellation and storage boundaries on both
   assert.ok(chat.includes('maxSelectionCount: max(1, 8 - files.count)'));
   ordered(body(chat, 'func stageFiles('), 'files.count < 8', 'await store.attachmentStaging.stageAttachment', 'Task.isCancelled', 'settings.activeNodeID != store.activeNodeID',
     'store.attachmentStaging.discardStagedAttachment(file)', 'store.setDraftAttachments');
-  ordered(body(chat, 'func stagePhotos('), 'files.count < 8', 'await item.loadTransferable', '!Task.isCancelled',
-    'settings.activeNodeID == store.activeNodeID', 'compressionQuality: 0.88', 'store.attachmentStaging.stageAttachment', 'store.setDraftAttachments');
+  ordered(body(chat, 'func stagePhotos('), 'files.count < 8', 'await item.loadTransferable(type: Data.self)', '!Task.isCancelled',
+    'settings.baseURL == store.settings.baseURL', 'settings.activeNodeID == store.activeNodeID',
+    'let file = try store.attachmentStaging.stagePhoto(data: rawData, declaredType: item.supportedContentTypes.first)',
+    'store.setDraftAttachments(files + [file], for: roomID)');
+  ordered(body(store, 'func stagePhoto(data:'), 'var bytes = data',
+    'if ![UTType.jpeg, .png, .gif, .webP].contains(where: { type.conforms(to: $0) })',
+    'let jpeg = UIImage(data: data)?.jpegData(compressionQuality: 0.88)', 'bytes = jpeg', 'type = .jpeg',
+    'return try stageAttachment(data: bytes,');
   ordered(body(store, 'func stageAttachment(fileURL:'), 'startAccessingSecurityScopedResource()', 'stopAccessingSecurityScopedResource()', '20 * 1024 * 1024', 'Data(contentsOf:');
   ordered(body(store, 'func stageAttachment(data:'), '20 * 1024 * 1024', 'stagingURL(id)', '.atomic, .completeFileProtectionUntilFirstUserAuthentication');
   assert.ok(body(store, 'func stagingURL(').includes('UUID(uuidString: id) != nil'));
