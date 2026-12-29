@@ -38,11 +38,17 @@ function enrichEvidenceListFromStore(store, rawList, nowIso) {
 function collectDecisionFormationKeys(cognition, decision, { includeAllLinked = false } = {}) {
   const keys = new Set();
   if (!decision) return keys;
-  for (const k of (Array.isArray(decision.formation_evidence_keys) ? decision.formation_evidence_keys : [])) {
-    if (typeof k === 'string' && k.trim()) keys.add(k.trim());
+  const hasSnapshot = Array.isArray(decision.formation_evidence_keys);
+  if (hasSnapshot) {
+    for (const k of decision.formation_evidence_keys) {
+      if (typeof k === 'string' && k.trim()) keys.add(k.trim());
+    }
   }
   for (const ev of (Array.isArray(decision.evidence_refs) ? decision.evidence_refs : [])) {
     addEvidenceKeys(keys, ev);
+  }
+  if (hasSnapshot && !includeAllLinked) {
+    return keys;
   }
   const decMs = Date.parse(decision.created_at || '');
   const formedByTime = ev => {
@@ -137,7 +143,7 @@ export function recordDecision(cognition, input = {}) {
     stop_reason: input.stop_reason ? cleanShort(input.stop_reason) : null,
     rationale: redactText(input.rationale || ''),
     evidence_refs: evidenceRefs,
-    ...(formationKeys.size ? { formation_evidence_keys: [...formationKeys] } : {}),
+    formation_evidence_keys: [...formationKeys],
     budget_reserved: input.budget_reserved || null,
     actual_cost: input.actual_cost || null,
     prediction, // Immutable after creation!
@@ -327,6 +333,16 @@ export function recordDecisionOutcome(cognition, decisionId, {
       reject('missing_source_id', 'Outcome evidence requires a non-empty source_id', 400);
     }
 
+    const outcomes = Array.isArray(current.outcomes) ? [...current.outcomes] : [];
+    const alreadyRecorded = outcomes.some(o => {
+      if (effectiveSourceId && o.source_kind === source_kind && o.source_id === effectiveSourceId) return true;
+      const existingCanon = evidenceIdentityKey(o);
+      return Boolean(effectiveCanonicalRef && existingCanon && existingCanon === effectiveCanonicalRef);
+    });
+    if (alreadyRecorded) {
+      return current;
+    }
+
     const formationKeys = collectDecisionFormationKeys(cognition, current);
     const candidateKeys = [];
     if (effectiveSourceId) candidateKeys.push(`${source_kind}:${effectiveSourceId}`);
@@ -337,16 +353,6 @@ export function recordDecisionOutcome(cognition, decisionId, {
         'Evidence that participated in forming this decision or prediction cannot be reused as independent post-decision outcome evidence',
         400,
       );
-    }
-
-    const outcomes = Array.isArray(current.outcomes) ? [...current.outcomes] : [];
-    const alreadyRecorded = outcomes.some(o => {
-      if (effectiveSourceId && o.source_kind === source_kind && o.source_id === effectiveSourceId) return true;
-      const existingCanon = evidenceIdentityKey(o);
-      return Boolean(effectiveCanonicalRef && existingCanon && existingCanon === effectiveCanonicalRef);
-    });
-    if (alreadyRecorded) {
-      return current;
     }
 
     const cleanVerdict = ['hit', 'miss', 'partial', 'unknown'].includes(verdict) ? verdict : 'unknown';
