@@ -37,7 +37,7 @@ fun GreetingAvatar(avatar: SummonAvatar) {
         while(true){delay(1800);expression="idle";delay(4000);expression=listOf("expression:curieux","expression:heureux","expression:attentif").random()}
     }
     Box(Modifier.summonPress { greeting++ }) {
-        BotAvatar(avatar.shape,avatar.color,avatar.image,148.dp,
+        BotAvatar(avatar.shape,avatar.color,148.dp,
             modifier=Modifier.graphicsLayer{scaleX=size.value;scaleY=size.value;alpha=size.value.coerceIn(0f,1f)},
             secondary=avatar.secondary,ink=avatar.ink,paper=avatar.paper,motion=expression,animated=true)
     }

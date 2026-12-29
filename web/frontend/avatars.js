@@ -16,9 +16,6 @@ function escAttr(s) {
 function render(config = {}, size = 40, options = {}) {
   const r = normalize(config);
   const px = Math.max(8, Math.min(512, Number(size) || 40));
-  if (r.image) {
-    return `<img class="summon-bot-face" src="${r.image}" width="${px}" height="${px}" alt="" style="object-fit:cover;border-radius:22%;flex:none">`;
-  }
   const state = options.state || 'idle';
   const isStatic = !(!options.static && options.key);
   const viewSpan = Number(options.viewSpan) > 0 ? Number(options.viewSpan) : DEFAULT_VIEW_SPAN;
@@ -161,9 +158,8 @@ function hydrate(root = document) {
 
 function update(elOrRoot, config, options = {}) {
   const node = elOrRoot?.matches?.('[data-paper-avatar]') ? elOrRoot : elOrRoot?.querySelector?.('[data-paper-avatar]');
-  if (!node || node.tagName === 'IMG') return false;
+  if (!node || node.tagName === 'IMG' || config?.image != null) return false;
   const r = normalize(config);
-  if (r.image) return false;
   node.dataset.paperAvatar = JSON.stringify(r);
   if (options.state !== undefined) node.dataset.paperState = options.state || 'idle';
   if (options.key !== undefined) node.dataset.avatarKey = options.key || '';

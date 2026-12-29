@@ -38,6 +38,6 @@ export async function act(action, element) {
   if (webhookAction) return webhookAction(element.dataset, {
     roomId: ui.roomId, items: ui.roomWebhooks, api, openModal, toast, loadCurrent, render,
   });
-  if (action === 'edit-avatar' || action.startsWith('avatar-')) return handleAvatarAction(action, element);
+  if (action.startsWith('avatar-')) return handleAvatarAction(action, element);
   return commands.get(action)?.({ action, element, id, kind, ref });
 }

@@ -18,7 +18,6 @@ struct BotAvatar:View {
     @State private var isScrollVisible = true
     let shape:String
     let color:String
-    var image:String?=nil
     var size:CGFloat=48
     var secondary:String?=nil
     var ink:String?=nil
@@ -30,31 +29,17 @@ struct BotAvatar:View {
     private var role:String {PaperLibrary.role(shape)}
     private var requestedMotion: String { motion ?? "idle" }
     private var isStaticPose: Bool { requestedMotion == "idle" || requestedMotion == "asleep" || requestedMotion == "sleep" }
-    private var canAnimate: Bool { motion != nil && !reduceMotion && decodedImage == nil && scenePhase == .active }
+    private var canAnimate: Bool { motion != nil && !reduceMotion && scenePhase == .active }
     private var shouldAnimate: Bool { canAnimate && isScrollVisible && (animated || !isStaticPose || completing) }
     private var currentLookSignature: String { "\(role)|\(color)|\(secondary ?? "")|\(ink ?? "")|\(paper ?? "")" }
-    @MainActor private static let decodedImageCache: NSCache<NSString, UIImage> = {
-        let cache = NSCache<NSString, UIImage>()
-        cache.countLimit = 128
-        return cache
-    }()
     @MainActor private static let bodySpriteCache: NSCache<NSString, UIImage> = {
         let cache = NSCache<NSString, UIImage>()
         cache.countLimit = 64
         return cache
     }()
     private static let spriteRect = CGRect(x: -128, y: -128, width: 256, height: 256)
-    private var decodedImage:UIImage? {
-        guard let image else { return nil }
-        let key = image as NSString
-        if let cached = Self.decodedImageCache.object(forKey: key) { return cached }
-        guard let comma=image.firstIndex(of:","),["data:image/png;base64","data:image/jpeg;base64","data:image/webp;base64"].contains(String(image[..<comma])),let bytes=Data(base64Encoded:String(image[image.index(after:comma)...])), let decoded = UIImage(data:bytes) else {return nil}
-        Self.decodedImageCache.setObject(decoded, forKey: key)
-        return decoded
-    }
     var body:some View {
         let inset = groupOutline == nil ? 0 : min(4, size * 0.08)
-        let imageSize = size - inset * 2
         let canvasSize = shouldAnimate ? size * 1.5 : size
         let scale = (size - inset * 2) / 316 * 1.5
         let appearance = look ?? PaperLook.make(shape: shape, color: color, secondary: secondary, ink: ink, paper: paper)
@@ -62,7 +47,7 @@ struct BotAvatar:View {
         let glass = isDarkGlass ? Self.glassStyle(for: color, fallback: appearance.color(0)) : nil
         let strokeW = max(2.2, 2.0 / max(scale, 0.2))
         let strokeBucket = Int((strokeW * 2).rounded())
-        let cachedSprite: Image? = (decodedImage == nil && !isMorphingLook && size <= 96)
+        let cachedSprite: Image? = (!isMorphingLook && size <= 96)
             ? Self.bodySprite(
                 key: isDarkGlass ? "D|\(currentLookSignature)|\(strokeBucket)" : "L|\(currentLookSignature)",
                 body: appearance.body,
@@ -73,12 +58,7 @@ struct BotAvatar:View {
             )
             : nil
         Group {
-            if let bitmap=decodedImage {
-                Image(uiImage:bitmap).resizable().scaledToFill().frame(width:imageSize,height:imageSize)
-                    .clipShape(RoundedRectangle(cornerRadius:imageSize*0.22))
-                    .overlay { if let groupOutline { RoundedRectangle(cornerRadius:imageSize*0.22).stroke(groupOutline,lineWidth:inset) } }
-                    .padding(inset)
-            } else if shouldAnimate {
+            if shouldAnimate {
                 // TimelineView drives Canvas directly on vsync with ZERO BotAvatar.body SwiftUI re-evaluations!
                 TimelineView(.animation(minimumInterval: 0.05, paused: !shouldAnimate)) { timeline in
                     Canvas { context, bounds in

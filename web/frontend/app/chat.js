@@ -16,7 +16,7 @@ import {
 } from './room-canvas/sandbox-host.js';
 import { captureChatScroll, installChatScrollTracking, restoreChatScroll } from './scroll.js';
 import {
-  DRAFT_ROOM_ID, NEW_GROUP_SUGGESTIONS, botById, composerKey, currentBot, directRoom,
+  DRAFT_ROOM_ID, NEW_GROUP_SUGGESTIONS, SUMMON_LEAD_ID, botById, composerKey, currentBot, directRoom,
   eggBotMember, isArchivedRoom, isFocusRoom, isSummonHubRoom, mergedRoomMessages, profileBot,
   roomById, roomPresentation, state, ui,
 } from './state.js';
@@ -474,17 +474,18 @@ function patchChatDetails(layout, room) {
     } else if (existingPanel._detailSig !== detailHtml) {
       const prevSection = existingPanel.dataset.section;
       const prevScroll = existingPanel.scrollTop;
-      const selBefore = ui.avatarEditing ? window.SummonMotion?.capture?.(existingPanel) : null;
+      const shelvedOpen = existingPanel.querySelector('.bot-rooms-shelved[open]');
       const nextEl = parseSingleElement(detailHtml);
       if (nextEl) {
         existingPanel.className = nextEl.className;
         existingPanel.dataset.section = nextEl.dataset.section || '';
         existingPanel.innerHTML = nextEl.innerHTML;
         existingPanel._detailSig = detailHtml;
-        if (prevSection === existingPanel.dataset.section) existingPanel.scrollTop = prevScroll;
-        else existingPanel.scrollTop = 0;
-        if (selBefore) window.SummonMotion?.hydrate?.(existingPanel, selBefore);
-        else window.SummonAvatars?.hydrate?.(existingPanel);
+        if (prevSection === existingPanel.dataset.section) {
+          if (shelvedOpen) existingPanel.querySelector('.bot-rooms-shelved')?.setAttribute('open', '');
+          existingPanel.scrollTop = prevScroll;
+        } else existingPanel.scrollTop = 0;
+        window.SummonAvatars?.hydrate?.(existingPanel);
       }
     }
   } else if (existingPanel) {
@@ -571,8 +572,8 @@ function mountDraftLayout(main, viewKey, accent, egg, eggAppearance) {
 function mountOrPatchDraftChat(main) {
   const viewKey = 'chat:' + DRAFT_ROOM_ID;
   const egg = eggBotMember();
-  const eggAppearance = egg ? botAvatar(egg) : window.SummonAvatars.defaults('bot-lead-room-default-bot-maintenance');
-  const accent = eggAppearance.color || '#7D824B';
+  const eggAppearance = egg ? botAvatar(egg) : window.SummonAvatars.defaults(SUMMON_LEAD_ID);
+  const accent = eggAppearance.color;
   const modelBanner = ui.protocolReady && state.modelSettings && !state.modelSettings.activeId
     ? `<div class="message-delivery" role="status" style="margin:8px 16px"><span>尚未配置默认聊天模型，配置后 Bot 即可开始响应。</span>
         <button type="button" class="text-button" data-action="open-settings" data-tab="models">配置模型</button></div>`

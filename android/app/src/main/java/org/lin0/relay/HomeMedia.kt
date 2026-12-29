@@ -50,6 +50,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.Dispatchers
@@ -96,15 +98,31 @@ fun CreateBotSheet(store: SummonStore, onCreated: (SummonBot) -> Unit = {}, onDi
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AvatarPicker(avatar: SummonAvatar, onChange: (SummonAvatar) -> Unit) {
+fun AvatarPicker(avatar: SummonAvatar, showSummonPreset: Boolean = false, onChange: (SummonAvatar) -> Unit) {
     val palette = LocalSummonPalette.current
     val context = androidx.compose.ui.platform.LocalContext.current
     val templates = remember { PaperLibrary.data(context).getJSONArray("templates") }
     var custom by remember { mutableStateOf(false) }
+    if (showSummonPreset) {
+        val isSummon = avatar == SummonAvatar.summon
+        Row(
+            Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(12.dp))
+                .background(if (isSummon) palette.selectionBg else palette.surface)
+                .semantics { selected = isSummon }
+                .summonPress { onChange(SummonAvatar.summon) }
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            MemberAvatar(bot = null, size = 34.dp)
+            Text("Summon 蓝 · 云朵", modifier = Modifier.weight(1f))
+            if (isSummon) Text("✓", color = palette.ok)
+        }
+    }
     FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         SummonAvatar.shapes.forEach { (id,label) ->
-            val selected=avatar.image == null && PaperLibrary.role(avatar.shape)==id
-            Column(Modifier.width(68.dp).clip(RoundedCornerShape(10.dp)).background(if(selected) palette.selectionBg else Color.Transparent).border(if(selected) 1.5.dp else 0.dp, if(selected) palette.ok else Color.Transparent, RoundedCornerShape(10.dp)).summonPress { onChange(avatar.copy(shape=id,secondary="#E6DDC8",ink="#414A3C",paper="#FFFBF0",image=null)) }.padding(5.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+            val selected=PaperLibrary.role(avatar.shape)==id
+            Column(Modifier.width(68.dp).clip(RoundedCornerShape(10.dp)).background(if(selected) palette.selectionBg else Color.Transparent).border(if(selected) 1.5.dp else 0.dp, if(selected) palette.ok else Color.Transparent, RoundedCornerShape(10.dp)).summonPress { onChange(avatar.copy(shape = id)) }.padding(5.dp),horizontalAlignment=Alignment.CenterHorizontally) {
                 BotAvatar(id,avatar.color,size=43.dp,secondary=avatar.secondary,ink=avatar.ink,paper=avatar.paper,animated=false)
                 Text(label,style=MaterialTheme.typography.labelSmall)
             }
@@ -115,7 +133,7 @@ fun AvatarPicker(avatar: SummonAvatar, onChange: (SummonAvatar) -> Unit) {
         for(i in 0 until templates.length()) {
             val t=templates.getJSONObject(i)
             val selected=avatar.color.equals(t.getString("color"),true) && avatar.secondary.equals(t.getString("secondary"),true)
-            Column(Modifier.width(68.dp).clip(RoundedCornerShape(8.dp)).background(if(selected) palette.selectionBg else Color.Transparent).border(if(selected) 1.5.dp else 0.dp, if(selected) palette.ok else Color.Transparent, RoundedCornerShape(8.dp)).summonPress { onChange(avatar.copy(color=t.getString("color"),secondary=t.getString("secondary"),ink=t.getString("ink"),paper=t.getString("paper"),image=null)) }.padding(4.dp)) {
+            Column(Modifier.width(68.dp).clip(RoundedCornerShape(8.dp)).background(if(selected) palette.selectionBg else Color.Transparent).border(if(selected) 1.5.dp else 0.dp, if(selected) palette.ok else Color.Transparent, RoundedCornerShape(8.dp)).summonPress { onChange(avatar.copy(color=t.getString("color"),secondary=t.getString("secondary"),ink=t.getString("ink"),paper=t.getString("paper"))) }.padding(4.dp)) {
                 Row(Modifier.clip(RoundedCornerShape(5.dp))) { Box(Modifier.weight(1f).height(24.dp).background(summonColor(t.getString("color"))));Box(Modifier.weight(1f).height(24.dp).background(summonColor(t.getString("secondary")))) }
                 Text(t.getString("name"),style=MaterialTheme.typography.labelSmall)
             }
@@ -123,10 +141,10 @@ fun AvatarPicker(avatar: SummonAvatar, onChange: (SummonAvatar) -> Unit) {
     }
     TextButton(onClick={custom=!custom}) { Text(if(custom) "收起自定义颜色 ▴" else "展开自定义颜色 ▾") }
     if(custom) {
-        PaperColorField("纸片颜色",avatar.color) { onChange(avatar.copy(color=it,image=null)) }
-        PaperColorField("衬纸颜色",avatar.secondary ?: "#E6DDC8") { onChange(avatar.copy(secondary=it,image=null)) }
-        PaperColorField("边线颜色",avatar.ink ?: "#414A3C") { onChange(avatar.copy(ink=it,image=null)) }
-        PaperColorField("眼睛留白",avatar.paper ?: "#FFFBF0") { onChange(avatar.copy(paper=it,image=null)) }
+        PaperColorField("纸片颜色",avatar.color) { onChange(avatar.copy(color=it)) }
+        PaperColorField("衬纸颜色",avatar.secondary ?: "#E6DDC8") { onChange(avatar.copy(secondary=it)) }
+        PaperColorField("边线颜色",avatar.ink ?: "#414A3C") { onChange(avatar.copy(ink=it)) }
+        PaperColorField("眼睛留白",avatar.paper ?: "#FFFBF0") { onChange(avatar.copy(paper=it)) }
     }
 }
 

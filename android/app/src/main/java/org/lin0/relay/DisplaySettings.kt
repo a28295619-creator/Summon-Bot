@@ -204,7 +204,7 @@ fun DisplaySettingsControls() {
     Spacer(Modifier.height(16.dp))
     Text("显示效果预览", style = MaterialTheme.typography.titleSmall)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        BotAvatar("nuage", "#867399", size = 40.dp, motion = "idle")
+        MemberAvatar(bot = null, size = 40.dp)
         Column {
             Text("聊天内容、工具调用与操作结果", style = MaterialTheme.typography.bodyLarge)
             Text("Bot 正在读取文件…", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)

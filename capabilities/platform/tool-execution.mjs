@@ -5,6 +5,12 @@ import { localWebBridge, manageHub } from './hub-settings.mjs';
 import { manageWebhooks, recordMemory } from './room-administration.mjs';
 import { runWebSearch } from '../services/web-search.mjs';
 
+function membershipResult(room) {
+  if (!room.pending_reinvites?.length) return room;
+  const invitation = '已在群里询问用户是否重新邀请曾被移出的队友。pending_reinvites 中的 Bot 尚未入群。等待用户在卡片上确认，无需再次邀请或另发提问。';
+  return { ...room, handoff_guidance: [room.handoff_guidance, invitation].filter(Boolean).join('\n') };
+}
+
 // This is the transaction boundary for writes which do not manage their own receipts.
 function write(changes, name, args, context, call, workspaceFile, postCommit = null) {
   const { actor } = context;
@@ -90,16 +96,17 @@ function write(changes, name, args, context, call, workspaceFile, postCommit = n
       try { promoted.emitEvents?.(); } catch {}
       try { changes.attentionSurface?.reconcile?.(Date.now(), { force: true, protectRoomIds: [promotedRoom.id] }); } catch {}
     });
-    return {
+    return membershipResult({
       ...promotedRoom,
       handoff_guidance: '已将当前轻量关注主题原地升级为正式项目群（完整保留全部历史对话、文件、工作区与在途会话，并已从主群下拉移入正式群聊列表，未创建重复群）。若尚未配置对口专员，可结合项目需要复用已有专员或补建专员协同推进；请直接在本群继续推进或按需简明同步用户。',
-    };
+    });
   }
   if (name === 'configure_room') {
     const id = idOf(args.room, 'room');
     if (context.session) reject('room_forbidden', 'A Session cannot modify Room membership or configuration', 403);
     changes.calls.bind(call.id, { target: { kind: 'room', id } });
-    return changes.getRoom().configureRoom(id, { ...args, add_members: members(args.add_members), remove_members: members(args.remove_members) }, actor.id);
+    const updated = changes.getRoom().configureRoom(id, { ...args, add_members: members(args.add_members), remove_members: members(args.remove_members) }, actor.id);
+    return membershipResult(updated);
   }
   if (name === 'send') {
     let sendArgs = args;

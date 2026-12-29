@@ -2,7 +2,7 @@ import { esc, icon } from './dom.js';
 import { botAvatar, messagePreview, nameOf } from './identity.js';
 import { richText, safeHref } from './markdown.js';
 import { renderSendStatus } from './outbox.js';
-import { activeNodeId, botById, refType, roomById, state, ui, workspaceById } from './state.js';
+import { botById, refType, roomById, state, ui, workspaceById } from './state.js';
 
 export { richText, safeHref };
 
@@ -41,20 +41,6 @@ export function formatMemoryScope(appliesTo = []) {
     if (scope.kind === 'room') return `仅限本群（${roomById(scope.id)?.name || scope.id.slice(0, 8)}）`;
     return `${refType[scope.kind] || scope.kind} ${scope.id.slice(0, 8)}`;
   }).join(' · ');
-}
-
-export function renderBotMemorySection(bot) {
-  const detail = bot?.id ? ui.botDetails?.get(`${activeNodeId()}:${bot.id}`) : null;
-  const items = bot?.memory_items || detail?.memory_items || [];
-  if (!items.length) return '';
-  const rows = items.map(item => `<div class="wakeup-row" style="flex-direction:column;align-items:flex-start;gap:4px">
-    <div style="display:flex;justify-content:space-between;width:100%;gap:8px;align-items:center">
-      <strong>${esc(item.item_id)}</strong>
-      <button type="button" class="text-button" data-action="open-bot-folder-file" data-bot-id="${esc(bot.id)}" data-path="${esc(item.path)}">编辑</button>
-    </div>
-    ${item.note ? `<div style="font-size:var(--text-caption);white-space:pre-wrap">${esc(item.note.slice(0, 260))}</div>` : ''}
-  </div>`).join('');
-  return `<div class="profile-section-heading" style="margin-top:12px"><span>私有记忆（.local/memory · ${items.length}）</span></div>${rows}`;
 }
 
 export function renderDelivery(message) {

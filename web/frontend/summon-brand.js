@@ -1,8 +1,8 @@
 import './avatars.js';
-import { DEFAULT_AVATAR_SHAPE } from './avatars/appearance.js';
+import { SUMMON_AVATAR } from './avatars/appearance.js';
 
-// Only the wordmark varies its silhouette. Default avatars keep the cloud.
-export let brandFace;
+// Only the wordmark rotates through shapes and palettes.
+export const brandFace = SUMMON_AVATAR;
 export let wordmarkFace;
 
 (() => {
@@ -18,11 +18,7 @@ export let wordmarkFace;
   const brandPalettes = avatars.templates
     .filter(item => ['mist', 'graphite', 'violet', 'sage', 'stone'].includes(item.id))
     .map(item => ({ ...item, secondary: '#E1E5E9', ink: '#414955', paper: '#F7F8FA' }));
-  function usePalette(palette) {
-    wordmarkFace = { ...palette, shape };
-    brandFace = { ...palette, shape: DEFAULT_AVATAR_SHAPE };
-  }
-  usePalette(brandPalettes.find(item => item.id === guide.brandPalette) || pick(brandPalettes));
+  wordmarkFace = { ...(brandPalettes.find(item => item.id === guide.brandPalette) || pick(brandPalettes)), shape };
   let nextColor = Date.now() + (12 + Math.random() * 6) * 60000;
   const heads = new Set();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -64,7 +60,7 @@ export let wordmarkFace;
       const cfg = this.localName === 'summon-wordmark' ? wordmarkFace : brandFace;
       const opts = { key: this.avatarKey, state: expression, followPointer: true, viewSpan: 240 };
       if (!avatars.update?.(holder, cfg, opts)) {
-        holder.innerHTML = avatars.render(cfg, 40, opts);
+        holder.innerHTML = avatars.render(cfg, Number(this.dataset.size) || 40, opts);
         avatars.hydrate(holder);
       }
     }
@@ -73,9 +69,9 @@ export let wordmarkFace;
   customElements.define('summon-brand-avatar', class extends SummonHead {});
   function refreshColor() {
     if (document.hidden || Date.now() < nextColor) return;
-    usePalette(pick(brandPalettes.filter(item => item.id !== wordmarkFace.id)));
+    wordmarkFace = { ...pick(brandPalettes.filter(item => item.id !== wordmarkFace.id)), shape };
     nextColor = Date.now() + (12 + Math.random() * 6) * 60000;
-    heads.forEach(head => head.paint());
+    heads.forEach(head => { if (head.localName === 'summon-wordmark') head.paint(); });
   }
   setInterval(refreshColor, 30000);
   document.addEventListener('visibilitychange', refreshColor);

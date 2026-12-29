@@ -123,7 +123,12 @@ test('avatar edits use revision checks, avoid overwriting a concurrent create an
   platform.manager = { view: value => value };
   platform.store = { transaction: callback => callback(), save: (kind, patch) => { calls.push([kind, patch.id, patch.revision]); return patch; } };
   await assert.rejects(request('PATCH', 'bots/b', { avatar, revision: 2 }), { code: 'revision_conflict', status: 409 });
-  await assert.rejects(request('PATCH', 'bots/b', { avatar, name: 'other' }), { code: 'invalid_arguments' });
+  await assert.rejects(request('PATCH', 'bots/b', { avatar, revision: 4, enabled: false }), { code: 'invalid_arguments' });
+  await assert.rejects(request('PATCH', 'bots/b', { avatar: { image: 'data:image/png;base64,AA==' }, revision: 4 }), { status: 400 });
+  platform.executeTool = fn('tool', { result: { id: 'b', revision: 5 }, call_id: 'edit' });
+  await request('PATCH', 'bots/b', { avatar, revision: 4, name: 'other' });
+  assert.deepEqual(calls.splice(0), [['tool', 'configure_bot', { bot: { kind: 'bot', id: 'b' }, avatar, revision: 4, name: 'other' },
+    { actor: user, clientId: 'req' }]]);
   platform.executeTool = fn('tool', { result: { id: 'b', revision: 4 }, call_id: 'created' });
   const result = await request('POST', 'bots', { name: 'B', avatar });
   assert.deepEqual([result.id, result.revision, result.call_id, result.avatar.color], ['b', 5, 'created', avatar]);

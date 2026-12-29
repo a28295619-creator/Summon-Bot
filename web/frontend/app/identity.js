@@ -82,8 +82,8 @@ export function renderUserAvatar(size) {
 
 export function botAvatar(botOrId) {
   const bot = typeof botOrId === 'string' ? botById(botOrId) : botOrId;
-  const index = Math.max(0, state.bots.findIndex(item => item.id === bot?.id));
-  return window.SummonAvatars.normalize({ ...window.SummonAvatars.defaults(bot?.id || '', index), ...(bot?.avatar || {}) });
+  const id = typeof botOrId === 'string' ? botOrId : bot?.id;
+  return window.SummonAvatars.normalize({ ...window.SummonAvatars.defaults(id), ...(bot?.avatar || {}) });
 }
 
 export function face(config, size = 60, options = {}) { return window.SummonAvatars ? window.SummonAvatars.render(config, size, options) : `<span class="face-fallback" style="width:${size}px;height:${size}px;background:${esc(config?.color || '#959595')}"></span>`; }

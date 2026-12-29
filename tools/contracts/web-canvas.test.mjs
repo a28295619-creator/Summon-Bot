@@ -5,7 +5,7 @@ globalThis.window = globalThis;
 const noop = () => {};
 
 const node = () => ({
-  dataset: {}, style: {}, classList: { remove: noop }, setAttribute: noop,
+  dataset: {}, style: {}, classList: { remove: noop }, setAttribute: noop, querySelector: () => null,
   addEventListener(name, fn) { this[name] = fn; },
 });
 const nodes = { children: [], append(el) {

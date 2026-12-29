@@ -1,14 +1,15 @@
 import Foundation
 
 struct SummonAvatar: Codable, Equatable, Sendable {
-    var shape: String = "cercle"
-    var color: String = "#7D824B"
-    var image: String?
+    static let summon = SummonAvatar(shape: "nuage", color: "#68BBEB", secondary: "#E1E5E9", ink: "#414955", paper: "#F7F8FA")
+    var shape: String
+    var color: String
     var secondary: String?
     var ink: String?
     var paper: String?
-    init(shape: String = "cercle", color: String = "#7D824B", image: String? = nil, secondary: String? = nil, ink: String? = nil, paper: String? = nil) {
-        self.shape = shape; self.color = color; self.image = image
+    init() { self = .summon }
+    init(shape: String, color: String, secondary: String? = nil, ink: String? = nil, paper: String? = nil) {
+        self.shape = shape; self.color = color
         self.secondary = secondary; self.ink = ink; self.paper = paper
     }
 }
@@ -94,6 +95,7 @@ struct SummonReference: Codable, Hashable, Identifiable, Sendable {
 }
 
 struct SummonBot: Codable, Identifiable, Equatable, Sendable {
+    static let summonLeadID = "bot-lead-room-default-bot-maintenance"
     var id: String
     var name: String
     var role_id: String?
@@ -673,13 +675,15 @@ enum SummonJSONValue: Codable, Equatable, Sendable {
 
 extension SummonAvatar {
     static func defaultAvatar(for id: String) -> SummonAvatar {
-        let shapes = ["cercle","galet","squircle","capsule","triangle","hexagone","nuage","goutte"]
-        let colors = ["#7D824B","#B2634F","#597C91","#A87932","#B2634F","#4D5C69","#867399","#648468"]
+        if id == SummonBot.summonLeadID { return .summon }
+        let colors = ["#7D824B", "#648468", "#B2634F", "#BC8053", "#A87932", "#597C91",
+                      "#867399", "#AF7286", "#4D5C69", "#927057", "#898B80", "#DED1B2"]
         var value: UInt32 = 5381
         for character in id.unicodeScalars { value = (value &* 33) ^ character.value }
-        let seeded = ["bot-engineer":"squircle", "bot-components":"hexagone", "bot-qa":"nuage"]
-        let role = seeded[id] ?? shapes[Int(value % UInt32(shapes.count))]
-        return SummonAvatar(shape: role, color: colors[shapes.firstIndex(of: role) ?? 0])
+        let seeded = ["bot-engineer": 5, "bot-components": 0, "bot-qa": 6, "lumi": 0, "bot-lumi": 0,
+                      "bot-entry": 0, "bot-chatroom": 1, "bot-manager": 8, "bot-memory": 1]
+        let index = seeded[id] ?? Int(value % UInt32(colors.count))
+        return SummonAvatar(shape: "nuage", color: colors[index], secondary: "#E6DDC8", ink: "#414A3C", paper: "#FFFBF0")
     }
 }
 

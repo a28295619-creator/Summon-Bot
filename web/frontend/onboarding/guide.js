@@ -1290,8 +1290,8 @@ function startGuide(host) {
     </div>`;
   }
   function teamFace(role, size) {
-    const id = role === 'travel' ? 'bot-components' : 'bot-lead-room-default-bot-maintenance';
-    return window.SummonAvatars.render(role === 'chat' ? brandFace : window.SummonAvatars.defaults(id), size, {
+    const appearance = role === 'travel' ? window.SummonAvatars.defaults('bot-components') : brandFace;
+    return window.SummonAvatars.render(appearance, size, {
       viewSpan: 236,
       key: 'guide-role-' + role + '-' + size,
       identity: 'guide-role:' + role,

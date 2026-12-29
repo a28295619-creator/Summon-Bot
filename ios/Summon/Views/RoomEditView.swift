@@ -89,7 +89,7 @@ struct RoomEditView: View {
                     }
                 }
                 Section("成员") {
-                    ForEach(store.bots) { bot in
+                    ForEach(store.bots.filter { $0.id != SummonBot.summonLeadID || !room.members.contains($0.id) }) { bot in
                         Toggle(isOn: Binding(get: { members.contains(bot.id) }, set: {
                             if $0 { members.insert(bot.id) } else { members.remove(bot.id) }
                         })) {

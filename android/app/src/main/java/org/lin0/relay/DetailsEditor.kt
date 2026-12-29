@@ -54,7 +54,7 @@ internal fun RoomEditor(store: SummonStore, room: SummonRoom, onBack: () -> Unit
         }
         PolicyChoices(initiativePolicy, roomPresentation, { initiativePolicy = it }, { roomPresentation = it })
         Text("成员", style = MaterialTheme.typography.titleMedium)
-        store.bots.forEach { bot ->
+        store.bots.filterNot { it.id == SUMMON_LEAD_ID && it.id in room.members }.forEach { bot ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = bot.id in members, onCheckedChange = { members = if (it) members + bot.id else members - bot.id })
                 MemberAvatar(bot, 30.dp)

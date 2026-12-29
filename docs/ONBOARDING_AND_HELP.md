@@ -22,7 +22,7 @@ This document retains the broader design. [Current behavior and implementation a
 
 ## 1. A first weekend
 
-People who use AGY or Claude Code want to know which sign-ins they can reuse. Eight slides start with a group conversation. Default Bot and user avatars use the cloud shape from the wordmark on the welcome page, in the demo and in live rooms. Teammates keep their individual colors. Custom avatars take priority before and after sign-in. The user avatar fits inside the account ring. The wordmark itself can still change shape.
+People who use AGY or Claude Code want to know which sign-ins they can reuse. Eight slides start with a group conversation. The lead Bot and the default user avatar share the Summon Blue cloud (`#68BBEB`) on the welcome page, in the demo and in live rooms. Teammates keep their individual colors. Custom avatars take priority before and after sign-in. The user avatar fits inside the account ring. The wordmark itself can still change shape.
 
 | Moment | What the user wants | What appears | What to explain now |
 | --- | --- | --- | --- |
@@ -371,6 +371,10 @@ Answer “What do I do?” first. Explain the internal behavior as needed. Use c
 **“Is the level designer the same as AGY? Do I have to create a Bot first?”**
 
 > The level designer is a Bot on your team. AGY is the tool they use to check jump distance today. The same teammate can work with you in another room, using whichever tool suits the task.
+
+**“If I remove a teammate, can it come back on its own?”**
+
+> Select the teammate and choose **Remove from room**. This affects only the current room. Their work in other rooms continues. If I want to invite them back, I’ll ask here first. They’ll rejoin once you confirm **Invite back**. You can also add them yourself by editing the room members. The Summon lead Bot always stays in the room.
 
 **“What are Fast read and Main conversation? Which one do I talk to?”**
 

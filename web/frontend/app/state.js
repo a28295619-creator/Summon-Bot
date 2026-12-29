@@ -1,3 +1,6 @@
+import { SUMMON_LEAD_ID } from '../avatars/appearance.js';
+export { SUMMON_LEAD_ID };
+
 export const UI_BUILD = '2026.11.30';
 export const labels = {
   queued:'待投递', pending:'待确认', sending:'传输中', submitted:'已提交', accepted:'已受理', received:'Bot 已接收',
@@ -14,7 +17,6 @@ export const tabs = [
 ];
 export const protocolVersion = 3;
 export const DRAFT_ROOM_ID = '__new_group__';
-export const SUMMON_LEAD_ID = 'bot-lead-room-default-bot-maintenance';
 export const SUMMON_HUB_ROOM_ID = 'room-default-summon';
 export const isSummonHubRoom = room => (typeof room === 'string' ? room : room?.id) === SUMMON_HUB_ROOM_ID;
 export const NEW_GROUP_SUGGESTIONS = [
@@ -50,9 +52,9 @@ export const ui = {
   exitingHubItems:new Map(), hubIdeaBusy:new Set(), hubCrossReply:null, draftIdeaTweak:null,
   messages:[], roomActivities:[], roomTasks:[], roomWorkState:null, roomStopEpochByRoom:{}, workMenuOpen:false, expandedDoneStagesByTask:{}, workDrawerScrollTopByRoom:{}, selectedTaskIdByRoom:{}, draftTaskByRoom:{}, roomDrawerMode:'plan', optimisticRoomWork:{}, roomWorkEpoch:{}, roomSuspendedRuns:[], activityTickerIndex:0, mobileRoom:false, draftReplies:{}, drafts:{}, draftTargets:{}, draftAttachments:{},
   draftReferences:{}, localMessages:{}, loading:true, refreshing:false, streamConnected:false, connectionNotice:'',
-  detailOpen:false, detailTab:'details', profileBotId:null, avatarEditing:false, avatarDraft:null, avatarTab:'bot',
+  detailOpen:false, detailTab:'details', profileBotId:null, avatarDraft:null,
   roomMemory:null, roomMemoryDraft:null, roomMemoryOpen:false, roomMemorySaving:false,
-  avatarSelectionRevision:0, searchOpen:false, roomQuery:'', archiveDrawerOpen:false, menu:null, sendingRooms:new Set(), navigationSeq:0,
+  searchOpen:false, roomQuery:'', archiveDrawerOpen:false, menu:null, sendingRooms:new Set(), navigationSeq:0,
   messageCache:new Map(), roomReads:new Map(),
   dismissingRooms:new Set(), promptDrafts:new Map(), promptSubmitting:new Set(), execPromptDrafts:new Map(), execPromptBusy:new Set(), execPromptMasked:new Map(),
   collapsedPromptDocks:new Set(), expandedPromptDocks:new Set(), expandedMentionMessages:new Set(),

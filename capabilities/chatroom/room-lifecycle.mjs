@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { fail } from '../shared/validation.mjs';
 import { assertRevision, idOf, identity } from '../platform/contract.mjs';
-import { groupLeadRole, isBuiltinSystemRoom, summonHubRoomId } from '../bot-management/roles.mjs';
+import { groupLeadRole, isBuiltinSystemRoom, summonHubRoomId, summonLeadId } from '../bot-management/roles.mjs';
 import {
   list, references, titleOf, normalizeRoomNameKey, refKey, directMembers, migrateLegacyRoomPolicy,
   VALID_INITIATIVE_POLICIES, VALID_ROOM_PRESENTATIONS, VALID_ROOM_LIFECYCLES, VALID_SHELF_POLICIES,
@@ -12,7 +12,7 @@ export class RoomLifecycle {
   #migrated = false;
 
   constructor({
-    store, getBot, ensureLead, eggBot, requireRoom, canReadSpace,
+    store, getBot, ensureLead, eggBot, requireRoom, canReadSpace, requestReinvite, closeReinvite,
     bindAttachedWorkspaces, ensureRoomWorkspace, ensureBase, removeBase, retainResults, assertShareable, commitShares = null,
   }) {
     this.store = store;
@@ -20,6 +20,8 @@ export class RoomLifecycle {
     this.ensureLead = ensureLead;
     this.eggBot = eggBot;
     this.requireRoom = requireRoom;
+    this.requestReinvite = requestReinvite;
+    this.closeReinvite = closeReinvite;
     this.canReadSpace = canReadSpace;
     this.bindAttachedWorkspaces = bindAttachedWorkspaces;
     this.ensureRoomWorkspace = ensureRoomWorkspace;
@@ -279,12 +281,53 @@ export class RoomLifecycle {
     return { saved, openingMessage };
   }
 
+  // Only the host can undo a removal. Bind each approval to a server-created
+  // message in this room so an older invitation cannot authorize a later kick.
+  #membership(room, actor, add, removed = []) {
+    const exclusions = new Map((room.removed_by_user || []).map(entry => [entry.bot_id, entry]));
+    const added = [], requests = [], pending = [], closed = [];
+    if (actor === 'user') {
+      for (const bot_id of removed) exclusions.set(bot_id, { bot_id });
+    }
+    const candidates = [...add].filter(id => !room.members.includes(id));
+    this.#validateMembers(candidates, actor);
+    for (const bot_id of candidates) {
+      const entry = exclusions.get(bot_id);
+      if (!entry || actor === 'user') {
+        added.push(bot_id);
+        if (entry?.prompt_id) closed.push(entry.prompt_id);
+        exclusions.delete(bot_id);
+        continue;
+      }
+      const prompt = entry.prompt_id && this.store.get('messages', entry.prompt_id);
+      if (prompt?.roomId === room.id && prompt.prompt?.reinvite_bot_id === bot_id &&
+          !prompt.promptAnswer && !prompt.foldedIntoRoomId) {
+        pending.push(entry);
+        continue;
+      }
+      const request = { bot_id, prompt_id: randomUUID() };
+      exclusions.set(bot_id, request);
+      requests.push(request);
+      pending.push(request);
+    }
+    return { added, removed_by_user: [...exclusions.values()], requests, pending, closed };
+  }
+
+  #finishMembership(room, actor, plan) {
+    for (const id of plan.closed) this.closeReinvite(room.id, id);
+    for (const request of plan.requests) this.requestReinvite(room.id, actor, request);
+    // Sending the confirmation may also have resurfaced a shelved room.
+    const current = plan.requests.length ? this.store.get('rooms', room.id) : room;
+    return plan.pending.length ? { ...current, pending_reinvites: plan.pending } : current;
+  }
+
   configure(id, input, actor) {
     id = idOf(id, 'room');
     actor = identity(actor).id;
     const add = new Set(list(input.add_members, '添加成员').map(member => identity(member).id));
     const remove = new Set(list(input.remove_members, '移除成员').map(member => identity(member).id));
     if (remove.has('user')) fail('不能移除当前用户', 403);
+    if (remove.has(summonLeadId)) fail('Summon 主 Bot 不能移出群聊', 403);
     if ([...add].some(member => remove.has(member))) fail('同一成员不能同时添加和移除');
     const pinAdd = references(input.pin_add, '添加置顶');
     const pinRemove = new Set(references(input.pin_remove, '移除置顶').map(refKey));
@@ -293,9 +336,14 @@ export class RoomLifecycle {
       const room = this.requireRoom(id, actor);
       if (room.archivedAt) fail('该群聊已归档，请先移出归档后再修改', 409);
       assertRevision(room.revision, input.revision);
-      const added = [...add].filter(member => !room.members.includes(member));
       const removed = room.members.filter(member => remove.has(member));
-      this.#validateMembers(added, actor);
+      const plan = this.#membership(room, actor, add, removed);
+      const { added, removed_by_user } = plan;
+      if (plan.pending.length && !plan.requests.length && !added.length && !removed.length &&
+          !pinAdd.length && !pinRemove.size && input.title === undefined && input.attached_workspaces === undefined &&
+          input.initiative_policy === undefined && input.room_presentation === undefined) {
+        return this.#finishMembership(room, actor, plan);
+      }
       const members = [...room.members.filter(member => !remove.has(member)), ...added];
       const mode = room.mode === 'direct' && members.length > 2 ? 'group' : room.mode;
       const nextName = titleOf(input.title, room.name);
@@ -314,7 +362,8 @@ export class RoomLifecycle {
         : undefined;
       if (pinAdd.length) this.commitShares?.(pinAdd, room, actor, members);
       const updated = this.store.save('rooms', {
-        id, name: nextName, members, mode, pins: [...pins.values()], revision: room.revision + 1,
+        id, name: nextName, members, removed_by_user, mode, pins: [...pins.values()], revision: room.revision + 1,
+        ...(removed.includes(room.lead_bot_id) ? { lead_bot_id: members.includes(summonLeadId) ? summonLeadId : null } : {}),
         ...(input.title !== undefined && room.auto_title_pending ? { auto_title_pending: false } : {}),
         ...(input.initiative_policy !== undefined && VALID_INITIATIVE_POLICIES.has(input.initiative_policy) ? { initiative_policy: input.initiative_policy } : {}),
         ...(input.room_presentation !== undefined && VALID_ROOM_PRESENTATIONS.has(input.room_presentation) ? { room_presentation: input.room_presentation } : {}),
@@ -324,7 +373,7 @@ export class RoomLifecycle {
       for (const member of removed) if (member !== 'user') this.removeBase(member, id);
       const changedMembers = mode !== room.mode ? members : added;
       for (const member of changedMembers) if (member !== 'user') this.ensureBase(member, id);
-      return updated;
+      return this.#finishMembership(updated, actor, plan);
     });
   }
 
@@ -373,8 +422,8 @@ export class RoomLifecycle {
       if (revision !== undefined) assertRevision(room.revision, revision);
       const currentLifecycle = room.room_lifecycle || defaultRoomLifecycle(room.id);
       if (currentLifecycle !== 'focus') fail('只有轻量关注主题可以升格为正式群聊', 409);
-      const added = [...add].filter(member => !room.members.includes(member));
-      if (added.length) this.#validateMembers(added, actorId);
+      const plan = this.#membership(room, actorId, add);
+      const { added, removed_by_user } = plan;
       const members = added.length ? [...room.members, ...added] : room.members;
       const nextName = titleOf(options.title, room.name);
       if (options.title !== undefined && normalizeRoomNameKey(nextName) !== normalizeRoomNameKey(room.name)) {
@@ -384,6 +433,7 @@ export class RoomLifecycle {
         id,
         name: nextName,
         members,
+        removed_by_user,
         room_lifecycle: 'project',
         shelved_at: null,
         promoted_at: new Date().toISOString(),
@@ -397,7 +447,7 @@ export class RoomLifecycle {
       });
       this.ensureRoomWorkspace?.(updated);
       for (const member of added) if (member !== 'user') this.ensureBase(member, id);
-      return updated;
+      return this.#finishMembership(updated, actorId, plan);
     });
   }
 

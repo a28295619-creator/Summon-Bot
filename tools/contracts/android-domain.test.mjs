@@ -14,8 +14,14 @@ test('room playbook preserves edits on refresh and re-reads after a write confli
   assert.match(source, /failure\.status == 409[\s\S]{0,100}loadPlaybook\(silent = true, preserveDirty = false\)/);
 });
 
-test('bot and room webhooks reload when protocol readiness changes', () => {
-  assert.equal(source.match(/LaunchedEffect\(botID, store\.protocolReady\)/g)?.length, 2);
+test('Bot profile loads once when ready, protects lead settings and keeps room webhooks live', () => {
+  const bot = readFileSync(new URL('BotDetailsScreen.kt', directory), 'utf8');
+  assert.match(bot, /LaunchedEffect\(botID, store\.protocolReady\)\s*\{\s*if \(current != null\) return@LaunchedEffect/);
+  assert.match(bot, /if \(store\.protocolReady\) SummonBot\.parse\(store\.read\(SummonReference\("bot", botID\)\)\)/);
+  assert.match(bot, /AvatarPicker\(avatar, showSummonPreset = isLead\)/);
+  assert.match(bot, /if \(!isLead\) \{\s*if \(instructions != [^\n]+put\("instructions"[^\n]+\s*if \(duty != [^\n]+put\("public_duty"/);
+  assert.match(bot, /!isLead && it\.isGroup && !it\.isArchived && botID in it\.members/);
+  assert.doesNotMatch(bot, /GetContent|PickVisualMedia|avatarFromUri|模型策略/);
   assert.match(source, /LaunchedEffect\(roomID, store\.protocolReady\)\s*\{\s*if \(store\.protocolReady\) reload\(\)/);
   assert.match(source, /store\.updateRoomWebhook\(roomID, hook\.id, enabled\)\s*reload\(\)/);
   assert.match(source, /store\.deleteRoomWebhook\(roomID, hook\.id\)\s*reload\(\)/);

@@ -27,7 +27,6 @@ export async function openNewGroupDraft() {
   ui.menu = null;
   ui.detailOpen = false;
   ui.profileBotId = null;
-  ui.avatarEditing = false;
   ui.openRoomExecution = null;
   location.hash = 'chat';
   if ((!Array.isArray(state.workspaces) || !state.workspaces.length) && ui.protocolReady) {
@@ -73,7 +72,6 @@ export async function submitDraftGroupMessage(rawText) {
     ui.menu = null;
     ui.detailOpen = false;
     ui.profileBotId = null;
-    ui.avatarEditing = false;
     ui.messagesRoomId = room.id;
     ui.messages = [];
     ui.historyCursor = null;
@@ -143,7 +141,7 @@ export async function selectRoom(id, nodeId = null, { highlightMessageId = null 
     resetNodeView(nodeId);
     ui.navigationSeq++; ui.creatingRoom = false; ui.roomId = id; ui.view = 'chat'; ui.mobileRoom = true;
   if (isFocusRoom(roomById(id))) ui.focusDropdownOpen = true;
-    ui.menu = null; ui.hubCrossReply = null; ui.draftIdeaTweak = null; ui.detailOpen = false; ui.profileBotId = null; ui.avatarEditing = false;
+    ui.menu = null; ui.hubCrossReply = null; ui.draftIdeaTweak = null; ui.detailOpen = false; ui.profileBotId = null;
     ui.roomSuspendedRuns = []; ui.roomActivities = []; ui.roomTasks = []; ui.roomWorkState = null; ui.workMenuOpen = false; ui.roomDrawerMode = 'plan'; ui.openRoomExecution = null; ui.activityTickerIndex = 0;
     location.hash = 'chat';
     render();
@@ -154,7 +152,7 @@ export async function selectRoom(id, nodeId = null, { highlightMessageId = null 
   }
   ui.navigationSeq++; ui.creatingRoom = false; ui.roomId = id; ui.view = 'chat'; ui.mobileRoom = true;
   if (isFocusRoom(roomById(id))) ui.focusDropdownOpen = true;
-  ui.menu = null; ui.hubCrossReply = null; ui.draftIdeaTweak = null; ui.detailOpen = false; ui.profileBotId = null; ui.avatarEditing = false;
+  ui.menu = null; ui.hubCrossReply = null; ui.draftIdeaTweak = null; ui.detailOpen = false; ui.profileBotId = null;
   const targetWs = roomById(id)?.work_state || null;
   ui.roomSuspendedRuns = []; ui.roomActivities = []; ui.roomWorkState = targetWs ? { ...targetWs, _roomId: id } : null; ui.roomTasks = Array.isArray(targetWs?.tasks) ? targetWs.tasks : (Array.isArray(roomById(id)?.tasks) ? roomById(id).tasks : []); ui.roomDrawerMode = 'plan';
   ui.openRoomExecution = null; ui.workMenuOpen = false; ui.activityTickerIndex = 0;

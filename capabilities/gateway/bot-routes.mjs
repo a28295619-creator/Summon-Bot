@@ -1,7 +1,8 @@
 import { defaultPaperAvatar } from '../shared/avatar-style.mjs';
 import { avatarOf } from '../shared/validation.mjs';
 import { botRecords } from '../bot-management/service.mjs';
-import { listBotFolderFiles, listBotMemoryItems, readBotFolderFile, writeBotFolderFile } from '../bot-management/folders.mjs';
+import { listBotFolderFiles, listBotMemoryItems, readBotFolderFile, validateBotRelPath, writeBotFolderFile } from '../bot-management/folders.mjs';
+import { summonLeadId } from '../bot-management/roles.mjs';
 import { assertRevision, reject, user } from '../platform/contract.mjs';
 
 function requireBotAccess(visible) {
@@ -44,6 +45,9 @@ function botFile(id, { method, params, args, userContext }, { platform, emit }) 
     return { bot_id: id, ...readBotFolderFile(platform.dataRoot, id, params.get('path') || '') };
   }
   if (method === 'PUT' || method === 'POST') {
+    if (id === summonLeadId && ['bot.json', 'instructions.md'].includes(validateBotRelPath(args.path).toLowerCase())) {
+      reject('configuration_forbidden', 'Summon 主 Bot 的名称和头像请通过编辑 Bot 修改', 403);
+    }
     const written = writeBotFolderFile(platform.dataRoot, id, args.path, args.content);
     if (written.path === 'instructions.md') {
       platform.store.save(botRecords, { id, instructions: args.content, revision: bot.revision + 1 });
@@ -112,7 +116,12 @@ export function routeBots(request, services) {
     if (method === 'PATCH') {
       const { avatar, ...changes } = args;
       if (!avatar) return mutation('configure_bot', { ...changes, bot }, clientId);
-      if (Object.keys(changes).some(key => key !== 'revision')) reject('invalid_arguments', 'Avatar and Bot execution settings use separate edits');
+      if (Object.keys(changes).some(key => !['revision', 'name', 'instructions', 'public_duty'].includes(key))) {
+        reject('invalid_arguments', 'Avatar and Bot execution settings use separate edits');
+      }
+      if (Object.keys(changes).some(key => key !== 'revision')) {
+        return mutation('configure_bot', { ...changes, bot, avatar }, clientId);
+      }
       return saveAvatar(bot.id, avatar, changes.revision, userContext, services);
     }
     if (method === 'DELETE') {

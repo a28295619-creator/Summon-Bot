@@ -74,7 +74,7 @@ const valid = {
   send: { to: room, text: 'ok', mentions: [bot, 'user'], references: [file], reply_to: event },
   save_file: { space: room, path: 'notes', content_or_source: { source: { kind: 'workspace', id: 'w' }, path: 'p' } },
   create_bot: { name: 'A', model: { mode: 'follow_connection', connection_id: 'c' }, role_id: roleIds[0] },
-  configure_bot: { bot, revision: 0, avatar: { color: '#112233', image: null }, role_id: null },
+  configure_bot: { bot, revision: 0, avatar: { color: '#112233', shape: 'nuage' }, role_id: null },
   create_room: { members: [bot], opening_message: { text: 'hello', mentions: ['user'], references: [file] } },
   configure_room: { room, revision: 1, attached_workspaces: null, pin_add: [file], remove_members: [bot] },
   promote_focus: { room, revision: 1, title: 'Formal Group', add_members: [bot], attached_workspaces: null, shelf_policy: 'auto' },
@@ -106,6 +106,8 @@ for (const [name, args] of Object.entries(valid)) {
 }
 
 test('validation reports required, nested and polymorphic errors at the first failing path', () => {
+  assert.throws(() => validateTool('configure_bot', { ...valid.configure_bot, avatar: { image: 'data:image/png;base64,AA==' } }),
+    { code: 'invalid_arguments', status: 400 });
   invalid('open_session', { other: true }, 'missing required field "engine"');
   invalid('send', { message: { text: 'first' } }, 'unknown field "message"');
   invalid('send', { prompt: { questions: [{ id: 'q' }] } }, 'missing required field "prompt.questions[0].label"');

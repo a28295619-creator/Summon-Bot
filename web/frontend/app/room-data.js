@@ -7,7 +7,7 @@ import { reconcileOptimisticRoomWork } from './outbox.js';
 import { notifyRoomCanvasDataChanged } from './room-canvas/sandbox-host.js';
 import { clientSessionSnapshot, persistClientSession, restoreClientSession, updateDraftKey } from './session.js';
 import {
-  SUMMON_HUB_ROOM_ID, activeNodeId, directRoom, isProjectPlaybookRoom, isSummonHubRoom, profileBot,
+  SUMMON_HUB_ROOM_ID, directRoom, isProjectPlaybookRoom, isSummonHubRoom, profileBot,
   reconcileRoomMessages, roomById, roomPath, setListPage, state, ui,
 } from './state.js';
 
@@ -191,19 +191,8 @@ export async function loadRoomDetails(id) {
       ui.roomWebhooks = Array.isArray(res?.items) ? res.items : [];
     }).catch(() => { if (ui.roomId === id && current()) ui.roomWebhooks = []; }));
   }
-  const detailBot = profileBot();
-  if (ui.detailOpen && detailBot?.id) {
-    const targetBotId = detailBot.id;
-    const cacheKey = `${activeNodeId()}:${targetBotId}`;
-    roomDetails.push(api('/api/bots/' + encodeURIComponent(targetBotId)).then(detail => {
-      if (!ui.botDetails) ui.botDetails = new Map();
-      if (detail?.id) ui.botDetails.set(cacheKey, detail);
-    }).catch(() => {}));
-  }
-  if (ui.detailOpen && ui.detailTab === 'library') {
-    const bot = profileBot();
-    const scope = bot ? 'bot=' + encodeURIComponent(bot.id) : 'room=' + roomRef;
-    roomDetails.push(readList('/api/files?' + scope).then(items => { if (ui.roomId === id && current()) ui.roomFiles = items; }));
+  if (ui.detailOpen && !profileBot() && ui.detailTab === 'library') {
+    roomDetails.push(readList('/api/files?room=' + roomRef).then(items => { if (ui.roomId === id && current()) ui.roomFiles = items; }));
   }
   if (ui.detailOpen && !ui.profileBotId && ui.detailTab === 'executions' && ui.roomHistoryPage?.id !== id) {
     roomDetails.push(loadRoomExecutionPage(id));

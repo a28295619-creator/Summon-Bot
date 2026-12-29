@@ -1,5 +1,5 @@
 import { avatar, groupAvatar } from './avatars.js';
-import { executionError, executionLabel, formatBotModelSummary, openFileEdit, renderBotControls } from './bot-editor.js';
+import { executionError, executionLabel, openFileEdit, renderBotControls } from './bot-editor.js';
 import { mountOrPatchChat } from './chat.js';
 import { api, refresh, refreshOpenSettingsBody, renderTopbar, toast } from './commands.js';
 import { markCurrentRoomRead } from './conversation-list.js';
@@ -7,6 +7,7 @@ import { $, esc, formatTime, icon } from './dom.js';
 import { nameOf } from './identity.js';
 import { formatMemoryScope, renderReference } from './message-parts.js';
 import { selectRoom } from './navigation.js';
+import { renderBotRooms } from './room-details.js';
 import {
   disposeAllCanvasesExcept, isRoomChatVisible, syncAutoCollapseLeftSidebar,
 } from './room-canvas/sandbox-host.js';
@@ -23,8 +24,8 @@ function canvasOverviewContext() {
     state, esc, icon, avatar, groupAvatar, labels, LIVE_EXEC_STATUSES,
     executionLabel, executionError, executionPath, refKey, sameRef,
     moreExecutions: Boolean(ui.listPages?.executions?.next_cursor),
-    roomById, botById, nameOf, formatTime, formatMemoryScope, formatBotModelSummary,
-    renderReference, renderBotControls, openFileEdit, api, toast, refresh, selectRoom,
+    roomById, botById, nameOf, formatTime, formatMemoryScope,
+    renderReference, renderBotControls, renderBotRooms, openFileEdit, api, toast, refresh, selectRoom,
   };
 }
 let pendingRenderFrame = 0;

@@ -20,7 +20,7 @@ struct GreetingAvatar: View {
     @State private var greeting = 0
     var body: some View {
         Button { greeting += 1 } label: {
-            BotAvatar(shape: avatar.shape, color: avatar.color, image: avatar.image, size: 148,
+            BotAvatar(shape: avatar.shape, color: avatar.color, size: 148,
                       secondary: avatar.secondary, ink: avatar.ink, paper: avatar.paper, motion: expression, animated: true)
                 .scaleEffect(appeared || reduceMotion ? 1 : 0.08)
                 .opacity(appeared || reduceMotion ? 1 : 0)

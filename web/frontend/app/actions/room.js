@@ -1,7 +1,6 @@
-import { openCreateBot } from '../avatars.js';
+import { openBotEdit, openCreateBot } from '../avatars.js';
 import {
-  archiveBotConfirm, checkWorkEngine, deleteBotConfirm, editWorkspace, openBotEdit,
-  openBotFolderFileModal, openEngineFileModal, openEngineFilesModal, openFileEdit,
+  checkWorkEngine, editWorkspace, kickBotConfirm, openEngineFileModal, openEngineFilesModal, openFileEdit,
 } from '../bot-editor.js';
 import { api, loadCurrent, refresh, render, toast } from '../commands.js';
 import { $ } from '../dom.js';
@@ -20,7 +19,7 @@ async function toggleDetailsAction({ action, id }) {
   }
   ui.detailOpen = action === 'open-bot-details' || !ui.detailOpen;
   ui.profileBotId = action === 'open-bot-details' ? id : null;
-  ui.detailTab = ui.profileBotId ? 'details' : 'members'; ui.avatarEditing = false; ui.roomFiles = [];
+  ui.detailTab = ui.profileBotId ? 'details' : 'members'; ui.roomFiles = [];
   render(); await loadCurrent(); return render();
 }
 
@@ -30,7 +29,7 @@ function openExecutionHistory() {
 }
 
 export const roomActions = {
-  async 'back-to-room-details'() { ui.profileBotId = null; ui.detailTab = 'members'; ui.avatarEditing = false; render(); await loadCurrent(); return render(); },
+  async 'back-to-room-details'() { ui.profileBotId = null; ui.detailTab = 'members'; render(); await loadCurrent(); return render(); },
   'select-room'({ element, id }) { return selectRoom(id, element.dataset.nodeId || null); },
   'room-back'() { ui.mobileRoom = false; ui.detailOpen = false; return render(); },
   'new-room'() { return openNewGroupDraft(); },
@@ -69,7 +68,6 @@ export const roomActions = {
   async 'detail-tab'({ element }) {
     if (element.dataset.tab === 'executions') return openExecutionHistory();
     ui.detailTab = element.dataset.tab;
-    ui.avatarEditing = false;
     render();
     await loadCurrent();
     return render();
@@ -79,23 +77,7 @@ export const roomActions = {
 export const botActions = {
   'new-bot'() { return openCreateBot(); },
   'edit-bot'({ id }) { return openBotEdit(botById(id)); },
-  async 'toggle-bot'({ id }) {
-    const bot = botById(id);
-    await api('/api/bots/' + encodeURIComponent(id),'PATCH',{ revision:bot.revision,enabled:!bot.enabled });
-    return refresh();
-  },
-  'archive-bot'({ id }) { return archiveBotConfirm(botById(id)); },
-  async 'restore-bot'({ id }) {
-    const bot = (state.archivedBots || []).find(item => item.id === id) || botById(id);
-    if (!bot) return;
-    await api('/api/bots/' + encodeURIComponent(id) + '/restore', 'POST', { revision: bot.revision });
-    toast(`已恢复 ${bot.name}`);
-    return refresh();
-  },
-  'delete-bot'({ id }) {
-    const bot = botById(id) || (state.archivedBots || []).find(item => item.id === id);
-    return deleteBotConfirm(bot);
-  },
+  'kick-bot'({ element, id }) { return kickBotConfirm(botById(id), element.dataset.room); },
 };
 
 function addWakeupAction({ element, id }) { return openWakeupEdit(wakeupById(id),element.dataset.room); }
@@ -152,7 +134,5 @@ export const resourcesActions = {
   'check-work-engine'({ id }) { return checkWorkEngine(id); },
   'open-engine-files'({ id }) { return openEngineFilesModal(id); },
   'open-engine-file'({ element }) { return openEngineFileModal(element.dataset.engineId, element.dataset.path); },
-  'open-bot-folder-file'({ element }) { return openBotFolderFileModal(element.dataset.botId, element.dataset.path); },
-  'new-bot-folder-file'({ element }) { return openBotFolderFileModal(element.dataset.botId, null); },
   'edit-workspace'({ id }) { return editWorkspace(state.workspaces.find(item => item.id === id)); },
 };

@@ -1,39 +1,50 @@
 package org.lin0.relay
 
+internal const val SUMMON_LEAD_ID = "bot-lead-room-default-bot-maintenance"
+
 data class SummonAvatar(
-    val shape: String = "cercle",
-    val color: String = "#7D824B",
-    val image: String? = null,
+    val shape: String,
+    val color: String,
     val secondary: String? = null,
     val ink: String? = null,
     val paper: String? = null,
 ) {
-    fun toJson(): SummonJson = SummonJson.obj(
-        "shape" to SummonJson.Str(shape),
-        "color" to SummonJson.Str(color),
-        "image" to (image?.let { SummonJson.Str(it) } ?: SummonJson.Null),
-        "secondary" to (secondary?.let { SummonJson.Str(it) } ?: SummonJson.Null),
-        "ink" to (ink?.let { SummonJson.Str(it) } ?: SummonJson.Null),
-        "paper" to (paper?.let { SummonJson.Str(it) } ?: SummonJson.Null),
-    )
+    constructor() : this("nuage", "#68BBEB", secondary = "#E1E5E9", ink = "#414955", paper = "#F7F8FA")
+
+    fun toJson(): SummonJson = SummonJson.Obj(buildMap {
+        put("shape", SummonJson.Str(shape))
+        put("color", SummonJson.Str(color))
+        secondary?.let { put("secondary", SummonJson.Str(it)) }
+        ink?.let { put("ink", SummonJson.Str(it)) }
+        paper?.let { put("paper", SummonJson.Str(it)) }
+    })
 
     companion object {
+        val summon = SummonAvatar()
         val shapes = PaperLibrary.ids.zip(PaperLibrary.names)
 
         fun parse(json: SummonJson): SummonAvatar = SummonAvatar(
-            shape = json["shape"].string ?: "cercle",
-            color = json["color"].string ?: "#7D824B",
-            image = json["image"].string,
+            shape = json["shape"].string ?: summon.shape,
+            color = json["color"].string ?: summon.color,
             secondary = json["secondary"].string,
             ink = json["ink"].string,
             paper = json["paper"].string,
         )
 
         fun defaultFor(id: String): SummonAvatar {
+            if (id == SUMMON_LEAD_ID) return summon
             var value = 5381L
             for (character in id.codePoints().toArray()) value = ((value * 33) xor character.toLong()) and 0xFFFFFFFFL
-            val role = when(id) { "bot-engineer" -> "squircle"; "bot-components" -> "hexagone"; "bot-qa" -> "nuage"; else -> PaperLibrary.ids[(value % PaperLibrary.ids.size).toInt()] }
-            return SummonAvatar(shape=role, color=PaperLibrary.defaultColors[PaperLibrary.ids.indexOf(role)])
+            val colors = PaperLibrary.defaultColors
+            val index = when (id) {
+                "bot-engineer" -> 5
+                "bot-components", "lumi", "bot-lumi", "bot-entry" -> 0
+                "bot-qa" -> 6
+                "bot-chatroom", "bot-memory" -> 1
+                "bot-manager" -> 8
+                else -> (value % colors.size).toInt()
+            }
+            return SummonAvatar(shape = "nuage", color = colors[index], secondary = "#E6DDC8", ink = "#414A3C", paper = "#FFFBF0")
         }
     }
 }

@@ -188,16 +188,31 @@ test('member drafts, shared library pins and archive controls are scoped to thei
   assert.doesNotMatch(draw(), /编辑成员/);
 });
 
-test('bot details keep navigation, controls and escaped instructions apart from room subscriptions', async () => {
+test('Bot profiles show scoped group work and collapsed shelves only for regular members', async () => {
   const { context, room, ui, state } = await page();
   context.SummonAvatars = { defaults: () => ({}), normalize: obj => obj, render: () => '<i></i>' };
-  const bot = { id: 'b', enabled: true, name: '伙伴', instructions: '<说明>' };
-  state.bots = [bot];
+  const bot = { id: 'b', enabled: true, name: '伙伴', instructions: 'private', public_duty: '<职责>' };
+  const lead = { id: context.SUMMON_LEAD_ID, enabled: true, name: 'Summon' };
+  state.bots = [bot, lead];
+  room.mode = 'group';
+  room.members.push(bot.id, lead.id);
+  state.rooms.push(
+    { ...room, id: 'busy', name: '运维', activities: [{ bot_id: 'b', phase: 'tool', detail: '<发布>' }] },
+    { ...room, id: 'wait', name: '策划', pending_prompt: { kind: 'confirm', sender_id: 'b', title: '确认方案' } },
+    { ...room, id: 'elsewhere', name: '其他群', members: ['user', lead.id] },
+    { ...room, id: 'direct', name: '私聊', mode: 'direct' },
+  );
+  state.shelvedRooms = [{ ...room, id: 'shelf', name: '旧项目', shelved_at: '2026-01-01' }];
   ui.detailTab = 'details';
-  const html = context.renderDetailPanel({ ...room, mode: 'group' }, bot);
-  assert.match(html, /back-to-room-details[\s\S]*&lt;说明&gt;[\s\S]*toggle-bot/);
-  assert.doesNotMatch(html, /add-webhook/);
-  assert.doesNotMatch(context.renderDetailPanel({ ...room, mode: 'direct' }, bot), /back-to-room-details/);
+  ui.streamConnected = true;
+  ui.connectionNotice = '';
+  const html = context.renderDetailPanel(room, bot);
+  assert.match(html, /back-to-room-details[\s\S]*&lt;职责&gt;[\s\S]*参与的群聊[\s\S]*edit-bot[\s\S]*kick-bot/);
+  assert.match(html, /aria-current="true"[\s\S]*空闲[\s\S]*等你确认[\s\S]*运维[\s\S]*&lt;发布&gt;[\s\S]*is-working/);
+  assert.match(html, /<details class="bot-rooms-shelved" data-bot-id="b">[\s\S]*已收纳（1）[\s\S]*data-action="select-room" data-id="shelf"[\s\S]*旧项目[\s\S]*<\/details>/);
+  assert.doesNotMatch(html, /add-webhook|toggle-bot|private|其他群|私聊|<发布>|模型策略/);
+  assert.doesNotMatch(context.renderDetailPanel(room, lead), /参与的群聊|bot-rooms-shelved|kick-bot/);
+  assert.doesNotMatch(context.renderDetailPanel({ ...room, mode: 'direct' }, bot), /back-to-room-details|kick-bot/);
 });
 
 const question = { id: 'q', label: '选一个', mode: 'single', options: [

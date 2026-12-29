@@ -68,7 +68,7 @@ fun SummonReferenceDialog(store: SummonStore, ref: SummonReference, close: () ->
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             when (ref.kind) {
                 "file" -> FileDetail(store, ref, null, close)
-                "bot" -> BotDetailsScreen(store, ref.id, close)
+                "bot" -> BotDetailsScreen(store, ref.id, onBack = close)
                 "room" -> RoomDetailsScreen(store, ref.id, close)
                 else -> ReferenceDetail(store, ref, close)
             }

@@ -1,18 +1,18 @@
-import { avatar, groupAvatar, renderAvatarPicker } from './avatars.js';
-import { executionLabel, formatBotModelSummary, renderBotControls, renderBotFolderSection } from './bot-editor.js';
+import { avatar, groupAvatar } from './avatars.js';
+import { executionLabel, renderBotControls } from './bot-editor.js';
 import { esc, formatTime, icon } from './dom.js';
 import { botActivity, botAvatar, face, nameOf } from './identity.js';
-import { renderBotMemorySection, renderReference } from './message-parts.js';
+import { renderReference } from './message-parts.js';
 import { field, selectField } from './modals.js';
 import {
   ROOM_INITIATIVE_LABELS, ROOM_PRESENTATION_LABELS,
-  ROOM_SHELF_POLICY_LABELS, botById, directRoom, isArchivedRoom, isFocusRoom,
+  ROOM_SHELF_POLICY_LABELS, SUMMON_LEAD_ID, activeNodeId, botById, directRoom, isArchivedRoom, isFocusRoom,
   isProjectPlaybookRoom, isShelvedRoom, isSummonHubRoom, labels, roomById,
   roomInitiativePolicy, roomPath, roomPresentation, roomRef, roomShelfPolicy, sameRef,
   state, ui,
 } from './state.js';
 import { renderWakeupRow } from './wakeups.js';
-import { roomWorkingBotIds } from './work-state.js';
+import { currentRoomWorkState, formatLivePrimaryText, roomLiveActivities, roomWorkingBotIds } from './work-state.js';
 
 function renderSummonHubDetailPanel(room) {
   const detail = ui.summonDetail;
@@ -208,17 +208,85 @@ function renderRoomSubscriptions(room) {
         : runnable.length && !allMessages && !runnable.some(item => item.rule.message_count) ? '<p class="panel-empty">本群消息仅按上方定向关注和筛选条件唤醒。</p>' : ''}`;
 }
 
+function botRoomStatus(room, botId) {
+  if (!ui.streamConnected || ui.connectionNotice) return { kind: 'offline', label: '未连接' };
+  const prompts = room.pending_prompts?.length ? room.pending_prompts : (room.pending_prompt ? [room.pending_prompt] : []);
+  const prompt = prompts.find(item => item.sender_id === botId) || prompts[0];
+  if (prompt) {
+    const confirm = ['confirm', 'permission', 'secret', 'task_waiting'].includes(prompt.kind);
+    const sender = prompt.sender_name || (prompt.sender_id && nameOf(prompt.sender_id));
+    const topic = prompt.kind === 'reply' ? prompt.preview : prompt.title;
+    return { kind: 'waiting', label: confirm ? '等你确认' : '等你回复', detail: [sender, topic].filter(Boolean).join(' · ') };
+  }
+  const items = roomLiveActivities(room);
+  const own = items.find(item => item.botId === botId);
+  const item = items.find(item => item.phase === 'waiting_input') || own || items[0];
+  if (item) {
+    const waiting = item.phase === 'waiting_input';
+    const text = item.phase === 'fast_read' ? '正在快读消息' : formatLivePrimaryText(item);
+    return {
+      kind: waiting ? 'waiting' : 'working',
+      label: waiting ? '等你回复' : '工作中',
+      detail: item.botId || item.ref ? [item.name, text].filter(Boolean).join(' · ') : text,
+    };
+  }
+  const summary = currentRoomWorkState(room)?.summary;
+  if (summary?.live) return { kind: 'working', label: '工作中', detail: summary.detail || summary.progress || summary.title };
+  return { kind: 'idle', label: '空闲' };
+}
+
+function renderBotRoomRows(rooms, bot, currentId) {
+  const rank = { waiting: 0, working: 1, idle: 2, offline: 3 };
+  const rows = rooms.map(room => {
+    const status = botRoomStatus(room, bot.id);
+    const current = room.id === currentId;
+    return { room, status, current, priority: current ? -1 : rank[status.kind] };
+  }).sort((a, b) => a.priority - b.priority);
+  return rows.map(({ room, current, status }) => {
+    const tag = current ? '当前' : isFocusRoom(room) ? '轻量' : '';
+    const title = [room.name, status.label, status.detail].filter(Boolean).join(' · ');
+    return `<button type="button" class="bot-room-row" data-action="${current ? 'close-details' : 'select-room'}" data-id="${esc(room.id)}" ${current ? 'aria-current="true"' : ''} title="${esc(title)}">
+      ${groupAvatar(room, 38)}
+      <span class="bot-room-copy">
+        <span class="bot-room-name"><strong>${esc(room.name)}</strong>${tag ? `<small>${tag}</small>` : ''}</span>
+        ${status.detail ? `<span class="bot-room-detail">${esc(status.detail)}</span>` : ''}
+      </span>
+      <span class="bot-room-status is-${status.kind}">${status.label}</span>
+    </button>`;
+  }).join('');
+}
+
+export function renderBotRooms(bot, currentId = null) {
+  if (bot.id === SUMMON_LEAD_ID) return '';
+  const nodeId = activeNodeId();
+  const seen = new Set(), active = [], shelved = [];
+  for (const room of [...state.rooms, ...(state.shelvedRooms || [])]) {
+    if (!room?.id || seen.has(room.id) || (room._nodeId && room._nodeId !== nodeId)) continue;
+    if (isArchivedRoom(room) || directRoom(room) || !room.members?.includes('user') || !room.members.includes(bot.id)) continue;
+    seen.add(room.id);
+    (isShelvedRoom(room) ? shelved : active).push(room);
+  }
+  return `<section class="bot-rooms" aria-label="参与的群聊">
+    <div class="bot-rooms-heading">参与的群聊${active.length ? ` <span>${active.length}</span>` : ''}</div>
+    ${renderBotRoomRows(active, bot, currentId)}
+    ${shelved.length ? `<details class="bot-rooms-shelved" data-bot-id="${esc(bot.id)}">
+      <summary>已收纳（${shelved.length}）${icon('chevronDown', 16)}</summary>
+      ${renderBotRoomRows(shelved, bot, currentId)}
+    </details>` : ''}
+    ${seen.size ? '' : '<p class="panel-empty">还没有加入群聊</p>'}
+  </section>`;
+}
+
 function detailPanelBody(room, bot, tab) {
-  if (bot && ui.avatarEditing) return renderAvatarPicker('edit');
+  if (bot) {
+    const duty = bot.public_duty ? `<div class="profile-prompt">${esc(bot.public_duty)}</div>` : '';
+    return duty + renderBotRooms(bot, room.id);
+  }
   if (tab === 'members') return renderRoomMembers(room);
   if (tab === 'library') return renderRoomLibrary(room);
   if (tab === 'executions') return renderExecutionHistory(room);
   if (tab === 'pins') {
     return room.pins.map(ref => `<div class="pin-row">${renderReference(ref)}<button class="text-button" data-action="unpin" data-kind="${esc(ref.kind)}" data-id="${esc(ref.id)}">取消置顶</button></div>`).join('') || '<p class="panel-empty">没有置顶</p>';
-  }
-  if (bot) {
-    return `<p class="subtle" style="margin:0 0 10px;font-size:var(--text-caption)">${esc(formatBotModelSummary(bot))}</p><div class="profile-prompt">${esc(bot.instructions || '')}</div>${renderBotFolderSection(bot)}${renderBotMemorySection(bot)}<div class="profile-more-actions">
-      <button data-action="edit-bot" data-id="${esc(bot.id)}">编辑 Bot</button>${renderBotControls(bot)}</div>`;
   }
   return renderRoomSubscriptions(room);
 }
@@ -233,17 +301,17 @@ export function renderDetailPanel(room, bot) {
     </div></aside>`;
   }
   const tab = ui.detailTab;
-  const tabs = bot ? [{ id:'details', label:'详情' }] :
+  const tabs = bot ? [] :
     [{ id:'members', label:'成员' }, { id:'library', label:'资料' }, { id:'pins', label:'置顶' }, { id:'executions', label:'执行' }, { id:'details', label:'订阅' }];
   const body = detailPanelBody(room, bot, tab);
   const showBackToRoom = Boolean(bot && !directRoom(room));
   const toolbarLeft = showBackToRoom
     ? `<button type="button" class="text-button" data-action="back-to-room-details">${icon('back', 15)} 返回群聊</button>`
-    : `<span class="subtle" style="font-size:var(--text-caption)">${bot ? (ui.avatarEditing ? '编辑头像' : '伙伴详情') : '会话详情'}</span>`;
+    : `<span class="subtle" style="font-size:var(--text-caption)">${bot ? '伙伴资料' : '会话详情'}</span>`;
   const archived = isArchivedRoom(room);
   const shelved = isShelvedRoom(room);
   const footer = bot
-    ? `<div class="detail-panel-footer"><button type="button" class="secondary-button" data-action="edit-bot" data-id="${esc(bot.id)}">编辑 Bot</button>${renderBotControls(bot)}</div>`
+    ? `<div class="detail-panel-footer">${renderBotControls(bot, room)}</div>`
     : archived
       ? `<div class="detail-panel-footer"><button type="button" class="primary-button" data-action="restore-room" data-id="${esc(room.id)}">移出停用</button><button type="button" class="secondary-button" data-action="copy-conversation">复制文字</button>${room.deletable ? '<button type="button" class="text-button" data-action="delete-group">删除群聊</button>' : ''}</div>`
       : `<div class="detail-panel-footer">${shelved ? `<button type="button" class="primary-button" data-action="unshelve-room" data-id="${esc(room.id)}">拉回主列表</button>` : ''}<button type="button" class="secondary-button" data-action="edit-room">编辑会话</button><button type="button" class="secondary-button" data-action="copy-conversation">复制文字</button>${room.deletable ? '<button type="button" class="text-button" data-action="delete-group">删除群聊</button>' : ''}</div>`;
@@ -254,8 +322,8 @@ export function renderDetailPanel(room, bot) {
     : '';
   return `<aside class="detail-panel" data-section="${esc(tab + ':' + (bot?.id || room.id))}"><div class="detail-panel-inner">
     <div class="detail-panel-toolbar">${toolbarLeft}<button class="round-button" data-action="close-details" aria-label="关闭详情">${icon('close',20)}</button></div>
-    <div class="profile-identity">${bot ? `<button class="profile-avatar" data-action="edit-avatar" aria-label="编辑头像" title="点击实时编辑头像">${face(ui.avatarEditing ? ui.avatarDraft : botAvatar(bot),104,{ key:`slot:profile:${bot.id}`, identity:`bot:${bot.id}`, state:botActivity(bot).motion || 'idle', preview:true, followPointer:true })}</button>` : groupAvatar(room,92,`slot:detail-group:${room.id}`)}
-      <h2>${esc(bot?.name || room.name)}</h2>${tierBadge}</div><nav class="profile-tabs" aria-label="详情分类">${tabs.map(item => `<button class="${tab === item.id ? 'active' : ''}" data-action="detail-tab" data-tab="${item.id}">${item.label}</button>`).join('')}</nav>
+    <div class="profile-identity">${bot ? `<button class="profile-avatar" data-action="edit-bot" data-id="${esc(bot.id)}" aria-label="编辑 Bot 名称和样式" title="编辑名称和样式">${face(botAvatar(bot),104,{ key:`slot:profile:${bot.id}`, identity:`bot:${bot.id}`, state:botActivity(bot).motion || 'idle', preview:true, followPointer:true })}</button>` : groupAvatar(room,92,`slot:detail-group:${room.id}`)}
+      <h2>${esc(bot?.name || room.name)}</h2>${tierBadge}</div>${bot ? '' : `<nav class="profile-tabs" aria-label="详情分类">${tabs.map(item => `<button class="${tab === item.id ? 'active' : ''}" data-action="detail-tab" data-tab="${item.id}">${item.label}</button>`).join('')}</nav>`}
     <div class="detail-panel-body">${body}</div>${footer}</div></aside>`;
 }
 

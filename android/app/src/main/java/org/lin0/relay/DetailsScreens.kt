@@ -142,7 +142,7 @@ internal fun RoomDetailsScreen(store: SummonStore, roomID: String, onBack: () ->
             val page = section
             val editingRoom = editing
             if (bot != null) {
-                BotDetailsScreen(store, bot) { botID = null }
+                BotDetailsScreen(store, bot, roomID = roomID) { botID = null }
                 return
             }
             if (page != null) {

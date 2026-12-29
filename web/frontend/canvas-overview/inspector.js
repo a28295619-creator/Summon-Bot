@@ -45,15 +45,10 @@ function renderInspector() {
     const bot = ctx.botById(ins.botId) || (ctx.state.archivedBots || []).find(b => b.id === ins.botId);
     if (!bot) return '';
     title = bot.name;
-    const roleEntry = bot.role_id && (ctx.state.roles || []).find(r => r.id === bot.role_id);
-    subtitle = roleEntry ? `${roleEntry.name} · r${bot.revision ?? 1}` : `r${bot.revision ?? 1}`;
-    body = `<div class="cv-ins-bot-hero">${avatar(bot.id, 64, '')}<div><strong>${esc(bot.name)}</strong><small>${esc(ctx.formatBotModelSummary(bot))}</small></div></div>
+    body = `<div class="cv-ins-bot-hero">${avatar(bot.id, 64, '')}<strong>${esc(bot.name)}</strong></div>
         ${bot.public_duty ? `<p class="cv-ins-headline">${esc(bot.public_duty)}</p>` : ''}
-        ${bot.instructions ? `<details class="cv-ins-debug" open><summary>人设与指令</summary><pre class="cv-ins-doc">${esc(bot.instructions)}</pre></details>` : ''}`;
-    footer = `<div class="cv-ins-footer">
-        ${!bot.archived_at ? `<button type="button" class="primary-button small-button" data-action="edit-bot" data-id="${esc(bot.id)}">编辑 Bot</button>` : ''}
-        ${ctx.renderBotControls(bot)}
-      </div>`;
+        ${bot.archived_at ? '' : ctx.renderBotRooms(bot)}`;
+    if (!bot.archived_at) footer = `<div class="cv-ins-footer">${ctx.renderBotControls(bot)}</div>`;
   }
 
   return `<aside class="cv-inspector" role="complementary" aria-label="详情抽屉">

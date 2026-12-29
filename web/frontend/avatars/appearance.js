@@ -1,4 +1,8 @@
 const DEFAULT_AVATAR_SHAPE = 'nuage';
+export const SUMMON_LEAD_ID = 'bot-lead-room-default-bot-maintenance';
+export const SUMMON_AVATAR = Object.freeze({
+  shape: DEFAULT_AVATAR_SHAPE, color: '#68BBEB', secondary: '#E1E5E9', ink: '#414955', paper: '#F7F8FA',
+});
 const shapes = [
   ['cercle', '圆形'], ['galet', '卵石'], ['squircle', '圆角方形'], ['capsule', '胶囊'],
   ['triangle', '三角形'], ['hexagone', '六边形'], ['nuage', '云朵'], ['goutte', '水滴'],
@@ -41,23 +45,25 @@ function normalizeShape(shape) {
   return shapes.some(item => item.id === shape) ? shape : DEFAULT_AVATAR_SHAPE;
 }
 function normalize(value = {}) {
+  const color = normalizeHex(value.color, SUMMON_AVATAR.color);
+  const blue = color === SUMMON_AVATAR.color;
   return {
     shape: normalizeShape(value.shape),
-    color: normalizeHex(value.color, '#7D824B'),
-    secondary: normalizeHex(value.secondary, '#E6DDC8'),
-    ink: normalizeHex(value.ink, '#414A3C'),
-    paper: normalizeHex(value.paper, '#FFFBF0'),
-    image: typeof value.image === 'string' && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value.image) ? value.image : null,
+    color,
+    secondary: normalizeHex(value.secondary, blue ? SUMMON_AVATAR.secondary : '#E6DDC8'),
+    ink: normalizeHex(value.ink, blue ? SUMMON_AVATAR.ink : '#414A3C'),
+    paper: normalizeHex(value.paper, blue ? SUMMON_AVATAR.paper : '#FFFBF0'),
   };
 }
-function defaults(id, index = 0) {
+function defaults(id) {
+  if (!id || id === SUMMON_LEAD_ID) return { ...SUMMON_AVATAR };
   const presets = {
     'bot-engineer': 5, 'bot-components': 0, 'bot-qa': 6,
     lumi: 0, 'bot-lumi': 0, 'bot-entry': 0,
     'bot-chatroom': 1, 'bot-manager': 8, 'bot-memory': 1,
   };
   let h = 5381;
-  for (const ch of String(id || `bot-${index}`)) h = (Math.imul(h, 33) ^ ch.codePointAt(0)) >>> 0;
+  for (const ch of String(id)) h = (Math.imul(h, 33) ^ ch.codePointAt(0)) >>> 0;
   const colorIdx = presets[id] ?? (h % templates.length);
   return normalize({ ...templates[colorIdx], shape: DEFAULT_AVATAR_SHAPE });
 }

@@ -58,12 +58,18 @@ for (const [action, menu] of [['toggle-apps', 'apps'], ['toggle-chat-menu', 'cha
   });
 }
 
-test('room detail navigation resets the avatar editor and reloads between renders', async () => {
+test('room detail navigation returns from the Bot profile and reloads between renders', async () => {
   const { ui, act, events } = await page();
-  ui.avatarEditing = true;
-  await act('detail-tab', { tab: 'members' });
+  await act('open-bot-details', { id: 'specialist' });
+  assert.equal(ui.profileBotId, 'specialist');
+  assert.equal(ui.detailOpen, true);
+  assert.deepEqual(events.splice(0), ['render', 'reload', 'render']);
+  await act('back-to-room-details');
   assert.equal(ui.detailTab, 'members');
-  assert.equal(ui.avatarEditing, false);
+  assert.equal(ui.profileBotId, null);
+  assert.deepEqual(events.splice(0), ['render', 'reload', 'render']);
+  await act('detail-tab', { tab: 'library' });
+  assert.equal(ui.detailTab, 'library');
   assert.deepEqual(events, ['render', 'reload', 'render']);
 });
 

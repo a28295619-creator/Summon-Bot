@@ -275,41 +275,32 @@ test('invalid, duplicate and failed profile saves keep the editor usable', async
   assert.equal(save.disabled, false);
 });
 
-test('bot editor preserves missing bindings and serializes only changed overrides', async () => {
-  const { context, dialogs, events } = await page({ reply: { connections: [{ id: 'c', model: 'one', thinkingLevels: ['low'] }] } });
-  const fields = { model_mode: control('none'), connection_id: control('c'), model_id: control('one'), thinking_level: control('') };
-  const advanced = {}, connection = {}, choices = [];
-  const list = { replaceChildren: (...items) => choices.push(items.map(item => item.value)) };
-  const form = { elements: fields, querySelector: () => list, querySelectorAll: selector => [selector === '[data-model-conn]' ? connection : advanced] };
-  context.document.querySelector = key => key === '#modal-form' ? form : null;
-  context.SummonModels = { thinkingChoices: levels => levels || ['off'] };
-  context.Option = class { constructor(label, value) { this.value = value; } };
-  const bot = { id: 'a/b', name: '<name>', revision: 3, role_id: 'legacy', model: { mode: 'follow_connection', connection_id: 'old' } };
-  await context.openBotEdit(bot);
+test('Bot editor saves only changed profile fields and protects the lead and model settings', async () => {
+  const { context, dialogs, events, ui } = await page();
+  const appearance = await import('../../web/frontend/avatars/appearance.js');
+  context.SummonAvatars = { ...appearance, release() {}, render: () => '<i></i>' };
+  const bot = { id: 'a/b', name: '<name>', revision: 3, instructions: '<original>', public_duty: 'duty',
+    role_id: 'legacy', model: { mode: 'follow_connection', connection_id: 'old' } };
+  context.openBotEdit(bot);
   const { content, save } = dialogs[0];
-  assert.match(content, /old · 当前绑定/);
-  assert.match(content, /value="legacy" selected/);
-  assert.match(content, /&lt;name&gt;/);
-  assert.ok(advanced.hidden && connection.hidden);
-  fields.model_mode.value = 'custom';
-  fields.model_mode.fire('change');
-  assert.ok(!advanced.hidden && !connection.hidden);
-  fields.model_id.value = 'different';
-  fields.model_id.fire('input');
-  assert.deepEqual(choices, [['low'], ['off']]);
-  const values = { name: ' Ada ', instructions: ' example ', public_duty: '', role_id: 'legacy', model_mode: 'follow_connection',
-    connection_id: 'old', model_id: '', thinking_level: '', fast_connection_id: '', fast_model_id: '', fast_thinking_level: '',
-    pi_connection_id: '', pi_model_id: '', pi_thinking_level: '' };
+  assert.match(content, /&lt;name&gt;[\s\S]*头像样式[\s\S]*avatar-template[\s\S]*avatar-shape/);
+  assert.match(content, /<details class="bot-advanced">[\s\S]*public_duty[\s\S]*instructions[\s\S]*&lt;original&gt;/);
+  assert.doesNotMatch(content, /avatar-summon|type="file"|model_mode|connection_id|role_id|模型策略/);
+  const values = { ...bot };
   const data = { get: name => values[name] };
   await save(data);
-  values.model_mode = 'custom';
-  values.connection_id = '';
-  await assert.rejects(save(data), /请选择一个模型连接/);
-  Object.assign(values, { connection_id: 'c', role_id: '', fast_model_id: ' two ', pi_thinking_level: ' high ', public_duty: ' help ' });
+  assert.deepEqual(events, []);
+  Object.assign(values, { name: ' Ada ', instructions: ' example ', public_duty: ' help ', model_mode: 'custom' });
+  ui.avatarDraft = { ...ui.avatarDraft, shape: 'goutte', color: '#aabbcc' };
   await save(data);
-  const change = { revision: 3, name: 'Ada', instructions: ' example ' };
-  assert.deepEqual(events, [['/api/model-settings'], ['/api/bots/a%2Fb', 'PATCH', change], ['/api/bots/a%2Fb', 'PATCH', {
-    ...change, public_duty: 'help', role_id: null, model: { mode: 'custom', connection_id: 'c', thinking_level: null,
-      purposes: { fast_read: { id: 'two' }, pi_session: { thinking_level: 'high' } } },
-  }]]);
+  assert.deepEqual(events.splice(0), [['/api/bots/a%2Fb', 'PATCH', {
+    revision: 3, name: 'Ada', instructions: ' example ', public_duty: 'help',
+    avatar: { ...ui.avatarDraft, color: '#AABBCC' },
+  }], 'Bot 已更新']);
+  const lead = { ...bot, id: appearance.SUMMON_LEAD_ID };
+  context.openBotEdit(lead);
+  assert.match(dialogs[1].content, /avatar-summon/);
+  assert.doesNotMatch(dialogs[1].content, /bot-advanced|public_duty|instructions|type="file"/);
+  await dialogs[1].save(data);
+  assert.deepEqual(events, [['/api/bots/' + lead.id, 'PATCH', { revision: 3, name: 'Ada' }], 'Bot 已更新']);
 });

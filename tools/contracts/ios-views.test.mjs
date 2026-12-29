@@ -26,14 +26,17 @@ function sequence(source, ...fragments) {
   }
 }
 
-test('detail forms keep async bot permissions separate from bot settings and avatar limits', () => {
+test('Bot profile preserves drafts on reconnect and restricts advanced fields and removal to regular Bots', () => {
   const bot = block('struct BotDetailsView:');
-  sequence(block('func reload(', bot), 'async let latest', 'async let policy', 'async let catalog', 'async let locations',
-    'try? await policy', 'selectedModels = Set(', 'selectedWorkspaces = Set(', 'try? await catalog', 'try? await locations',
-    'try await latest', 'if current == nil { populate(value) }', 'current = value');
-  sequence(block('func saveAccess(', bot), 'access["revision"].int', 'method: "PATCH"', 'selectedModels.sorted()', 'selectedWorkspaces.sorted()');
-  sequence(block('func loadAvatar(', bot), 'defer { photo = nil }', 'item.loadTransferable', '256 / max(', 'png.base64EncodedString().count <= 390_000', 'avatar.image =');
-  sequence(block('func hiddenGrants(', bot), 'Set(records.compactMap', '!visible.contains($0)', '.sorted()');
+  sequence(bot, 'guard !isLead, let roomID', 'room.isGroup, !room.isArchived, room.members.contains(botID)',
+    'TextField("名称"', 'AvatarPicker(avatar: $avatar, showSummonPreset: isLead)', 'if !isLead {',
+    'DisclosureGroup("高级")', 'TextField("团队公开职责"', 'TextField("行为指令"', 'if let group {',
+    '.confirmationDialog(', 'try await store.kickBot(botID, from: group)');
+  sequence(bot, '.task(id: store.protocolReady)', 'guard current == nil else { return }', 'bot.revision != nil',
+    'populate(bot)', 'else if store.protocolReady', 'try await store.fetchBot(botID)');
+  sequence(block('func saveBot(', bot), 'changes["name"]', 'if !isLead {', 'changes["public_duty"]',
+    'changes["instructions"]', 'avatar == current.resolvedAvatar ? nil : avatar', 'try await store.updateBot(');
+  assert.doesNotMatch(bot, /PhotosPicker|loadAvatar|saveAccess|selectedModels|模型策略/);
 });
 
 test('webhook tokens use the server URL first and clear all copyable values on dismissal', () => {

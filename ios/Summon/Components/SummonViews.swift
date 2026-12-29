@@ -82,7 +82,7 @@ struct MemberAvatar: View {
         let avatar = bot?.resolvedAvatar ?? SummonAvatar()
         let resolvedMotion: String? = motion ?? bot.map { store?.botMotion(for: $0.id) ?? ($0.isPaused ? "asleep" : "idle") }
         BotAvatar(shape: avatar.shape, color: avatar.color,
-                  image: avatar.image, size: size, secondary: avatar.secondary, ink: avatar.ink, paper: avatar.paper,
+                  size: size, secondary: avatar.secondary, ink: avatar.ink, paper: avatar.paper,
                   motion: resolvedMotion, animated: animated, groupOutline: groupOutline, identity: bot?.id ?? "")
             .id(bot?.id)
     }
@@ -119,15 +119,8 @@ struct OwnerAvatarView: View {
             } else {
                 Circle()
                     .fill(signedIn ? SummonTheme.ok.opacity(0.18) : SummonTheme.surface)
-                if signedIn, let first = name.trimmingCharacters(in: .whitespacesAndNewlines).first {
-                    Text(String(first).uppercased())
-                        .font(.system(size: max(11, size * 0.44), weight: .bold, design: .rounded))
-                        .foregroundStyle(SummonTheme.ok)
-                } else {
-                    Image(systemName: "person.fill")
-                        .font(.system(size: max(12, size * 0.46), weight: .medium))
-                        .foregroundStyle(.secondary)
-                }
+                MemberAvatar(bot: nil, size: size * 0.84)
+                    .accessibilityLabel(Text(name))
             }
         }
         .frame(width: size, height: size)

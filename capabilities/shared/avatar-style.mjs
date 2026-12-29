@@ -1,5 +1,10 @@
+import { summonLeadId } from '../bot-management/roles.mjs';
+
 // Shared paper avatar identities. Animation geometry is supplied by Bloub (MIT).
 export const defaultPaperShape = 'nuage';
+export const summonPaperAvatar = Object.freeze({
+  shape: defaultPaperShape, color: '#68BBEB', secondary: '#E1E5E9', ink: '#414955', paper: '#F7F8FA',
+});
 export const paperShapes = [
   ['cercle','圆形'],['galet','卵石'],['squircle','圆角方形'],['capsule','胶囊'],
   ['triangle','三角形'],['hexagone','六边形'],['nuage','云朵'],['goutte','水滴'],
@@ -15,22 +20,24 @@ export function paperShape(shape) {
   return paperShapes.some(item => item.id === shape) ? shape : defaultPaperShape;
 }
 export function normalizePaperAvatar(value = {}) {
+  const color = validHex(value.color, summonPaperAvatar.color);
+  const blue = color === summonPaperAvatar.color;
   return {
     shape: paperShape(value.shape),
-    color: validHex(value.color, '#7D824B'),
-    secondary: validHex(value.secondary, '#E6DDC8'),
-    ink: validHex(value.ink, '#414A3C'),
-    paper: validHex(value.paper, '#FFFBF0'),
-    image: typeof value.image === 'string' && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value.image) ? value.image : null,
+    color,
+    secondary: validHex(value.secondary, blue ? summonPaperAvatar.secondary : '#E6DDC8'),
+    ink: validHex(value.ink, blue ? summonPaperAvatar.ink : '#414A3C'),
+    paper: validHex(value.paper, blue ? summonPaperAvatar.paper : '#FFFBF0'),
   };
 }
-export function defaultPaperAvatar(botId,index=0){
+export function defaultPaperAvatar(botId){
+  if (!botId || botId === summonLeadId) return { ...summonPaperAvatar };
   const known = {
     'bot-engineer': 5, 'bot-components': 0, 'bot-qa': 6,
     lumi: 0, 'bot-lumi': 0, 'bot-entry': 0,
     'bot-chatroom': 1, 'bot-manager': 8, 'bot-memory': 1,
   };
-  let value=5381;for(const c of String(botId||`bot-${index}`))value=(Math.imul(value,33)^c.codePointAt(0))>>>0;
+  let value=5381;for(const c of String(botId))value=(Math.imul(value,33)^c.codePointAt(0))>>>0;
   const palette = known[botId] ?? (value % paperTemplates.length);
   return normalizePaperAvatar({ ...paperTemplates[palette], shape: defaultPaperShape });
 }

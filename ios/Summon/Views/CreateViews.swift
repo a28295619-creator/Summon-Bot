@@ -90,17 +90,32 @@ struct AvatarPicker: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var selection
     @Binding var avatar: SummonAvatar
+    var showSummonPreset = false
     @State private var custom = false
     var body: some View {
         VStack(spacing: 20) {
+            if showSummonPreset {
+                Button { avatar = .summon } label: {
+                    HStack(spacing: 10) {
+                        MemberAvatar(bot: nil, size: 34)
+                        Text("Summon 蓝 · 云朵").summonFont(.subheadline)
+                        Spacer()
+                        if avatar == .summon { Image(systemName: "checkmark") }
+                    }
+                    .padding(.horizontal, 12).padding(.vertical, 6)
+                    .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12))
+                }
+                .buttonStyle(SummonPressStyle(compact: true))
+                .accessibilityAddTraits(avatar == .summon ? .isSelected : [])
+            }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 12) {
                 ForEach(AvatarPalette.shapes, id: \.id) { shape in
-                    Button { avatar.shape=shape.id;avatar.secondary="#E6DDC8";avatar.ink="#414A3C";avatar.paper="#FFFBF0";avatar.image=nil } label: {
+                    Button { avatar.shape = shape.id } label: {
                         VStack(spacing:4) {
                             BotAvatar(shape:shape.id,color:avatar.color,size:43,secondary:avatar.secondary,ink:avatar.ink,paper:avatar.paper,animated:false)
                             Text(shape.label).summonFont(.caption2)
                         }.padding(5).background {
-                            if PaperLibrary.role(avatar.shape) == shape.id && avatar.image == nil {
+                            if PaperLibrary.role(avatar.shape) == shape.id {
                                 RoundedRectangle(cornerRadius:12).stroke(Color.primary,lineWidth:2).matchedGeometryEffect(id:"shape",in:selection)
                             }
                         }
@@ -112,7 +127,7 @@ struct AvatarPicker: View {
                 ForEach(PaperLibrary.templates.indices, id: \.self) { index in
                     let template = PaperLibrary.templates[index]
                     Button {
-                        avatar.color=template["color"]!;avatar.secondary=template["secondary"];avatar.ink=template["ink"];avatar.paper=template["paper"];avatar.image=nil
+                        avatar.color=template["color"]!;avatar.secondary=template["secondary"];avatar.ink=template["ink"];avatar.paper=template["paper"]
                     } label: {
                         VStack(spacing:4) {
                             HStack(spacing:0) { Color(summonHex:template["color"]!);Color(summonHex:template["secondary"]!) }.frame(height:26).clipShape(RoundedRectangle(cornerRadius:7))
@@ -144,7 +159,6 @@ struct AvatarPicker: View {
             UIColor(value).getRed(&r,green:&g,blue:&b,alpha:&a)
             let hex=String(format:"#%02X%02X%02X",Int(r*255),Int(g*255),Int(b*255))
             switch field {case "color":avatar.color=hex;case "secondary":avatar.secondary=hex;case "ink":avatar.ink=hex;default:avatar.paper=hex}
-            avatar.image=nil
         })
     }
 }

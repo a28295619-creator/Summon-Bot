@@ -36,7 +36,8 @@ object PaperLibrary {
 
     val ids = listOf("cercle", "galet", "squircle", "capsule", "triangle", "hexagone", "nuage", "goutte")
     val names = listOf("圆形", "卵石", "圆角方形", "胶囊", "三角形", "六边形", "云朵", "水滴")
-    val defaultColors = listOf("#7D824B", "#B2634F", "#597C91", "#A87932", "#B2634F", "#4D5C69", "#867399", "#648468")
+    val defaultColors = listOf("#7D824B", "#648468", "#B2634F", "#BC8053", "#A87932", "#597C91",
+        "#867399", "#AF7286", "#4D5C69", "#927057", "#898B80", "#DED1B2")
     private var loaded: JSONObject? = null
     private var cachedFiberLines: FloatArray? = null
     fun data(context: Context): JSONObject = loaded ?: JSONObject(context.assets.open("paper-avatars.json").bufferedReader().use { it.readText() }).also { loaded = it }

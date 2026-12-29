@@ -5,18 +5,9 @@ import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -92,25 +83,12 @@ internal object PaperClock {
 
 @Composable
 fun BotAvatar(
-    shape: String, color: String, image: String? = null,
+    shape: String, color: String,
     size: Dp = 48.dp, modifier: Modifier = Modifier, secondary: String? = null,
     ink: String? = null, paper: String? = null, motion: String? = "idle",
     animated: Boolean = false, groupOutline: Color? = null, identity: String = "",
 ) {
-    val bitmap = remember(image) { decodeDataImage(image) }
     val inset = if (groupOutline == null) 0.dp else minOf(4.dp, size * .08f)
-    if (bitmap != null) {
-        val imageSize = size - inset * 2
-        Box(modifier.size(size).padding(inset)) {
-            Image(
-                bitmap.asImageBitmap(), null,
-                Modifier.size(imageSize).clip(RoundedCornerShape(imageSize * .22f))
-                    .then(if (groupOutline != null) Modifier.border(inset, groupOutline, RoundedCornerShape(imageSize * .22f)) else Modifier),
-                contentScale = ContentScale.Crop,
-            )
-        }
-        return
-    }
     val context = LocalContext.current
     val role = PaperLibrary.role(shape)
     val model = remember(role) { PaperLibrary.model(context, role) }

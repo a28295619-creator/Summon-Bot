@@ -150,7 +150,7 @@ struct SummonDisplaySettingsView: View {
                 }
                 Section("显示效果预览") {
                     HStack(spacing: 12) {
-                        BotAvatar(shape: "nuage", color: "#867399", size: 42, motion: "idle")
+                        MemberAvatar(bot: nil, size: 42)
                         VStack(alignment: .leading, spacing: 4) {
                             Text("聊天内容、工具调用与操作结果").summonFont(.body)
                             Text("Bot 正在读取文件…").summonFont(.subheadline).foregroundStyle(.secondary)

@@ -59,7 +59,15 @@ function patchCanvasDom(host) {
 
   // Inspector drawer
   if (inspectorSlot) {
+    const expandedBot = inspectorSlot.querySelector('.bot-rooms-shelved[open]')?.dataset.botId;
+    const keepExpanded = cv.inspector?.kind === 'bot' && expandedBot === cv.inspector.botId;
+    const scrollTop = keepExpanded ? inspectorSlot.querySelector('.cv-inspector-body')?.scrollTop : 0;
     inspectorSlot.innerHTML = renderInspector();
+    if (keepExpanded) {
+      inspectorSlot.querySelector('.bot-rooms-shelved')?.setAttribute('open', '');
+      const body = inspectorSlot.querySelector('.cv-inspector-body');
+      if (body) body.scrollTop = scrollTop || 0;
+    }
     window.SummonAvatars?.hydrate?.(inspectorSlot);
   }
 

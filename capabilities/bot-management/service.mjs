@@ -472,6 +472,9 @@ export class BotManager {
     if (!this.canConfigure(actor, before)) {
       reject('configuration_forbidden', 'Bot configuration is not available to this caller', 403);
     }
+    if (isProtectedSystemBot(id) && (args.instructions !== undefined || args.public_duty !== undefined)) {
+      reject('configuration_forbidden', 'Summon 主 Bot 的行为指令和团队公开职责不可编辑', 403);
+    }
     const selfEdit = actor.kind !== 'user' && actor.id === before.id;
     if (selfEdit) {
       if (args.role_id !== undefined && args.role_id !== (before.built_in_role?.id ?? null))

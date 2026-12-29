@@ -801,7 +801,7 @@ struct RoomDetailsView: View {
             }
             .frame(maxWidth: .infinity)
         } else if let bot = store.bot(id: id) {
-            NavigationLink { BotDetailsView(botID: id) } label: {
+            NavigationLink { BotDetailsView(botID: id, roomID: roomID) } label: {
                 VStack(spacing: 7) {
                     MemberAvatar(bot: bot, size: 48, motion: store.botMotion(for: bot.id, in: roomID), animated: !bot.isPaused)
                         .opacity(bot.isPaused ? 0.45 : 1)

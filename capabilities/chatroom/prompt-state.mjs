@@ -244,11 +244,12 @@ export class RoomPrompts {
       updatedPromptMessage = this.projectMessage(this.messageRow.get(promptRes.promptMsg.id), userName);
       shouldEmitRoomState = true;
     }
-    if (actor !== 'user' && actor !== 'system' && prompt) {
+    // Membership approvals are independent of the Bot's current question.
+    if (actor !== 'user' && actor !== 'system' && prompt && !prompt.reinvite_bot_id) {
       const nowIso = new Date().toISOString();
       for (const row of this.openPromptMessages.all(id)) {
         const prev = rowMessage(row, userName);
-        if (!prev || prev.id === eventId || prev.promptAnswer) continue;
+        if (!prev || prev.id === eventId || prev.promptAnswer || prev.prompt?.reinvite_bot_id) continue;
         const sameSender = prev.senderId === actor;
         const sameTask = Boolean(taskId && prev.taskId === taskId);
         if (!sameSender && !sameTask) continue;

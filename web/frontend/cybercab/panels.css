@@ -31,6 +31,7 @@ html.dark .detail-panel {
   display: flex; gap: 8px; flex-wrap: wrap;
 }
 .detail-panel-footer > button { flex: 1; min-width: 92px; }
+.detail-panel-footer .kick-bot { color: var(--danger, #b55240); }
 
 .profile-tabs {
   display: inline-flex; align-self: center; gap: 2px;
@@ -61,17 +62,88 @@ html.dark .profile-tabs button.active {
 }
 .profile-members > button:hover { background: var(--hover); }
 .profile-section-heading { padding: 12px 2px 6px; color: var(--muted); font-weight: 550; }
+.detail-panel-inner:has(.bot-rooms) .detail-panel-footer { background: var(--sidebar); z-index: 1; }
+.bot-rooms { margin-top: 10px; }
+.bot-rooms-heading {
+  display: flex; align-items: center; gap: 7px; margin: 0 2px 8px;
+  font-size: var(--text-meta); font-weight: 600; color: var(--ink-2);
+}
+.bot-rooms-heading span, .bot-room-name small {
+  padding: 1px 6px; border-radius: 7px; background: var(--active);
+  font-size: var(--text-caption); font-weight: 500; color: var(--ink-2);
+}
+.bot-room-row {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center;
+  gap: 10px; width: 100%; padding: 10px; margin: 2px 0;
+  border-radius: 14px; color: var(--ink); text-align: left;
+  transition: background 140ms ease;
+}
+.bot-room-row[aria-current] { background: var(--bubble-bot); }
+.bot-room-row:hover, .bot-room-row:focus-visible { background: var(--active); }
+.bot-room-copy { min-width: 0; }
+.bot-room-name { display: flex; align-items: center; gap: 6px; }
+.bot-room-name strong, .bot-room-detail {
+  display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.bot-room-name strong { font-weight: 550; font-size: var(--text-body); }
+.bot-room-name small { flex: none; }
+.bot-room-detail { margin-top: 3px; font-size: var(--text-caption); color: var(--ink-2); }
+.bot-room-status {
+  display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+  font-size: var(--text-caption); color: var(--muted);
+}
+.bot-room-status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.bot-room-status.is-working { color: var(--ok); }
+.bot-room-status.is-waiting { color: var(--warn); }
+.bot-rooms-shelved { margin-top: 6px; border-top: 1px solid var(--line); }
+.bot-rooms-shelved > summary {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 11px 10px; cursor: pointer; list-style: none;
+  color: var(--muted); font-size: var(--text-meta);
+}
+.bot-rooms-shelved > summary::-webkit-details-marker { display: none; }
+.bot-rooms-shelved > summary:hover { color: var(--ink); }
+.bot-rooms-shelved[open] > summary svg { transform: rotate(180deg); }
 .wakeup-row { border-bottom-color: var(--line); padding: 11px 2px; }
 .wakeup-copy strong { color: var(--ink); font-weight: 550; }
 .wakeup-copy span, .wakeup-copy small { color: var(--muted); }
 
-/* Avatar Picker (8 Shapes × 12 Palettes) */
+/* Keep the complete Summon preset separate from the mix-and-match palettes. */
 .avatar-picker {
   background: transparent; border: 0; box-shadow: none; margin-top: 8px;
 }
-.avatar-tabs { border-bottom-color: var(--line); padding: 6px 0 10px; }
-.avatar-tabs button { color: var(--muted); border-radius: 999px; padding: 4px 12px; }
-.avatar-tabs button.active { background: var(--active); color: var(--ink); font-weight: 550; }
+.summon-avatar-preset {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 12px;
+  margin-top: 10px; border: 1px solid transparent; border-radius: 12px;
+  background: var(--hover); color: var(--ink); font-size: var(--text-body);
+}
+.summon-avatar-preset:hover { background: var(--active); }
+.summon-avatar-preset[aria-pressed="true"] { background: var(--active); border-color: var(--composer-focus-border); }
+.summon-avatar-preset > svg { margin-left: auto; }
+.bot-profile-name {
+  display: grid; align-items: center; gap: 18px; grid-template-columns: 92px minmax(0, 1fr);
+}
+.bot-profile-name .form-field { margin: 0; }
+#edit-avatar-preview { display: grid; place-items: center; padding: 0; border: 0; background: none; }
+.bot-profile-editor .avatar-picker { padding: 0; overflow: visible; }
+.bot-profile-editor .summon-avatar-preset { margin: 0; }
+.bot-style-title { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 8px 0; }
+.bot-style-title small { color: var(--muted); font-size: var(--text-caption); }
+.edit-picker .shape-grid .shape-choice .summon-bot-face { width: 38px !important; height: 38px !important; }
+.bot-style-tools { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+.bot-style-tools .text-button { font-size: var(--text-caption); }
+.bot-style-tools button:last-child { margin-left: auto; }
+.avatar-color-fields { display: grid; gap: 10px 16px; grid-template-columns: repeat(auto-fit, minmax(136px, 1fr)); padding: 12px 0 4px; }
+.avatar-color-fields label { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.avatar-color-fields input[type=color] { padding: 2px; width: 42px; height: 30px; cursor: pointer; }
+.bot-advanced { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.bot-advanced .form-field { margin: 14px 0 0; }
+.bot-advanced summary, .avatar-custom summary { cursor: pointer; font-size: var(--text-body); }
+.bot-advanced summary { font-weight: 600; }
+.modal-form:has(.bot-profile-editor) > .modal-footer {
+  position: sticky; bottom: 0; background: var(--pop-bg); padding-block: 12px; margin-top: 16px;
+  backdrop-filter: var(--pill-backdrop); z-index: 2;
+}
 .shape-grid {
   display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
   gap: 8px !important; padding: 12px 0 !important;

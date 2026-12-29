@@ -93,6 +93,20 @@ export class ChatroomService {
     this.#lifecycle = new RoomLifecycle({
       store, requireRoom,
       getBot: id => manager.get(id),
+      requestReinvite: (roomId, actor, { bot_id, prompt_id }) => {
+        const name = manager.get(bot_id).name;
+        this.send(roomId, {
+          text: `你之前把「${name}」移出了这个群，我先问问你。`,
+          prompt: {
+            kind: 'confirm', title: '重新邀请 Bot',
+            questions: [{
+              id: 'reinvite', label: `允许「${name}」重新加入本群吗？`, mode: 'single', allow_custom: false,
+              options: [{ id: 'invite', label: '邀请回来', tone: 'primary' }, { id: 'decline', label: '暂不邀请' }],
+            }],
+          },
+        }, actor, { eventId: prompt_id, reinviteBotId: bot_id });
+      },
+      closeReinvite: (roomId, id) => this.closePrompts(roomId, [id], { defaultReason: '已加入本群' }),
       ensureLead: () => manager.ensureSummonLead(),
       eggBot: () => manager.eggBot(),
       canReadSpace: (actor, ref) => (platform.canReadRoomHistory
@@ -184,6 +198,7 @@ export class ChatroomService {
       ...(auto_title_pending ? { auto_title_pending: true } : {}),
       ...(pendingPrompt ? { pending_prompt: pendingPrompt } : {}),
       ...(pendingPrompts.length ? { pending_prompts: pendingPrompts } : {}),
+      ...(room.pending_reinvites?.length ? { pending_reinvites: room.pending_reinvites } : {}),
       room_workspace: roomWorkspace ? { kind: 'workspace', id: roomWorkspace.id, name: roomWorkspace.name, path: roomWorkspace.path, write: true } : null,
       attached_workspaces: attachedWorkspaces.map(w => ({ kind: 'workspace', id: w.id, name: w.name, path: w.path, write: w.write !== false })),
       revision, createdAt, updatedAt,
@@ -347,6 +362,7 @@ export class ChatroomService {
       const raw = JSON.parse(row.data);
       if (raw.roomId !== summonHubRoomId) fail('只能从 Summon 主群抽离本群消息', 400);
       if (raw.foldedIntoRoomId) fail('所选消息已抽离至其他轻量主题', 409);
+      if (raw.prompt?.reinvite_bot_id && !raw.promptAnswer) fail('待确认的成员邀请需要留在原群', 409);
       if (raw.senderId === 'system' || ['focus_handoff', 'relay', 'reminder'].includes(raw.card?.kind)) {
         fail('不能将系统通知或路标卡片抽离为轻量主题', 400);
       }
@@ -610,7 +626,7 @@ export class ChatroomService {
     const clientId = input.clientId === undefined ? undefined : identifier(input.clientId, '客户端发送 ID');
     const callId = options.callId;
     let promptChanges;
-    let resurfacedRoom = null;
+    let changedRoom = null;
     const result = this.store.transaction(() => {
       const card = normalizeCard(input.card ?? options.card);
       const excludeFromContext = Boolean(options.excludeFromContext || input.exclude_from_context);
@@ -630,12 +646,25 @@ export class ChatroomService {
         if (previous) return this.#writer.receipt(previous);
       }
       const draft = this.#writer.prepare({ input, actor, room, userName, id, card });
+      // normalizePrompt accepts only public fields. This binding comes from
+      // the membership transaction, never from the caller's prompt payload.
+      if (options.reinviteBotId && draft.prompt) draft.prompt.reinvite_bot_id = options.reinviteBotId;
+      const { prompt, promptRes, awaitingReply } = draft;
+      const reinviteId = promptRes?.promptMsg.prompt?.reinvite_bot_id;
+      if (reinviteId) {
+        if (actor !== 'user') fail('只有你本人可以确认重新邀请', 403);
+        const active = room.removed_by_user?.some(entry =>
+          entry.bot_id === reinviteId && entry.prompt_id === promptRes.promptMsg.id);
+        if (!active || promptRes.promptMsg.promptAnswer || promptRes.promptMsg.foldedIntoRoomId) {
+          fail('这条邀请已经失效', 409);
+        }
+      }
       const conflict = this.history.sequenceConflict(id, actor, options, userName, draft);
       if (conflict) return conflict;
       // Warm-shelved room: sending directly resurfaces unless marked quiet_background.
       const roomShelfPolicy = room.shelf_policy || defaultShelfPolicy(room.id);
       if (room.shelved_at && roomShelfPolicy !== 'quiet_background' && !draft.internalOnly) {
-        resurfacedRoom = this.store.save('rooms', {
+        changedRoom = this.store.save('rooms', {
           id: room.id,
           shelved_at: null,
           revision: (room.revision ?? 0) + 1,
@@ -644,8 +673,13 @@ export class ChatroomService {
       const { message, taskId } = this.#writer.insert(draft, {
         id, actor, options, input, eventId, callId, clientId, card, excludeFromContext,
       });
-      const { prompt, promptRes, awaitingReply } = draft;
       promptChanges = this.#prompts.applySend({ id, actor, userName, eventId, promptRes, prompt, taskId, awaitingReply });
+      if (reinviteId && !promptRes.value.skipped && promptRes.value.answers.some(answer =>
+        answer.question_id === 'reinvite' && answer.selected_ids.includes('invite'))) {
+        changedRoom = this.#lifecycle.configure(id, {
+          revision: (changedRoom || room).revision, add_members: [reinviteId],
+        }, actor);
+      }
       const saved = rowMessage(this.messageRow.get(message.id), userName);
       this.#writer.enqueue(saved, excludeFromContext, options);
       return this.#writer.receipt(saved);
@@ -672,7 +706,7 @@ export class ChatroomService {
             energy: 0.8,
           });
         } catch {}
-      } else if (resurfacedRoom) {
+      } else if (changedRoom) {
         try {
           this.#recordRoomEvidence(id, {
             kind: 'external_event',
@@ -689,7 +723,7 @@ export class ChatroomService {
       if (!msg.internalOnly) this.emit('message', msg);
     }
     if (!result.message.internalOnly) this.emit('message', result.message);
-    if (resurfacedRoom) this.emit('room', this.projectRoom(this.store.get('rooms', id) || resurfacedRoom));
+    if (changedRoom) this.emit('room', this.projectRoom(this.store.get('rooms', id) || changedRoom));
     else if (shouldEmitRoomState) this.emit('room', { id });
     return result;
   }

@@ -16,9 +16,11 @@ suspend fun SummonStore.updateBot(bot: SummonBot, vararg changes: Pair<String, S
     return SummonBot.parse(result).also(::upsertBot)
 }
 
-suspend fun SummonStore.setAvatar(avatar: SummonAvatar, botID: String): SummonBot {
-    val result = request("/api/bots/" + SummonApiClient.component(botID), "PATCH", SummonJson.obj("avatar" to avatar.toJson()), newID())
-    return SummonBot.parse(result).also(::upsertBot)
+suspend fun SummonStore.kickBot(room: SummonRoom, botID: String) {
+    if (botID == SUMMON_LEAD_ID || !room.isGroup || room.isArchived || botID !in room.members) {
+        throw SummonApiException.invalidResponse
+    }
+    changeRoom(room, mapOf("remove_members" to listOf(botID).toJsonStrings()))
 }
 
 suspend fun SummonStore.createConversationalGroup(rawText: String, attachedWorkspaceIDs: List<String> = emptyList()): SummonRoom {
@@ -78,7 +80,7 @@ suspend fun SummonStore.updateRoom(
             put("attached_workspaces", attachedWorkspaceIDs.toJsonStrings())
         }
         put("add_members", members.filterNot { it in room.members }.toJsonStrings())
-        put("remove_members", room.members.filter { it != "user" && it !in members }.toJsonStrings())
+        put("remove_members", room.members.filter { it != "user" && it != SUMMON_LEAD_ID && it !in members }.toJsonStrings())
     })
 }
 

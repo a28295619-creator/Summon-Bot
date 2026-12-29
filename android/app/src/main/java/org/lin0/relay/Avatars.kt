@@ -1,20 +1,13 @@
 package org.lin0.relay
 
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.util.Base64
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,23 +28,6 @@ fun summonColor(hex: String): Color {
     )
 }
 
-private val decodedDataImageCache = android.util.LruCache<String, Bitmap>(64)
-
-fun decodeDataImage(value: String?): Bitmap? {
-    if (value == null) return null
-    decodedDataImageCache.get(value)?.let { return it }
-    val separator = value.indexOf(',')
-    if (separator <= 0) return null
-    val header = value.substring(0, separator)
-    if (header !in setOf("data:image/png;base64", "data:image/jpeg;base64", "data:image/webp;base64")) return null
-    val payload = value.substring(separator + 1)
-    if (payload.isEmpty() || payload.length % 4 != 0) return null
-    val bytes = runCatching { Base64.decode(payload, Base64.DEFAULT) }.getOrNull() ?: return null
-    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.also {
-        decodedDataImageCache.put(value, it)
-    }
-}
-
 @Composable
 fun MemberAvatar(
     bot: SummonBot?,
@@ -67,7 +43,7 @@ fun MemberAvatar(
         store?.botMotion(b.id) ?: if (b.isPaused) "asleep" else "idle"
     }
     BotAvatar(
-        a.shape, a.color, a.image, size, modifier, a.secondary, a.ink, a.paper,
+        a.shape, a.color, size, modifier, a.secondary, a.ink, a.paper,
         motion = resolvedMotion,
         animated = animated,
         groupOutline = groupOutline,
@@ -97,7 +73,6 @@ fun OwnerAvatar(
             store?.loadUserAvatarBitmap(resolvedPath)
         }
     }
-    val initial = name.trim().firstOrNull()?.uppercaseChar()?.toString()
     Box(
         modifier = modifier
             .size(size)
@@ -112,21 +87,8 @@ fun OwnerAvatar(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize().clip(CircleShape),
             )
-        } else if (signedIn && !initial.isNullOrEmpty()) {
-            Text(
-                text = initial,
-                color = palette.ok,
-                fontWeight = FontWeight.Bold,
-                fontSize = (size.value * 0.42f).coerceAtLeast(11f).sp,
-                maxLines = 1,
-            )
         } else {
-            Icon(
-                imageVector = Icons.Filled.Person,
-                contentDescription = null,
-                tint = palette.textTertiary,
-                modifier = Modifier.size(size * 0.56f),
-            )
+            MemberAvatar(bot = null, size = size * 0.84f, modifier = Modifier.semantics { contentDescription = name })
         }
     }
 }

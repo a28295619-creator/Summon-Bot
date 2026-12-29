@@ -45,9 +45,10 @@ extension SummonStore {
         return result
     }
 
-    func updateBot(_ bot: SummonBot, changes: [String: SummonJSONValue]) async throws -> SummonBot {
+    func updateBot(_ bot: SummonBot, changes: [String: SummonJSONValue], avatar: SummonAvatar?) async throws -> SummonBot {
         guard let revision = bot.revision else { throw SummonAPIError.invalidResponse }
         var body = changes
+        if let avatar { body["avatar"] = try Self.json(avatar) }
         body["revision"] = .number(Double(revision))
         let result = try await business(SummonBot.self, "/api/bots/\(SummonAPIClient.component(bot.id))", "PATCH",
                                         .object(body), clientID: Self.newID())
@@ -55,11 +56,10 @@ extension SummonStore {
         return result
     }
 
-    func setAvatar(_ avatar: SummonAvatar, bot: SummonBot) async throws -> SummonBot {
-        let result = try await business(SummonBot.self, "/api/bots/\(SummonAPIClient.component(bot.id))", "PATCH",
-                                        .object(["avatar": try Self.json(avatar)]), clientID: Self.newID())
-        upsertBot(result)
-        return result
+    func kickBot(_ botID: String, from room: SummonRoom) async throws {
+        guard botID != SummonBot.summonLeadID, room.isGroup, !room.isArchived,
+              room.members.contains(botID) else { throw SummonAPIError.invalidResponse }
+        try await changeRoom(room, ["remove_members": .array([.string(botID)])])
     }
 
     func createConversationalGroup(text rawText: String, attachedWorkspaceIDs: [String] = []) async throws -> SummonRoom {
@@ -111,7 +111,7 @@ extension SummonStore {
         let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
         var changes: [String: SummonJSONValue] = [
             "add_members": .array(members.filter { !room.members.contains($0) }.map(SummonJSONValue.string)),
-            "remove_members": .array(room.members.filter { $0 != "user" && !members.contains($0) }.map(SummonJSONValue.string))
+            "remove_members": .array(room.members.filter { $0 != "user" && $0 != SummonBot.summonLeadID && !members.contains($0) }.map(SummonJSONValue.string))
         ]
         if !title.isEmpty, title != room.name { changes["title"] = .string(title) }
         if let initiativePolicy, initiativePolicy != room.resolvedInitiativePolicy {

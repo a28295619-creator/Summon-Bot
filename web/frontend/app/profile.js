@@ -11,6 +11,7 @@ function profileEditorHtml(identity) {
       <div class="profile-avatar-editor">
         <div class="profile-crop-stage" id="profile-crop-stage" title="拖动调整头像位置">
           <canvas id="profile-crop-canvas" width="200" height="200"></canvas>
+          <summon-brand-avatar id="profile-default-avatar" class="user-avatar is-default" data-size="120" aria-hidden="true" ${identity.customAvatar ? 'hidden' : ''}></summon-brand-avatar>
           <div class="profile-crop-ring" aria-hidden="true"></div>
         </div>
         <div class="profile-crop-controls">
@@ -41,8 +42,9 @@ function clampOffsets(cropState, size) {
   cropState.oy = Math.max(-maxOy, Math.min(maxOy, cropState.oy));
 }
 
-function createProfilePreview(cropState, ctx, form, identity) {
+function createProfilePreview(cropState, ctx, defaultAvatar) {
   return function drawPreview(targetCtx = ctx, size = 200) {
+    if (targetCtx === ctx && defaultAvatar) defaultAvatar.hidden = Boolean(cropState.img && !cropState.cleared);
     if (!targetCtx) return;
     targetCtx.clearRect(0, 0, size, size);
     targetCtx.fillStyle = '#eceee8';
@@ -58,20 +60,11 @@ function createProfilePreview(cropState, ctx, form, identity) {
       targetCtx.imageSmoothingEnabled = true;
       targetCtx.imageSmoothingQuality = 'high';
       targetCtx.drawImage(cropState.img, x, y, drawW, drawH);
-    } else {
-      const ch = ([...(form?.elements?.displayName?.value?.trim() || identity.name || 'U')][0] || 'U').toUpperCase();
-      targetCtx.fillStyle = '#dfe3d6';
-      targetCtx.fillRect(0, 0, size, size);
-      targetCtx.fillStyle = '#475443';
-      targetCtx.font = `700 ${Math.round(size * 0.4)}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
-      targetCtx.textAlign = 'center';
-      targetCtx.textBaseline = 'middle';
-      targetCtx.fillText(ch, size / 2, size / 2 + 2);
     }
   };
 }
 
-function bindAvatarInputs(cropState, drawPreview, { fileInput, zoomRange, zoomRow, clearBtn, form }) {
+function bindAvatarInputs(cropState, drawPreview, { fileInput, zoomRange, zoomRow, clearBtn }) {
   const loadImageUrl = (src, isNewUpload = false) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';
@@ -120,10 +113,6 @@ function bindAvatarInputs(cropState, drawPreview, { fileInput, zoomRange, zoomRo
     cropState.zoom = Number(zoomRange.value) || 1;
     cropState.dirtyImage = true;
     drawPreview();
-  });
-
-  form?.elements?.displayName?.addEventListener('input', () => {
-    if (!cropState.img || cropState.cleared) drawPreview();
   });
 }
 
@@ -228,8 +217,8 @@ export function openUserProfileModal() {
   const fileInput = $('#profile-avatar-file', content);
   const clearBtn = $('#profile-avatar-clear', content);
   const form = $('#profile-editor-form', content);
-  const drawPreview = createProfilePreview(cropState, ctx, form, identity);
-  bindAvatarInputs(cropState, drawPreview, { fileInput, zoomRange, zoomRow, clearBtn, form });
+  const drawPreview = createProfilePreview(cropState, ctx, $('#profile-default-avatar', content));
+  bindAvatarInputs(cropState, drawPreview, { fileInput, zoomRange, zoomRow, clearBtn });
   bindCropDrag(stage, cropState, drawPreview);
   bindProfileSubmit({ modal, content, form, identity, cropState, drawPreview });
   showModal(modal);

@@ -91,14 +91,16 @@ test('catalog and default palettes keep known identities stable', () => {
   for (const id of ['idle', 'work', 'wait', 'done', 'asleep', 'failed', 'alert', 'wink']) assert.ok(avatars.states.includes(id), id);
 });
 
-test('normalization rejects unsupported image sources, escapes attributes and clamps dimensions', () => {
+test('paper avatars discard remote and inline images, escape attributes and clamp dimensions', () => {
   const value = avatars.normalize({ image: 'https://example.invalid/private', color: '#aabbcc', shape: 'unknown' });
-  assert.equal(value.image, null);
+  assert.equal(Object.hasOwn(value, 'image'), false);
   assert.equal(value.shape, 'nuage');
   assert.equal(value.color, '#AABBCC');
   assert.match(avatars.render({}, 3, { key: 'a"&<', viewSpan: 240 }), /data-avatar-key="a&quot;&amp;&lt;"/);
   assert.match(avatars.render({}, 3), /data-paper-size="8"/);
-  assert.match(avatars.render({ image: 'data:image/png;base64,AA==' }, 888), /^<img .*width="512"/);
+  const paper = avatars.render({ image: 'data:image/png;base64,AA==' }, 888);
+  assert.match(paper, /data-paper-size="512".*<canvas/);
+  assert.doesNotMatch(paper, /<img|data:image/);
   assert.match(avatars.render({}, 50, { key: 'k', preview: true }), /data-paper-static="false" data-paper-preview="true"/);
 });
 
@@ -145,7 +147,7 @@ test('live avatars share identity, release slots independently and stop when hid
   assert.equal(frames.size, 0);
 });
 
-test('preview follows a pointer, respects reduced motion and turns into a static image slot', () => {
+test('preview follows a pointer, respects reduced motion and rejects replacing paper with an image', () => {
   const a = slot('preview', { paperFollowPointer: 'true', paperPreview: 'true' });
   avatars.hydrate(a);
   events.get('pointermove')({ pointerType: 'mouse', clientX: 300, clientY: 400 });

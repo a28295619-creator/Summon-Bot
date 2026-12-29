@@ -8,14 +8,15 @@ import { selectRoom } from './navigation.js';
 import { applyRoomWorkState } from './room-data.js';
 import { homeOrg, saveHomeOrg, setPinEntryLocal } from './session.js';
 import {
-  SUMMON_HUB_ROOM_ID, botById, isArchivedRoom, isBuiltinGroupBot,
+  SUMMON_HUB_ROOM_ID, SUMMON_LEAD_ID, botById, isArchivedRoom, isBuiltinGroupBot,
   isFocusRoom, isShelvedRoom, isSummonHubRoom, roomById, roomInitiativePolicy, roomPath,
   roomPresentation, roomShelfPolicy, state, ui,
 } from './state.js';
 import { LIVE_EXEC_STATUSES, currentRoomWorkState } from './work-state.js';
 
 function memberChoices(selected = [], { excludeBuiltin = false, legend = 'Bot 成员' } = {}) {
-  const list = excludeBuiltin ? state.bots.filter(bot => !isBuiltinGroupBot(bot)) : state.bots;
+  const list = state.bots.filter(bot => (!excludeBuiltin || !isBuiltinGroupBot(bot))
+    && !(bot.id === SUMMON_LEAD_ID && selected.includes(bot.id)));
   if (!list.length) return '';
   return `<fieldset class="form-field member-options"><legend>${esc(legend)}</legend>${list.map(bot => {
     const roleTag = bot.role_id === 'group-lead' ? '主控' : bot.role_id === 'eggbot' ? '团队孵化' : '';
@@ -65,7 +66,7 @@ export async function openRoomEdit() {
     { value: 'quiet_background', label: '后台静默（保留在群助手静默收 Webhook，不顶回主侧栏）' },
   ], currentShelfPolicy, '热收纳仅移出主侧栏，不锁死聊天也不中断 Webhook 与定时提醒。') : '';
   openModal('编辑会话', '', field('会话名称', 'title', room.name, { placeholder:'留空保留原名称' }) + wsSection.html + policyField + presField + shelfPolicyField + memberChoices(old), async data => {
-    const selected = data.getAll('members'), previous = old.filter(id => botById(id)), title = data.get('title').trim();
+    const selected = data.getAll('members'), previous = old.filter(id => id !== SUMMON_LEAD_ID && botById(id)), title = data.get('title').trim();
     const nextPolicy = String(data.get('initiative_policy') || currentPolicy);
     const nextPres = String(data.get('room_presentation') || currentPres);
     const nextShelfPolicy = canEditShelfPolicy ? String(data.get('shelf_policy') || currentShelfPolicy) : currentShelfPolicy;
