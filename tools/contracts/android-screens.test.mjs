@@ -59,7 +59,7 @@ test('home organization and conversations stay scoped to the appropriate node', 
   assert.match(home, /"v1:" \+ endpoint\.ifEmpty \{ "default" \}/);
   assert.match(home, /collapsedIds\.filterNot \{ it == DEFAULT_FOLDER_ID \}/);
   assert.match(home, /if \(multiOnline && nodeId\.isNotEmpty\(\)\) "room:\$nodeId:\$\{room\.id\}" else "room:\$\{room\.id\}"/);
-  assert.match(home, /store\.switchNode\(entry\.nodeId\)\s*onOpenRoom\(entry\.room\.id\)/);
+  assert.match(home, /store\.switchNode\(entry\.nodeId\)\s+if \(connection != store\.connectionGeneration \|\| store\.activeNodeID != entry\.nodeId\) return@launch\s+onOpenRoom\(entry\.room\.id\)/);
   assert.match(home, /compareByDescending<HomeEntry> \{ it\.sortDate \}\.thenBy \{ it\.title \}/);
 });
 
