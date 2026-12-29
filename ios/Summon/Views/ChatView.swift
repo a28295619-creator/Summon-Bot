@@ -1038,7 +1038,7 @@ private struct ChatMessageEditor: View {
     }
 
     @ViewBuilder
-    private var sendButton(canSend: Bool) -> some View {
+    private func sendButton(canSend: Bool) -> some View {
         Button { send() } label: {
             ZStack {
                 Circle()
