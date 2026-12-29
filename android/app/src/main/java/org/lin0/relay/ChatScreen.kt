@@ -324,9 +324,9 @@ fun ChatScreen(
                     Box(Modifier.height(statusBarTop + 56.dp))
                     chat.CanvasSplitChatHeader(canvas)
                 }
-                if (isHub) chat.HubDigest(topBarClearance, onJumpRoom)
+                if (chat.isHub) chat.HubDigest(topBarClearance, onJumpRoom)
                 Box(Modifier.fillMaxSize()) {
-                    chat.Stream(timeline, listState, if (showSplit || isHub) 8.dp else topBarClearance, bottomClearance, onJumpRoom)
+                    chat.Stream(timeline, listState, if (showSplit || chat.isHub) 8.dp else topBarClearance, bottomClearance, onJumpRoom)
                     if (!showingCanvas && chat.supportsRoomCanvas() && chat.hasAnyCanvasBanner(canvas)) {
                         chat.CanvasNoticeBanners(
                             canvas = canvas,
