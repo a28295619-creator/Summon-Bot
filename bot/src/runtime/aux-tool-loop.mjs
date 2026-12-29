@@ -645,7 +645,7 @@ function appendAuxiliaryCheckpoint({ budgetHint, messages, toolCallsUsed, totalT
   }
 }
 
-function checkAuxiliaryBudget({ platform, lastMessage, toolCallsUsed, totalTokens, hasTokenUsage, totalCostUsd, hasCostUsage, unknownCostTurns, autonomousPurpose, executedToolCallIds,
+function checkAuxiliaryBudget({ platform, lastMessage, toolCallsUsed, totalTokens, hasTokenUsage, totalCostUsd, hasCostUsage, unknownCostTurns, autonomousPurpose, executedToolCallIds, executedToolCalls,
   step, parentLeaseId }) {
   if (step > 0 && autonomousPurpose && platform?.resources?.checkAutonomousBudget) {
     const settings = platform.nerves?.readProactiveSettings?.() || {};
@@ -663,6 +663,7 @@ function checkAuxiliaryBudget({ platform, lastMessage, toolCallsUsed, totalToken
           message: lastMessage,
           toolCallsUsed,
           executedToolCallIds,
+          executedToolCalls,
           totalTokens: hasTokenUsage ? totalTokens : undefined,
           totalCostUsd: hasCostUsage ? totalCostUsd : undefined,
           costUnknown: unknownCostTurns > 0,
@@ -675,10 +676,17 @@ function checkAuxiliaryBudget({ platform, lastMessage, toolCallsUsed, totalToken
   }
 }
 
-function appendAuxiliaryObservation({ messages, executedToolCallIds, part, callId, obs }) {
+function appendAuxiliaryObservation({ messages, executedToolCallIds, executedToolCalls, part, callId, obs }) {
   if (!obs?.isError) {
-    if (typeof part.id === 'string' && part.id.trim()) executedToolCallIds.push(part.id.trim());
+    const executedAt = new Date().toISOString();
+    const toolName = String(part?.name || '').trim();
+    if (typeof part.id === 'string' && part.id.trim()) {
+      const pid = part.id.trim();
+      executedToolCallIds.push(pid);
+      executedToolCalls.push({ id: pid, canonical_id: callId, tool_name: toolName, executed_at: executedAt });
+    }
     executedToolCallIds.push(callId);
+    executedToolCalls.push({ id: callId, canonical_id: callId, tool_name: toolName, executed_at: executedAt });
   }
   messages.push({
     role: 'toolResult',
@@ -757,13 +765,14 @@ function requestFinalAnswer(model, streamOptions, provider, messages) {
   return provider.stream(model, { messages }, streamOptions);
 }
 
-function completeAuxiliaryAnswer({ streamOptions, lastMessage, toolCallsUsed, totalTokens, hasTokenUsage, totalCostUsd, hasCostUsage, unknownCostTurns, executedToolCallIds, turnMessages = null }) {
+function completeAuxiliaryAnswer({ streamOptions, lastMessage, toolCallsUsed, totalTokens, hasTokenUsage, totalCostUsd, hasCostUsage, unknownCostTurns, executedToolCallIds, executedToolCalls, turnMessages = null }) {
   return {
     text: extractTextFromMessage(lastMessage),
     message: lastMessage,
     ...(Array.isArray(turnMessages) ? { turnMessages } : {}),
     toolCallsUsed,
     executedToolCallIds,
+    executedToolCalls,
     totalTokens: hasTokenUsage ? totalTokens : undefined,
     totalCostUsd: hasCostUsage ? totalCostUsd : undefined,
     costUnknown: unknownCostTurns > 0,
@@ -860,12 +869,13 @@ export async function runAuxModelWithTools({
   const autonomousPurpose = ['reflection', 'discovery', 'investigation', 'pulse_glance', 'reflection_shadow', 'discovery_shadow', 'tension_supervisor', 'quota_advisor', 'hub_digest']
     .includes(streamOptions?.usageContext?.purpose);
   const executedToolCallIds = [];
+  const executedToolCalls = [];
 
   try {
     for (let step = 0; step < maxTurns; step++) {
       if (streamOptions.signal?.aborted) {
         return {
-          text: '', message: lastMessage, toolCallsUsed, executedToolCallIds,
+          text: '', message: lastMessage, toolCallsUsed, executedToolCallIds, executedToolCalls,
           totalTokens: usage.hasTokenUsage ? usage.totalTokens : undefined,
           totalCostUsd: usage.hasCostUsage ? usage.totalCostUsd : undefined,
           costUnknown: usage.unknownCostTurns > 0,
@@ -873,7 +883,7 @@ export async function runAuxModelWithTools({
           aborted: true,
         };
       }
-      const stop = checkAuxiliaryBudget({ platform, lastMessage, toolCallsUsed, ...usage, autonomousPurpose, executedToolCallIds,
+      const stop = checkAuxiliaryBudget({ platform, lastMessage, toolCallsUsed, ...usage, autonomousPurpose, executedToolCallIds, executedToolCalls,
         step, parentLeaseId: streamOptions?.usageContext?.hostUsageId || null });
       if (stop) return stop;
       const stream = provider.stream(model, { messages }, streamOptions);
@@ -882,7 +892,7 @@ export async function runAuxModelWithTools({
       recordAuxiliaryUsage(usage, result);
       if (!result || result.stopReason === 'aborted') {
         return {
-          text: '', message: result, toolCallsUsed, executedToolCallIds,
+          text: '', message: result, toolCallsUsed, executedToolCallIds, executedToolCalls,
           totalTokens: usage.hasTokenUsage ? usage.totalTokens : undefined,
           totalCostUsd: usage.hasCostUsage ? usage.totalCostUsd : undefined,
           costUnknown: usage.unknownCostTurns > 0,
@@ -893,7 +903,7 @@ export async function runAuxModelWithTools({
       const toolCalls = (result.content || []).filter(p => p?.type === 'toolCall');
       if (!toolCalls.length || !canUseTools) {
         const turnMessages = [...messages.slice(initialCount), result];
-        return completeAuxiliaryAnswer({ streamOptions, toolCallsUsed, ...usage, executedToolCallIds, lastMessage: result, turnMessages });
+        return completeAuxiliaryAnswer({ streamOptions, toolCallsUsed, ...usage, executedToolCallIds, executedToolCalls, lastMessage: result, turnMessages });
       }
 
       messages.push(result);
@@ -901,7 +911,7 @@ export async function runAuxModelWithTools({
         toolCallsUsed++;
         const { callId, obs } = await executeAuxiliaryTool({ model, roomId, shadowMode, streamOptions, platform, engine, effectiveActor, specsByName, makePlatformCtx,
           obsLimit, spillDir, part });
-        appendAuxiliaryObservation({ messages, executedToolCallIds, part, callId, obs });
+        appendAuxiliaryObservation({ messages, executedToolCallIds, executedToolCalls, part, callId, obs });
       }
       foldAuxiliaryToolResultsIfNeeded({ messages, initialCount, model, spillDir });
 
@@ -920,7 +930,7 @@ export async function runAuxModelWithTools({
     }
 
     const turnMessages = messages.slice(initialCount);
-    return completeAuxiliaryAnswer({ streamOptions, lastMessage, toolCallsUsed, ...usage, executedToolCallIds, turnMessages });
+    return completeAuxiliaryAnswer({ streamOptions, lastMessage, toolCallsUsed, ...usage, executedToolCallIds, executedToolCalls, turnMessages });
   } catch (err) {
     if (err && typeof err === 'object') {
       err.partialUsage = {

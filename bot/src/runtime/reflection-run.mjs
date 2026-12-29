@@ -19,7 +19,7 @@ const REFLECTION_SYSTEM_PROMPT = [
   '- `handoff_main`：发现值得推进的具体目标并交由所属群主对话承接（填 `summary`、`objective`、`expected_gain`、`delivery_scope`、可选 `target_room_id`、`mandate_id`、`suggested_engine`）；',
   '- `autonomous_experiment`：仅当 `active_mandates` 中存在已确认生效且范围/资源均覆盖本次动作的常驻委托时，才可选此项提交主对话按委托启动隔离实验（必须填匹配的 `mandate_id`、`title`、`objective`、`expected_improvement`、`baseline_summary`、`evaluation_plan`、可选 `engine_id`）；',
   '- `resolve` / `abandon` / `silent`：仅当目标确实已解决或确定无价值时选 `resolve`/`abandon`；仅本轮无需打扰但事项仍待跟踪时选 `silent`。',
-  '若观察到已有历史决策的后续独立证据（非模型自述），可在 `outcome_updates` 中追加校准记录（`decision_id`、`verdict`: hit|miss|partial|unknown、`aspect`: direction|quality|timing|scope|general、`source_kind`、`source_id`、`summary`）。',
+  '若观察到已有历史决策的后续独立证据（非模型自述、非形成该预测的旧依据、非 read/find 检索调用），可在 `outcome_updates` 中追加校准记录（`decision_id`、`verdict`: hit|miss|partial|unknown、`aspect`: direction|quality|timing|scope|general、`source_kind`、`source_id`、`summary`）；平台会自动从原记录核实发送者与真实发生时间，若指向旧依据或非独立来源则单独归入历史复盘（`reassessments`）而不重复计入预测置信度。',
   '严格只输出单个合法 JSON 对象（不要 Markdown 代码块或任何解释）：',
   '{"conclusion":"","applicable_scope":"room|global","worth_notifying":false,"expected_gain":"","abandon":false,"abandon_reason":"","evidence_refs":[{"source_kind":"tool_result","source_id":""}],"counterexamples":[""],"remaining_unknowns":[""],"chosen_actions":[{"kind":"investigate|wait|update_claim|propose_idea|handoff_main|autonomous_experiment|resolve|abandon|silent","summary":"","question_to_verify":"","objective":"","title":"","suggested_action":"","expected_gain":"","delivery_scope":"","target_room_id":null,"mandate_id":null,"engine_id":null,"baseline_summary":"","expected_improvement":"","evaluation_plan":"","wait_reason":"","next_check_at":null,"reactivation_conditions":[],"reactivation_sources":[]}],"alternatives":[{"kind":"","summary":"","why_not":""}],"restart_conditions":[""],"prediction":{"claim_id":null,"applicable_when":"","expected_observable":"","falsifier":"","confidence":0.55},"claim_updates":[{"claim_type":"hypothesis|counterexample|fact","subject":"","proposition":"","capability_tags":[],"evidence_refs":[]}],"outcome_updates":[{"decision_id":"","verdict":"hit|miss|partial|unknown","aspect":"direction|quality|timing|scope|general","source_kind":"tool_result","source_id":"","summary":""}]}',
 ].join('\n');
@@ -95,6 +95,7 @@ async function requestReflection({ reflection, roomId, controller, shadow, actio
   let parsed = null;
   let totalTokens = null;
   let executedToolCallIds = new Set();
+  let executedToolCalls = [];
   try {
     const auxRes = await runAuxModelWithTools({
       runtime: reflection.runtime,
@@ -126,6 +127,7 @@ async function requestReflection({ reflection, roomId, controller, shadow, actio
     });
     const answer = auxRes.message;
     executedToolCallIds = new Set(auxRes.executedToolCallIds || []);
+    executedToolCalls = Array.isArray(auxRes.executedToolCalls) ? auxRes.executedToolCalls : [];
     totalTokens = Number.isSafeInteger(auxRes.totalTokens)
       ? auxRes.totalTokens
       : (Number.isSafeInteger(answer?.usage?.totalTokens) ? answer.usage.totalTokens : null);
@@ -143,11 +145,11 @@ async function requestReflection({ reflection, roomId, controller, shadow, actio
     }
     throw error;
   }
-  return { parsed, totalTokens, executedToolCallIds };
+  return { parsed, totalTokens, executedToolCallIds, executedToolCalls };
 }
 
 function commitReflection({ reflection, problemId, kind, roomId, record, controller, shadow, evidenceVersion, actionId, parentDecisionId,
-  actor, runId, parsed, totalTokens, executedToolCallIds, startStopEpoch = 0 }) {
+  actor, runId, parsed, totalTokens, executedToolCallIds, executedToolCalls, startStopEpoch = 0 }) {
   // Re-check live abort, cancellation, target terminal status, room stop_epoch, and shadow toggle AFTER async model work finishes!
   if (controller.signal.aborted) return null;
   if (actionId) {
@@ -245,6 +247,7 @@ function commitReflection({ reflection, problemId, kind, roomId, record, control
     runId,
     totalTokens,
     executedToolCallIds,
+    executedToolCalls,
     nowMs,
   });
 
@@ -319,7 +322,7 @@ export async function _runReflection(reflection, {
     priority: 'autonomous',
   });
 
-  const { parsed, totalTokens, executedToolCallIds } = await requestReflection({ reflection, roomId, controller, shadow, actionId, bot, selection, actor, envBudget, inputPacket, runId,
+  const { parsed, totalTokens, executedToolCallIds, executedToolCalls } = await requestReflection({ reflection, roomId, controller, shadow, actionId, bot, selection, actor, envBudget, inputPacket, runId,
     convId, lease });
 
   if (controller.signal.aborted) {
@@ -345,5 +348,5 @@ export async function _runReflection(reflection, {
   }
 
   return commitReflection({ reflection, problemId, kind, roomId, record, controller, shadow, evidenceVersion, actionId, parentDecisionId,
-    actor, runId, parsed, totalTokens, executedToolCallIds, startStopEpoch });
+    actor, runId, parsed, totalTokens, executedToolCallIds, executedToolCalls, startStopEpoch });
 }

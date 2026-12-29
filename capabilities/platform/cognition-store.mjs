@@ -13,7 +13,7 @@ export {
   followUpActionRecords, cursorRecords, discoverySignalRecords, experimentRecords,
   CLAIM_TYPES, CLAIM_STATUSES, MANDATE_STATUSES, INDEPENDENT_EVIDENCE_KINDS,
   redactText, cleanShort, buildFtsTokens, normalizeIndependentEvidence,
-  decayWeight, computeBayesianPreference,
+  decayWeight, computeBayesianPreference, resolveEvidenceGroundTruth, evidenceIdentityKey,
 } from './cognition-evidence.mjs';
 
 export class CognitionStore {
@@ -426,6 +426,10 @@ export class CognitionStore {
 
   recordDecisionOutcome(decisionId, options = {}) {
     return decisions.recordDecisionOutcome(this, decisionId, options);
+  }
+
+  recordDecisionReassessment(decisionId, options = {}) {
+    return decisions.recordDecisionReassessment(this, decisionId, options);
   }
 
   recordDecisionBehavioralFact(decisionId, fact = {}) {

@@ -21,7 +21,9 @@ export function upsertOpenQuestion(cognition, input = {}) {
     const tags = [...new Set([...(existing?.capability_tags || []), ...(input.capability_tags || [])])];
     const incomingEvidence = normalizeIndependentEvidence(input.evidence_refs || [], nowIso);
     const mergedEvidence = mergeEvidenceLists(existing?.evidence_refs || [], incomingEvidence);
-    const evidenceVersion = (input.bump_evidence === true || mergedEvidence.addedIndependent > 0)
+    const shouldBump = mergedEvidence.addedIndependent > 0
+      || (input.bump_evidence === true && (incomingEvidence.length === 0 || mergedEvidence.addedTotal > 0));
+    const evidenceVersion = shouldBump
       ? ((existing?.evidence_version || 1) + 1)
       : (input.evidence_version ?? existing?.evidence_version ?? 1);
     const prevSignals = Array.isArray(existing?.pending_reactivation_signals) ? existing.pending_reactivation_signals : [];

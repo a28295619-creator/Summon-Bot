@@ -375,6 +375,7 @@ export function recordReflectionDecision({ platform, parsed, decisionType, actor
     stop_reason: stopReason,
     rationale: parsed.conclusion || '',
     evidence_refs: Array.isArray(parsed.evidence_refs) ? parsed.evidence_refs : [],
+    ...(Array.isArray(record?.evidence_refs) && record.evidence_refs.length ? { formation_evidence_refs: record.evidence_refs } : {}),
     actual_cost: { measured_tokens: totalTokens },
     prediction: parsed.prediction?.expected_observable ? parsed.prediction : null,
   });

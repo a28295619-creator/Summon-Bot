@@ -322,6 +322,7 @@ export class ReflectionRuntime {
     runId,
     totalTokens,
     executedToolCallIds = null,
+    executedToolCalls = null,
     startStopEpochs = null,
     nowMs,
   }) {
@@ -353,11 +354,12 @@ export class ReflectionRuntime {
       ? 'active_mandate'
       : (chosenActions.some(a => a.kind === 'handoff_main') ? 'room_main_check' : 'read_only');
 
+    const resolvedToolEvidence = executedToolCalls || executedToolCallIds;
     let decisionRec = null;
     const persistAll = () => {
       // 1. Persist claim updates & outcome calibrations
-      applyClaimUpdates(this.platform, parsed.claim_updates, { parsed, roomId, runId, nowIso });
-      applyOutcomeUpdates(this.platform, parsed.outcome_updates, nowIso, executedToolCallIds);
+      applyClaimUpdates(this.platform, parsed.claim_updates, { parsed, roomId, runId, nowIso, executedToolCalls: resolvedToolEvidence });
+      applyOutcomeUpdates(this.platform, parsed.outcome_updates, nowIso, resolvedToolEvidence);
 
       decisionRec = recordReflectionDecision({ platform: this.platform, parsed, decisionType, actor, roomId, targetKind, targetId, record, evidenceVersion,
         parentDecisionId, batchId, totalTokens, chosenActions, primaryKind, allAllowed, stopReason, decisionId,

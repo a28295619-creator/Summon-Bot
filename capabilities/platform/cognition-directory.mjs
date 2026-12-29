@@ -268,9 +268,11 @@ function discoverClaimsAndDecisions({ resolver, roomId, actor, allowCrossRoom, n
     chosen_option: d.chosen_option,
     stop_reason: d.stop_reason,
     rationale: d.rationale,
+    evidence_refs: d.evidence_refs || [],
     prediction: d.prediction || null,
     behavioral_facts: d.behavioral_facts || [],
     outcomes: d.outcomes || [],
+    reassessments: d.reassessments || [],
     calibrated_confidence: d.calibrated_confidence,
     created_at: d.created_at,
   }));

@@ -9,7 +9,7 @@ const INVESTIGATION_SYSTEM_PROMPT = [
   '你是 Summon Bot 的定向调查执行会话（ReflectionRuntime · investigation）。',
   '你正在续接上一步反思/发现留下的明确待核实问题（`action.payload.question_to_verify`）。请先检查 `newer_evidence_notice`：如果原问题在新版本证据中已得到回答，立刻停止重复查询并直接转向下一步判断。',
   '充分利用你拥有的取证工具（summon_read、summon_find、summon_web_search、summon_exec 以及按需只读 summon_open_session(access:"read")）查清一手事实与反例，再基于实查结果在 `chosen_actions` 中给出明确去向（`handoff_main`、`autonomous_experiment`、`propose_idea`、`wait`、`update_claim`、`resolve`、`abandon` 或 `silent`）。',
-  '不要编造未核实的事实，明确列出仍未知项和工具实查来源。',
+  '不要编造未核实的事实，明确列出仍未知项和工具实查来源；`outcome_updates` 仅引用决策之后新产生的独立证据 ID（勿引用旧形成依据或 read/find 检索 ID，历史复盘由平台自动归入 `reassessments`）。',
   '严格只输出单个合法 JSON 对象（不要 Markdown 代码块或任何解释）：',
   '{"conclusion":"","answered_by_newer_evidence":false,"applicable_scope":"room|global","worth_notifying":false,"expected_gain":"","abandon":false,"abandon_reason":"","evidence_refs":[{"source_kind":"tool_result","source_id":""}],"counterexamples":[""],"remaining_unknowns":[""],"chosen_actions":[{"kind":"investigate|wait|update_claim|propose_idea|handoff_main|autonomous_experiment|resolve|abandon|silent","summary":"","question_to_verify":"","objective":"","title":"","suggested_action":"","expected_gain":"","delivery_scope":"","target_room_id":null,"mandate_id":null,"engine_id":null,"baseline_summary":"","expected_improvement":"","evaluation_plan":"","wait_reason":"","next_check_at":null,"reactivation_conditions":[],"reactivation_sources":[]}],"alternatives":[{"kind":"","summary":"","why_not":""}],"restart_conditions":[""],"prediction":{"claim_id":null,"applicable_when":"","expected_observable":"","falsifier":"","confidence":0.55},"claim_updates":[{"claim_type":"hypothesis|counterexample|fact","subject":"","proposition":"","capability_tags":[],"evidence_refs":[]}],"outcome_updates":[{"decision_id":"","verdict":"hit|miss|partial|unknown","aspect":"direction|quality|timing|scope|general","source_kind":"tool_result","source_id":"","summary":""}]}',
 ].join('\n');
@@ -70,6 +70,7 @@ async function requestInvestigation({ reflection, action, controller, bot, selec
   let parsed = null;
   let totalTokens = null;
   let executedToolCallIds = new Set();
+  let executedToolCalls = [];
   try {
     const auxRes = await runAuxModelWithTools({
       runtime: reflection.runtime,
@@ -98,6 +99,7 @@ async function requestInvestigation({ reflection, action, controller, bot, selec
     });
     const answer = auxRes.message;
     executedToolCallIds = new Set(auxRes.executedToolCallIds || []);
+    executedToolCalls = Array.isArray(auxRes.executedToolCalls) ? auxRes.executedToolCalls : [];
     totalTokens = Number.isSafeInteger(auxRes.totalTokens)
       ? auxRes.totalTokens
       : (Number.isSafeInteger(answer?.usage?.totalTokens) ? answer.usage.totalTokens : null);
@@ -115,11 +117,11 @@ async function requestInvestigation({ reflection, action, controller, bot, selec
     throw error;
   }
 
-  return { parsed, totalTokens, executedToolCallIds };
+  return { parsed, totalTokens, executedToolCallIds, executedToolCalls };
 }
 
 function commitInvestigation({ reflection, action, controller, liveRecord, liveEvidenceVersion, actor, runId, parsed, totalTokens,
-  executedToolCallIds }) {
+  executedToolCallIds, executedToolCalls }) {
   // Re-check live abort, cancellation, shadow toggle, stop_epoch & mandate validity AFTER async investigation completes!
   const nowMs = Date.now();
   if (controller.signal.aborted) return null;
@@ -169,6 +171,7 @@ function commitInvestigation({ reflection, action, controller, liveRecord, liveE
     runId,
     totalTokens,
     executedToolCallIds,
+    executedToolCalls,
     nowMs,
   });
 
@@ -209,7 +212,7 @@ export async function _runInvestigation(reflection, { action, botId, controller 
     priority: 'autonomous',
   });
 
-  const { parsed, totalTokens, executedToolCallIds } = await requestInvestigation({ reflection, action, controller, bot, selection, actor, inputPacket, runId, lease });
+  const { parsed, totalTokens, executedToolCallIds, executedToolCalls } = await requestInvestigation({ reflection, action, controller, bot, selection, actor, inputPacket, runId, lease });
   if (!parsed) {
     reflection.platform.cognitionStore?.updateFollowUpAction?.(action.id, {
       status: 'failed_retryable',
@@ -221,5 +224,5 @@ export async function _runInvestigation(reflection, { action, botId, controller 
   }
 
   return commitInvestigation({ reflection, action, controller, liveRecord, liveEvidenceVersion, actor, runId, parsed, totalTokens,
-    executedToolCallIds });
+    executedToolCallIds, executedToolCalls });
 }

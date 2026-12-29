@@ -1,6 +1,89 @@
 import { randomUUID } from 'node:crypto';
 import { reject } from './contract.mjs';
-import { claimRecords, decisionRecords, INDEPENDENT_EVIDENCE_KINDS, redactText, cleanShort, normalizeIndependentEvidence, mergeEvidenceLists } from './cognition-evidence.mjs';
+import {
+  claimRecords, decisionRecords, openQuestionRecords, INDEPENDENT_EVIDENCE_KINDS,
+  redactText, cleanShort, normalizeIndependentEvidence, mergeEvidenceLists,
+  computeBayesianPreference, resolveEvidenceGroundTruth, evidenceIdentityKey, validIsoTimestamp,
+} from './cognition-evidence.mjs';
+
+function addEvidenceKeys(set, item) {
+  if (!item || typeof item !== 'object') return;
+  const kind = String(item.source_kind || item.kind || '').trim();
+  const id = String(item.source_id || item.id || '').trim();
+  if (kind && id) set.add(`${kind}:${id}`);
+  const canon = evidenceIdentityKey(item);
+  if (canon) set.add(canon);
+}
+
+function enrichEvidenceListFromStore(store, rawList, nowIso) {
+  if (!Array.isArray(rawList) || !rawList.length) return [];
+  const enriched = rawList.map(item => {
+    if (!item || typeof item !== 'object') return item;
+    const truth = resolveEvidenceGroundTruth(store, item, { nowIso });
+    if (!truth?.found) return item;
+    return {
+      ...item,
+      source_kind: truth.source_kind || item.source_kind || item.kind,
+      source_id: truth.source_id || item.source_id || item.id,
+      ...(truth.canonical_ref ? { canonical_ref: truth.canonical_ref } : {}),
+      ...(truth.room_id && !item.room_id ? { room_id: truth.room_id } : {}),
+      ...(truth.observed_at ? { observed_at: truth.observed_at } : {}),
+      ...(!truth.verified ? { derived: true } : {}),
+      learned_at: validIsoTimestamp(item.learned_at) || nowIso,
+    };
+  });
+  return normalizeIndependentEvidence(enriched, nowIso);
+}
+
+function collectDecisionFormationKeys(cognition, decision, { includeAllLinked = false } = {}) {
+  const keys = new Set();
+  if (!decision) return keys;
+  for (const k of (Array.isArray(decision.formation_evidence_keys) ? decision.formation_evidence_keys : [])) {
+    if (typeof k === 'string' && k.trim()) keys.add(k.trim());
+  }
+  for (const ev of (Array.isArray(decision.evidence_refs) ? decision.evidence_refs : [])) {
+    addEvidenceKeys(keys, ev);
+  }
+  const decMs = Date.parse(decision.created_at || '');
+  const formedByTime = ev => {
+    if (includeAllLinked || !Number.isFinite(decMs)) return true;
+    const ts = validIsoTimestamp(ev?.observed_at, ev?.at, ev?.learned_at);
+    return !ts || Date.parse(ts) <= decMs;
+  };
+  if (decision.question_id) {
+    const q = cognition.store.get(openQuestionRecords, decision.question_id);
+    for (const ev of (Array.isArray(q?.evidence_refs) ? q.evidence_refs : [])) {
+      if (formedByTime(ev)) addEvidenceKeys(keys, ev);
+    }
+  }
+  if (decision.tension_id) {
+    const t = cognition.store.get('attention-field', decision.tension_id);
+    for (const ev of (Array.isArray(t?.evidence_refs) ? t.evidence_refs : [])) {
+      if (formedByTime(ev)) addEvidenceKeys(keys, ev);
+    }
+  }
+  const claimId = decision.prediction?.claim_id;
+  if (claimId) {
+    const claim = cognition.store.get(claimRecords, claimId);
+    if (claim) {
+      for (const ev of [...(claim.positive_evidence || []), ...(claim.negative_evidence || [])]) {
+        if (formedByTime(ev)) addEvidenceKeys(keys, ev);
+      }
+    }
+  }
+  if (decision.parent_decision_id) {
+    const parent = cognition.store.get(decisionRecords, decision.parent_decision_id);
+    if (parent) {
+      for (const k of (Array.isArray(parent.formation_evidence_keys) ? parent.formation_evidence_keys : [])) {
+        if (typeof k === 'string' && k.trim()) keys.add(k.trim());
+      }
+      for (const ev of (Array.isArray(parent.evidence_refs) ? parent.evidence_refs : [])) {
+        if (formedByTime(ev)) addEvidenceKeys(keys, ev);
+      }
+    }
+  }
+  return keys;
+}
 
 export function recordDecision(cognition, input = {}) {
   const nowIso = new Date().toISOString();
@@ -14,6 +97,19 @@ export function recordDecision(cognition, input = {}) {
       : 0.6,
     claim_id: input.prediction.claim_id || null,
   } : null;
+
+  const evidenceRefs = enrichEvidenceListFromStore(cognition.store, input.evidence_refs || [], nowIso);
+  const formationKeys = collectDecisionFormationKeys(cognition, {
+    evidence_refs: evidenceRefs,
+    question_id: input.question_id || null,
+    tension_id: input.tension_id || null,
+    parent_decision_id: input.parent_decision_id || null,
+    prediction,
+    created_at: nowIso,
+  }, { includeAllLinked: true });
+  for (const extraRef of enrichEvidenceListFromStore(cognition.store, input.formation_evidence_refs || [], nowIso)) {
+    addEvidenceKeys(formationKeys, extraRef);
+  }
 
   const rec = cognition.store.save(decisionRecords, {
     id: input.id || `dec_${randomUUID().slice(0, 12)}`,
@@ -40,12 +136,14 @@ export function recordDecision(cognition, input = {}) {
     abandon_reason: input.abandon_reason ? redactText(String(input.abandon_reason)) : null,
     stop_reason: input.stop_reason ? cleanShort(input.stop_reason) : null,
     rationale: redactText(input.rationale || ''),
-    evidence_refs: normalizeIndependentEvidence(input.evidence_refs || [], nowIso),
+    evidence_refs: evidenceRefs,
+    ...(formationKeys.size ? { formation_evidence_keys: [...formationKeys] } : {}),
     budget_reserved: input.budget_reserved || null,
     actual_cost: input.actual_cost || null,
     prediction, // Immutable after creation!
     behavioral_facts: [], // Pure behavioral observations (e.g. adopt/snooze/dismiss clicks), separated from calibrated outcomes
     outcomes: [],
+    reassessments: [], // Historical reinterpretations or non-independent re-evaluations, separated from calibrated outcomes
     calibrated_confidence: prediction?.confidence ?? null,
     outcome_ref: input.outcome_ref || null,
     created_at: nowIso,
@@ -101,8 +199,68 @@ export function recordDecisionBehavioralFact(cognition, decisionId, {
 }
 
 /**
+ * Record a historical re-evaluation or reinterpretation of an existing decision (e.g., AI re-reading
+ * pre-decision / formation evidence or citing a non-independent source).
+ * Preserves AI's analytical note with separated `observed_at` vs `discovered_at`, WITHOUT mutating
+ * `outcomes`, `calibrated_confidence`, or linked claim confidence.
+ */
+export function recordDecisionReassessment(cognition, decisionId, {
+  verdict = 'unknown',
+  aspect = 'general',
+  reason = 'historical_reinterpretation',
+  source_kind = 'reflection',
+  source_id = null,
+  canonical_ref = null,
+  summary = '',
+  observed_at = null,
+  discovered_at = undefined,
+} = {}) {
+  if (!decisionId) return null;
+  const nowIso = new Date().toISOString();
+  const sid = typeof source_id === 'string' ? source_id.trim() : (source_id != null ? String(source_id).trim() : '');
+  const cleanVerdict = ['hit', 'miss', 'partial', 'unknown'].includes(verdict) ? verdict : 'unknown';
+  const cleanReason = cleanShort(String(reason || 'historical_reinterpretation'), 64);
+  const cleanKind = cleanShort(String(source_kind || 'reflection'), 48);
+  const cleanCanon = typeof canonical_ref === 'string' && canonical_ref.trim() ? canonical_ref.trim() : null;
+  const cleanObservedAt = validIsoTimestamp(observed_at);
+  const cleanDiscoveredAt = validIsoTimestamp(discovered_at) || nowIso;
+
+  return cognition.store.transaction(() => {
+    const current = cognition.store.get(decisionRecords, decisionId);
+    if (!current) return null;
+    const list = Array.isArray(current.reassessments) ? [...current.reassessments] : [];
+    const duplicate = list.some(r => {
+      if (r.reason !== cleanReason || r.verdict !== cleanVerdict) return false;
+      if (cleanCanon && r.canonical_ref && r.canonical_ref === cleanCanon) return true;
+      return Boolean(sid && r.source_kind === cleanKind && r.source_id === sid);
+    });
+    if (duplicate) return current;
+    list.push({
+      id: `re_${randomUUID().slice(0, 8)}`,
+      verdict: cleanVerdict,
+      aspect: cleanShort(aspect, 48),
+      reason: cleanReason,
+      source_kind: cleanKind,
+      source_id: sid || null,
+      ...(cleanCanon ? { canonical_ref: cleanCanon } : {}),
+      summary: cleanShort(summary, 300),
+      observed_at: cleanObservedAt,
+      discovered_at: cleanDiscoveredAt,
+      recorded_at: nowIso,
+    });
+    return cognition.store.save(decisionRecords, {
+      id: current.id,
+      reassessments: list,
+      updated_at: nowIso,
+    });
+  });
+}
+
+/**
  * Append strictly post-decision independent evidence to evaluate a pre-decision prediction.
- * Never mutates the original prediction; lowers claim confidence / narrows scope on consecutive misses.
+ * Never mutates the original prediction; verifies authoritative store sender/timestamp when present,
+ * blocks reuse of formation evidence, deduplicates by canonical record key, and never double-counts
+ * the same evidence on a linked claim.
  */
 export function recordDecisionOutcome(cognition, decisionId, {
   verdict = 'unknown', // hit | miss | partial | unknown
@@ -110,32 +268,98 @@ export function recordDecisionOutcome(cognition, decisionId, {
   source_kind = 'user_message',
   source_id = null,
   summary = '',
-  observed_at = new Date().toISOString(),
+  observed_at = undefined,
+  discovered_at = undefined,
+  canonical_ref = null,
+  verify_store = false,
+  allow_verified_aux_tool = false,
 } = {}) {
   if (!decisionId) return null;
   if (!INDEPENDENT_EVIDENCE_KINDS.includes(source_kind)) {
     reject('non_independent_evidence', 'Predictions can only be evaluated by independent post-decision evidence', 400);
   }
   const nowIso = new Date().toISOString();
+  const sid = typeof source_id === 'string' ? source_id.trim() : (source_id != null ? String(source_id).trim() : '');
   return cognition.store.transaction(() => {
     const current = cognition.store.get(decisionRecords, decisionId);
     if (!current) reject('decision_not_found', `Decision not found: ${decisionId}`, 404);
-    if (Date.parse(observed_at) < Date.parse(current.created_at)) {
+
+    const truth = sid ? resolveEvidenceGroundTruth(cognition.store, { source_kind, source_id: sid }, { nowIso }) : null;
+    if (truth?.found && !truth.verified) {
+      reject(
+        truth.reason || 'non_independent_evidence',
+        `Evidence source is not valid independent ${source_kind}: ${truth.reason || 'unverified'}`,
+        400,
+      );
+    }
+    const isVerifiedAuxTool = Boolean(
+      allow_verified_aux_tool
+      && ['tool_result', 'test_result'].includes(source_kind)
+      && typeof canonical_ref === 'string'
+      && canonical_ref.startsWith('aux-tool:'),
+    );
+    if (verify_store && (!truth || !truth.verified) && !isVerifiedAuxTool) {
+      reject(
+        truth?.reason || 'evidence_not_found',
+        `Outcome evidence record not found or unverified for ${source_kind}:${sid}`,
+        400,
+      );
+    }
+
+    const effectiveSourceId = (truth?.verified && truth.source_id) ? truth.source_id : (sid || null);
+    const effectiveCanonicalRef = (typeof canonical_ref === 'string' && canonical_ref.trim())
+      ? canonical_ref.trim()
+      : (truth?.canonical_ref || (source_kind === 'user_message' && effectiveSourceId ? `messages:${effectiveSourceId}` : null));
+    const effectiveObservedAt = (truth?.verified && truth.observed_at)
+      ? truth.observed_at
+      : (observed_at !== undefined && observed_at !== null ? String(observed_at) : nowIso);
+    const effectiveDiscoveredAt = validIsoTimestamp(discovered_at) || nowIso;
+
+    const obsMs = Date.parse(effectiveObservedAt);
+    const decMs = Date.parse(current.created_at);
+    if (!Number.isFinite(obsMs)) {
+      reject('invalid_evidence_timestamp', 'Outcome evidence must have a valid observed_at timestamp', 400);
+    }
+    if (Number.isFinite(decMs) && obsMs < decMs) {
       reject('pre_decision_evidence', 'Outcome evidence must occur after the decision was made', 400);
     }
+    if (!effectiveSourceId) {
+      reject('missing_source_id', 'Outcome evidence requires a non-empty source_id', 400);
+    }
+
+    const formationKeys = collectDecisionFormationKeys(cognition, current);
+    const candidateKeys = [];
+    if (effectiveSourceId) candidateKeys.push(`${source_kind}:${effectiveSourceId}`);
+    if (effectiveCanonicalRef) candidateKeys.push(effectiveCanonicalRef);
+    if (candidateKeys.some(k => formationKeys.has(k))) {
+      reject(
+        'prior_formation_evidence',
+        'Evidence that participated in forming this decision or prediction cannot be reused as independent post-decision outcome evidence',
+        400,
+      );
+    }
+
     const outcomes = Array.isArray(current.outcomes) ? [...current.outcomes] : [];
-    if (source_id && outcomes.some(o => o.source_kind === source_kind && o.source_id === source_id)) {
+    const alreadyRecorded = outcomes.some(o => {
+      if (effectiveSourceId && o.source_kind === source_kind && o.source_id === effectiveSourceId) return true;
+      const existingCanon = evidenceIdentityKey(o);
+      return Boolean(effectiveCanonicalRef && existingCanon && existingCanon === effectiveCanonicalRef);
+    });
+    if (alreadyRecorded) {
       return current;
     }
+
     const cleanVerdict = ['hit', 'miss', 'partial', 'unknown'].includes(verdict) ? verdict : 'unknown';
     outcomes.push({
       id: `out_${randomUUID().slice(0, 8)}`,
       verdict: cleanVerdict,
       aspect: cleanShort(aspect, 48),
       source_kind,
-      source_id: source_id || null,
+      source_id: effectiveSourceId,
+      ...(effectiveCanonicalRef ? { canonical_ref: effectiveCanonicalRef } : {}),
       summary: cleanShort(summary, 300),
-      observed_at,
+      observed_at: effectiveObservedAt,
+      discovered_at: effectiveDiscoveredAt,
       recorded_at: nowIso,
     });
 
@@ -152,30 +376,60 @@ export function recordDecisionOutcome(cognition, decisionId, {
       updated_at: nowIso,
     });
 
-    // Calibrate linked claim on independent miss/hit (R17)
+    // Calibrate linked claim on genuinely new independent miss/hit (R17) without double-counting across decisions
     const linkedClaimId = current.prediction?.claim_id;
     if (linkedClaimId && (cleanVerdict === 'hit' || cleanVerdict === 'miss')) {
       const claim = cognition.store.get(claimRecords, linkedClaimId);
       if (claim && claim.status === 'active') {
-        const ev = normalizeIndependentEvidence([{ source_kind, source_id: source_id || saved.id, observed_at, excerpt: summary }], nowIso);
-        const pos = cleanVerdict === 'hit' ? mergeEvidenceLists(claim.positive_evidence || [], ev).merged : (claim.positive_evidence || []);
-        const neg = cleanVerdict === 'miss' ? mergeEvidenceLists(claim.negative_evidence || [], ev).merged : (claim.negative_evidence || []);
-        const misses = cleanVerdict === 'miss' ? ((claim.consecutive_misses || 0) + 1) : 0;
-        const nextConf = cleanVerdict === 'miss'
-          ? Math.max(0.1, Number(((claim.confidence ?? 0.6) * 0.65).toFixed(3)))
-          : Math.min(0.95, Number(((claim.confidence ?? 0.6) + 0.06).toFixed(3)));
-        const updatedClaim = cognition.store.save(claimRecords, {
-          id: claim.id,
-          positive_evidence: pos,
-          negative_evidence: neg,
-          confidence: nextConf,
-          consecutive_misses: misses,
-          auto_apply_paused: misses >= 2 ? true : claim.auto_apply_paused,
-          ...(misses >= 2 ? { narrowed_reason: cleanShort(summary || 'consecutive_prediction_misses', 220) } : {}),
-          revision: (claim.revision || 1) + 1,
-          updated_at: nowIso,
-        });
-        cognition._indexClaim(updatedClaim);
+        const ev = normalizeIndependentEvidence([{
+          source_kind,
+          source_id: effectiveSourceId || saved.id,
+          ...(effectiveCanonicalRef ? { canonical_ref: effectiveCanonicalRef } : {}),
+          ...(truth?.room_id ? { room_id: truth.room_id } : {}),
+          observed_at: effectiveObservedAt,
+          learned_at: nowIso,
+          excerpt: summary,
+        }], nowIso);
+        const existingClaimKeys = new Set();
+        for (const item of [...(claim.positive_evidence || []), ...(claim.negative_evidence || [])]) {
+          addEvidenceKeys(existingClaimKeys, item);
+        }
+        const evKeySet = new Set();
+        if (ev[0]) addEvidenceKeys(evKeySet, ev[0]);
+        const alreadyOnEitherSide = [...evKeySet].some(k => existingClaimKeys.has(k));
+        const posMerge = !alreadyOnEitherSide && cleanVerdict === 'hit'
+          ? mergeEvidenceLists(claim.positive_evidence || [], ev)
+          : { merged: claim.positive_evidence || [], addedIndependent: 0 };
+        const negMerge = !alreadyOnEitherSide && cleanVerdict === 'miss'
+          ? mergeEvidenceLists(claim.negative_evidence || [], ev)
+          : { merged: claim.negative_evidence || [], addedIndependent: 0 };
+        if (posMerge.addedIndependent > 0 || negMerge.addedIndependent > 0) {
+          const misses = cleanVerdict === 'miss' ? ((claim.consecutive_misses || 0) + 1) : 0;
+          const bayes = claim.claim_type === 'preference'
+            ? computeBayesianPreference(posMerge.merged, negMerge.merged, {
+                p0: claim.prior_p0 ?? 0.5,
+                kappa: claim.prior_kappa ?? 2,
+                halfLifeHours: claim.half_life_hours ?? 336,
+              })
+            : null;
+          const heuristicConf = cleanVerdict === 'miss'
+            ? Math.max(0.1, Number(((claim.confidence ?? 0.6) * 0.65).toFixed(3)))
+            : Math.min(0.95, Number(((claim.confidence ?? 0.6) + 0.06).toFixed(3)));
+          const nextConf = bayes ? (bayes.unknown ? null : bayes.estimate) : heuristicConf;
+          const updatedClaim = cognition.store.save(claimRecords, {
+            id: claim.id,
+            positive_evidence: posMerge.merged,
+            negative_evidence: negMerge.merged,
+            ...(bayes ? { bayesian: bayes, sample_bias: bayes.sample_bias } : {}),
+            confidence: nextConf,
+            consecutive_misses: misses,
+            auto_apply_paused: misses >= 2 ? true : claim.auto_apply_paused,
+            ...(misses >= 2 ? { narrowed_reason: cleanShort(summary || 'consecutive_prediction_misses', 220) } : {}),
+            revision: (claim.revision || 1) + 1,
+            updated_at: nowIso,
+          });
+          cognition._indexClaim(updatedClaim);
+        }
       }
     }
     return saved;

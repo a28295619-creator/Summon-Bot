@@ -88,11 +88,14 @@ export function applyCognitionExtractions(dream, roomId, parsed, candidates, thr
         const isDelegatedUserMsg = Boolean(isUserSender && verifiedMsg.delegatedBy);
         const isDirectUserMsg = Boolean(isUserSender && !isDelegatedUserMsg);
         const isPrivateSource = isPrivateDirectRoom || Boolean(verifiedMsg?.card?.private_to_user);
+        const evObservedAt = (isUserSender ? verifiedMsg.createdAt : throughMessage?.createdAt) || undefined;
         const evRef = [{
           source_kind: isDirectUserMsg ? 'user_message' : (isDelegatedUserMsg ? 'delegated_user_message' : 'external_event'),
           source_id: isUserSender ? verifiedMsg.id : `dream:${roomId}:${throughMessage.id}`,
+          ...(isUserSender ? { canonical_ref: `messages:${verifiedMsg.id}` } : {}),
           room_id: roomId,
           derived: !isDirectUserMsg,
+          ...(evObservedAt ? { observed_at: evObservedAt } : {}),
           ...(isDelegatedUserMsg ? { delegated_by: verifiedMsg.delegatedBy } : {}),
         }];
         const rawClaimType = item.claim_type || 'fact';
@@ -134,6 +137,14 @@ export function applyCognitionExtractions(dream, roomId, parsed, candidates, thr
         const hasNewIndependentEvidence = Boolean(qMsg && qMsg.roomId === roomId);
         const isDirectUserCorrection = Boolean(hasNewIndependentEvidence && qMsg.senderId === 'user' && !qMsg.delegatedBy);
         const isPrivateQuestion = isPrivateDirectRoom || Boolean(qMsg?.card?.private_to_user);
+        const qEvidenceRefs = hasNewIndependentEvidence ? [{
+          source_kind: isDirectUserCorrection ? 'user_message' : 'external_event',
+          source_id: qMsg.id,
+          ...(isDirectUserCorrection ? { canonical_ref: `messages:${qMsg.id}` } : {}),
+          room_id: roomId,
+          derived: !isDirectUserCorrection,
+          ...(qMsg.createdAt ? { observed_at: qMsg.createdAt } : {}),
+        }] : [];
         const savedQ = dream.platform.cognitionStore.upsertOpenQuestion({
           decision_impact: q.decision_impact,
           unresolved_reason: q.unresolved_reason || '',
@@ -141,8 +152,9 @@ export function applyCognitionExtractions(dream, roomId, parsed, candidates, thr
           visibility: isPrivateQuestion ? 'domain_private' : 'shared_signal',
           ...(isPrivateQuestion ? { explicit_private: true } : {}),
           capability_tags: Array.isArray(q.capability_tags) ? q.capability_tags : [],
+          ...(qEvidenceRefs.length ? { evidence_refs: qEvidenceRefs } : {}),
           explicit_correction: Boolean(q.explicit_correction && isDirectUserCorrection),
-          bump_evidence: hasNewIndependentEvidence,
+          bump_evidence: Boolean(hasNewIndependentEvidence && !isDirectUserCorrection),
         });
         if (hasNewIndependentEvidence && savedQ) {
           dream.platform.cognitionStore.noteDiscoverySignal?.({

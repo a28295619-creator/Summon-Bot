@@ -301,6 +301,7 @@ function renderRecentDecisions(decisions) {
     <div class="field-list">
       ${decisions.slice(0, 12).map(d => {
         const outcomes = Array.isArray(d.outcomes) ? d.outcomes : [];
+        const reassessments = Array.isArray(d.reassessments) ? d.reassessments : [];
         const facts = Array.isArray(d.behavioral_facts) ? d.behavioral_facts : [];
         const chosen = Array.isArray(d.chosen_actions) && d.chosen_actions.length
           ? d.chosen_actions.map(a => a.kind || a).join('、')
@@ -311,6 +312,7 @@ function renderRecentDecisions(decisions) {
               <span class="field-domain-pill ${d.shadow ? 'is-reflect' : ''}">${d.shadow ? '影子' : '正式'} · ${esc(d.decision_type || 'reflection')}</span>
               <span class="field-subject-tag">${esc(chosen)}</span>
               ${outcomes.length ? `<span class="field-subject-tag">校正 ${outcomes.length}</span>` : ''}
+              ${reassessments.length ? `<span class="field-subject-tag">历史复盘 ${reassessments.length}</span>` : ''}
               ${facts.length ? `<span class="field-subject-tag">行为记录 ${facts.length}</span>` : ''}
             </div>
             ${d.created_at ? `<span class="subtle" style="font-size:11px">${esc(formatTime(d.created_at, true))}</span>` : ''}

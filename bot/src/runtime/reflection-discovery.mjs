@@ -11,7 +11,7 @@ const DISCOVERY_SYSTEM_PROMPT = [
   '从获准查看的工作经历（包括成功案例、耗时较长案例、返工案例）、新变化、历史未解问题、低热度旧事项与能力目录中，自主寻找可能让用户少返工、节省时间或获得新能力的机会。',
   '你可以提出原先没有人布置的新目标；也可以在查阅原件与反例后判断“目前没有任何值得做的事情”并静默结束。不要为了证明自己的存在而制造工作。',
   '查阅足以改变决定的原件和反例，说明哪些仍是猜想。已经有承诺或成果时，先核对是否需要继续或复用。',
-  '你可以自行查证（调用工具或在 `chosen_actions` 中提交 `investigate`）、安排条件复查（`wait` 并写明 `reactivation_conditions`/`reactivation_sources`/`next_check_at`）、记录认识/校准旧预测（`update_claim`/`outcome_updates`）、向用户提出清晰建议（`propose_idea`）、请求主对话承接（`handoff_main`），或仅在 `active_mandates` 明确覆盖时提交受托隔离实验（`autonomous_experiment`）。',
+  '你可以自行查证（调用工具或在 `chosen_actions` 中提交 `investigate`）、安排条件复查（`wait` 并写明 `reactivation_conditions`/`reactivation_sources`/`next_check_at`）、记录认识/校准旧预测（`update_claim`/`outcome_updates`；其中 `outcome_updates` 仅引用决策之后的独立原记录 ID，勿引用旧形成依据或 read/find 检索 ID，平台会自动核实原记录时间与发送者并将历史复盘单独记入 `reassessments`）、向用户提出清晰建议（`propose_idea`）、请求主对话承接（`handoff_main`），或仅在 `active_mandates` 明确覆盖时提交受托隔离实验（`autonomous_experiment`）。',
   '请先核对 `recently_evaluated_refs`：若某条旧回执/旧证据在近期已被评估、等待或调查过，除非出现了更新版本的独立事实，否则严禁重复发起 `investigate` 或 `handoff_main`。',
   '严禁把兴趣、预测、建议或额度充裕当作执行授权。若未找到增量价值，输出 `chosen_actions: [{"kind":"silent","summary":"当前无高价值增量机会"}]` 即可。',
   '严格只输出单个合法 JSON 对象（格式与反思会话一致，不要 Markdown 代码块或任何解释）：',
@@ -24,6 +24,7 @@ async function requestDiscovery({ reflection, batchId, roomId, controller, shado
   let parsed = null;
   let totalTokens = null;
   let executedToolCallIds = new Set();
+  let executedToolCalls = [];
   try {
     const auxRes = await runAuxModelWithTools({
       runtime: reflection.runtime,
@@ -55,6 +56,7 @@ async function requestDiscovery({ reflection, batchId, roomId, controller, shado
     });
     const answer = auxRes.message;
     executedToolCallIds = new Set(auxRes.executedToolCallIds || []);
+    executedToolCalls = Array.isArray(auxRes.executedToolCalls) ? auxRes.executedToolCalls : [];
     totalTokens = Number.isSafeInteger(auxRes.totalTokens)
       ? auxRes.totalTokens
       : (Number.isSafeInteger(answer?.usage?.totalTokens) ? answer.usage.totalTokens : null);
@@ -64,10 +66,10 @@ async function requestDiscovery({ reflection, batchId, roomId, controller, shado
     lease.finish({ outcome: controller.signal.aborted ? 'aborted' : 'failed', tokens: totalTokens });
     throw error;
   }
-  return { parsed, totalTokens, executedToolCallIds };
+  return { parsed, totalTokens, executedToolCallIds, executedToolCalls };
 }
 
-function commitDiscovery({ reflection, batchId, roomId, shadow, actor, directory, runId, parsed, totalTokens, executedToolCallIds, startStopEpochs }) {
+function commitDiscovery({ reflection, batchId, roomId, shadow, actor, directory, runId, parsed, totalTokens, executedToolCallIds, executedToolCalls, startStopEpochs }) {
   const effectiveShadow = Boolean(shadow || reflection.platform.nerves?.readProactiveSettings?.()?.l4_shadow_enabled === true);
   const cursorKey = effectiveShadow ? `discovery_shadow:${roomId || 'global'}` : `discovery:${roomId || 'global'}`;
   const prevCursor = reflection.platform.cognitionStore?.getCursor?.(cursorKey) || null;
@@ -131,6 +133,7 @@ function commitDiscovery({ reflection, batchId, roomId, shadow, actor, directory
     runId,
     totalTokens,
     executedToolCallIds,
+    executedToolCalls,
     startStopEpochs,
     nowMs: Date.now(),
   });
@@ -224,9 +227,9 @@ export async function _runDiscovery(reflection, {
     priority: 'autonomous',
   });
 
-  const { parsed, totalTokens, executedToolCallIds } = await requestDiscovery({ reflection, batchId, roomId, controller, shadow, bot, selection, actor, envBudget, inputPacket, runId, lease });
+  const { parsed, totalTokens, executedToolCallIds, executedToolCalls } = await requestDiscovery({ reflection, batchId, roomId, controller, shadow, bot, selection, actor, envBudget, inputPacket, runId, lease });
 
   if (!parsed || controller.signal.aborted) return null;
 
-  return commitDiscovery({ reflection, batchId, roomId, shadow, actor, directory, runId, parsed, totalTokens, executedToolCallIds, startStopEpochs });
+  return commitDiscovery({ reflection, batchId, roomId, shadow, actor, directory, runId, parsed, totalTokens, executedToolCallIds, executedToolCalls, startStopEpochs });
 }

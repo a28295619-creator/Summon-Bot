@@ -23,8 +23,12 @@ function updateClaim(cognition, input, existing, fields) {
   const { proposition, posIn, negIn, nowIso, claimType, capabilityTags, observedAt } = fields;
   const propositionChanged = String(existing.proposition || '').trim().toLowerCase() !== String(proposition || '').trim().toLowerCase();
   // Never blindly carry old positive/negative evidence onto a changed/contradictory proposition text!
-  const pos = propositionChanged ? { merged: posIn } : mergeEvidenceLists(existing.positive_evidence || [], posIn);
-  const neg = propositionChanged ? { merged: negIn } : mergeEvidenceLists(existing.negative_evidence || [], negIn);
+  const pos = propositionChanged
+    ? { merged: posIn, addedIndependent: posIn.filter(e => e.independent !== false).length }
+    : mergeEvidenceLists(existing.positive_evidence || [], posIn);
+  const neg = propositionChanged
+    ? { merged: negIn, addedIndependent: negIn.filter(e => e.independent !== false).length }
+    : mergeEvidenceLists(existing.negative_evidence || [], negIn);
   const priorHistory = propositionChanged
     ? [...(Array.isArray(existing.prior_propositions) ? existing.prior_propositions : []), {
         proposition: existing.proposition,
@@ -40,9 +44,20 @@ function updateClaim(cognition, input, existing, fields) {
       })
     : null;
   const hasVerifiedUserEvidence = pos.merged.some(e => e.source_kind === 'user_message' && e.derived !== true);
-  let confidence = input.confidence !== undefined
-    ? Math.max(0, Math.min(1, Number(input.confidence)))
-    : (bayes && !bayes.unknown ? bayes.estimate : (propositionChanged ? (claimType === 'instruction' && hasVerifiedUserEvidence ? 1.0 : 0.6) : existing.confidence));
+  const addedNewEvidence = propositionChanged || pos.addedIndependent > 0 || neg.addedIndependent > 0;
+  let confidence;
+  if (input.confidence !== undefined && (addedNewEvidence || input.force_confidence === true || existing.confidence == null)) {
+    confidence = Math.max(0, Math.min(1, Number(input.confidence)));
+  } else if (bayes && !bayes.unknown) {
+    confidence = bayes.estimate;
+  } else if (propositionChanged) {
+    const fallbackConf = input.default_confidence !== undefined
+      ? Math.max(0, Math.min(1, Number(input.default_confidence)))
+      : (claimType === 'instruction' && hasVerifiedUserEvidence ? 1.0 : 0.6);
+    confidence = fallbackConf;
+  } else {
+    confidence = existing.confidence;
+  }
   if (claimType === 'instruction' && !hasVerifiedUserEvidence && confidence > 0.65) {
     confidence = 0.65;
   }
@@ -101,9 +116,10 @@ function createClaim(cognition, input, fields) {
       })
     : null;
   const hasVerifiedUserEvidence = posIn.some(e => e.source_kind === 'user_message' && e.derived !== true);
+  const initialConf = input.confidence ?? input.default_confidence;
   const defaultConfidence = claimType === 'instruction'
-    ? (hasVerifiedUserEvidence ? 1.0 : Math.min(0.65, Number(input.confidence ?? 0.6)))
-    : (bayes ? (bayes.unknown ? null : bayes.estimate) : (input.confidence ?? 0.6));
+    ? (hasVerifiedUserEvidence ? 1.0 : Math.min(0.65, Number(initialConf ?? 0.6)))
+    : (bayes ? (bayes.unknown ? null : bayes.estimate) : (initialConf ?? 0.6));
   const rec = cognition.store.save(claimRecords, {
     id: input.id || `claim_${randomUUID().slice(0, 12)}`,
     claim_type: claimType,
