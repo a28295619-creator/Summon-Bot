@@ -31,12 +31,12 @@ test('chat visibility is sampled after settling and reported with sequence and d
 test('chat stream retains server handoffs, grouping and stable lazy list identities', () => {
   assert.match(chat, /remember\(roomTasks, messages\)/);
   assert.match(chat, /existing\.none \{ it\.id == m\.id \}/);
-  assert.match(chat, /remember\(messages, isHub, hubFilter\)/);
+  assert.match(chat, /remember\(messages, isHub\)[\s\S]*?isLegacySupersededHubCard\(msg\)[\s\S]*?setOf\("relay", "reminder", "mandate", "speed_advice"\)\) false/);
   assert.match(chat, /key = \{ _, it -> it\.stableListID \}/);
   assert.match(chat, /lastBotMsgIdByTask\[msgTaskId\] == message\.id/);
   assert.match(chat, /gapSeconds >= 300L/);
   assert.match(chat, /gapSeconds in 0L\.\.120L/);
-  assert.match(chat, /hub-q:\$\{r\.id\}:\$\{p\.messageId\}/);
+  assert.match(chat, /itemsIndexed\(rows, key = \{ _, row -> row\["source"\]\.string\.orEmpty\(\) \+ row\.targets\.map \{ it\.target\(\) \}/);
 });
 
 test('file staging checks both endpoint and node again after awaiting the staged file', () => {

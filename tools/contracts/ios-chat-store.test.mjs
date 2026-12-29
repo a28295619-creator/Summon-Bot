@@ -84,11 +84,11 @@ test('chat timeline keeps room, message, quote and paging anchors independent', 
 });
 
 test('hub and prompt selection filter internal messages, answered prompts and archived rooms', () => {
-  ordered(body(chat, 'var visibleMessages:'), 'msg.isInternalOnly', 'isLegacySupersededHubCard(msg)', 'hubFilter != "all"', 'msg.card?["kind"].string == hubFilter');
+  ordered(body(chat, 'var visibleMessages:'), 'msg.isInternalOnly', 'if isHub, let card = msg.card', 'card["superseded"].bool', '["idea", "relay", "reminder", "mandate", "speed_advice"].contains(card["kind"].string');
   ordered(body(chat, 'var answeredPromptIDs:'), 'includePending: false', 'msg.promptAnswer', 'msg.promptResponse?["prompt_message_id"]');
   ordered(body(chat, 'var unansweredStructuredPrompts:'), 'room?.isArchived != true', 'visibleMessages.reversed()', '!answered.contains(msg.id)', '["confirm", "permission", "secret"]');
   ordered(body(chat, 'var waitingUserTask:'), 'task.isWaiting', '!task.isGateLocked', 'task.effectiveRuntimeStatus == nil');
-  ordered(body(chat, 'var chatData:'), 'ChatConversationData(store: store, roomID: roomID, hubFilter: hubFilter)');
+  ordered(body(chat, 'var chatData:'), 'ChatConversationData(store: store, roomID: roomID)');
   ordered(body(chat, 'var composer:'), 'ChatPromptDock(chatData: chatData,');
   ordered(body(chat, 'struct ChatPromptDock:'), 'let prompts = chatData.unansweredStructuredPrompts',
     'if let msg = prompts.first, let prompt = msg.prompt',
