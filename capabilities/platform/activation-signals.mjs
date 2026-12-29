@@ -1,35 +1,4 @@
-import { summonLeadId, summonHubRoomId } from '../bot-management/roles.mjs';
-
-export function onHostInitialized(nerves, { preview = null, selectedEngineId = null } = {}) {
-  if (nerves.closed || !nerves.platform.field) return null;
-  const toolsDetected = Array.isArray(preview?.tools) ? preview.tools.map(t => t.name || t.id).filter(Boolean) : [];
-  const projectTitles = Array.isArray(preview?.projects) ? preview.projects.map(p => p.name || p.title).filter(Boolean) : [];
-  const summaryParts = ['首次初始化已进入 Summon 主群，请向用户自然破冰并引导个性化识人建队。'];
-  if (selectedEngineId) summaryParts.push(`用户刚选择了工作引擎 ${selectedEngineId}（后台正在异步体检）。`);
-  if (toolsDetected.length) summaryParts.push(`本机检测到已安装工具：${toolsDetected.join('、')}（尚未读取任何会话或项目内容，请先征得用户同意并确认范围后再扫描）。`);
-  if (projectTitles.length) summaryParts.push(`近期活跃工作预览：${projectTitles.join('、')}。`);
-
-  const tension = nerves.platform.field.postTension({
-    domain: 'host.onboarding',
-    subject: 'host:initial-onboarding',
-    summary: summaryParts.join(' '),
-    visibility: 'domain_private',
-    room_id: summonHubRoomId,
-    owner_hint: summonLeadId,
-    evidence_refs: [{ kind: 'external_event', id: `host.onboarding:${Date.now()}` }],
-    energy: 0.98,
-    expires_in_hours: 168,
-    meta: { preview, selected_engine_id: selectedEngineId || null },
-  }, { kind: 'platform', id: 'platform' });
-
-  nerves.triggerFieldActivate(summonLeadId, tension, {
-    sourceKey: 'host:onboarding',
-    fingerprint: `onboarding:${selectedEngineId || 'none'}:${toolsDetected.join(',')}`,
-    triggerType: 'host_initialized',
-    bypassGuard: true,
-  });
-  return tension;
-}
+import { summonLeadId } from '../bot-management/roles.mjs';
 
 // An explicit check is a private work request, never a chat message authored by the user.
 export function onEngineCheckRequested(nerves, engine, { userRequested = false } = {}) {

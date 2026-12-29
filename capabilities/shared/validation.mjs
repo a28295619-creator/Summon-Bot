@@ -1,5 +1,5 @@
 import { resolve, relative, isAbsolute, sep } from 'node:path';
-import { normalizePaperAvatar, paperShapes, paperTemplates } from './avatar-style.mjs';
+import { defaultPaperShape, normalizePaperAvatar, paperShapes, paperTemplates } from './avatar-style.mjs';
 export const fail = (message,status=400) => { throw Object.assign(new Error(message), { status }); };
 export const required = (value,name='value',limit=16000) => { const text = String(value ?? '').trim(); if (!text || text.length > limit) fail(`${name} must contain 1–${limit} characters`); return text; };
 export const safeId = value => { if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/.test(String(value)) || ['.','..'].includes(value)) fail('Invalid managed identity'); return value; };
@@ -17,7 +17,7 @@ function resolveAvatarColor(raw) {
 export function avatarOf(value, previous={}) {
   if (typeof value === 'string') value = { color: value };
   if (!value || typeof value !== 'object' || Array.isArray(value)) fail('头像设置必须是对象或色板名/十六进制色值');
-  const shape = value.shape ?? previous.shape ?? 'cercle';
+  const shape = value.shape ?? previous.shape ?? defaultPaperShape;
   const color = resolveAvatarColor(value.color ?? previous.color ?? '#7D824B');
   const image = Object.hasOwn(value,'image') ? value.image || '' : previous.image || '';
   if (!paperShapes.some(item => item.id === shape)) fail('头像形状无效');

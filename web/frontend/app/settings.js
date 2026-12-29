@@ -135,10 +135,10 @@ function renderOnboardingSettings() {
       <div class="settings-card">
         <div class="settings-row">
           <div class="settings-row-copy">
-            <strong>首启开场动效与 AI 接入引导</strong>
-            <small>随时预览首次安装后的全屏开场动效、模型连通性检测与 Summon 群专注初始化流程</small>
+            <strong>${window.SummonDesktop ? '使用指南 · 第一个周末' : '接入 AI'}</strong>
+            <small>${window.SummonDesktop ? '了解主模型与工作引擎，跟着示例体验群聊、项目协作和自定义画布。示例不会发送。' : '选择本机订阅或配置模型 API。'}</small>
           </div>
-          <button type="button" class="secondary-button small-button" data-action="preview-onboarding">预览引导</button>
+          <button type="button" class="secondary-button small-button" data-action="preview-onboarding">${window.SummonDesktop ? '打开指南' : '查看接入'}</button>
         </div>
       </div>
     </div>`;

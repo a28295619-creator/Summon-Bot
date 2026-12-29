@@ -1,3 +1,4 @@
+const DEFAULT_AVATAR_SHAPE = 'nuage';
 const shapes = [
   ['cercle', '圆形'], ['galet', '卵石'], ['squircle', '圆角方形'], ['capsule', '胶囊'],
   ['triangle', '三角形'], ['hexagone', '六边形'], ['nuage', '云朵'], ['goutte', '水滴'],
@@ -37,7 +38,7 @@ const ease = {
 
 const normalizeHex = (v, fallback) => (typeof v === 'string' && /^#[\da-f]{6}$/i.test(v) ? v.toUpperCase() : fallback);
 function normalizeShape(shape) {
-  return shapes.some(item => item.id === shape) ? shape : 'cercle';
+  return shapes.some(item => item.id === shape) ? shape : DEFAULT_AVATAR_SHAPE;
 }
 function normalize(value = {}) {
   return {
@@ -51,14 +52,14 @@ function normalize(value = {}) {
 }
 function defaults(id, index = 0) {
   const presets = {
-    'bot-engineer': ['squircle', 5], 'bot-components': ['hexagone', 0], 'bot-qa': ['nuage', 6],
-    lumi: ['cercle', 0], 'bot-lumi': ['cercle', 0], 'bot-entry': ['cercle', 0],
-    'bot-chatroom': ['capsule', 1], 'bot-manager': ['hexagone', 8], 'bot-memory': ['galet', 1],
+    'bot-engineer': 5, 'bot-components': 0, 'bot-qa': 6,
+    lumi: 0, 'bot-lumi': 0, 'bot-entry': 0,
+    'bot-chatroom': 1, 'bot-manager': 8, 'bot-memory': 1,
   };
   let h = 5381;
   for (const ch of String(id || `bot-${index}`)) h = (Math.imul(h, 33) ^ ch.codePointAt(0)) >>> 0;
-  const [shape, colorIdx] = presets[id] || [shapes[h % shapes.length].id, h % templates.length];
-  return normalize({ shape, ...templates[colorIdx], image: null });
+  const colorIdx = presets[id] ?? (h % templates.length);
+  return normalize({ ...templates[colorIdx], shape: DEFAULT_AVATAR_SHAPE });
 }
 
 function parseHexRgb(hex) {
@@ -95,6 +96,6 @@ function glassForColor(hex) {
 }
 
 export {
-  DEFAULT_VIEW_SPAN, TAU, clamp, defaults, ease, eyeColorFor, glassForColor, lerp, mixHex,
+  DEFAULT_AVATAR_SHAPE, DEFAULT_VIEW_SPAN, TAU, clamp, defaults, ease, eyeColorFor, glassForColor, lerp, mixHex,
   normalize, normalizeShape, shapes, templates,
 };

@@ -1,4 +1,5 @@
 // Shared paper avatar identities. Animation geometry is supplied by Bloub (MIT).
+export const defaultPaperShape = 'nuage';
 export const paperShapes = [
   ['cercle','圆形'],['galet','卵石'],['squircle','圆角方形'],['capsule','胶囊'],
   ['triangle','三角形'],['hexagone','六边形'],['nuage','云朵'],['goutte','水滴'],
@@ -11,7 +12,7 @@ export const paperTemplates = [
 ].map(([id,name,color])=>({id,name,color,secondary:'#E6DDC8',ink:'#414A3C',paper:'#FFFBF0'}));
 const validHex=(value,fallback)=>typeof value==='string'&&/^#[\da-f]{6}$/i.test(value)?value.toUpperCase():fallback;
 export function paperShape(shape) {
-  return paperShapes.some(item => item.id === shape) ? shape : 'cercle';
+  return paperShapes.some(item => item.id === shape) ? shape : defaultPaperShape;
 }
 export function normalizePaperAvatar(value = {}) {
   return {
@@ -24,8 +25,12 @@ export function normalizePaperAvatar(value = {}) {
   };
 }
 export function defaultPaperAvatar(botId,index=0){
-  const known={'bot-engineer':['squircle',5],'bot-components':['hexagone',0],'bot-qa':['nuage',6],lumi:['cercle',0],'bot-lumi':['cercle',0],'bot-entry':['cercle',0],'bot-chatroom':['capsule',1],'bot-manager':['hexagone',8],'bot-memory':['galet',1]};
+  const known = {
+    'bot-engineer': 5, 'bot-components': 0, 'bot-qa': 6,
+    lumi: 0, 'bot-lumi': 0, 'bot-entry': 0,
+    'bot-chatroom': 1, 'bot-manager': 8, 'bot-memory': 1,
+  };
   let value=5381;for(const c of String(botId||`bot-${index}`))value=(Math.imul(value,33)^c.codePointAt(0))>>>0;
-  const [shape,palette]=known[botId]||[paperShapes[value%paperShapes.length].id,value%paperTemplates.length];
-  return normalizePaperAvatar({shape,...paperTemplates[palette],image:null});
+  const palette = known[botId] ?? (value % paperTemplates.length);
+  return normalizePaperAvatar({ ...paperTemplates[palette], shape: defaultPaperShape });
 }

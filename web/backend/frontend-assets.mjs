@@ -1,5 +1,7 @@
 // Both the desktop host and Relay serve the same browser module graph.
 const scripts = [
+  'onboarding/guide', 'onboarding/isolated-storage', 'onboarding/scenes', 'onboarding/templates',
+  'onboarding/connection', 'onboarding/engines',
   'secret-input/fields', 'secret-input/vault', 'secret-input/forms',
   'canvas-overview/state', 'canvas-overview/camera', 'canvas-overview/inspector',
   'canvas-overview/layout', 'canvas-overview/nodes', 'canvas-overview/tree',
@@ -26,6 +28,7 @@ const scripts = [
   'app/timeline', 'app/viewport', 'app/wakeups', 'app/work-band', 'app/work-state',
 ];
 const styles = [
+  'onboarding/guide',
   'style', 'group-chat', 'typography', 'summon-brand', 'motion', 'clients', 'usage', 'models',
   'cybercab', 'hub', 'onboarding', 'secret-input',
   'cybercab/messages', 'cybercab/composer', 'cybercab/activity', 'cybercab/profile-webhooks',
@@ -34,7 +37,7 @@ const styles = [
   'cybercab/settings', 'cybercab/canvas', 'cybercab/inspector', 'cybercab/pending-reply',
   'cybercab/diagnostics', 'cybercab/hub', 'cybercab/work-panel', 'cybercab/inference-speed',
   'cybercab/speed-advice', 'cybercab/speed-composer', 'cybercab/room-canvas',
-  'onboarding/model', 'onboarding/engines', 'onboarding/bot', 'onboarding/controls',
+  'onboarding/model', 'onboarding/controls',
 ];
 
 export const frontendAssets = new Map([

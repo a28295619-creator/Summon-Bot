@@ -43,19 +43,6 @@ function acceptFollowup({ platform, inbox, route, event, tension, finishRoute })
   }
 }
 
-function acceptOnboarding(inbox, route, tension) {
-  const live = inbox.store.getRecord(R.route, route.id);
-  if (live && live.state === 'pending') {
-    inbox.store.putRecord(R.route, {
-      ...live,
-      pulse_glance_decision: 'wake_main',
-      pulse_glance_mode: 'room',
-      pulse_glance_brief: `首次进入 Summon 主群，请自然简洁地向用户破冰问好，并结合本机快扫结果发起个性化识人引导（使用内联 prompt 选择卡让用户挑选要扫描的工具或近期项目）。张力 ID: ${tension.id}（revision: ${tension.revision}）。`,
-      pulse_glance_at: now(),
-    });
-  }
-}
-
 function acceptResurface({ inbox, route, event, tension, finishRoute }) {
   const meta = tension.meta || {};
   const liveResurfaceAt = meta.resurface_at || null;
@@ -116,12 +103,6 @@ export function acceptStructuredRoute({ platform, inbox, route, event, tension, 
   // Fast path for structured L4/L5 follow-up action handoffs directly into main conversation (private space by default)
   if (['handoff_main', 'autonomous_experiment', 'investigation_followup'].includes(event?.trigger_type)) {
     acceptFollowup({ platform, inbox, route, event, tension, finishRoute });
-    return true;
-  }
-
-  // Fast path for initial onboarding landing: go straight to room main run so user sees prompt immediately.
-  if (tension.domain === 'host.onboarding' && event.trigger_type === 'host_initialized') {
-    acceptOnboarding(inbox, route, tension);
     return true;
   }
 

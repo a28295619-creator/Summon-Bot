@@ -129,18 +129,23 @@ fn report_stage(app: &AppHandle, stage: &str) {
     }
 }
 
-async fn finish_unboxing(
+// The same native, monitor-sized surface is used on first launch and when
+// reopening the guide. A replay must never restart the runtime or resize main.
+pub(super) async fn play_unboxing(
     app: &AppHandle,
     state: &AppState,
-    main_win: &WebviewWindow,
-    initial_bounds: (f64, f64, f64, f64),
     from_installer_param: bool,
-) {
-    let _ = create_or_show_intro_window(app, from_installer_param);
-    reveal_intro_and_handoff(app);
+) -> Result<WebviewWindow, String> {
     let (tx, rx) = oneshot::channel::<()>();
-    *state.intro_done_tx.lock().unwrap() = Some(tx);
-
+    {
+        let mut pending = state.intro_done_tx.lock().unwrap();
+        if pending.is_some() {
+            return Err("开场动画正在播放".into());
+        }
+        *pending = Some(tx);
+    }
+    // Publish before creating a new intro WebView so boot_info can recover
+    // the state even if its event listener isn't registered yet.
     broadcast_boot_state(
         app,
         state,
@@ -152,16 +157,35 @@ async fn finish_unboxing(
         },
     );
 
-    let _ = tokio::time::timeout(Duration::from_millis(3800), rx).await;
-    tokio::time::sleep(Duration::from_millis(60)).await;
+    let intro = match create_or_show_intro_window(app, from_installer_param) {
+        Ok(win) => win,
+        Err(error) => {
+            state.intro_done_tx.lock().unwrap().take();
+            return Err(error);
+        }
+    };
+    reveal_intro_and_handoff(app);
+    let _ = tokio::time::timeout(Duration::from_secs(6), rx).await;
+    state.intro_done_tx.lock().unwrap().take();
+    Ok(intro)
+}
+
+async fn finish_unboxing(
+    app: &AppHandle,
+    state: &AppState,
+    main_win: &WebviewWindow,
+    initial_bounds: (f64, f64, f64, f64),
+    from_installer_param: bool,
+) {
+    let intro = play_unboxing(app, state, from_installer_param).await;
     let (x, y, w, h) = initial_bounds;
     let _ = main_win.set_position(Position::Logical(LogicalPosition::new(x, y)));
     let _ = main_win.set_size(Size::Logical(LogicalSize::new(w, h)));
     let _ = main_win.show();
     let _ = main_win.set_focus();
 
-    if let Some(intro) = app.get_webview_window("intro") {
-        tokio::time::sleep(Duration::from_millis(160)).await;
+    if let Ok(intro) = intro {
+        tokio::time::sleep(Duration::from_millis(430)).await;
         let _ = intro.close();
     }
 }
@@ -186,6 +210,7 @@ async fn open_workspace(
     state: &AppState,
     conn: LocalConnection,
     from_installer_param: bool,
+    fresh: bool,
 ) -> Result<(), String> {
     *state.connection.lock().unwrap() = Some(conn.clone());
 
@@ -201,7 +226,7 @@ async fn open_workspace(
         });
     let (initial_bounds, initial_url_str) = initial_workspace(&conn, work_area);
     let has_intro_open = app.get_webview_window("intro").is_some();
-    let should_unbox = conn.needs_intro || (state.from_installer && has_intro_open);
+    let should_unbox = conn.needs_intro || fresh || (state.from_installer && has_intro_open);
     let main_win = create_main_window(app, !should_unbox, initial_bounds)?;
     inject_session_cookie(&main_win, &conn);
     if let Ok(url) = Url::parse(&initial_url_str) {
@@ -295,7 +320,7 @@ pub(super) fn spawn_boot_local_instance(app: AppHandle, retry_count: u8) {
 
         let should_retry = match result {
             Ok(conn) => {
-                if let Err(err) = open_workspace(&app, &state, conn, from_installer_param).await {
+                if let Err(err) = open_workspace(&app, &state, conn, from_installer_param, fresh).await {
                     report_window_error(&app, &state, err);
                 }
                 false

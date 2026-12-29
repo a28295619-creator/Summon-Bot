@@ -587,6 +587,11 @@ export class ModelConnections {
       try { hasCreds = Boolean(await this.credentials.read(previous.id)); } catch {}
     }
     const plan = planActivation(catalog, prepared, input.activate, hasCreds, () => this.platform?.manager?.list?.());
+    // The guide owns the explicit test -> start sequence, including on a fresh host.
+    // Do not silently select the first key or run a second probe in the background.
+    if (input.deferActivation === true && input.activate !== true) {
+      plan.wantsActivate = plan.probeBeforeSave = plan.probeAfterSave = false;
+    }
     const probeOptions = { tempApiKey: trimmedKey, force: Boolean(trimmedKey) };
     for (const { modelId, roleLabel } of plan.required) {
       await this.vision.ensure(candidate, modelId, { ...probeOptions, roleLabel });
@@ -661,7 +666,7 @@ export class ModelConnections {
   }
 
   localLogins() { return localLogins(); }
-  async importLocal(kind, { activate = false } = {}) {
+  async importLocal(kind, { activate = false, deferActivation = false } = {}) {
     const { name, authMode, authFile, identity, authScope } = await localSubscription(kind);
     const beforeCatalog = this.catalog();
     const existing = beforeCatalog.connections.find(entry => entry.authMode === authMode);
@@ -675,10 +680,10 @@ export class ModelConnections {
         try { this.platform?.capabilityProfile?.invalidateConnection?.(id); } catch {}
       });
     const importedEntry = requireEntry(this.catalog(), id);
-    if (activate || !beforeCatalog.activeId) {
+    if (activate || (!deferActivation && !beforeCatalog.activeId)) {
       await this.vision.ensure(importedEntry, importedEntry.model, { roleLabel: '默认聊天' });
       await this.mutate(catalog => { catalog.activeId = id; });
-    } else if (!this.closing) {
+    } else if (!deferActivation && !this.closing) {
       void this.vision.probe(importedEntry, importedEntry.model, { force: false })
         .then(res => { if (res?.status === 'supported' || res?.status === 'unsupported') this.emit('models.changed', { id }); })
         .catch(() => {});

@@ -132,10 +132,8 @@ button:focus-visible, a:focus-visible, select:focus-visible { outline-color: #65
 .sidebar-owner .presence-dot.local { background: #a8ad9e; }
 .sidebar-owner-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size:calc(10px * var(--ui-font-scale,1)); line-height: 15px; font-weight: 600; letter-spacing: .4px; color: #78877d; }
 .user-avatar { background: #fff; color: #fff; border: 0; object-fit: cover; border-radius: 50%; }
-.user-avatar.is-guest { background: #eceae3; color: #8c8980; border: 1px dashed rgba(34, 32, 28, 0.16); }
-.user-avatar.is-initial { background: #dfe3d6; color: #475443; font-weight: 700; letter-spacing: -0.02em; }
-html.dark .user-avatar.is-guest { background: rgba(255, 255, 255, 0.08); color: rgba(230, 234, 244, 0.62); border-color: rgba(255, 255, 255, 0.18); }
-html.dark .user-avatar.is-initial { background: rgba(140, 166, 138, 0.24); color: #dce8d9; }
+.user-avatar.is-default { display: inline-grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; flex: none; overflow: hidden; background: transparent; }
+.user-avatar.is-default > .summon-bot-face { width: 100% !important; height: 100% !important; max-width: 100%; max-height: 100%; }
 .apps-menu { left: 0; right: 0; width: auto; min-width: 0; bottom: calc(100% + 8px); max-height: calc(var(--ui-vh) - 96px); overscroll-behavior: contain; }
 .apps-menu-account { display: flex; flex-direction: column; gap: 1px; padding: 6px 10px 8px; }
 .apps-menu-account strong { font-size: var(--text-meta); font-weight: 650; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

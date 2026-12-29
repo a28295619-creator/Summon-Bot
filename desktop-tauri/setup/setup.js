@@ -7,6 +7,8 @@ const progressFill = document.getElementById('boot-progress-fill');
 
 let currentPercent = boot.fromInstaller ? 54 : 12;
 let unboxed = false;
+let readyToUnbox = false;
+let painted = false;
 
 function setProgress(percent, label, { immediate = false } = {}) {
   const next = Math.max(currentPercent, Math.min(100, Math.round(percent)));
@@ -18,40 +20,34 @@ function setProgress(percent, label, { immediate = false } = {}) {
 }
 
 function playUnboxingAndBloom() {
-  if (unboxed) return;
+  if (!readyToUnbox || !painted || unboxed) return;
   unboxed = true;
   setProgress(100, '准备就绪，开箱！');
   const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-  if (reduced) {
-    document.body.classList.add('is-unboxing', 'is-blooming', 'is-settled');
+  function settle() {
+    // Reveal the workspace underneath the last 420 ms of the bloom.
+    document.body.classList.add('is-settled');
     void boot.introDone();
-    return;
   }
-  // 1) Box flaps swing wide open & Summon Bot Hero Logo leaps out of the box (150ms -> 960ms)
+  // Even with reduced motion, show the open box before the full-screen fade.
   setTimeout(() => {
     document.body.classList.add('is-unboxing');
   }, 150);
-  // 2) Card dissolves & Hero Logo glides to screen center while Arc/Dia full-screen bloom expands (960ms -> 2560ms)
   setTimeout(() => {
     document.body.classList.add('is-blooming');
-  }, 960);
-  // 3) Smooth settle fade (2560ms -> 2900ms), then hand off directly to the floating Setup Window
-  setTimeout(() => {
-    document.body.classList.add('is-settled');
-  }, 2560);
-  setTimeout(() => {
-    void boot.introDone();
-  }, 2900);
+  }, reduced ? 710 : 960);
+  setTimeout(settle, reduced ? 1870 : 2560);
 }
 
 function applyState(state) {
-  if (!state) return;
+  if (!state || unboxed) return;
   if (typeof state.percent === 'number') {
     setProgress(state.percent, state.stage);
   } else if (state.stage) {
     stageText.textContent = state.stage;
   }
   if (state.status === 'ready_to_unbox') {
+    readyToUnbox = true;
     playUnboxingAndBloom();
   }
 }
@@ -66,8 +62,11 @@ setInterval(() => {
 setProgress(currentPercent, boot.fromInstaller ? '程序已就位，正在唤醒 Summon Bot…' : '正在准备本机环境…', { immediate: true });
 requestAnimationFrame(() => {
   progressFill.classList.add('is-animated');
-  requestAnimationFrame(() => {
-    void boot.ready?.();
+  requestAnimationFrame(async () => {
+    await boot.ready().catch(() => {});
+    painted = true;
+    playUnboxingAndBloom();
+    if (!readyToUnbox) boot.info().then(applyState).catch(() => {});
   });
 });
 

@@ -1,4 +1,4 @@
-import { summonHubRoomId } from '../bot-management/roles.mjs';
+import { summonHubRoomId, summonLeadId } from '../bot-management/roles.mjs';
 import { readHostExperience, readHostProfile } from '../memory/store.mjs';
 import { compactEnginesSnapshot, compactModelsSettingsSnapshot, modelEngineSettingActions } from './model-engine-settings.mjs';
 import { localWebBridge, manageHub } from './hub-settings.mjs';
@@ -6,12 +6,12 @@ import { reject } from './contract.mjs';
 import { workingRoomId } from './resource-visibility.mjs';
 import { isRoomSpeedOverride } from './speed-settings.mjs';
 import { readUserProfile, writeUserProfile } from './user-profile.mjs';
-import { detectAvailableTools, quickPreview, readProjectDeep } from './local-history-scanner.mjs';
+import { quickPreview, readProjectDeep } from './local-history-scanner.mjs';
 
 export class HostSettings {
   constructor({
     store, dataRoot, models, emit, engines, deliveries, capabilityProfile, nerves, selfUpdate,
-    startup, knowledge = null, inferenceSpeed = null, getRuntime, getSecrets, workspaceRecords, revokeSessions,
+    startup, knowledge = null, inferenceSpeed = null, getRuntime, getSecrets, getRoom, workspaceRecords, revokeSessions,
     canReadRoomHistory = null, canParticipateInSpace = null,
   }) {
     this.store = store;
@@ -21,7 +21,7 @@ export class HostSettings {
     this.engines = engines;
     this.deliveries = deliveries;
     this.capabilityProfile = capabilityProfile;
-    this.nerves = nerves;
+    this.getRoom = getRoom;
     this.selfUpdate = selfUpdate;
     this.startup = startup;
     this.knowledge = knowledge;
@@ -62,7 +62,47 @@ export class HostSettings {
     };
   }
 
-  startOnboarding({ checkEngine = null, skipEngine = false } = {}) {
+  welcomeText() {
+    const catalog = this.models.catalog();
+    const hasEngine = this.engines.available().some(engine => {
+      if (!engine.installed) return false;
+      const stamina = this.models.engineStaminaSummary?.(engine, catalog);
+      return stamina?.state !== 'needs_auth' && stamina?.primaryPercent !== 0;
+    });
+    return '你好，我是 Summon。想让我先帮你做点什么？查资料、安排周末，或是一起做个项目，直接在这里说就好。'
+      + (hasEngine ? '' : '\n\n目前还没有可用的工作引擎。想让我动手改代码、跑项目，可以在「设置 → 模型与引擎」里接入这台电脑上安装的 Claude Code、AGY 或 Codex。');
+  }
+
+  // A welcome is an ordinary message. It must never start a model turn,
+  // create a pending prompt or request permission to inspect the machine.
+  welcomeToHub() {
+    const room = this.getRoom();
+    if (room.recentMessages(summonHubRoomId, 'user', 1).length) return;
+    room.send(summonHubRoomId, {
+      text: this.welcomeText(), clientId: 'summon-welcome', presentation: 'bubble',
+    }, summonLeadId, { skipDelivery: true });
+  }
+
+  // Reinstalling keeps the database. Convert only a lone, unanswered
+  // question attributed exclusively to the initial system wakeup. Never
+  // infer its purpose from the displayed text or discard an authorization.
+  migrateWelcomeQuestion() {
+    const saved = this.store.get('platform-settings', 'onboarding');
+    if (!saved?.living_onboarding_triggered_at) return;
+    const [first, other] = this.getRoom().recentMessages(summonHubRoomId, 'user', 2);
+    if (other || first?.senderId !== summonLeadId || !first.callId ||
+        first.prompt?.kind !== 'question' || first.promptAnswer || first.replyTo || first.originMessageId) return;
+    const call = this.store.get('platform-calls', first.callId);
+    if (call?.tool !== 'send' || call.origin_bot !== summonLeadId || call.source_event_ids?.length !== 1) return;
+    const event = this.store.get('platform-events', call.source_event_ids[0]);
+    if (event?.type !== 'field.activate' || event.trigger_type !== 'host_initialized' ||
+        event.tension_domain !== 'host.onboarding' || event.roomId !== summonHubRoomId) return;
+    this.store.save('messages', {
+      id: first.id, content: this.welcomeText(), prompt: null, awaitingReply: false, presentation: 'bubble',
+    });
+  }
+
+  startOnboarding({ checkEngine = null, skipEngine = false, deferWelcome = false } = {}) {
     this.startup.initializeDefaults();
     const catalog = this.models.catalog();
     const activeConn = catalog.connections.find(item => item.id === catalog.activeId);
@@ -89,19 +129,10 @@ export class HostSettings {
       } catch {}
     }
 
-    let livingTriggeredAt = previous?.living_onboarding_triggered_at || null;
-    let localPreview = null;
-    const hostProfile = readHostProfile(this.dataRoot);
-    if (!hostProfile?.content?.trim() && !livingTriggeredAt) {
-      try {
-        localPreview = detectAvailableTools({ engines: this.engines.list({ fresh: false }) });
-        livingTriggeredAt = nowIso;
-        this.nerves?.onHostInitialized?.({
-          preview: localPreview,
-          selectedEngineId: selectedEngine?.id || null,
-        });
-      } catch {}
-    }
+    // The guide lets the user enable engines after selecting a model. Read
+    // their final state when the guide closes, including a direct Esc exit.
+    const firstVisit = previous?.welcomePending || !previous?.startedAt;
+    if (firstVisit && !deferWelcome) this.welcomeToHub();
 
     const next = {
       ...(previous || {}),
@@ -109,21 +140,24 @@ export class HostSettings {
       status: 'completed',
       roomId: summonHubRoomId,
       ...(selectedEngine ? { engineId: selectedEngine.id, engineName: selectedEngine.name } : {}),
-      ...(livingTriggeredAt ? { living_onboarding_triggered_at: livingTriggeredAt } : {}),
+      welcomePending: Boolean(firstVisit && deferWelcome),
       startedAt: previous?.startedAt || nowIso,
       completedAt: nowIso,
     };
     this.store.save('platform-settings', next);
     this.emit('onboarding', next);
-    return { ...next, hasActiveModel, engine: selectedEngine, preview: localPreview };
+    return { ...next, hasActiveModel, engine: selectedEngine };
   }
 
   finishOnboarding() {
     const current = this.onboardingState();
+    if (!current.hasActiveModel) return current;
+    if (current.welcomePending) this.welcomeToHub();
     const nowIso = new Date().toISOString();
     const next = {
       ...current,
       id: 'onboarding',
+      welcomePending: false,
       status: 'completed',
       roomId: summonHubRoomId,
       completedAt: nowIso,

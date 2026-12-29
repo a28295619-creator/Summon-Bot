@@ -2,7 +2,6 @@ import { applyDisplayPreferences, installAppearance } from './app/appearance.js'
 import { installAvatarEditor } from './app/avatars.js';
 import { api } from './app/client.js';
 import { connectApp } from './app/commands.js';
-import { defaultGroupRoom } from './app/conversation-list.js';
 import { act } from './app/dispatch.js';
 import { renderPageNavBar, toast } from './app/dom.js';
 import { installEditorEvents } from './app/editor-events.js';
@@ -11,7 +10,7 @@ import { saveLocalProfile } from './app/identity.js';
 import { installMedia } from './app/media.js';
 import { closeFloatingMenus, installMenus } from './app/menus.js';
 import { openModal } from './app/modals.js';
-import { openNewGroupDraft, resetNodeView, selectRoom } from './app/navigation.js';
+import { resetNodeView, selectRoom } from './app/navigation.js';
 import {
   flushVisibilitySnapshot, handleWindowPresenceChange, installPresence, isPresenceWindowFocused,
   readPendingVisibilityMap,
@@ -95,12 +94,10 @@ const hubCallbacks = {
   },
 };
 
-async function enterOnboardingRoom({ preview = false, roomId = SUMMON_HUB_ROOM_ID } = {}) {
-  if (preview) return;
-  await refresh(true);
-  const targetId = roomById(roomId) ? roomId : (roomById(SUMMON_HUB_ROOM_ID)?.id || defaultGroupRoom()?.id);
-  if (targetId) await selectRoom(targetId);
-  else await openNewGroupDraft();
+async function enterOnboardingRoom() {
+  if (!roomById(SUMMON_HUB_ROOM_ID)) await refresh(true);
+  await selectRoom(SUMMON_HUB_ROOM_ID);
+  scheduleRefresh();
 }
 
 async function startApp() {
@@ -123,9 +120,6 @@ async function startApp() {
     refresh,
     onRender: render,
     onEnterHub: enterOnboardingRoom,
-  });
-  window.SummonDesktop?.onPreviewOnboarding?.(() => {
-    window.SummonOnboarding?.startPreview?.();
   });
   if (window.SummonDesktop?.isOnboardingWindow) {
     window.SummonOnboarding?.preopen?.(window.SummonDesktop.initialOnboardingStage || 'model');

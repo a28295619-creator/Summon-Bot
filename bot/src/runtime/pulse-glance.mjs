@@ -135,6 +135,12 @@ export class PulseGlanceRuntime {
 
     const isHandoff = ['step_contributed', 'delivery_transferred', 'handoff_main', 'autonomous_experiment', 'investigation_followup'].includes(event?.trigger_type);
     const isOnboarding = tension.domain === 'host.onboarding';
+    // The host sends the first greeting through chatroom.send. A queued
+    // initialization signal must not open a second turn or an access prompt.
+    if (isOnboarding && (event.trigger_type === 'host_initialized' || tension.subject === 'host:initial-onboarding')) {
+      finishRoute('processed', { pulse_glance_decision: 'sleep' });
+      return;
+    }
     if (!isHandoff && !isOnboarding) {
       const liveSettings = this.platform.nerves?.readProactiveSettings?.() || {};
       const liveRoom = tension.room_id ? this.platform.store.get('rooms', tension.room_id) : null;

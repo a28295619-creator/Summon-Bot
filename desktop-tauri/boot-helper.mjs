@@ -121,7 +121,7 @@ async function main() {
   const needsIntro = Boolean(onboarding && (
     onboarding.status === 'awaiting_model' && !onboarding.hasActiveModel
   ));
-  const onboardingStage = needsIntro ? 'model' : 'main';
+  const onboardingStage = needsIntro ? 'guide' : 'main';
 
   emit({
     event: 'ready',

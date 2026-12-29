@@ -71,7 +71,7 @@
 | 系统设计 | [为什么这样设计](docs/DESIGN_DECISIONS.zh-CN.md) · [消息与状态](docs/ARCHITECTURE.zh-CN.md) · [成员分工](docs/SUPERBOT.zh-CN.md) · [凭据与脱敏](docs/SECURITY_ARCHITECTURE.zh-CN.md) |
 | 主动协作 | [张力与授权](docs/PROACTIVE_ASSISTANCE.zh-CN.md) · [轻量主题与收纳](docs/ATTENTION_SURFACE.zh-CN.md) · [真实运行案例](docs/REAL_WORLD_CASES.zh-CN.md) |
 | 模型与工具 | [模型路由与用量](docs/MODEL_CONNECTIONS.zh-CN.md) · [工作引擎](docs/AGENT_CONNECTION_SUPPORT.zh-CN.md) · [联网搜索](docs/WEB_SEARCH.zh-CN.md) · [加速与额度](docs/INFERENCE_SPEED.zh-CN.md) |
-| 交互与客户端 | [群画布](docs/ROOM_CANVAS.zh-CN.md) · [聊天客户端架构](docs/CLIENT_ARCHITECTURE.zh-CN.md) · [纸片头像](docs/PAPER_AVATARS.zh-CN.md) |
+| 交互与客户端 | [首次使用与群内帮助设计提案](docs/ONBOARDING_AND_HELP.zh-CN.md) · [群画布](docs/ROOM_CANVAS.zh-CN.md) · [聊天客户端架构](docs/CLIENT_ARCHITECTURE.zh-CN.md) · [纸片头像](docs/PAPER_AVATARS.zh-CN.md) |
 | 开发与发行 | [开发约定](docs/DEVELOPMENT.zh-CN.md) · [TestFlight 与推送](docs/IOS_TESTFLIGHT.zh-CN.md) · [macOS 签名与公证](docs/MACOS_SIGNING.zh-CN.md) |
 
 [参与贡献](.github/CONTRIBUTING.zh-CN.md) · [业务回放](tools/replay/README.zh-CN.md) · [反馈问题](https://github.com/buyun00/Summon-Bot/issues/new/choose) · [私密安全报告](https://github.com/buyun00/Summon-Bot/security/advisories/new)

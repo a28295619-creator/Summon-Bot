@@ -7,7 +7,7 @@ import { expandHomePath } from '../engines/service.mjs';
 import { backoffMinutesFor } from './attention-field.mjs';
 import { keyOf } from './contract.mjs';
 import { readProactiveSettings, writeProactiveSettings, isQuietHours, canSendProactiveRoomMessage, noteProactiveRoomMessageSent } from './activation-settings.mjs';
-import { onHostInitialized, onEngineCheckRequested, onEngineChanged, onConnectionChanged, onQuotaUsageUpdated, onAcceleratedRoomUserMessage, onCapabilityFailure, onWebhookSignal } from './activation-signals.mjs';
+import { onEngineCheckRequested, onEngineChanged, onConnectionChanged, onQuotaUsageUpdated, onAcceleratedRoomUserMessage, onCapabilityFailure, onWebhookSignal } from './activation-signals.mjs';
 import { isUserActivelyViewingRoom, isUserComposing, activeDeviceSummary, recordPresenceTransition } from './activation-presence.mjs';
 import { postDreamTension, noteRoomMemorySoftWatermark, notePromotionCandidates, noteTaskDelivered } from './activation-dreams.mjs';
 
@@ -217,10 +217,6 @@ export class ActivationNerves {
       this.platform.cognitionStore?.noteDiscoverySignal?.(sig);
       this.platform.attentionScheduler?.propagateSignalToDormantItems?.(sig);
     } catch {}
-  }
-
-  onHostInitialized(options) {
-    return onHostInitialized(this, options);
   }
 
   onEngineCheckRequested(engine, options) {

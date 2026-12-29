@@ -104,8 +104,15 @@ async fn preview_desktop_intro(
     state: State<'_, AppState>,
 ) -> Result<bool, String> {
     verify_sender(&window, &state, false, true)?;
-    animate_window_to_stage(&app, &window, "model", 380).await;
-    let _ = window.emit("summon:preview-onboarding", ());
+    if state.booting.load(Ordering::SeqCst) || app.get_webview_window("intro").is_some() {
+        return Ok(false);
+    }
+    let intro = boot::play_unboxing(&app, &state, false).await?;
+    // Start the first slide under the last part of the fade.
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(430)).await;
+        let _ = intro.close();
+    });
     Ok(true)
 }
 

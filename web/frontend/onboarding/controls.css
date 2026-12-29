@@ -115,8 +115,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ob-stage,
-  .ob-root,
-  body.ob-revealing-main #contact-sidebar {
+  .ob-root {
     transition: none !important;
     animation: none !important;
   }

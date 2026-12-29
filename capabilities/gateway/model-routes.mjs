@@ -103,6 +103,7 @@ async function startOnboarding(args, { models, platform }) {
   return platform.startOnboarding({
     checkEngine: args.checkEngine || args.check_engine || null,
     skipEngine: args.skipEngine === true || args.skip_engine === true,
+    deferWelcome: args.deferWelcome === true,
     chooseEngine: args.chooseEngine === true || args.choose_engine === true,
   });
 }
@@ -127,7 +128,7 @@ function connectionAction(match, method, params, services) {
 }
 
 async function importLocal(args, { models, platform }) {
-  const result = await models.importLocal(args.kind, { activate: args.activate === true });
+  const result = await models.importLocal(args.kind, { activate: args.activate === true, deferActivation: args.deferActivation === true });
   platform.initializeDefaults();
   platform.nerves?.onConnectionChanged?.(result?.importedId, { reason: 'import_local' });
   platform.runtime.resumeRecoveredRuns({ kind: 'model', id: result?.importedId || null });

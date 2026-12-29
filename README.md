@@ -71,7 +71,7 @@ The illustrations show an example workflow. The [openGym and TeslaMate case stud
 | System design | [Design decisions](docs/DESIGN_DECISIONS.md) · [Messages and state](docs/ARCHITECTURE.md) · [Team roles](docs/SUPERBOT.md) · [Credentials and redaction](docs/SECURITY_ARCHITECTURE.md) |
 | Initiative | [Attention and authority](docs/PROACTIVE_ASSISTANCE.md) · [Focus topics and shelving](docs/ATTENTION_SURFACE.md) · [Production cases](docs/REAL_WORLD_CASES.md) |
 | Models and tools | [Model routing and usage](docs/MODEL_CONNECTIONS.md) · [Work engines](docs/AGENT_CONNECTION_SUPPORT.md) · [Web search](docs/WEB_SEARCH.md) · [Speed and quota](docs/INFERENCE_SPEED.md) |
-| Clients | [Room canvas](docs/ROOM_CANVAS.md) · [Chat client architecture](docs/CLIENT_ARCHITECTURE.md) · [Paper avatars](docs/PAPER_AVATARS.md) |
+| Clients | [First use and in-chat help proposal](docs/ONBOARDING_AND_HELP.md) · [Room canvas](docs/ROOM_CANVAS.md) · [Chat client architecture](docs/CLIENT_ARCHITECTURE.md) · [Paper avatars](docs/PAPER_AVATARS.md) |
 | Development | [Development guide](docs/DEVELOPMENT.md) · [TestFlight and push](docs/IOS_TESTFLIGHT.md) · [macOS signing and notarization](docs/MACOS_SIGNING.md) |
 
 [Contribute](.github/CONTRIBUTING.md) · [Business replays](tools/replay/README.md) · [Report an issue](https://github.com/buyun00/Summon-Bot/issues/new/choose) · [Report a vulnerability privately](https://github.com/buyun00/Summon-Bot/security/advisories/new)

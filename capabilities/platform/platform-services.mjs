@@ -219,7 +219,7 @@ export function createHostSettings(host) {
   const hostSettings = new HostSettings({
     store, dataRoot, models, emit, engines, deliveries, capabilityProfile, nerves, selfUpdate, startup, knowledge,
     inferenceSpeed: host.inferenceSpeed,
-    getRuntime, getSecrets, workspaceRecords: () => host.workspaceRecords(),
+    getRuntime, getSecrets, getRoom: () => host.room, workspaceRecords: () => host.workspaceRecords(),
     revokeSessions: affected => host.revokeSessions(affected),
     canReadRoomHistory: (actor, space) => host.canReadRoomHistory(actor, space),
     canParticipateInSpace: (actor, space, options) => host.canParticipateInSpace(actor, space, options),

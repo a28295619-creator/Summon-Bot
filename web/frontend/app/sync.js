@@ -434,7 +434,6 @@ async function handshake(force = false) {
       let change;
       try { change = JSON.parse(event.data); } catch {}
       syncActiveView(change);
-      window.SummonOnboarding?.notifyUpdate?.();
       if (event?.type === 'field' || event?.type === 'proactive_settings') {
         const modal = $('#modal');
         if (modal?.open && modal.classList.contains('field-modal')) {

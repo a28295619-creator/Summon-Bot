@@ -64,7 +64,7 @@ pub(super) fn compute_stage_bounds_logical(stage: &str, work_area: RectPx) -> (f
     let area_h = work_area.height as f64 / scale;
 
     let (width, height) = match stage {
-        "main" => (
+        "main" | "guide" => (
             1280.0_f64.min(840.0_f64.max(area_w - 64.0)),
             900.0_f64.min(620.0_f64.max(area_h - 64.0)),
         ),

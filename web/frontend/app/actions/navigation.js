@@ -32,14 +32,10 @@ function toggleAppsAction({ action }) {
 
 export const navigationActions = {
   'set-theme'({ element }) { return setThemePreference(element.dataset.theme); },
-  async 'preview-onboarding'() {
-    await closeModal($('#modal'), { suppressReturn: true });
-    if (window.SummonDesktop?.previewDesktopIntro) {
-      await window.SummonDesktop.previewDesktopIntro();
-    } else {
-      window.SummonOnboarding?.startPreview();
-    }
-    return;
+  async 'preview-onboarding'({ element }) {
+    const modal = $('#modal');
+    if (modal?.open) await closeModal(modal, { suppressReturn: true });
+    window.SummonOnboarding?.startPreview({ setup: element?.dataset.setup === 'true' });
   },
   async 'pick-workspace-dir'() {
     const picked = await window.SummonDesktop?.pickDirectory?.();

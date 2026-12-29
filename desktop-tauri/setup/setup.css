@@ -365,6 +365,10 @@ body.is-unboxing .boot-progress-track {
 @media (prefers-reduced-motion: reduce) {
   .box-svg, .box-shadow, .boot-portal-backdrop, .boot-portal-ring, .hero-logo, .hero-halo, .hero-wordmark, .hero-stage, .boot-card {
     animation: none !important;
-    transition: none !important;
+    transition: opacity 280ms ease !important;
+  }
+
+  body.is-settled .hero-stage {
+    transform: none;
   }
 }

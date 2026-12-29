@@ -101,7 +101,9 @@ export class SummonPlatform {
   }
 
   initializeDefaults() {
-    return this.startup.initializeDefaults();
+    const result = this.startup.initializeDefaults();
+    this.hostSettings.migrateWelcomeQuestion();
+    return result;
   }
 
   checkWorkEngine(engineId, options = {}) {

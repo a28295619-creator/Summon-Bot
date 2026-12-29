@@ -233,7 +233,10 @@ function patchChatHeader(refs, { room, title, archived, members, bot, liveWork, 
     ? `${canvasCatalog.files.map(f => f.name).join(',')}|${canvasCatalog.history.length}|${canvasView?.mode || 'chat'}|${canvasView?.file || ''}|${isCanvasChatCollapsed(room.id) ? 1 : 0}|${ui.menu === 'canvas-menu' ? 1 : 0}`
     : '';
   const headerSig = `${room.id}|${title}|${archived}|${room.room_lifecycle || ''}|${members.length}|${liveWork ? `${liveWork.headerText}|${liveWork.startedAt}|${liveWork.hasWaitingInput}|${liveWork.isQuiet}` : ''}|${isHub ? `${activeHubFilter}|${ui.menu === 'hub-filter'}` : ''}|${!!ui.detailOpen}|${bot ? botActivity(bot).text : ''}|${headerAvatarState}|${canvasSig}`;
-  if (refs._headerSig !== headerSig) {
+  const guide = isHub && window.SummonDesktop && window.SummonOnboarding
+    ? (state.onboarding?.hasActiveModel === false ? 'setup' : 'guide') : '';
+  if (refs._headerSig !== headerSig || refs._guideAction !== guide) {
+    refs._guideAction = guide;
     const hadFilterMenu = Boolean($('.hub-filter-menu', refs.header));
     refs._headerSig = headerSig;
     const subtitleHtml = archived
@@ -265,7 +268,7 @@ function patchChatHeader(refs, { room, title, archived, members, bot, liveWork, 
       </div>
       <div class="chat-header-actions">${archived
           ? `<button type="button" class="secondary-button small-button" data-action="restore-room" data-id="${esc(room.id)}">移出停用</button>`
-          : `${hubHeaderActions}${renderRoomCanvasHeaderControls(room)}`}</div>`;
+          : `${guide ? `<button type="button" class="hub-filter-pill" data-action="preview-onboarding" data-setup="${guide === 'setup'}">${guide === 'setup' ? '接入 AI' : '使用指南'}</button>` : ''}${hubHeaderActions}${renderRoomCanvasHeaderControls(room)}`}</div>`;
     window.SummonAvatars?.hydrate?.(refs.header);
     if (!hadFilterMenu && isHub && ui.menu === 'hub-filter') {
       const m = $('.hub-filter-menu', refs.header);

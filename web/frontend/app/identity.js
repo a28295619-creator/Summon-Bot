@@ -77,13 +77,7 @@ export function renderUserAvatar(size) {
   if (identity.customAvatar) {
     return `<img class="user-avatar" src="${esc(identity.customAvatar)}" width="${size}" height="${size}" style="width:${size}px;height:${size}px;border-radius:50%;object-fit:cover" alt="" aria-hidden="true">`;
   }
-  if (identity.signedIn || (identity.name && identity.name !== '用户' && identity.name !== '本地账户')) {
-    const ch = [...(identity.name || identity.username || 'U')][0]?.toUpperCase() || 'U';
-    const fontSize = Math.max(11, Math.round(size * 0.44));
-    return `<span class="user-avatar is-initial" style="width:${size}px;height:${size}px;font-size:${fontSize}px" aria-hidden="true">${esc(ch)}</span>`;
-  }
-  const iconSize = Math.max(14, Math.round(size * 0.56));
-  return `<span class="user-avatar is-guest" style="width:${size}px;height:${size}px" aria-hidden="true"><svg viewBox="0 0 24 24" width="${iconSize}" height="${iconSize}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.2" r="3.6"/><path d="M5.2 19.2c.9-3.2 3.5-5 6.8-5s5.9 1.8 6.8 5"/></svg></span>`;
+  return `<summon-brand-avatar class="user-avatar is-default" style="width:${size}px;height:${size}px" aria-hidden="true"></summon-brand-avatar>`;
 }
 
 export function botAvatar(botOrId) {
