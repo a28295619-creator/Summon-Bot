@@ -3,6 +3,8 @@ import Foundation
 extension SummonStore {
     struct LocalSnapshot: Codable {
         var endpoint: String
+        var account: String?
+        var unresolvedReads: [String: SummonRoomRead.Bounds]? = nil
         var nodeID: String?
         var historyEpoch: String?
         var bots: [SummonBot]
@@ -49,7 +51,7 @@ extension SummonStore {
             return try? decoder.decode(type, from: data)
         }
         let composerURL = url.deletingLastPathComponent().appending(path: "composer.json")
-        if let snapshot = decode(LocalSnapshot.self, url), snapshot.endpoint == settings.storageKey, snapshot.nodeID == nil || snapshot.nodeID == activeNodeID {
+        if let snapshot = decode(LocalSnapshot.self, url), snapshot.endpoint == settings.storageKey, snapshot.nodeID == activeNodeID {
             loadSnapshot(snapshot)
         }
         if let composer = decode(LocalComposer.self, composerURL), composer.endpoint == settings.storageKey {

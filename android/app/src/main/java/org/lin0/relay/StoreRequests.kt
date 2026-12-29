@@ -10,10 +10,11 @@ suspend fun SummonStore.refreshModelUsage(force: Boolean = false): SummonJson =
 suspend fun SummonStore.request(path: String, method: String = "GET", body: SummonJson? = null, clientID: String? = null): SummonJson {
     val connection = connectionGeneration
     val node = nodeGeneration
+    val epoch = historyEpoch
     val api = apiClient()
     try {
         val result = withContext(Dispatchers.IO) { api.requestJson(path, method, body, clientID) }
-        if (connection != connectionGeneration || node != nodeGeneration) throw CancellationException()
+        if (connection != connectionGeneration || node != nodeGeneration || epoch != historyEpoch) throw CancellationException()
         return result
     } catch (error: SummonApiException) {
         if (connection == connectionGeneration && node == nodeGeneration && error.interruptsProtocol) handle(error)

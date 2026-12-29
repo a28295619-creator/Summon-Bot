@@ -45,9 +45,9 @@ The `all` suite runs each case that supports scripted mode once. CI also runs th
 
 | Case | Observable criterion |
 | --- | --- |
-| `goal-revisions` | Equivalent updates preserve the stage lock. A scope change rotates it. Old and unversioned submissions and ordinary resume fail, and two simultaneous approvals consume one permit. |
+| `goal-revisions` | Equivalent updates preserve the approval card. A scope change replaces it. Old and unversioned approval requests fail. Only one of two concurrent approvals of the same revision succeeds. |
 | `case-memory` | The authoritative task retains the original user request and final constraints, while its linked work case records scope correction and execution facts without duplicating constraints. Delivery leaves satisfaction unknown and the neighboring room cannot see the case. |
-| `worker-pages` | On open and continuation the worker checks the requested read-only sandbox setting, the order of all 18 originals, the origin and the correction text in message 6. It uses its own channel to page through message 3 and read the marker inside file 13. An explicit stale goal revision blocks continuation. |
+| `worker-pages` | On open and continuation the worker checks the requested read-only sandbox setting, the order of all 18 originals, the origin and the correction text in message 6. It uses its own channel to page through message 3 and read the marker inside file 13. Continuation with an explicit stale goal revision returns HTTP 200 and a `goal_revision_stale` notice. |
 | `mandate-lifecycle` | A draft grants no rights. Confirmation and resume reject stale versions. Revocation survives restart. |
 | `return-digest` | Typing defers delivery. Two rooms produce one hub card. Sending leaves results unseen. Repeated visibility reports are idempotent and an old version cannot clear a newer result. The driver simulates client reports. |
 | `reflection-cycle` | A stored user message grounds a correction. An unsupported instruction is downgraded. Disabled mode makes zero reflection calls. Shadow decisions survive restart without publication or reprocessing. Formal mode attributes snooze, dismissal, adoption and retry to two distinct ideas in one room. Each reflection needs a matching usage row. |

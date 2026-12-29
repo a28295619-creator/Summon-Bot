@@ -121,15 +121,27 @@ test('mandate confirmation checks actor and version, then enforces scope and rol
 
 test('displaying a digest propagates to exact revisions and never regresses the room read position', t => {
   const { cognition: c, store } = fixture(t);
+  store.save('rooms', { id: room.id, mode: 'group', members: ['user', lead.id] });
+  store.save('messages', { id: 'm1', roomId: room.id, senderId: lead.id, content: 'earlier', createdAt: at });
+  store.save('messages', { id: 'm2', roomId: room.id, senderId: 'user', content: 'seen', createdAt: at });
   const child = { result_id: 'child', room_id: 'r' };
   const digest = { result_id: 'digest', room_id: 'r', bundled_results: [child], channel: 'hub', message_id: 'm' };
   c.registerDeliveryResult(child);
   c.registerDeliveryResult({ ...child, result_revision: 2 });
   c.registerDeliveryResult(digest);
   assert.equal(c.registerDeliveryResult(digest).deliveries.length, 1);
+  store.save('messages', { id: 'm', roomId: room.id, senderId: lead.id, content: 'digest reply', createdAt: at });
+  store.save('messages', { id: 'internal', roomId: room.id, senderId: lead.id, content: '\n\t', details: 'handoff', createdAt: at });
+  store.save('messages', {
+    id: 'signpost', roomId: room.id, senderId: 'system', content: '已展开',
+    card: { kind: 'focus_handoff', status: 'open', target_room_id: 'f' }, createdAt: at,
+  });
   const snapshot = { room_id: 'r', device_id: 'phone', last_read_seq: 7, visible_results: [digest] };
-  assert.equal(c.recordClientVisibilitySnapshot(snapshot).updated_count, 1);
-  assert.equal(c.recordClientVisibilitySnapshot({ ...snapshot, last_read_seq: 3 }).updated_count, 0);
+  assert.deepEqual(c.recordClientVisibilitySnapshot(snapshot), { ok: true, updated_count: 1, read_advanced: true });
+  assert.deepEqual(c.recordClientVisibilitySnapshot({ ...snapshot, last_read_seq: 3 }), { ok: true, updated_count: 0, read_advanced: false });
+  assert.equal(c.recordClientVisibilitySnapshot({ room_id: 'r', device_id: 'phone', last_read_seq: 8 }).read_advanced, false);
+  assert.equal(c.recordClientVisibilitySnapshot({ room_id: 'r', device_id: 'phone', last_read_seq: 9 }).read_advanced, false);
+  assert.equal(c.recordClientVisibilitySnapshot({ room_id: 'r', device_id: 'phone', last_read_seq: 999 }).read_advanced, false);
   assert.equal(store.list('client-read-positions')[0].last_read_seq, 7);
   assert.equal(c.hasDeliveredOrDisplayed(child), true);
   assert.deepEqual(c.listUndisplayedResults().map(r => [r.result_id, r.result_revision]), [['child', 2]]);

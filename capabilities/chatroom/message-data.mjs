@@ -223,9 +223,10 @@ export function normalizeCard(raw) {
 
 export const directMembers = members => members.length === 2 && members.includes('user');
 export const roomActivity = "(kind='messages' OR (kind='platform-events' AND json_extract(data,'$.type')='work.tool'))";
+const sqlTrimWhitespace = "' ' || char(9) || char(10) || char(11) || char(12) || char(13)";
 export const visibleToUserMessage = `(
-  COALESCE(TRIM(json_extract(data,'$.content')), '') != ''
-  OR COALESCE(TRIM(json_extract(data,'$.details')), '') = ''
+  COALESCE(TRIM(json_extract(data,'$.content'), ${sqlTrimWhitespace}), '') != ''
+  OR COALESCE(TRIM(json_extract(data,'$.details'), ${sqlTrimWhitespace}), '') = ''
   OR json_array_length(COALESCE(json_extract(data,'$.attachments'), '[]')) > 0
   OR json_extract(data,'$.prompt') IS NOT NULL
   OR json_extract(data,'$.promptResponse') IS NOT NULL

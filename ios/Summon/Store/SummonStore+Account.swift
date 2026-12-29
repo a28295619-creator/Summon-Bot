@@ -78,13 +78,15 @@ extension SummonStore {
     }
 
     func openPushRoom(_ id: String, nodeID: String?) async throws -> Bool {
+        let connection = connectionGeneration
         if let nodeID, nodeID != activeNodeID {
             guard onlineNodes.contains(where: { $0.id == nodeID }) else { return false }
             await switchNode(nodeID)
         }
-        guard (nodeID == nil || nodeID == activeNodeID), protocolReady, let client else { return false }
+        guard connection == connectionGeneration, (nodeID == nil || nodeID == activeNodeID),
+              protocolReady, let client else { return false }
         if room(id: id) != nil { return true }
-        let connection = connectionGeneration, node = nodeGeneration
+        let node = nodeGeneration, epoch = historyEpoch
         let snapshot: SummonRoomSnapshot
         do { snapshot = try await client.request(SummonRoomSnapshot.self, path: Self.roomPath(id) + "?limit=1") }
         catch {
@@ -92,7 +94,11 @@ extension SummonStore {
             throw error
         }
         guard connection == connectionGeneration, node == nodeGeneration else { return false }
-        acceptPushRoom(snapshot.room, requestedID: id)
+        guard epoch == historyEpoch, snapshot.historyEpoch == epoch, snapshot.room.id == id else { return false }
+        if let source = activeNodeID, nodeReads[source]?.verified != true {
+            bindReads(nodeID: source, epoch: snapshot.historyEpoch)
+        }
+        acceptPushRoom(mergingReads(snapshot.room, messages: snapshot.messages), requestedID: id)
         return true
     }
 

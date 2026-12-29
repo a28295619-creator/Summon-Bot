@@ -25,15 +25,18 @@ extension SummonStore {
     }
 
     private func startStream() {
-        guard streamTask == nil, let client else { return }
+        guard streamTask == nil, client != nil else { return }
         let connection = connectionGeneration
         streamTask = Task { [weak self] in
             var delay: UInt64 = 1
             while !Task.isCancelled, let self, self.foreground, connection == self.connectionGeneration {
                 let started = ContinuousClock.now
+                guard let client = self.client else { return }
+                let serial = self.readResetSerial
+                let streamNode = self.onlineNodes.first(where: { $0.isLocal == true })?.id ?? client.nodeID
                 do {
                     try await SummonEventStream(client: client, path: "/hub/events").consume { [weak self] event in
-                        await self?.receiveStream(event, connection: connection)
+                        await self?.receiveStream(event, connection: connection, streamNode: streamNode, streamSerial: serial)
                     }
                 } catch {
                     guard !Task.isCancelled, connection == self.connectionGeneration else { return }
@@ -71,27 +74,46 @@ extension SummonStore {
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(15)) } catch { return }
                 guard let self, self.foreground, connection == self.connectionGeneration else { return }
+                for source in self.nodeReads.values where !source.pending.isEmpty && self.canSyncReads(source) {
+                    for roomID in source.pending.keys {
+                        self.reportVisibilitySnapshot(roomID: roomID, source: source)
+                    }
+                }
                 if let id = self.activeRoomID, self.protocolReady { await self.loadRoom(id) }
             }
         }
     }
 
-    func scheduleRemoteRefresh(_ id: String) {
+    func scheduleRemoteRefresh(_ id: String, forDeferredReads: Bool = false) {
         guard foreground, id != activeNodeID, let client else { return }
-        remotePending.insert(id)
+        if forDeferredReads { remoteReadAttempts[id] = 2 }
+        else { remotePending.insert(id) }
         guard remoteRefreshTask == nil else { return }
         let connection = connectionGeneration
         remoteRefreshTask = Task {
             defer { if connection == connectionGeneration { remoteRefreshTask = nil } }
-            while !Task.isCancelled, connection == connectionGeneration, !remotePending.isEmpty {
-                do { try await Task.sleep(for: .milliseconds(180)) } catch { return }
-                let pending = remotePending
+            while !Task.isCancelled, connection == connectionGeneration, !remotePending.isEmpty || !remoteReadAttempts.isEmpty {
+                do { try await Task.sleep(for: .milliseconds(remotePending.isEmpty ? 600 : 180)) } catch { return }
+                guard !Task.isCancelled, connection == connectionGeneration else { return }
+                let regular = remotePending
                 remotePending.removeAll()
-                for id in pending where onlineNodes.contains(where: { $0.id == id }) && id != activeNodeID {
+                for id in regular.union(remoteReadAttempts.keys) {
+                    // Consume only the wakeup that preceded this request. An event
+                    // during the await can arm another round, even for the same room.
+                    let attempts = remoteReadAttempts.removeValue(forKey: id) ?? 0
+                    guard regular.contains(id) || attempts > 0, id != activeNodeID,
+                          onlineNodes.contains(where: { $0.id == id }) else { continue }
+                    let requested = nodeReads[id]
+                    let stream = canvasStreamGeneration
+                    let connected = isConnected
                     let snapshot = try? await client.forNode(id).request(SummonState.self, path: "/api/state")
                     guard connection == connectionGeneration, !Task.isCancelled else { return }
-                    if let snapshot, id != activeNodeID, onlineNodes.contains(where: { $0.id == id }) {
+                    guard requested === nodeReads[id], id != activeNodeID,
+                          onlineNodes.contains(where: { $0.id == id }) else { continue }
+                    if let snapshot, stream == canvasStreamGeneration, !connected || isConnected {
                         cacheRemoteState(snapshot, for: id)
+                    } else if attempts > 1, remoteReadAttempts[id] == nil, deferredRoomReads[id] != nil {
+                        remoteReadAttempts[id] = attempts - 1
                     }
                 }
             }

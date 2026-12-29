@@ -65,6 +65,7 @@ extension ChatView {
     private var timelineRows: some View {
         let displayed = chatData.visibleMessages
         let reportVisibility = !chatCoveredByCanvas
+        let context = store.visibilityContext(for: roomID)
         let handoffMap = chatData.handoffsByTask
         let lastBotByTask = chatData.lastBotMsgIdByTask
         var lastAvatarBySender: [String: String] = [:]
@@ -92,18 +93,30 @@ extension ChatView {
                                isLatestAvatarForSender: isLatest)
                 .background {
                     // Reattach the visibility observer when the canvas uncovers the timeline.
-                    if reportVisibility {
+                    if reportVisibility, let context {
                         Color.clear
                             .allowsHitTesting(false)
                             .onScrollVisibilityChange(threshold: 0.3) { isVisible in
-                                if isVisible && !chatCoveredByCanvas {
-                                    store.noteVisibleMessage(
-                                        roomID: roomID,
-                                        sequence: item.element.sequence,
-                                        metas: item.element.effectiveDeliveryMetas
-                                    )
+                                if isVisible && !chatCoveredByCanvas && context == store.visibilityContext(for: roomID)
+                                    && item.element.roomId == roomID && store.isCurrentMessage(item.element) {
+                                    if item.element.card?["kind"].string == "focus_handoff" {
+                                        store.noteVisibleMessage(
+                                            roomID: roomID,
+                                            sequence: nil,
+                                            metas: item.element.effectiveDeliveryMetas
+                                        )
+                                    } else {
+                                        store.noteVisibleMessage(
+                                            roomID: roomID,
+                                            sequence: item.element.sequence,
+                                            metas: item.element.effectiveDeliveryMetas
+                                        )
+                                    }
                                 }
                             }
+                            .id(context)
+                            .id(item.element.sequence)
+                            .id(item.element.effectiveDeliveryMetas)
                     }
                 }
         }

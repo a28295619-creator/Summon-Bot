@@ -4,6 +4,7 @@ import { api, render, scheduleRefresh, scheduleRender, scheduleRoomRead, syncAct
 import { defaultGroupRoom } from './conversation-list.js';
 import { $ } from './dom.js';
 import { reconcileOptimisticRoomWork } from './outbox.js';
+import { reconcileSingleRoomAttention, reconcileStateRoomsAttention, retireHistoryEpochAttention } from './presence.js';
 import { notifyRoomCanvasDataChanged } from './room-canvas/sandbox-host.js';
 import { clientSessionSnapshot, persistClientSession, restoreClientSession, updateDraftKey } from './session.js';
 import {
@@ -63,6 +64,14 @@ async function readRoomMessages(id) {
   const earlier = boundary > 0 ? previous.messages.slice(0, boundary) : [];
   const historyCursor = earlier.length ? previous.historyCursor : cursor;
   const cached = { ...synced, earlier, historyCursor, messages: [...earlier, ...messages], _liveSynced: true };
+  if (cached.snapshot?.room) {
+    const reconciledRoom = reconcileSingleRoomAttention(cached.snapshot.room, cached.messages, {
+      historyEpoch: cached.snapshot.historyEpoch ?? ui.historyEpoch,
+      allowCatchup: true,
+      propagate: true,
+    });
+    cached.snapshot = { ...cached.snapshot, room: reconciledRoom };
+  }
   ui.messageCache.set(id, cached);
   if (!unchanged) void globalThis.SummonCache?.writeRoom(id, synced);
   reconcileRoomMessages(id, messages);
@@ -234,6 +243,13 @@ export async function restoreRoomMessages(id) {
   }
   if (ui.roomId !== id || generation !== ui.historyGeneration || nav !== ui.navigationSeq) return;
   cached = ui.messageCache.get(id) || cached;
+  if (cached?.snapshot?.room) {
+    const reconciledRoom = reconcileSingleRoomAttention(cached.snapshot.room, cached.messages, {
+      historyEpoch: cached.snapshot.historyEpoch ?? ui.historyEpoch,
+      allowCatchup: false,
+    });
+    cached = { ...cached, snapshot: { ...cached.snapshot, room: reconciledRoom } };
+  }
   if (cached) ui.messageCache.set(id, cached);
   ui.messages = cached?.messages || []; ui.historyCursor = cached?.historyCursor; ui.messagesRoomId = cached ? id : null;
   ui.roomActivities = Array.isArray(cached?.snapshot.activities) ? cached.snapshot.activities : [];
@@ -314,17 +330,23 @@ export function projectRoomSnapshot({ room, activities, tasks, work_state, infer
   const id = room.id;
   const nextTasks = Array.isArray(work_state?.tasks) ? work_state.tasks : tasks;
   const speedPatch = includeSpeed && inference_speed ? { inference_speed } : {};
+  const cachedMessages = ui.messageCache.get(id)?.messages || null;
+  const mergeSlot = current => reconcileSingleRoomAttention(
+    { ...current, ...room, activities, tasks: nextTasks, ...(work_state ? { work_state } : {}), ...speedPatch },
+    cachedMessages,
+    { historyEpoch: ui.historyEpoch, allowCatchup: true },
+  );
   const activeIndex = state.rooms.findIndex(item => item.id === id);
   if (room && activeIndex >= 0 && room.revision >= state.rooms[activeIndex].revision) {
-    state.rooms[activeIndex] = { ...state.rooms[activeIndex], ...room, activities, tasks: nextTasks, ...(work_state ? { work_state } : {}), ...speedPatch };
+    state.rooms[activeIndex] = mergeSlot(state.rooms[activeIndex]);
   }
   const shelvedIndex = (state.shelvedRooms || []).findIndex(item => item.id === id);
   if (room && shelvedIndex >= 0 && room.revision >= state.shelvedRooms[shelvedIndex].revision) {
-    state.shelvedRooms[shelvedIndex] = { ...state.shelvedRooms[shelvedIndex], ...room, activities, tasks: nextTasks, ...(work_state ? { work_state } : {}), ...speedPatch };
+    state.shelvedRooms[shelvedIndex] = mergeSlot(state.shelvedRooms[shelvedIndex]);
   }
   const archivedIndex = (state.archivedRooms || []).findIndex(item => item.id === id);
   if (room && archivedIndex >= 0 && room.revision >= state.archivedRooms[archivedIndex].revision) {
-    state.archivedRooms[archivedIndex] = { ...state.archivedRooms[archivedIndex], ...room, activities, tasks: nextTasks, ...(work_state ? { work_state } : {}), ...speedPatch };
+    state.archivedRooms[archivedIndex] = mergeSlot(state.archivedRooms[archivedIndex]);
   }
 }
 
@@ -335,7 +357,9 @@ export async function acceptHistoryEpoch(response, generation) {
   if (ui.historyEpoch === undefined) { ui.historyEpoch = epoch; return true; }
   if (epoch === ui.historyEpoch) return true;
   if (ui.retiredHistoryEpochs.has(epoch)) { scheduleRefresh(); return false; }
-  ui.retiredHistoryEpochs.add(ui.historyEpoch); ui.historyEpoch = epoch; ui.historyGeneration++;
+  const prevEpoch = ui.historyEpoch;
+  ui.retiredHistoryEpochs.add(prevEpoch); ui.historyEpoch = epoch; ui.historyGeneration++;
+  retireHistoryEpochAttention(prevEpoch);
   ui.messages = []; ui.roomActivities = []; ui.roomTasks = []; ui.roomWorkState = null; ui.workMenuOpen = false; ui.roomSuspendedRuns = []; ui.messagesRoomId = null;
   ui.roomHistoryPage = null; ui.roomExecutions = [];
   ui.messageCache.clear(); ui.stateSnapshot = null; ui.stateCursor = null;
@@ -379,6 +403,7 @@ export async function restoreCachedState() {
         shelvedRooms:[...(cached.snapshot.shelvedRooms || [])],
         archivedRooms:[...(cached.snapshot.archivedRooms || [])],
       });
+      reconcileStateRoomsAttention(state, { historyEpoch: ui.historyEpoch, allowCatchup: false });
       if (state.uiPreferences) applyServerUiPreferences(state.uiPreferences);
       globalThis.SummonModels.sync(state.modelSettings);
       globalThis.SummonModels.syncEngines?.(state.engines);

@@ -392,7 +392,7 @@ internal fun HomeContext.rememberSections(allEntries: List<HomeEntry>): HomeSect
     }
 
     val trimmedQuery = ui.query.trim()
-    val filteredEntries = remember(visibleEntries, assistantRooms, trimmedQuery, store.bots) {
+    val filteredEntries = remember(visibleEntries, assistantRooms, trimmedQuery, store.bots, store.activeNodeID) {
         if (trimmedQuery.isEmpty()) visibleEntries
         else {
             val extraAssistantEntries = assistantRooms.map { room ->
@@ -414,7 +414,7 @@ internal fun HomeContext.rememberSections(allEntries: List<HomeEntry>): HomeSect
                 )
             }
             (visibleEntries + extraAssistantEntries)
-                .distinctBy { it.roomId }
+                .distinctBy { it.nodeId.ifEmpty { store.activeNodeID.orEmpty() } to it.roomId }
                 .filter { it.title.contains(trimmedQuery, ignoreCase = true) || it.preview.contains(trimmedQuery, ignoreCase = true) }
         }
     }

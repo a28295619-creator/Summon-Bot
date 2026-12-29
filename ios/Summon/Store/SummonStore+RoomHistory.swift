@@ -43,6 +43,9 @@ extension SummonStore {
                 resetRoomHistory(to: snapshot.historyEpoch)
                 scheduleRefresh()
             }
+            if let source = activeNodeID, nodeReads[source]?.verified != true {
+                bindReads(nodeID: source, epoch: snapshot.historyEpoch)
+            }
             let sortedMessages = mergeMessages(snapshot, for: id, older: older)
             if !older {
                 applyCurrentRoom(snapshot, for: id, previousTasks: previousTasks, messages: sortedMessages)

@@ -22,6 +22,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -129,24 +130,32 @@ internal fun ChatRoomContext.ObserveTimeline(listState: LazyListState, dragging:
 
 @Composable
 internal fun ChatRoomContext.ReportVisibleMessages(listState: LazyListState, visibleMessages: List<SummonMessage>) {
-    val covered = LocalChatCovered.current
-    LaunchedEffect(roomID, visibleMessages, covered) {
-        val byKey = visibleMessages.associateBy { it.stableListID }
-        snapshotFlow { listState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String } }
-            .distinctUntilChanged()
-            .collect {
-                delay(600L)
-                if (covered() || listState.isScrollInProgress) return@collect
-                val settledKeys = listState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String }
-                val visibleMsgs = settledKeys.mapNotNull { byKey[it] }
-                val metas = visibleMsgs
-                    .flatMap { it.effectiveDeliveryMetas }
-                    .distinctBy { "${it.resultId}:v${it.resultRevision}" }
-                val maxSeq = visibleMsgs.mapNotNull { it.sequence }.maxOrNull()
-                if (metas.isNotEmpty() || (maxSeq != null && maxSeq > 0)) {
-                    store.reportVisibilitySnapshot(roomID, lastReadSeq = maxSeq, visibleResults = metas)
+    val context = store.visibilityContext(roomID) ?: return
+    key(context) {
+        val covered = LocalChatCovered.current
+        LaunchedEffect(roomID, visibleMessages, covered) {
+            val byKey = visibleMessages.associateBy { it.stableListID }
+            snapshotFlow { listState.isScrollInProgress to listState.layoutInfo.visibleItemsInfo.map { it.key } }
+                .distinctUntilChanged()
+                .collect {
+                    delay(600L)
+                    if (covered() || listState.isScrollInProgress) return@collect
+                    val settledKeys = listState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String }
+                    if (context != store.visibilityContext(roomID)) return@collect
+                    val settledMsgs = settledKeys.mapNotNull { byKey[it] }.filter { msg ->
+                        msg.roomId == roomID && (!msg.isOwn || store.room(roomID)?.lastMessage?.id == msg.id ||
+                            store.messageHistory[roomID].orEmpty().any { it.id == msg.id })
+                    }
+                    val metas = settledMsgs
+                        .flatMap { it.effectiveDeliveryMetas }
+                        .distinctBy { "${it.resultId}:v${it.resultRevision}" }
+                    val visibleMsgs = settledMsgs.filterNot { it.card?.get("kind")?.string == "focus_handoff" }
+                    val maxSeq = visibleMsgs.mapNotNull { it.sequence }.maxOrNull()
+                    if (metas.isNotEmpty() || (maxSeq != null && maxSeq > 0)) {
+                        store.reportVisibilitySnapshot(roomID, lastReadSeq = maxSeq, visibleResults = metas)
+                    }
                 }
-            }
+        }
     }
 }
 

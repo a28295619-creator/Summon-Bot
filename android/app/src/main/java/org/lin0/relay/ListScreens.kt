@@ -149,8 +149,11 @@ internal class HomeContext(
     fun openEntry(entry: HomeEntry) {
         ui.swipedRowKey = null
         if (entry.nodeId.isNotEmpty() && entry.nodeId != store.activeNodeID) {
+            val connection = store.connectionGeneration
             scope.launch {
+                if (connection != store.connectionGeneration) return@launch
                 store.switchNode(entry.nodeId)
+                if (connection != store.connectionGeneration || store.activeNodeID != entry.nodeId) return@launch
                 onOpenRoom(entry.room.id)
             }
         } else {

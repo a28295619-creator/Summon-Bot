@@ -8,6 +8,7 @@ import { $ } from './dom.js';
 import { loadRoomSpeedPanel } from './inference-speed.js';
 import { getComposerText } from './input-size.js';
 import { selectRoom } from './navigation.js';
+import { applyRoomAttentionFourFields, flushAllPendingVisibility, reconcileStateRoomsAttention } from './presence.js';
 import {
   loadRoomDetails, loadRoomMemory, loadRoomMessages, loadSummonDetail, projectRoomSnapshot,
   requestSyncedSnapshot, restoreRoomMessages,
@@ -231,6 +232,12 @@ export function scheduleRoomRead(delay = 60) {
 }
 
 export function syncActiveView(change) {
+  if (change?.type === 'room_read') {
+    if (change.roomId && change.attention) {
+      applyRoomAttentionFourFields(change.roomId, change.attention, { nodeId: activeNodeId(), allowCatchup: true });
+    }
+    return;
+  }
   if (change?.type === 'hub_notices' || change?.type === 'hub_source_seen') {
     if (isSummonHubRoom(ui.roomId)) refreshDigestCards(change.roomId);
     return;
@@ -268,6 +275,11 @@ function applyStateSnapshot(synced, activeID, generation) {
     shelvedRooms:[...(synced.snapshot.shelvedRooms || [])],
     archivedRooms:[...(synced.snapshot.archivedRooms || [])],
     openIdeas:[...(synced.snapshot.openIdeas || [])],
+  });
+  reconcileStateRoomsAttention(state, {
+    nodeId: activeNodeId(),
+    historyEpoch: Object.hasOwn(synced.snapshot || {}, 'historyEpoch') ? synced.snapshot.historyEpoch : ui.historyEpoch,
+    allowCatchup: true,
   });
   if (ui.speedPanelData) {
     for (const r of [...state.rooms, ...state.shelvedRooms, ...state.archivedRooms]) {
@@ -358,6 +370,7 @@ export async function refresh(force = false, syncRoom = true) {
     }
     ui.loading = false;
     syncRetryAt = syncRetryDelay = 0;
+    flushAllPendingVisibility();
     showConnection(ui.protocolNotice || (ui.streamConnected ? '' : '正在同步会话'), { skipRender: true });
     render();
     if (ui.view !== 'chat') {
@@ -463,7 +476,7 @@ async function handshake(force = false) {
       }
     };
     stream.onmessage = onStream;
-    for (const type of ['change', 'state', 'message', 'room', 'file', 'room_memory', 'inference_speed', 'models.usage', 'focus_detached', 'delivery', 'execution', 'onboarding', 'workspace', 'engine', 'user_profile', 'host_profile', 'host_experience', 'ui_preferences', 'field', 'proactive_settings']) stream.addEventListener(type, onStream);
+    for (const type of ['change', 'state', 'message', 'room', 'room_read', 'file', 'room_memory', 'inference_speed', 'models.usage', 'focus_detached', 'delivery', 'execution', 'onboarding', 'workspace', 'engine', 'user_profile', 'host_profile', 'host_experience', 'ui_preferences', 'field', 'proactive_settings']) stream.addEventListener(type, onStream);
     stream.onerror = () => { ui.streamConnected = false; scheduleRefresh(); };
   }
   return true;

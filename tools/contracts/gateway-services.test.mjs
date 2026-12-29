@@ -17,14 +17,34 @@ function fixture() {
 }
 
 test('visibility snapshots coerce sequence numbers and ignore malformed result lists', async () => {
-  const { request, platform } = fixture();
-  platform.cognitionStore = { recordClientVisibilitySnapshot: value => value };
+  const { request, platform, calls } = fixture();
+  const groupRoom = { id: 'r', mode: 'group', members: ['user', 'b'] };
+  const attention = { last_read_seq: 4, unread_through_seq: 4, has_unread: false, unread_count: 0 };
+  const snapshots = [];
+  platform.store = { get: (kind, id) => (kind === 'rooms' && id === 'r' ? groupRoom : null) };
+  platform.attentionSurface = { readRoomUnread: target => { assert.equal(target, groupRoom); return attention; } };
+  platform.cognitionStore = {
+    recordClientVisibilitySnapshot: value => {
+      snapshots.push(value);
+      return { ok: true, updated_count: value.visible_results.length, read_advanced: value.last_read_seq === 4 && snapshots.length === 2 };
+    },
+  };
   const path = 'delivery/visibility';
-  assert.deepEqual(await request('POST', path, { visible_results: 1 }), {
+  assert.deepEqual(await request('POST', path, { visible_results: 1 }), { ok: true, updated_count: 0 });
+  assert.deepEqual(snapshots[0], {
     user_id: 'user', device_id: 'web-default', room_id: null, last_read_seq: null, visible_results: [],
   });
   const data = { room_id: 'r', device_id: 'ios', visible_results: ['result'], last_read_seq: '4' };
-  assert.deepEqual(await request('POST', path, data), { ...data, user_id: 'user', last_read_seq: 4 });
+  assert.deepEqual(await request('POST', path, data), { ok: true, updated_count: 1, room_id: 'r', attention });
+  assert.deepEqual(snapshots[1], { ...data, user_id: 'user', last_read_seq: 4 });
+  assert.deepEqual(calls.splice(0), [
+    ['emit', 'hub_source_seen', { roomId: 'r' }],
+    ['emit', 'room_read', { roomId: 'r', attention }],
+  ]);
+  assert.deepEqual(await request('POST', path, { room_id: 'r', device_id: 'ios', last_read_seq: 4 }), {
+    ok: true, updated_count: 0, room_id: 'r', attention,
+  });
+  assert.deepEqual(calls, []);
 });
 
 test('cognition and field views keep room filters, result limits and shadow counts', async () => {

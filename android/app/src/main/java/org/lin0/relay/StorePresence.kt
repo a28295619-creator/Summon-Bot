@@ -1,10 +1,13 @@
 package org.lin0.relay
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.lin0.relay.SummonStore.Companion.newID
 
 internal fun SummonStore.presenceDeviceId(): String {
@@ -50,7 +53,7 @@ internal fun SummonStore.recordRoomOpenedPresence(roomId: String) {
         reportPresenceTransition("heartbeat", roomId)
     }
     // Only flush previously queued offline visibility items; never mark preloaded messages as displayed on room open!
-    reportVisibilitySnapshot(roomId, lastReadSeq = null, visibleResults = emptyList())
+    activeReads?.let { flushVisibility(it, roomId) }
 }
 
 fun SummonStore.reportPresenceTransition(type: String, roomId: String? = null, composing: Boolean? = null) {
@@ -84,55 +87,99 @@ fun SummonStore.reportComposing(roomId: String, active: Boolean) {
     }
 }
 
-fun SummonStore.reportVisibilitySnapshot(roomId: String, lastReadSeq: Int? = null, visibleResults: List<SummonDeliveryMeta> = emptyList()) {
-    val devId = presenceDeviceId()
-    val queueKey = "pending_visibility_v1_$roomId"
-    val merged = linkedMapOf<String, SummonDeliveryMeta>()
-    prefs.getString(queueKey, null)?.let { raw ->
-        runCatching { SummonJson.parse(raw).array.orEmpty().mapNotNull(SummonDeliveryMeta::parse) }.getOrNull()
-            ?.forEach { merged["${it.resultId}:v${it.resultRevision}"] = it }
+internal data class VisibilityBatch(val lastSeq: Int?, val items: Set<SummonDeliveryMeta>)
+
+internal data class VisibilityContext(val connection: Int, val node: Int, val epoch: String?)
+
+internal fun SummonStore.visibilityContext(roomId: String): VisibilityContext? {
+    if (!foreground || activeRoomID != roomId || activeReads == null) return null
+    return VisibilityContext(connectionGeneration, nodeGeneration, historyEpoch)
+}
+
+internal fun SummonStore.reportVisibilitySnapshot(roomId: String, lastReadSeq: Int?, visibleResults: List<SummonDeliveryMeta>) {
+    val source = activeReads ?: return
+    val previous = source.pending[roomId]
+    val sequence = maxOf(previous?.lastSeq ?: 0, lastReadSeq ?: 0).takeIf { it > (source.sentSeq[roomId] ?: 0) }
+    val items = previous?.items.orEmpty() + visibleResults.filterNot { it in source.sent[roomId].orEmpty() }
+    if (sequence == null && items.isEmpty()) return
+    val batch = VisibilityBatch(sequence, items)
+    if (previous != batch) {
+        source.pending[roomId] = batch
+        saveVisibility(source)
     }
-    visibleResults.forEach { merged["${it.resultId}:v${it.resultRevision}"] = it }
-    val batch = merged.values.toList()
-    if (batch.isEmpty() && (lastReadSeq == null || lastReadSeq <= 0)) return
-    val api = client
-    if (api == null || !protocolReady) {
-        prefs.edit().putString(queueKey, SummonJson.Arr(batch.map(SummonDeliveryMeta::toJson)).encode().toString()).apply()
+    flushVisibility(source, roomId)
+}
+
+private fun SummonStore.saveVisibility(source: NodeReads) {
+    if (source.pending.isEmpty()) {
+        prefs.edit().remove(source.queueKey).apply()
         return
     }
-    // Server processes up to 64 items per batch; only clear the exact chunk actually sent on success!
-    val chunk = batch.take(64)
-    val sentKeys = chunk.map { "${it.resultId}:v${it.resultRevision}" }.toSet()
-    val body = SummonJson.Obj(buildMap {
-        put("device_id", SummonJson.Str(devId))
-        put("room_id", SummonJson.Str(roomId))
-        if (lastReadSeq != null && lastReadSeq > 0) put("last_read_seq", SummonJson.Num(lastReadSeq.toDouble()))
-        put("visible_results", SummonJson.Arr(chunk.map { item ->
-            SummonJson.obj(
-                "result_id" to SummonJson.Str(item.resultId),
-                "result_revision" to SummonJson.Num(item.resultRevision.toDouble()),
-                "room_id" to SummonJson.Str(roomId),
-            )
-        }))
+    val saved = SummonJson.Obj(source.pending.mapValues { (_, entry) ->
+        SummonJson.obj(
+            "last_read_seq" to entry.lastSeq.numOrNull(),
+            "visible_results" to SummonJson.Arr(entry.items.map(SummonDeliveryMeta::toJson)),
+        )
     })
-    scope.launch(Dispatchers.IO) {
-        val ok = runCatching { api.requestJson("/api/delivery/visibility", "POST", body) }.isSuccess
-        if (ok) {
-            val latest = linkedMapOf<String, SummonDeliveryMeta>()
-            prefs.getString(queueKey, null)?.let { raw ->
-                runCatching { SummonJson.parse(raw).array.orEmpty().mapNotNull(SummonDeliveryMeta::parse) }.getOrNull()
-                    ?.forEach { latest["${it.resultId}:v${it.resultRevision}"] = it }
+    prefs.edit().putString(source.queueKey, saved.encode().toString()).apply()
+}
+
+internal fun SummonStore.flushVisibility(source: NodeReads, roomId: String) {
+    if (!canSyncReads(source) || roomId in source.flushes || roomId !in source.pending) return
+    val api = client?.forNode(source.nodeID) ?: return
+    val connection = connectionGeneration
+    val devId = presenceDeviceId()
+    // All queue mutations stay on Main. Save before IO, and subtract only the
+    // submitted sequence and exact result versions from the latest entry.
+    val job = scope.launch(start = CoroutineStart.LAZY) {
+        try {
+            while (isActive && connection == connectionGeneration && canSyncReads(source)) {
+                val entry = source.pending[roomId] ?: break
+                val chunk = entry.items.take(64)
+                val body = SummonJson.Obj(buildMap {
+                    put("device_id", SummonJson.Str(devId))
+                    put("room_id", SummonJson.Str(roomId))
+                    entry.lastSeq?.let { put("last_read_seq", SummonJson.Num(it.toDouble())) }
+                    put("visible_results", SummonJson.Arr(chunk.map { item ->
+                        SummonJson.obj(
+                            "result_id" to SummonJson.Str(item.resultId),
+                            "result_revision" to SummonJson.Num(item.resultRevision.toDouble()),
+                            "room_id" to SummonJson.Str(roomId),
+                        )
+                    }))
+                })
+                val result = try {
+                    withContext(Dispatchers.IO) {
+                        ensureActive()
+                        api.requestJson("/api/delivery/visibility", "POST", body)
+                    }
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) {
+                    if (source.pending[roomId] != entry) continue
+                    break
+                }
+                if (connection != connectionGeneration || !canSyncReads(source) ||
+                    result["ok"].bool != true || result["room_id"].string != roomId) break
+                val latest = source.pending[roomId] ?: break
+                val attention = result["attention"]
+                receiveRoomRead(source.nodeID, roomId, attention, source.resetSerial)
+                var sequence = latest.lastSeq
+                val sent = entry.lastSeq
+                if (sent != null && (attention["last_read_seq"].int ?: 0) >= sent) {
+                    source.sentSeq[roomId] = maxOf(sent, source.sentSeq[roomId] ?: 0)
+                    if ((sequence ?: 0) <= sent) sequence = null
+                }
+                source.sent.getOrPut(roomId) { mutableSetOf() }.addAll(chunk)
+                val remaining = latest.items - chunk.toSet()
+                if (remaining.isEmpty() && sequence == null) source.pending.remove(roomId)
+                else source.pending[roomId] = VisibilityBatch(sequence, remaining)
+                saveVisibility(source)
+                if (remaining.isEmpty() && sequence == sent) break
             }
-            batch.forEach { item ->
-                val k = "${item.resultId}:v${item.resultRevision}"
-                if (k !in sentKeys) latest[k] = item
-            }
-            sentKeys.forEach { latest.remove(it) }
-            val remaining = latest.values.toList()
-            if (remaining.isEmpty()) prefs.edit().remove(queueKey).apply()
-            else prefs.edit().putString(queueKey, SummonJson.Arr(remaining.map(SummonDeliveryMeta::toJson)).encode().toString()).apply()
-        } else {
-            prefs.edit().putString(queueKey, SummonJson.Arr(batch.map(SummonDeliveryMeta::toJson)).encode().toString()).apply()
+        } finally {
+            if (isActive) source.flushes.remove(roomId)
         }
     }
+    source.flushes[roomId] = job
+    job.start()
 }

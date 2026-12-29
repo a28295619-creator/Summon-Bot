@@ -162,6 +162,9 @@ export function renderHubNotificationBubble(message, roomId) {
       </button>
     </div>`;
   }
+  const seqAttr = !message._delivery && !message._digestPanel && Number.isSafeInteger(message.sequence) && message.sequence > 0
+    ? ` data-message-seq="${message.sequence}"`
+    : '';
   if (kind === 'speed_advice') {
     return renderSpeedAdviceBubble(message, roomId);
   }
@@ -218,7 +221,7 @@ export function renderHubNotificationBubble(message, roomId) {
     ? card.delivery_metas.filter(m => m?.result_id)
     : (Array.isArray(message.delivery_metas) && message.delivery_metas.length ? message.delivery_metas.filter(m => m?.result_id) : null);
   const resultAttrs = `${cardResultMeta?.result_id ? `data-result-id="${esc(cardResultMeta.result_id)}" data-result-revision="${esc(cardResultMeta.result_revision || 1)}"` : ''}${cardResultItems ? ` data-result-items="${esc(JSON.stringify(cardResultItems))}"` : ''}`;
-  return `<article data-message-id="${esc(message.id)}" ${resultAttrs} data-motion-key="message:${esc(message.clientId || message.id)}"
+  return `<article data-message-id="${esc(message.id)}"${seqAttr} ${resultAttrs} data-motion-key="message:${esc(message.clientId || message.id)}"
       class="chat-message incoming in-group hub-bubble is-${esc(kind)} ${card.urgent ? 'is-urgent' : ''}">
     ${avatarSlot}
     <div class="bubble-column">

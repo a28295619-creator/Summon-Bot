@@ -86,10 +86,10 @@ final class SummonStore {
     @ObservationIgnored var presenceTask: Task<Void, Never>?
     @ObservationIgnored var composingRoomID: String?
     @ObservationIgnored var composingLastSentAt: TimeInterval = 0
-    @ObservationIgnored var visibleResultBuffer: [String: (lastSeq: Int?, items: [String: SummonDeliveryMeta])] = [:]
-    @ObservationIgnored var visibleFlushTask: Task<Void, Never>?
-    @ObservationIgnored var sentVisibilityKeys: Set<String> = []
-    @ObservationIgnored var sentReadSeqByRoom: [String: Int] = [:]
+    @ObservationIgnored var nodeReads: [String: SummonNodeReads] = [:]
+    @ObservationIgnored var readResetSerial = 0
+    @ObservationIgnored var deferredRoomReads: [String: Set<String>] = [:]
+    @ObservationIgnored var remoteReadAttempts: [String: Int] = [:]
     @ObservationIgnored var persistenceTask: Task<Void, Never>?
     @ObservationIgnored var avatarFetchTasks: [String: Task<UIImage?, Never>] = [:]
     @ObservationIgnored var roomReads: Set<String> = []
@@ -108,9 +108,9 @@ final class SummonStore {
     @ObservationIgnored var scheduledRoomID: String?
     @ObservationIgnored private(set) var nodeGeneration = 0
     @ObservationIgnored private var otherComposers: [String: LocalComposer] = [:]
-    @ObservationIgnored private(set) var connectionGeneration = 0
+    private(set) var connectionGeneration = 0
     @ObservationIgnored private var pushGeneration: Int?
-    @ObservationIgnored private(set) var historyEpoch: String?
+    private(set) var historyEpoch: String?
     private(set) var activeRoomID: String? {
         didSet { if oldValue != activeRoomID { liveStatusRoomID = nil } }
     }
@@ -118,7 +118,7 @@ final class SummonStore {
     @ObservationIgnored var remoteRefreshTask: Task<Void, Never>?
     @ObservationIgnored var remotePending: Set<String> = []
     @ObservationIgnored private var refreshAgain = false
-    @ObservationIgnored var foreground = false
+    var foreground = false
     @ObservationIgnored let defaults = UserDefaults.standard
     @ObservationIgnored private let settingsKey = "SummonNative.connection.v1"
     @ObservationIgnored private(set) var storageDirectory: URL?
@@ -153,6 +153,9 @@ final class SummonStore {
     func disconnect() {
         recordHiddenPresence()
         connectionGeneration += 1
+        for source in nodeReads.values { source.suspend() }
+        deferredRoomReads.removeAll()
+        remoteReadAttempts.removeAll()
         canvasStreamRevoked = false
         foreground = false
         streamTask?.cancel(); streamTask = nil
@@ -225,6 +228,7 @@ final class SummonStore {
         SummonPush.shared.changeServer()
         disconnect()
         clearServerState()
+        nodeReads.removeAll()
         otherComposers.removeAll()
         hubNodes = []
         remoteNodeRooms = [:]
@@ -244,7 +248,11 @@ final class SummonStore {
 
     private func activateNode(_ id: String?, using baseClient: SummonAPIClient) {
         guard id != activeNodeID else { return }
-        if let previous = activeNodeID { otherComposers[previous] = currentComposer() }
+        if let previous = activeNodeID {
+            otherComposers[previous] = currentComposer()
+            remoteNodeRooms[previous] = rooms
+            remoteNodeShelvedRooms[previous] = shelvedRooms
+        }
         nodeGeneration += 1
         activeRoomRefreshTask?.cancel(); activeRoomRefreshTask = nil
         roomReads.removeAll(); latestReadsWaiting.removeAll(); olderReads.removeAll(); scheduledRoomID = nil
@@ -255,8 +263,9 @@ final class SummonStore {
         settings.activeNodeID = id
         client = baseClient.forNode(id)
         if let id {
-            rooms = remoteNodeRooms[id] ?? []
-            shelvedRooms = remoteNodeShelvedRooms[id] ?? []
+            historyEpoch = nodeReads[id]?.epoch
+            rooms = (remoteNodeRooms[id] ?? []).map { mergingReads($0) }
+            shelvedRooms = (remoteNodeShelvedRooms[id] ?? []).map { mergingReads($0) }
             bots = remoteNodeBots[id] ?? []
             if let composer = otherComposers.removeValue(forKey: id) { loadComposer(composer) }
         }
@@ -267,7 +276,7 @@ final class SummonStore {
     }
 
     func acceptPushRoom(_ room: SummonRoom, requestedID id: String) {
-        if self.room(id: id) == nil { rooms.append(room) }
+        if room.id == id, self.room(id: id) == nil { rooms.append(room) }
     }
 
     // MARK: - Account
@@ -354,6 +363,7 @@ final class SummonStore {
                 resetRoomHistory(to: state.historyEpoch)
                 if let id = activeRoomID { scheduleActiveRoomRefresh(id, delayMs: 0) }
             }
+            if let id = activeNodeID { bindReads(nodeID: id, epoch: state.historyEpoch) }
             applyDirectory(state, requestedVersions: requestedVersions)
             if let profile = state.userProfile {
                 applyUserProfile(profile)
@@ -384,6 +394,9 @@ final class SummonStore {
     private func acceptNodes(_ nodes: [SummonHubNode], connection: Int, client: SummonAPIClient) -> [SummonHubNode] {
         hubNodes = nodes
         let online = nodes.filter(\.online)
+        for source in nodeReads.values where !online.contains(where: { $0.id == source.nodeID }) {
+            source.suspend()
+        }
         if pushGeneration != connection {
             pushGeneration = connection
             Task { await SummonPush.shared.connect(client) }
@@ -409,9 +422,9 @@ final class SummonStore {
         let newerRooms = (rooms + shelvedRooms + archivedRooms).filter { requestedVersions[$0.id] != roomVersions[$0.id] }
         bots = state.bots
         let previousRoomTasks = roomTasks
-        rooms = state.rooms
-        shelvedRooms = state.shelvedRooms ?? []
-        archivedRooms = state.archivedRooms ?? []
+        rooms = state.rooms.map { mergingReads($0) }
+        shelvedRooms = (state.shelvedRooms ?? []).map { mergingReads($0) }
+        archivedRooms = (state.archivedRooms ?? []).map { mergingReads($0) }
         for newer in newerRooms where room(id: newer.id) != nil { upsertRoom(newer) }
         if let id = activeRoomID, requestedVersions[id] == roomVersions[id] {
             liveStatusRoomID = room(id: id).flatMap { room in
@@ -467,8 +480,8 @@ final class SummonStore {
 
     private func finishSync(_ state: SummonState) {
         if let aid = activeNodeID {
-            remoteNodeRooms[aid] = state.rooms
-            remoteNodeShelvedRooms[aid] = state.shelvedRooms ?? []
+            remoteNodeRooms[aid] = rooms
+            remoteNodeShelvedRooms[aid] = shelvedRooms
             remoteNodeBots[aid] = state.bots
         }
         errorMessage = nil
@@ -516,8 +529,10 @@ final class SummonStore {
         schedulePersistence()
     }
 
-    func upsertRoom(_ room: SummonRoom) {
+    func upsertRoom(_ incoming: SummonRoom) {
+        let room = mergingReads(incoming)
         if let before = self.room(id: room.id), (room.revision ?? 0) < (before.revision ?? 0) {
+            if let id = activeNodeID, let source = nodeReads[id] { publishRead(source, roomID: room.id) }
             return
         }
         if room.isArchived {
@@ -555,6 +570,19 @@ final class SummonStore {
     func resetRoomHistory(to epoch: String?) {
         liveStatusRoomID = nil
         historyEpoch = epoch
+        if let id = activeNodeID {
+            bindReads(nodeID: id, epoch: epoch)
+            func reset(_ original: SummonRoom) -> SummonRoom {
+                var room = SummonRoomRead().applying(to: original)
+                room.lastMessage = nil
+                return room
+            }
+            rooms = rooms.map(reset)
+            shelvedRooms = shelvedRooms.map(reset)
+            archivedRooms = archivedRooms.map(reset)
+            remoteNodeRooms[id] = rooms
+            remoteNodeShelvedRooms[id] = shelvedRooms
+        }
         timeline.reset()
         roomActivities = [:]; roomSuspendedRuns = [:]; roomExecutions = [:]; roomTasks = [:]; roomWorkStates = [:]
         roomSpeedSnapshots = [:]; speedErrors = [:]
@@ -579,6 +607,12 @@ final class SummonStore {
         if let d = isoFractionalFormatter.date(from: raw) { return d.timeIntervalSince1970 }
         if let d = isoStandardFormatter.date(from: raw) { return d.timeIntervalSince1970 }
         return 0
+    }
+
+    func isCurrentMessage(_ message: SummonMessage) -> Bool {
+        guard message.isOwn else { return true }
+        return room(id: message.roomId)?.lastMessage?.id == message.id ||
+            timeline.confirmedMessages(in: message.roomId).contains { $0.id == message.id }
     }
 
     func messagesForRoom(_ id: String, includePending: Bool = true) -> [SummonMessage] {
@@ -606,7 +640,11 @@ final class SummonStore {
     }
 
     func mergeMessages(_ snapshot: SummonRoomSnapshot, for id: String, older: Bool) -> [SummonMessage] {
-        timeline.mergeMessages(snapshot, for: id, older: older)
+        if older, let node = activeNodeID, let source = nodeReads[node] {
+            _ = mergingReads(snapshot.room, messages: snapshot.messages)
+            publishRead(source, roomID: id)
+        }
+        return timeline.mergeMessages(snapshot, for: id, older: older)
     }
 
     func applyCurrentRoom(_ snapshot: SummonRoomSnapshot, for id: String, previousTasks: TaskSnapshot?,
@@ -634,7 +672,7 @@ final class SummonStore {
             }
             roomExecutions[id] = snapshot.work_state?.live_executions ?? snapshot.activeExecutions ?? []
         }
-        var updatedRoom = snapshot.room
+        var updatedRoom = mergingReads(snapshot.room, messages: snapshot.messages)
         updatedRoom.tasks = nextTasks
         updatedRoom.activities = nextActivities
         updatedRoom.work_state = isStaleWorkState ? roomWorkStates[id] : (snapshot.work_state ?? updatedRoom.work_state)
@@ -892,7 +930,9 @@ final class SummonStore {
         timeline.recordDelivery(receipt)
         deliveryQueue.confirm(receipt, id: id)
         if let index = rooms.firstIndex(where: { $0.id == item.roomID }) {
-            rooms[index].lastMessage = receipt.message
+            var room = rooms[index]
+            room.lastMessage = receipt.message
+            rooms[index] = mergingReads(room)
         }
         if let targetBotID = preferredWorkingBotID(in: item.roomID, deliveries: receipt.deliveries, mentions: receipt.message.mentions) {
             optimisticRoomWork[item.roomID] = SummonOptimisticWork(botID: targetBotID, sentMessageID: receipt.message.id, startedAt: Date())
@@ -965,6 +1005,7 @@ final class SummonStore {
 
     func handleStreamFailure(_ error: Error) -> Bool {
         isConnected = false
+        for source in nodeReads.values { source.suspend() }
         if case SummonAPIError.http(let status, _, _) = error, status == 401 || status == 403 {
             canvasStreamRevoked = true
         }
@@ -976,20 +1017,34 @@ final class SummonStore {
         return true
     }
 
-    func receiveStream(_ event: SummonStreamEvent, connection: Int) {
+    func receiveStream(_ event: SummonStreamEvent, connection: Int, streamNode: String?, streamSerial: Int) {
         guard foreground, connection == connectionGeneration else { return }
         if !isConnected {
             canvasStreamRevoked = false
             canvasStreamGeneration += 1
+            if let id = activeRoomID { scheduleActiveRoomRefresh(id) }
+            scheduleRefresh()
         }
         isConnected = true
         switch event {
-        case .connected:
-            if let id = activeRoomID { scheduleActiveRoomRefresh(id) }
-            scheduleRefresh()
+        case .connected: break
         case .change(let changedRoom, let eventType, let payload):
+            if eventType == "room_read" {
+                if let id = streamNode ?? onlineNodes.first(where: { $0.isLocal == true })?.id, let changedRoom {
+                    receiveRoomRead(nodeID: id, roomID: changedRoom, attention: payload?["attention"], streamSerial: streamSerial)
+                } else if let changedRoom, onlineNodes.count == 1, let id = onlineNodes.first?.id {
+                    receiveRoomRead(nodeID: id, roomID: changedRoom, attention: nil, streamSerial: streamSerial)
+                }
+                return
+            }
             receiveChange(room: changedRoom, type: eventType, payload: payload, includeRemote: true)
         case .nodeChanged(let id, let changedRoom, let eventType, let payload):
+            if eventType == "room_read" {
+                if let changedRoom {
+                    receiveRoomRead(nodeID: id, roomID: changedRoom, attention: payload?["attention"], streamSerial: streamSerial)
+                }
+                return
+            }
             if id == activeNodeID {
                 receiveChange(room: changedRoom, type: eventType, payload: payload, includeRemote: false)
             } else { scheduleRemoteRefresh(id) }
@@ -1030,9 +1085,26 @@ final class SummonStore {
     }
 
     func cacheRemoteState(_ snapshot: SummonState, for id: String) {
-        remoteNodeRooms[id] = snapshot.rooms
-        remoteNodeShelvedRooms[id] = snapshot.shelvedRooms ?? []
+        bindReads(nodeID: id, epoch: snapshot.historyEpoch)
+        remoteNodeRooms[id] = snapshot.rooms.map { mergingReads($0, nodeID: id) }
+        remoteNodeShelvedRooms[id] = (snapshot.shelvedRooms ?? []).map { mergingReads($0, nodeID: id) }
         remoteNodeBots[id] = snapshot.bots
+    }
+
+    func publishRead(_ source: SummonNodeReads, roomID: String, includePreview: Bool = true) {
+        guard let read = source.rooms[roomID], nodeReads[source.nodeID] === source else { return }
+        func patch(_ list: inout [SummonRoom]) {
+            guard let index = list.firstIndex(where: { $0.id == roomID }) else { return }
+            list[index] = read.applying(to: list[index], includePreview: includePreview)
+        }
+        if source.nodeID == activeNodeID {
+            patch(&rooms)
+            patch(&shelvedRooms)
+            patch(&archivedRooms)
+            schedulePersistence()
+        }
+        if remoteNodeRooms[source.nodeID] != nil { patch(&remoteNodeRooms[source.nodeID, default: []]) }
+        if remoteNodeShelvedRooms[source.nodeID] != nil { patch(&remoteNodeShelvedRooms[source.nodeID, default: []]) }
     }
 
     // MARK: - Local cache
@@ -1063,18 +1135,35 @@ final class SummonStore {
     }
 
     func cachedSnapshot() -> LocalSnapshot {
-        timeline.makeSnapshot(endpoint: settings.storageKey, activeNodeID: activeNodeID, historyEpoch: historyEpoch,
-                              bots: bots, rooms: rooms, shelvedRooms: shelvedRooms, lastSyncAt: lastSyncAt)
+        var snapshot = timeline.makeSnapshot(endpoint: settings.storageKey, account: settings.hubUsername,
+                                             activeNodeID: activeNodeID, historyEpoch: historyEpoch,
+                                             bots: bots, rooms: rooms, shelvedRooms: shelvedRooms, lastSyncAt: lastSyncAt)
+        if let id = activeNodeID, let source = nodeReads[id] {
+            snapshot.unresolvedReads = source.rooms.compactMapValues { $0.needsRefresh ? $0.bounds : nil }
+        }
+        return snapshot
     }
 
     func loadSnapshot(_ saved: LocalSnapshot) {
+        guard let id = activeNodeID, saved.nodeID == id, saved.account == settings.hubUsername else { return }
         historyEpoch = saved.historyEpoch
+        bindReads(nodeID: id, epoch: historyEpoch, cached: true)
+        for (roomID, bounds) in saved.unresolvedReads ?? [:] {
+            nodeReads[id]?.rooms[roomID] = SummonRoomRead(read: bounds.read, through: bounds.through, hasProjection: true)
+        }
+        func restore(_ room: SummonRoom) -> SummonRoom {
+            // Unresolved bounds can be newer than the last displayed count.
+            if saved.unresolvedReads?[room.id] != nil, let count = room.attention?.unread_count, count > 0 {
+                nodeReads[id]?.rooms[room.id]?.provisionalCount = count
+            }
+            return mergingReads(room, messages: saved.messageHistory[room.id] ?? [])
+        }
         let botIDs = Set(saved.bots.map(\.id)), roomIDs = Set(saved.rooms.map(\.id))
         bots = bots.filter { !botIDs.contains($0.id) } + saved.bots
-        rooms = rooms.filter { !roomIDs.contains($0.id) } + saved.rooms
+        rooms = rooms.filter { !roomIDs.contains($0.id) } + saved.rooms.map(restore)
         if let savedShelved = saved.shelvedRooms {
             let shelvedIDs = Set(savedShelved.map(\.id))
-            shelvedRooms = shelvedRooms.filter { !shelvedIDs.contains($0.id) } + savedShelved
+            shelvedRooms = shelvedRooms.filter { !shelvedIDs.contains($0.id) } + savedShelved.map(restore)
         }
         timeline.restore(saved)
         lastSyncAt = saved.savedAt

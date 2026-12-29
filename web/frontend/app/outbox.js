@@ -1,6 +1,7 @@
 import { api, loadCurrent, render, scheduleRefresh, toast } from './commands.js';
 import { $, esc } from './dom.js';
 import { awaitPendingRoomSpeed } from './inference-speed.js';
+import { noteConfirmedVisibleMessage } from './presence.js';
 import { persistClientSession } from './session.js';
 import { SUMMON_HUB_ROOM_ID, activeNodeId, composerKey, isShelvedRoom, newClientId, preferredWorkingBotId, roomById, roomPath, ui } from './state.js';
 import { LIVE_EXEC_STATUSES } from './work-state.js';
@@ -114,6 +115,7 @@ export async function sendLocalMessage(entry, scrollToEnd = false) {
     const message = receipt.message;
     if (!message?.id || message.clientId !== entry.clientId || message.roomId !== entry.roomId || message.senderId !== 'user') throw new Error('服务器回执不完整');
     entry.message = message; entry.status = 'saved';
+    noteConfirmedVisibleMessage(entry.roomId, message, { nodeId: entry.nodeId, allowCatchup: false });
     if (activeNodeId() !== entry.nodeId) return;
     if (entry.roomId === SUMMON_HUB_ROOM_ID) {
       ui.lastSentHubMessageId = message.id;

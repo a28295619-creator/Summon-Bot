@@ -1,5 +1,6 @@
 import { keyOf, reject } from './contract.mjs';
 import { summonHubRoomId } from '../bot-management/roles.mjs';
+import { visibleToUserMessage } from '../chatroom/message-data.mjs';
 import { deliveryResultRecords, subscriptionRecords, cleanShort } from './cognition-evidence.mjs';
 
 export function registerDeliveryResult(cognition, {
@@ -86,6 +87,27 @@ export function registerDeliveryResult(cognition, {
   });
 }
 
+const readableRoomSeqStmtByDb = new WeakMap();
+
+function hasReadableRoomMessageSequence(db, roomId, sequence) {
+  if (!db || !roomId || !Number.isSafeInteger(sequence) || sequence <= 0) return false;
+  let stmt = readableRoomSeqStmtByDb.get(db);
+  if (!stmt) {
+    stmt = db.prepare(`
+      SELECT 1 AS ok FROM records
+      WHERE kind='messages'
+        AND rowid=?
+        AND json_extract(data,'$.roomId')=?
+        AND json_extract(data,'$.foldedIntoRoomId') IS NULL
+        AND COALESCE(json_extract(data,'$.card.kind'), '') != 'focus_handoff'
+        AND ${visibleToUserMessage}
+      LIMIT 1
+    `);
+    readableRoomSeqStmtByDb.set(db, stmt);
+  }
+  return Boolean(stmt.get(sequence, roomId)?.ok);
+}
+
 /**
  * Idempotent four-client visibility snapshot merge (Section 6.3 / R14).
  * Only advances the exact reported (result_id, result_revision); older snapshots NEVER overwrite newer revisions.
@@ -93,19 +115,32 @@ export function registerDeliveryResult(cognition, {
 export function recordClientVisibilitySnapshot(cognition, { user_id = 'user', device_id = 'web-default', room_id = null, last_read_seq = null, visible_results = [] } = {}) {
   const nowIso = new Date().toISOString();
   const updated = [];
+  let readAdvanced = false;
   cognition.store.transaction(() => {
     if (room_id && Number.isSafeInteger(last_read_seq) && last_read_seq > 0) {
-      const posKey = keyOf('room-read', user_id, room_id);
-      const prev = cognition.store.get('client-read-positions', posKey);
-      if (!prev || last_read_seq > (prev.last_read_seq || 0)) {
-        cognition.store.save('client-read-positions', {
-          id: posKey,
-          user_id,
-          room_id,
-          last_read_seq,
-          device_id,
-          updated_at: nowIso,
-        });
+      const roomRec = cognition.store.get('rooms', room_id);
+      const canRecordRead = Boolean(
+        roomRec
+        && roomRec.mode === 'group'
+        && Array.isArray(roomRec.members)
+        && roomRec.members.includes(user_id)
+        && hasReadableRoomMessageSequence(cognition.store.db, room_id, last_read_seq),
+      );
+      if (canRecordRead) {
+        const posKey = keyOf('room-read', user_id, room_id);
+        const prev = cognition.store.get('client-read-positions', posKey);
+        const prevSeq = Number(prev?.last_read_seq) || 0;
+        if (!prev || last_read_seq > prevSeq) {
+          cognition.store.save('client-read-positions', {
+            id: posKey,
+            user_id,
+            room_id,
+            last_read_seq,
+            device_id,
+            updated_at: nowIso,
+          });
+          readAdvanced = true;
+        }
       }
     }
     if (Array.isArray(visible_results)) {
@@ -179,7 +214,7 @@ export function recordClientVisibilitySnapshot(cognition, { user_id = 'user', de
       }
     }
   });
-  return { ok: true, updated_count: updated.length };
+  return { ok: true, updated_count: updated.length, read_advanced: readAdvanced };
 }
 
 export function markResultConfirmed(cognition, {

@@ -8,6 +8,7 @@ import { botActivity, botAvatar, currentAccent, face, nameOf, serverUserProfile 
 import { resizeComposer, updateComposerButton } from './input-size.js';
 import { renderReference } from './message-parts.js';
 import { renderChatMessage } from './messages.js';
+import { scheduleVisibilitySnapshot } from './presence.js';
 import { parseSingleElement, reconcileKeyedChildren } from './reconcile.js';
 import { renderDetailPanel } from './room-details.js';
 import { loadOlderMessages } from './room-data.js';
@@ -55,7 +56,7 @@ function buildMessageStructuralSig(message, { grouped, isGroup, showReplyQuote, 
   const replyPart = showReplyQuote ? `${message.replyTo}:${parent?.senderId || ''}:${(parent?.content || '').slice(0, 80)}` : '';
   const mentionsExpanded = ui.expandedMentionMessages?.has(message.id) ? 1 : 0;
   const metaPart = `${message.presentation || ''}|${message.supersedes || ''}|${message.correctionNote || ''}|${message.compact ? 1 : 0}|${mentionsExpanded}|${supersededInfo ? `${supersededInfo.messageId}:${supersededInfo.note}` : ''}`;
-  return `${message.id}|${message.clientId || ''}|${sender}|${senderLabel}|${senderAvatar}|${message.createdAt || ''}|${message.updatedAt || ''}|${grouped ? 1 : 0}|${isGroup ? 1 : 0}|${replyPart}|${(message.mentions || []).join(',')}|${message.content || ''}|${message.details || ''}|${attPart}|${refPart}|${ackPart}|${handoffPart}|${delivPart}|${cardPart}|${promptPart}|${metaPart}`;
+  return `${message.id}|${message.sequence || ''}|${message.clientId || ''}|${sender}|${senderLabel}|${senderAvatar}|${message.createdAt || ''}|${message.updatedAt || ''}|${grouped ? 1 : 0}|${isGroup ? 1 : 0}|${replyPart}|${(message.mentions || []).join(',')}|${message.content || ''}|${message.details || ''}|${attPart}|${refPart}|${ackPart}|${handoffPart}|${delivPart}|${cardPart}|${promptPart}|${metaPart}`;
 }
 
 export function mountOrPatchChat(main, activeChatKey) {
@@ -200,6 +201,9 @@ function mountChatLayout(main, { room, viewKey, archived, isReady, isCompanion, 
     resizeComposer(layout._refs.input);
   }
   installChatScrollTracking(layout._refs.messages, true);
+  layout._refs.messages.addEventListener('scroll', () => {
+    if (ui.roomId === room.id) scheduleVisibilitySnapshot(room.id);
+  }, { passive: true });
   return layout;
 }
 

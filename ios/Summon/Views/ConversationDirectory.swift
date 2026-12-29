@@ -265,7 +265,9 @@ struct ConversationDirectory {
 
     var filteredEntries: [HomeEntry] {
         guard !trimmedQuery.isEmpty else { return visibleEntries }
-        let existingIDs = Set(visibleEntries.map(\.roomID))
+        let existingIDs = Set(visibleEntries.filter {
+            $0.nodeID.isEmpty || $0.nodeID == store.activeNodeID
+        }.map(\.roomID))
         let extraAssistant = assistantRooms.filter { !existingIDs.contains($0.id) }.map { room -> HomeEntry in
             let last = room.lastMessage
             let summary = last.map { "\(store.name(for: $0))：\($0.previewText)" } ?? (room.isArchived ? "已停用" : "已收纳")

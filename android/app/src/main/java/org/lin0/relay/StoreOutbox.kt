@@ -243,6 +243,7 @@ internal suspend fun SummonStore.deliver(id: String, queryFirst: Boolean) {
     if (!protocolReady || item.status in listOf("sent", "rejected") || item.roomID in sendingRoomIDs) return
     val connection = connectionGeneration
     val node = nodeGeneration
+    val epoch = historyEpoch
     sendingRoomIDs = sendingRoomIDs + item.roomID
     updatePending(id) { it.copy(status = "sending", error = null) }
     var submittingMessage = false
@@ -281,7 +282,7 @@ internal suspend fun SummonStore.deliver(id: String, queryFirst: Boolean) {
             submittingMessage = true
             receipt = SummonReceipt.parse(withContext(Dispatchers.IO) { api.requestJson(path, "POST", body, id) })
         }
-        if (connection != connectionGeneration || node != nodeGeneration) return
+        if (connection != connectionGeneration || node != nodeGeneration || epoch != historyEpoch) return
         val confirmed = receipt ?: throw SummonApiException.invalidReceipt
         confirmDelivery(id, item, confirmed, connection, node)
     } catch (error: CancellationException) { throw error }
@@ -318,7 +319,7 @@ private fun SummonStore.confirmDelivery(
     deliveries = deliveries + (message.id to confirmed.deliveries)
     updatePending(id) { it.copy(message = message, status = "sent", error = null) }
     rooms = rooms.map {
-        if (it.id == item.roomID) it.copy(lastMessage = message)
+        if (it.id == item.roomID) mergingReads(it.copy(lastMessage = message))
         else it
     }
     preferredWorkingBotId(item.roomID, confirmed.deliveries, message.mentions)?.let { targetBotId ->

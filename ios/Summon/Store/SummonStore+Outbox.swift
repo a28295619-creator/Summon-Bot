@@ -128,7 +128,7 @@ extension SummonStore {
     func deliver(_ id: String, queryFirst: Bool) async {
         guard protocolReady, let client, let item = pendingMessages.first(where: { $0.id == id }),
               !["sent", "rejected"].contains(item.status), deliveryQueue.beginDelivery(item) else { return }
-        let connection = connectionGeneration, node = nodeGeneration
+        let connection = connectionGeneration, node = nodeGeneration, epoch = historyEpoch
         defer {
             if connection == connectionGeneration, node == nodeGeneration {
                 deliveryQueue.endDelivery(item, id: id, protocolNotice: protocolNotice, persistComposer: persistComposer)
@@ -166,7 +166,7 @@ extension SummonStore {
                 submittingMessage = true
                 receipt = try await client.request(SummonReceipt.self, path: path, method: "POST", body: .object(body), clientID: id)
             }
-            guard connection == connectionGeneration, node == nodeGeneration else { return }
+            guard connection == connectionGeneration, node == nodeGeneration, epoch == historyEpoch else { return }
             guard let receipt, receipt.message.clientId == id, receipt.message.roomId == item.roomID,
                   receipt.message.isOwn, !receipt.message.id.isEmpty else { throw SummonAPIError.invalidReceipt }
             acceptReceipt(receipt, for: item, id: id)

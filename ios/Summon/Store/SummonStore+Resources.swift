@@ -80,10 +80,11 @@ extension SummonStore {
 
     func business<T: Decodable & Sendable>(_ type: T.Type, _ path: String, _ method: String,
         _ body: SummonJSONValue?, clientID: String? = nil) async throws -> T {
-        let connection = connectionGeneration, node = nodeGeneration
+        let connection = connectionGeneration, node = nodeGeneration, epoch = historyEpoch
         do {
             let result = try await apiClient().request(type, path: path, method: method, body: body, clientID: clientID)
             guard connection == connectionGeneration, node == nodeGeneration else { throw CancellationError() }
+            guard epoch == historyEpoch else { throw CancellationError() }
             return result
         } catch {
             if connection == connectionGeneration, node == nodeGeneration, (error as? SummonAPIError)?.interruptsProtocol == true {

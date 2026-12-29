@@ -12,8 +12,8 @@ import { closeFloatingMenus, installMenus } from './app/menus.js';
 import { openModal } from './app/modals.js';
 import { resetNodeView, selectRoom } from './app/navigation.js';
 import {
-  flushVisibilitySnapshot, handleWindowPresenceChange, installPresence, isPresenceWindowFocused,
-  readPendingVisibilityMap,
+  flushAllPendingVisibility, flushVisibilitySnapshot, handleRemoteNodeEvent, handleWindowPresenceChange,
+  installPresence, isPresenceWindowFocused, readPendingVisibilityMap,
 } from './app/presence.js';
 import { render, scheduleRender } from './app/render.js';
 import { loadCurrent, restoreCachedState } from './app/room-data.js';
@@ -68,6 +68,7 @@ const hubCallbacks = {
     if (nextNodeId && ui.cacheReady) void refresh(true);
   },
   onActiveNodeEvent: change => syncActiveView(change),
+  onRemoteNodeEvent: (nodeId, change) => handleRemoteNodeEvent(nodeId, change),
   onUserProfileUpdated: () => {
     ui.lastSidebarHtml = null;
     ui.lastMainHtml = null;
@@ -137,7 +138,7 @@ setInterval(() => { if (!ui.streamConnected && navigator.onLine && !document.hid
 window.addEventListener('offline', () => { setProtocol(false, '当前离线。草稿和待确认的发送已保留。'); persistClientSession(); });
 window.addEventListener('online', () => {
   syncActiveView();
-  for (const rid of Object.keys(readPendingVisibilityMap())) void flushVisibilitySnapshot(rid);
+  flushAllPendingVisibility();
 });
 
 installPresence();

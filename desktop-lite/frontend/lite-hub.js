@@ -83,6 +83,8 @@ function connectEvents({ fromReconnect = false } = {}) {
     if (msg.type === 'node.event' && msg.nodeId) {
       if (msg.nodeId === hub.activeNodeId) {
         hub.callbacks?.onActiveNodeEvent?.(msg.event);
+      } else if (msg.event?.type === 'room_read') {
+        hub.callbacks?.onRemoteNodeEvent?.(msg.nodeId, msg.event);
       } else {
         scheduleRemoteNodeRefresh(msg.nodeId);
       }

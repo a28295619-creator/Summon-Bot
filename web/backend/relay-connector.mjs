@@ -57,6 +57,8 @@ export class RelayConnector {
     this.localSseClients = new Set();
     this.gatewayStreamReq = null;
     this.gatewayStreamTimer = null;
+    this.gatewayEverConnected = false;
+    this.gatewayGapPending = false;
     this.hubEventsAbort = null;
     this.hubEventsTimer = null;
     this.hookSyncTimer = null;
@@ -166,6 +168,14 @@ export class RelayConnector {
         this.scheduleGatewayReconnect();
         return;
       }
+      const hadGatewayGap = this.gatewayEverConnected && this.gatewayGapPending;
+      this.gatewayEverConnected = true;
+      this.gatewayGapPending = false;
+      if (hadGatewayGap) {
+        const resyncEvent = { type: 'room' };
+        this.broadcastLocalSse({ type: 'node.event', nodeId: this.activeLocalNodeId(), event: resyncEvent });
+        this.sendTunnelJson({ type: 'node.event', event: resyncEvent });
+      }
       if (this.hubConnected) this.scheduleHookSync(50);
       let buffer = '';
       res.setEncoding('utf8');
@@ -215,6 +225,7 @@ export class RelayConnector {
 
   scheduleGatewayReconnect() {
     if (this.closed) return;
+    if (this.gatewayEverConnected) this.gatewayGapPending = true;
     clearTimeout(this.gatewayStreamTimer);
     this.gatewayStreamTimer = setTimeout(() => this.startGatewayEventBridge(), 2000);
     this.gatewayStreamTimer.unref();

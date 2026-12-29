@@ -29,7 +29,9 @@ export function halfLifeForLifecycle(lifecycle) {
 export class AttentionSurface {
   #distinctUserDaysStmt = null;
   #latestEvidenceMsgStmt = null;
-  #latestVisibleMsgStmt = null;
+  #latestUserMsgStmt = null;
+  #latestVisibleThroughStmt = null;
+  #latestCountableAfterSeqStmt = null;
   #unreadCountAfterSeqStmt = null;
   #lifecycleTensionStmt = null;
   #lastSweepMs = 0;
@@ -57,17 +59,41 @@ export class AttentionSurface {
         AND (json_extract(data,'$.senderId')='user' OR json_extract(data,'$.webhookName') IS NOT NULL)
       ORDER BY created_at DESC, rowid DESC LIMIT 1
     `);
-    this.#latestVisibleMsgStmt = this.store.db.prepare(`
-      SELECT rowid AS sequence, created_at,
-        json_extract(data,'$.senderId') AS senderId,
-        json_extract(data,'$.card.kind') AS cardKind
+    this.#latestUserMsgStmt = this.store.db.prepare(`
+      SELECT rowid AS sequence, created_at
       FROM records
       WHERE kind='messages'
         AND json_extract(data,'$.roomId')=?
-        AND json_extract(data,'$.promptResponse') IS NULL
+        AND json_extract(data,'$.senderId')='user'
+        AND json_extract(data,'$.delegatedBy') IS NULL
+        AND json_extract(data,'$.roomKickoff') IS NULL
         AND json_extract(data,'$.foldedIntoRoomId') IS NULL
         AND ${visibleToUserMessage}
-      ORDER BY created_at DESC, rowid DESC LIMIT 1
+      ORDER BY rowid DESC LIMIT 1
+    `);
+    this.#latestVisibleThroughStmt = this.store.db.prepare(`
+      SELECT rowid AS sequence
+      FROM records
+      WHERE kind='messages'
+        AND json_extract(data,'$.roomId')=?
+        AND json_extract(data,'$.foldedIntoRoomId') IS NULL
+        AND ${visibleToUserMessage}
+      ORDER BY rowid DESC LIMIT 1
+    `);
+    this.#latestCountableAfterSeqStmt = this.store.db.prepare(`
+      SELECT rowid AS sequence, created_at
+      FROM records
+      WHERE kind='messages'
+        AND json_extract(data,'$.roomId')=?
+        AND rowid > ?
+        AND rowid <= ?
+        AND json_extract(data,'$.senderId') != 'user'
+        AND json_extract(data,'$.promptResponse') IS NULL
+        AND json_extract(data,'$.foldedIntoRoomId') IS NULL
+        AND COALESCE(json_extract(data,'$.card.kind'), '') != 'focus_handoff'
+        AND (? != '${summonHubRoomId}' OR json_extract(data,'$.card') IS NULL)
+        AND ${visibleToUserMessage}
+      ORDER BY rowid DESC LIMIT 1
     `);
     this.#unreadCountAfterSeqStmt = this.store.db.prepare(`
       SELECT COUNT(*) AS count FROM (
@@ -75,10 +101,12 @@ export class AttentionSurface {
         WHERE kind='messages'
           AND json_extract(data,'$.roomId')=?
           AND rowid > ?
+          AND rowid <= ?
           AND json_extract(data,'$.senderId') != 'user'
           AND json_extract(data,'$.promptResponse') IS NULL
           AND json_extract(data,'$.foldedIntoRoomId') IS NULL
           AND COALESCE(json_extract(data,'$.card.kind'), '') != 'focus_handoff'
+          AND (? != '${summonHubRoomId}' OR json_extract(data,'$.card') IS NULL)
           AND ${visibleToUserMessage}
         LIMIT 100
       )
@@ -344,6 +372,56 @@ export class AttentionSurface {
     });
   }
 
+  readRoomUnread(room, { nowMs = Date.now() } = {}) {
+    if (!this.store || !room?.id || room.mode !== 'group') {
+      return { last_read_seq: 0, unread_through_seq: 0, has_unread: false, unread_count: 0 };
+    }
+    this.#ensureStatements();
+    const id = room.id;
+    const readPos = this.store.get('client-read-positions', keyOf('room-read', 'user', id));
+    const rawReadSeq = Number(readPos?.last_read_seq);
+    const lastReadSeq = Number.isSafeInteger(rawReadSeq) && rawReadSeq > 0 ? rawReadSeq : 0;
+    const unreadThroughSeq = Math.max(0, Number(this.#latestVisibleThroughStmt?.get(id)?.sequence || 0));
+    if (room.archivedAt) {
+      return {
+        last_read_seq: lastReadSeq,
+        unread_through_seq: unreadThroughSeq,
+        has_unread: false,
+        unread_count: 0,
+      };
+    }
+
+    let unreadCount = 0;
+    if (lastReadSeq > 0) {
+      if (unreadThroughSeq > lastReadSeq) {
+        unreadCount = Number(this.#unreadCountAfterSeqStmt?.get(id, lastReadSeq, unreadThroughSeq, id)?.count || 0);
+      }
+    } else {
+      const lifecycle = room.room_lifecycle || defaultRoomLifecycle(id);
+      const baselineSeq = Math.max(0, Number(this.#latestUserMsgStmt?.get(id)?.sequence || 0));
+      if (unreadThroughSeq > baselineSeq) {
+        if (lifecycle === 'focus') {
+          unreadCount = Number(this.#unreadCountAfterSeqStmt?.get(id, baselineSeq, unreadThroughSeq, id)?.count || 0);
+        } else {
+          const latestCandidate = this.#latestCountableAfterSeqStmt?.get(id, baselineSeq, unreadThroughSeq, id) || null;
+          if (latestCandidate) {
+            const msgMs = Date.parse(latestCandidate.created_at || 0) || 0;
+            if (msgMs > 0 && (nowMs - msgMs) < LEGACY_UNREAD_GRACE_MS) {
+              unreadCount = Number(this.#unreadCountAfterSeqStmt?.get(id, baselineSeq, unreadThroughSeq, id)?.count || 0);
+            }
+          }
+        }
+      }
+    }
+    const cleanCount = Math.max(0, unreadCount);
+    return {
+      last_read_seq: lastReadSeq,
+      unread_through_seq: unreadThroughSeq,
+      has_unread: cleanCount > 0,
+      unread_count: cleanCount,
+    };
+  }
+
   evaluateRoom(room, { nowMs = Date.now(), activeSessions = null, roomActivities = null, hasOpenPrompt = null } = {}) {
     this.#ensureStatements();
     const id = room?.id;
@@ -351,6 +429,7 @@ export class AttentionSurface {
     const lifecycle = room?.room_lifecycle || defaultRoomLifecycle(id);
     const policy = room?.shelf_policy || defaultShelfPolicy(id);
     const halfLife = halfLifeForLifecycle(lifecycle);
+    const readAttention = this.readRoomUnread(room, { nowMs });
 
     if (isSystem || room?.mode !== 'group') {
       return {
@@ -359,7 +438,9 @@ export class AttentionSurface {
         keep_alive_locked: true,
         promote_suggested: false,
         _viewing: false,
-        _locks: { pinned: true, action: false, interaction: false, unread: false },
+        _read_attention: readAttention,
+        _unread_count: readAttention.unread_count,
+        _locks: { pinned: true, action: false, interaction: false, unread: readAttention.has_unread },
       };
     }
 
@@ -414,35 +495,17 @@ export class AttentionSurface {
     const hasLockedGate = roomTasks.some(t => t && ['active', 'waiting'].includes(t.status) && t.gate?.locked === true);
     const interactionLock = resolvedHasOpenPrompt || hasLockedGate;
 
-    // Lock 4: Unread bot replies or undisplayed delivered results
+    // Lock 4 (keep-alive only): Unread chat replies or undisplayed delivered results prevent auto-shelving,
+    // strictly separated from chat unread display counts.
     const nerves = this.getNerves?.();
     const viewing = Boolean(nerves?.isUserActivelyViewingRoom?.(id, nowMs));
     let unreadLock = false;
-    let unreadCount = 0;
-    if (!viewing && !room.archivedAt) {
-      const undisplayed = this.cognitionStore?.listUndisplayedResults?.({ user_id: 'user', room_id: id }) || [];
-      const readPos = this.store.get('client-read-positions', keyOf('room-read', 'user', id));
-      if (undisplayed.length > 0) {
+    if (!room.archivedAt) {
+      if (readAttention.has_unread) {
         unreadLock = true;
       } else {
-        const latestVisible = this.#latestVisibleMsgStmt?.get(id) || null;
-        if (latestVisible && latestVisible.senderId !== 'user' && latestVisible.cardKind !== 'focus_handoff') {
-          if (readPos) {
-            if (latestVisible.sequence > (readPos.last_read_seq || 0)) unreadLock = true;
-          } else if (lifecycle === 'focus') {
-            unreadLock = true;
-          } else {
-            const msgMs = Date.parse(latestVisible.created_at || 0) || 0;
-            if (msgMs > 0 && (nowMs - msgMs) < LEGACY_UNREAD_GRACE_MS) unreadLock = true;
-          }
-        }
-      }
-      if (unreadLock) {
-        const afterSeq = readPos
-          ? (readPos.last_read_seq || 0)
-          : Number(this.#latestEvidenceMsgStmt?.get(id)?.sequence || 0);
-        unreadCount = Number(this.#unreadCountAfterSeqStmt?.get(id, afterSeq)?.count || 0);
-        if (unreadCount === 0 && undisplayed.length > 0) unreadCount = undisplayed.length;
+        const undisplayed = this.cognitionStore?.listUndisplayedResults?.({ user_id: 'user', room_id: id }) || [];
+        if (undisplayed.length > 0) unreadLock = true;
       }
     }
 
@@ -466,19 +529,23 @@ export class AttentionSurface {
       promote_suggested: promoteSuggested,
       ...(horizon ? { resurface_at: horizon.resurface_at, ...(horizon.resurface_reason ? { resurface_reason: horizon.resurface_reason } : {}) } : {}),
       _viewing: viewing,
-      _unread_count: unreadCount,
+      _read_attention: readAttention,
+      _unread_count: readAttention.unread_count,
       _locks: { pinned: pinnedLock, action: actionLock, interaction: interactionLock, unread: unreadLock },
     };
   }
 
   projectRoomAttention(room, ctx = {}) {
     const res = this.evaluateRoom(room, ctx);
+    const read = res._read_attention || this.readRoomUnread(room, ctx);
     return {
       energy: res.energy,
       last_evidence_at: res.last_evidence_at,
       keep_alive_locked: res.keep_alive_locked,
-      has_unread: Boolean(res._locks?.unread),
-      unread_count: Number(res._unread_count || 0),
+      last_read_seq: read.last_read_seq,
+      unread_through_seq: read.unread_through_seq,
+      has_unread: read.has_unread,
+      unread_count: read.unread_count,
       promote_suggested: res.promote_suggested,
       ...(res.resurface_at ? { resurface_at: res.resurface_at } : {}),
       ...(res.resurface_reason ? { resurface_reason: res.resurface_reason } : {}),

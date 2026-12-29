@@ -224,6 +224,8 @@ struct SummonRoomAttention: Codable, Equatable, Sendable {
     var energy: Double?
     var last_evidence_at: String?
     var keep_alive_locked: Bool?
+    var last_read_seq: Int?
+    var unread_through_seq: Int?
     var has_unread: Bool? = nil
     var unread_count: Int? = nil
     var promote_suggested: Bool?
@@ -272,7 +274,7 @@ struct SummonRoom: Codable, Identifiable, Equatable, Sendable {
     var isArchived: Bool { !(archived_at ?? "").isEmpty }
     var isShelved: Bool { !(shelved_at ?? "").isEmpty && !isArchived }
     var unreadCount: Int { max(0, attention?.unread_count ?? 0) }
-    var hasUnreadMessages: Bool { !isArchived && (attention?.has_unread == true || unreadCount > 0) }
+    var hasUnreadMessages: Bool { !isArchived && unreadCount > 0 }
     var resolvedShelfPolicy: String {
         if isHub { return "pinned" }
         switch shelf_policy {

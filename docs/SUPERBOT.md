@@ -114,16 +114,15 @@ Creative discussion, routine monitoring, and active engineering can coexist in t
 
 ## 5. Execution Entry Boundary & Continuous Engineering Thread
 
-Fast Read cannot block a single main-conversation turn from proposing an idea and immediately launching full-scale implementation in the next tool call. The platform therefore enforces one shared **execution entry boundary** across `open_session`, `send_input`, and direct writes into attached code workspaces. [Dispatch contract](../capabilities/platform/contract-work.mjs) · [Session preparation & boundary check](../capabilities/platform/session-preparation.mjs) · [Proposals & objections](../capabilities/platform/cognition-decisions.mjs)
+`open_session`, `send_input` and direct writes to attached code workspaces share a [proposal check](../capabilities/platform/cognition-proposals.mjs). It helps members spot differences between older proposals and the latest instructions. Models and work engines interpret the brief. The platform separately checks workspace access, room stops and applicable mandates. [Design rationale](DESIGN_DECISIONS.md) · [Session preparation](../capabilities/platform/session-preparation.mjs)
 
 ### 5.1 Separating discussion, proposals, and scoped execution
 
-| State at execution entry | Runtime action |
+| Situation | Member responsibilities and platform behavior |
 | --- | --- |
-| User asked only to discuss (`inquiry`) or authorized a narrower scope | Enforce the authorized scope strictly; internal plans, Bot paraphrases, or peer agreement cannot widen authority. |
-| Authorized, unambiguous work with no active dispute | Dispatch directly to the owner without inventing ceremonial review tasks. |
-| Operation depends on an unresolved AI-introduced broad `proposal` | Record the proposal and surface it in the room. Explicit user boundaries (`discuss_only`, unexpanded `partial_sample`, user `rejected` vetoes, unresolved user objections, and locked stage gates) remain hard-enforced. When the user has already authorized `full_execute`, AI-internal `pending_review`, same-turn proposals, or bot-only objections surface as **soft notices (`proposal_notices`)** so the AI can decide whether to gather peer/sample input or proceed. Read-only research (`access: "read"`) and bounded samples (`sample_scope: true`) proceed freely in parallel. |
-| Peer counterexample, prototype evidence, or user decision arrives | Explicitly keep, adjust, or revoke the affected choice against the original goal, then continue under the updated scope; when a user decision approves `authorization_scope: "partial_sample"` via `decision_feedback`, bounded samples (`sample_scope: true`) proceed immediately while un-scoped broad engineering remains guarded until `full_execute` approval arrives. |
+| The user requests discussion only (`discuss_only`) or a sample (`partial_sample`) | Members keep work within the requested scope. Proposal markers can trigger notices but cannot restrict which files an engine can write. Peer agreement or a successful sample cannot grant `full_execute` authority. |
+| Work is authorized and an internal proposal or peer objection is pending | Within the authorized scope, members can proceed directly, investigate further or prepare a sample. |
+| A proposal was rejected (`rejected`), a user objection remains open or a stage awaits confirmation (`gate.locked`) | The platform can submit the call with a notice. Members should check the original request and later corrections and revise or drop affected choices. Changing a stage marker as room lead does not constitute user approval. |
 
 ### 5.2 Three-layer handoff and live course correction in one ADE session
 

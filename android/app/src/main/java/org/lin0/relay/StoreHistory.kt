@@ -32,6 +32,15 @@ private fun SummonStore.applyTaskPatch(items: List<SummonJson>, patch: SummonJso
 internal fun SummonStore.resetRoomHistory(epoch: String?) {
     liveStatusRoomID = null
     historyEpoch = epoch
+    activeNodeID?.let { id ->
+        bindReads(id, epoch)
+        fun reset(room: SummonRoom) = RoomRead().applyTo(room).copy(lastMessage = null)
+        rooms = rooms.map(::reset)
+        shelvedRooms = shelvedRooms.map(::reset)
+        archivedRooms = archivedRooms.map(::reset)
+        remoteNodeRooms = remoteNodeRooms + (id to rooms)
+        remoteNodeShelvedRooms = remoteNodeShelvedRooms + (id to shelvedRooms)
+    }
     messageHistory = emptyMap(); deliveries = emptyMap(); messageSummaries = emptyMap(); cursors = emptyMap()
     roomActivities = emptyMap(); roomSuspendedRuns = emptyMap(); roomMessageStates = emptyMap(); roomExecutions = emptyMap(); roomTasks = emptyMap(); roomWorkStates = emptyMap()
     roomSpeedSnapshots = emptyMap(); speedErrors = emptyMap()
@@ -66,24 +75,32 @@ suspend fun SummonStore.loadRoom(id: String, older: Boolean = false) {
             resetRoomHistory(snapshot["historyEpoch"].string)
             scheduleRefresh()
         }
+        activeNodeID?.let { if (nodeReads[it]?.verified != true) bindReads(it, historyEpoch) }
         val page = snapshot["messages"].array.orEmpty().map { SummonMessage.parse(it) }
+        val mergedRoom = mergingReads(room, messages = page)
         val cached = messageHistory[id].orEmpty()
         val pageIDs = page.map(SummonMessage::id).toSet()
         val retainCache = older || cached.any { it.id in pageIDs }
-        val all = ((if (retainCache) cached else emptyList()) + page).associateBy(SummonMessage::id).values
-            .sortedWith(compareBy({ it.createdAt.orEmpty() }, { it.sequence ?: 0 }, { it.id }))
-        messageHistory = messageHistory + (id to all)
-        if (older || all.firstOrNull()?.id == page.firstOrNull()?.id) {
-            val next = snapshot["cursor"].string
-            cursors = if (next != null) cursors + (id to next) else cursors - id
+        val stalePage = !retainCache &&
+            (cached.maxOfOrNull { it.sequence ?: 0 } ?: 0) > (page.maxOfOrNull { it.sequence ?: 0 } ?: 0)
+        if (!stalePage) {
+            val all = ((if (retainCache) cached else emptyList()) + page).associateBy(SummonMessage::id).values
+                .sortedWith(compareBy({ it.createdAt.orEmpty() }, { it.sequence ?: 0 }, { it.id }))
+            messageHistory = messageHistory + (id to all)
+            if (older || all.firstOrNull()?.id == page.firstOrNull()?.id) {
+                val next = snapshot["cursor"].string
+                cursors = if (next != null) cursors + (id to next) else cursors - id
+            }
+            deliveries = deliveries + snapshot["deliveries"].obj.orEmpty().mapValues { SummonDelivery.list(it.value) }
+            messageSummaries = messageSummaries + snapshot["summaries"].obj.orEmpty().mapValues { SummonMessageSummary.list(it.value) }
+            val pageStates = snapshot["messageStates"].obj.orEmpty()
+            val baseStates = if (retainCache) roomMessageStates[id].orEmpty() else emptyMap()
+            roomMessageStates = roomMessageStates + (id to (baseStates + pageStates))
         }
-        deliveries = deliveries + snapshot["deliveries"].obj.orEmpty().mapValues { SummonDelivery.list(it.value) }
-        messageSummaries = messageSummaries + snapshot["summaries"].obj.orEmpty().mapValues { SummonMessageSummary.list(it.value) }
-        val pageStates = snapshot["messageStates"].obj.orEmpty()
-        val baseStates = if (retainCache) roomMessageStates[id].orEmpty() else emptyMap()
-        roomMessageStates = roomMessageStates + (id to (baseStates + pageStates))
         if (!older) {
-            applyLatestRoomWork(id, room, snapshot, previousTasks, all)
+            applyLatestRoomWork(id, mergedRoom, snapshot, previousTasks, messageHistory[id].orEmpty())
+        } else {
+            activeReads?.let { publishRead(it, id) }
         }
         val confirmed = page.filter(SummonMessage::isOwn).mapNotNull(SummonMessage::clientId).toSet()
         val staged = pendingMessages.filter { it.roomID == id && it.clientID in confirmed }.flatMap { it.message.attachments }

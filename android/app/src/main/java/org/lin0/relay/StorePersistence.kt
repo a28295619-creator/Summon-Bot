@@ -16,7 +16,9 @@ private fun SummonStore.snapshotFile(): File? {
 internal fun SummonStore.restoreSnapshot() {
     val current = snapshotFile() ?: return
     val composerFile = File(current.parentFile, "composer.json")
-    readLocal(current)?.takeIf { it["nodeId"].string == null || it["nodeId"].string == activeNodeID }?.let(::loadSnapshot)
+    readLocal(current)?.takeIf {
+        it["nodeId"].string == activeNodeID && it["account"].string == settings.hubUsername
+    }?.let(::loadSnapshot)
     readLocal(composerFile)?.let { saved ->
         otherComposers = saved["nodes"].obj.orEmpty().toMutableMap()
         val owner = saved["nodeId"].string ?: activeNodeID
@@ -29,13 +31,26 @@ internal fun SummonStore.restoreSnapshot() {
 }
 
 private fun SummonStore.loadSnapshot(snapshot: SummonJson) {
+    val node = activeNodeID ?: return
     historyEpoch = snapshot["historyEpoch"].string
+    bindReads(node, historyEpoch, cached = true)
+    snapshot["unresolvedReads"].obj.orEmpty().forEach { (id, bounds) ->
+        val read = bounds["read"].int ?: return@forEach
+        val through = bounds["through"].int ?: return@forEach
+        nodeReads[node]?.rooms?.put(id, RoomRead(read, through, hasProjection = true))
+    }
     bots = (bots + snapshot["bots"].array.orEmpty().map(SummonBot::parse)).associateBy { it.id }.values.toList()
-    rooms = (rooms + snapshot["rooms"].array.orEmpty().map { SummonRoom.parse(it, stored = true) }).associateBy { it.id }.values.toList()
-    shelvedRooms = (shelvedRooms + snapshot["shelvedRooms"].array.orEmpty().map { SummonRoom.parse(it, stored = true) }).associateBy { it.id }.values.toList()
     messageHistory = messageHistory + snapshot["messageHistory"].obj.orEmpty().mapValues { (_, list) ->
         list.array.orEmpty().map { SummonMessage.parse(it, stored = true) }
     }
+    fun restore(raw: SummonJson): SummonRoom {
+        val room = SummonRoom.parse(raw, stored = true)
+        // Unresolved bounds can be newer than the last displayed count.
+        nodeReads[node]?.rooms?.get(room.id)?.restoreProvisionalCount(room.attention?.unreadCount)
+        return mergingReads(room, node, messageHistory[room.id].orEmpty())
+    }
+    rooms = (rooms + snapshot["rooms"].array.orEmpty().map(::restore)).associateBy { it.id }.values.toList()
+    shelvedRooms = (shelvedRooms + snapshot["shelvedRooms"].array.orEmpty().map(::restore)).associateBy { it.id }.values.toList()
     messageSummaries = messageSummaries + snapshot["summaries"].obj.orEmpty().mapValues { SummonMessageSummary.list(it.value) }
     lastSyncAt = (snapshot["savedAt"] as? SummonJson.Num)?.value?.toLong()
 }
@@ -102,7 +117,13 @@ internal fun SummonStore.persistNow() {
     val cachedMessages = trimmedHistory.mapValues { SummonJson.Arr(it.value.map(SummonMessage::toJson)) }
     val cachedSummaries = messageSummaries.filterKeys { it in keptMessageIDs }
         .mapValues { SummonJson.Arr(it.value.map(SummonMessageSummary::toJson)) }
+    val unresolvedReads = activeReads?.rooms.orEmpty().filterValues { it.needsRefresh }.mapValues {
+        val (read, through) = it.value.bounds
+        SummonJson.obj("read" to read.numOrNull(), "through" to through.numOrNull())
+    }
     val snapshot = SummonJson.obj(
+        "unresolvedReads" to SummonJson.Obj(unresolvedReads),
+        "account" to settings.hubUsername.strOrNull(),
         "endpoint" to SummonJson.Str(settings.storageKey), "nodeId" to activeNodeID.strOrNull(), "historyEpoch" to historyEpoch.strOrNull(),
         "bots" to SummonJson.Arr(bots.map(SummonBot::toJson)), "rooms" to SummonJson.Arr(rooms.map(SummonRoom::toJson)),
         "shelvedRooms" to SummonJson.Arr(shelvedRooms.map(SummonRoom::toJson)),

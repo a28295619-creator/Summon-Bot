@@ -25,6 +25,7 @@ suspend fun SummonStore.refresh(includeRemote: Boolean = true) {
         if (connection != connectionGeneration || node != nodeGeneration) return
         hubNodes = nodes
         val online = nodes.filter { it.online }
+        nodeReads.values.filter { source -> online.none { it.id == source.nodeID } }.forEach { it.pause() }
         if (online.isEmpty()) {
             activateNode(null, api)
             node = nodeGeneration
@@ -54,6 +55,7 @@ suspend fun SummonStore.refresh(includeRemote: Boolean = true) {
             resetRoomHistory(epoch)
             activeRoomID?.let { scheduleActiveRoomRefresh(it, 0L) }
         }
+        activeNodeID?.let { bindReads(it, epoch) }
         applyServerState(state, requestedVersions)
         val stateProfile = SummonUserProfile.parse(state["userProfile"])
         if (stateProfile != null) {
@@ -93,24 +95,41 @@ suspend fun SummonStore.refresh(includeRemote: Boolean = true) {
 }
 
 internal fun SummonStore.startStream() {
-    val api = client ?: return
-    if (streamJob != null) return
+    if (client == null || streamJob != null) return
     val connection = connectionGeneration
     streamJob = scope.launch {
         var seconds = 1L
         while (isActive && foreground && connection == connectionGeneration) {
             val started = android.os.SystemClock.elapsedRealtime()
             try {
+                val api = client ?: return@launch
+                val streamSerial = readResetSerial
+                val streamNode = onlineNodes.firstOrNull { it.isLocal }?.id ?: api.nodeID
                 val current = SummonEventStream(api)
                 withContext(Dispatchers.IO) {
                     current.consume { event ->
-                        withContext(Dispatchers.Main.immediate) {
+                        withContext(Dispatchers.Main.immediate) dispatch@ {
                             if (connection == connectionGeneration && foreground) {
                                 if (!isConnected) {
                                     canvasStreamRevoked = false
                                     canvasStreamGeneration++
+                                    activeRoomID?.let { scheduleActiveRoomRefresh(it) }
+                                    scheduleRefresh()
                                 }
                                 isConnected = true
+                                if (event is SummonStreamEvent.NodeChanged && event.eventType == "room_read") {
+                                    event.roomID?.let { receiveRoomRead(event.nodeID, it, event.payload?.get("attention"), streamSerial) }
+                                    return@dispatch
+                                }
+                                if (event is SummonStreamEvent.Change && event.eventType == "room_read") {
+                                    val source = streamNode ?: onlineNodes.firstOrNull { it.isLocal }?.id
+                                    if (source != null && event.roomID != null) {
+                                        receiveRoomRead(source, event.roomID, event.payload?.get("attention"), streamSerial)
+                                    } else if (event.roomID != null) {
+                                        onlineNodes.singleOrNull()?.let { receiveRoomRead(it.id, event.roomID, null, streamSerial) }
+                                    }
+                                    return@dispatch
+                                }
                                 val digestEvent = when (event) {
                                     is SummonStreamEvent.NodeChanged -> event.eventType.takeIf { event.nodeID == activeNodeID }
                                     is SummonStreamEvent.Change -> event.eventType
@@ -166,10 +185,7 @@ internal fun SummonStore.startStream() {
                                             scheduleRefresh(delayMs = if (event.roomID == null) 180L else 1500L)
                                         }
                                     }
-                                    SummonStreamEvent.Connected -> {
-                                        activeRoomID?.let { scheduleActiveRoomRefresh(it) }
-                                        scheduleRefresh()
-                                    }
+                                    SummonStreamEvent.Connected -> Unit
                                     SummonStreamEvent.KeepAlive -> Unit
                                 }
                             }
@@ -181,6 +197,7 @@ internal fun SummonStore.startStream() {
                 if (connection != connectionGeneration) return@launch
                 liveStatusRoomID = null
                 isConnected = false
+                nodeReads.values.forEach { it.pause() }
                 val status = (error as? SummonApiException)?.status
                 if (status == 401 || status == 403) canvasStreamRevoked = true
                 if (status == 401) {
@@ -198,9 +215,15 @@ internal fun SummonStore.startStream() {
 
 internal fun SummonStore.startRecovery() {
     if (recoveryJob != null) return
+    val connection = connectionGeneration
     recoveryJob = scope.launch {
         while (isActive && foreground) {
             delay(15_000)
+            if (!foreground || connection != connectionGeneration) return@launch
+            for (source in nodeReads.values) {
+                if (source.pending.isEmpty() || !canSyncReads(source)) continue
+                source.pending.keys.toList().forEach { flushVisibility(source, it) }
+            }
             if (protocolReady) activeRoomID?.let { loadRoom(it) }
         }
     }
@@ -220,33 +243,59 @@ internal fun SummonStore.scheduleActiveRoomRefresh(roomId: String, delayMs: Long
     }
 }
 
-private fun SummonStore.scheduleRemoteRefresh(id: String) {
+internal fun SummonStore.scheduleRemoteRefresh(id: String, forDeferredReads: Boolean = false) {
     val api = client ?: return
     if (!foreground || id == activeNodeID) return
-    remotePending.add(id)
+    if (forDeferredReads) remoteReadAttempts[id] = 2 else remotePending.add(id)
     if (remoteRefreshJob != null) return
     val connection = connectionGeneration
     remoteRefreshJob = scope.launch {
         try {
-            while (isActive && connection == connectionGeneration && remotePending.isNotEmpty()) {
-                delay(180)
-                val pending = remotePending.toList()
+            while (isActive && connection == connectionGeneration && (remotePending.isNotEmpty() || remoteReadAttempts.isNotEmpty())) {
+                delay(if (remotePending.isEmpty()) 600L else 180L)
+                val regular = remotePending.toSet()
                 remotePending.clear()
-                for (node in pending) {
+                for (node in regular + remoteReadAttempts.keys) {
+                    // A new event during IO can rearm this node, even for the same room.
+                    val attempts = remoteReadAttempts.remove(node) ?: 0
+                    if (node !in regular && attempts == 0) continue
                     if (node == activeNodeID || onlineNodes.none { it.id == node }) continue
-                    val snapshot = try { withContext(Dispatchers.IO) { api.forNode(node).requestJson("/api/state") } }
-                    catch (cancelled: CancellationException) { throw cancelled }
-                    catch (_: Exception) { continue }
+                    val requested = nodeReads[node]
+                    val stream = canvasStreamGeneration
+                    val connected = isConnected
+                    val snapshot = try {
+                        withContext(Dispatchers.IO) {
+                            val state = api.forNode(node).requestJson("/api/state")
+                            RemoteDirectory(
+                                state["historyEpoch"].string,
+                                (state["rooms"].array ?: throw SummonApiException.invalidResponse).map { SummonRoom.parse(it) },
+                                state["shelvedRooms"].array.orEmpty().map { SummonRoom.parse(it) },
+                                (state["bots"].array ?: throw SummonApiException.invalidResponse).map(SummonBot::parse),
+                            )
+                        }
+                    } catch (cancelled: CancellationException) { throw cancelled }
+                    catch (_: Exception) { null }
                     if (connection != connectionGeneration) return@launch
-                    if (node == activeNodeID || onlineNodes.none { it.id == node }) continue
-                    remoteNodeRooms = remoteNodeRooms + (node to snapshot["rooms"].array.orEmpty().map { SummonRoom.parse(it) })
-                    remoteNodeShelvedRooms = remoteNodeShelvedRooms + (node to snapshot["shelvedRooms"].array.orEmpty().map { SummonRoom.parse(it) })
-                    remoteNodeBots = remoteNodeBots + (node to snapshot["bots"].array.orEmpty().map(SummonBot::parse))
+                    if (requested !== nodeReads[node] || node == activeNodeID || onlineNodes.none { it.id == node }) continue
+                    if (snapshot == null || stream != canvasStreamGeneration || (connected && !isConnected)) {
+                        if (attempts > 1 && node !in remoteReadAttempts && node in deferredRoomReads) {
+                            remoteReadAttempts[node] = attempts - 1
+                        }
+                        continue
+                    }
+                    bindReads(node, snapshot.epoch)
+                    remoteNodeRooms = remoteNodeRooms + (node to snapshot.rooms.map { mergingReads(it, node) })
+                    remoteNodeShelvedRooms = remoteNodeShelvedRooms + (node to snapshot.shelvedRooms.map { mergingReads(it, node) })
+                    remoteNodeBots = remoteNodeBots + (node to snapshot.bots)
                 }
             }
         } finally { if (connection == connectionGeneration) remoteRefreshJob = null }
     }
 }
+
+private class RemoteDirectory(
+    val epoch: String?, val rooms: List<SummonRoom>, val shelvedRooms: List<SummonRoom>, val bots: List<SummonBot>,
+)
 
 internal fun SummonStore.scheduleRefresh(includeRemote: Boolean = true, delayMs: Long = 180) {
     includeRemoteOnRefresh = includeRemoteOnRefresh || includeRemote
@@ -263,9 +312,9 @@ internal fun SummonStore.scheduleRefresh(includeRemote: Boolean = true, delayMs:
 private fun SummonStore.applyServerState(state: SummonJson, requestedVersions: Map<String, Int>) {
     val newerRooms = (rooms + shelvedRooms + archivedRooms).filter { requestedVersions[it.id] != roomVersions[it.id] }
     bots = (state["bots"].array ?: throw SummonApiException.invalidResponse).map(SummonBot::parse)
-    rooms = (state["rooms"].array ?: throw SummonApiException.invalidResponse).map { SummonRoom.parse(it) }
-    shelvedRooms = state["shelvedRooms"].array.orEmpty().map { SummonRoom.parse(it) }
-    archivedRooms = state["archivedRooms"].array.orEmpty().map { SummonRoom.parse(it) }
+    rooms = (state["rooms"].array ?: throw SummonApiException.invalidResponse).map { mergingReads(SummonRoom.parse(it)) }
+    shelvedRooms = state["shelvedRooms"].array.orEmpty().map { mergingReads(SummonRoom.parse(it)) }
+    archivedRooms = state["archivedRooms"].array.orEmpty().map { mergingReads(SummonRoom.parse(it)) }
     newerRooms.filter { room(it.id) != null }.forEach(::upsertRoom)
     activeRoomID?.let { id ->
         if (requestedVersions[id] == roomVersions[id]) {

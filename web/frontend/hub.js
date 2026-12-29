@@ -97,13 +97,15 @@
       const data = await res.json();
       if (nodeId === hub.activeNodeId || !nodeById(nodeId)?.online) return;
       const snap = data.snapshot || data;
-      hub.nodeSnapshots.set(nodeId, {
+      const nextSnap = {
         rooms: Array.isArray(snap.rooms) ? snap.rooms : [],
         shelvedRooms: Array.isArray(snap.shelvedRooms) ? snap.shelvedRooms : [],
         archivedRooms: Array.isArray(snap.archivedRooms) ? snap.archivedRooms : [],
         bots: Array.isArray(snap.bots) ? snap.bots : [],
+        historyEpoch: snap.historyEpoch ?? data.historyEpoch ?? null,
         updatedAt: Date.now(),
-      });
+      };
+      hub.nodeSnapshots.set(nodeId, window.SummonReconcileNodeSnapshot?.(nodeId, nextSnap) || nextSnap);
       hub.callbacks?.onNodesUpdated?.();
     } catch {}
   }
@@ -205,6 +207,8 @@
       if (msg.type === 'node.event' && msg.nodeId) {
         if (msg.nodeId === hub.activeNodeId) {
           hub.callbacks?.onActiveNodeEvent?.(msg.event);
+        } else if (msg.event?.type === 'room_read') {
+          hub.callbacks?.onRemoteNodeEvent?.(msg.nodeId, msg.event);
         } else {
           scheduleRemoteNodeRefresh(msg.nodeId);
         }

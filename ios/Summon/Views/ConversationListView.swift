@@ -987,8 +987,11 @@ struct ConversationListView: View {
 
     private func openEntry(_ entry: HomeEntry) {
         if !entry.nodeID.isEmpty && entry.nodeID != store.activeNodeID {
+            let connection = store.connectionGeneration
             Task {
+                guard connection == store.connectionGeneration else { return }
                 await store.switchNode(entry.nodeID)
+                guard connection == store.connectionGeneration, store.activeNodeID == entry.nodeID else { return }
                 openRoom(entry.room.id)
             }
         } else {

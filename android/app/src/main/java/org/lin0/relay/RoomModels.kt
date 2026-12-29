@@ -197,16 +197,20 @@ data class SummonRoomAttention(
     val energy: Double = 1.0,
     val lastEvidenceAt: String? = null,
     val keepAliveLocked: Boolean = false,
-    val hasUnread: Boolean = false,
-    val unreadCount: Int = 0,
+    val lastReadSeq: Int? = null,
+    val unreadThroughSeq: Int? = null,
+    val hasUnread: Boolean? = null,
+    val unreadCount: Int? = null,
     val promoteSuggested: Boolean = false,
 ) {
     fun toJson(): SummonJson = SummonJson.obj(
         "energy" to SummonJson.Num(energy),
         "last_evidence_at" to lastEvidenceAt.strOrNull(),
         "keep_alive_locked" to SummonJson.Bool(keepAliveLocked),
-        "has_unread" to SummonJson.Bool(hasUnread),
-        "unread_count" to SummonJson.Num(unreadCount.toDouble()),
+        "last_read_seq" to lastReadSeq.numOrNull(),
+        "unread_through_seq" to unreadThroughSeq.numOrNull(),
+        "has_unread" to (hasUnread?.let { SummonJson.Bool(it) } ?: SummonJson.Null),
+        "unread_count" to unreadCount.numOrNull(),
         "promote_suggested" to SummonJson.Bool(promoteSuggested),
     )
 
@@ -217,8 +221,10 @@ data class SummonRoomAttention(
                 energy = json["energy"].double ?: 1.0,
                 lastEvidenceAt = json["last_evidence_at"].string,
                 keepAliveLocked = json["keep_alive_locked"].bool == true,
-                hasUnread = json["has_unread"].bool == true,
-                unreadCount = (json["unread_count"].int ?: 0).coerceAtLeast(0),
+                lastReadSeq = json["last_read_seq"].int,
+                unreadThroughSeq = json["unread_through_seq"].int,
+                hasUnread = json["has_unread"].bool,
+                unreadCount = json["unread_count"].int,
                 promoteSuggested = json["promote_suggested"].bool == true,
             )
         }
@@ -264,7 +270,7 @@ data class SummonRoom(
     val isArchived: Boolean get() = !archivedAt.isNullOrBlank()
     val isShelved: Boolean get() = !shelvedAt.isNullOrBlank() && !isArchived
     val unreadCount: Int get() = (attention?.unreadCount ?: 0).coerceAtLeast(0)
-    val hasUnreadMessages: Boolean get() = !isArchived && (attention?.hasUnread == true || unreadCount > 0)
+    val hasUnreadMessages: Boolean get() = !isArchived && unreadCount > 0
     val resolvedShelfPolicy: String get() = when {
         isHub -> "pinned"
         shelfPolicy in setOf("auto", "pinned", "quiet_background") -> shelfPolicy!!

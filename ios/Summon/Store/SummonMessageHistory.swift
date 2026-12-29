@@ -27,6 +27,10 @@ final class SummonMessageHistory {
         let cached = messageHistory[id] ?? []
         let pageIDs = Set(snapshot.messages.map(\.id))
         let retainCache = older || cached.contains { pageIDs.contains($0.id) }
+        // A disjoint late page must not replace the latest window or its cursor.
+        if !retainCache, (cached.compactMap(\.sequence).max() ?? 0) > (snapshot.messages.compactMap(\.sequence).max() ?? 0) {
+            return cached
+        }
         var byID: [String: SummonMessage] = [:]
         if retainCache { for message in cached { byID[message.id] = message } }
         for message in snapshot.messages { byID[message.id] = message }
@@ -64,7 +68,7 @@ final class SummonMessageHistory {
         deliveries[receipt.message.id] = receipt.deliveries
     }
 
-    func makeSnapshot(endpoint: String, activeNodeID: String?, historyEpoch: String?, bots: [SummonBot],
+    func makeSnapshot(endpoint: String, account: String?, activeNodeID: String?, historyEpoch: String?, bots: [SummonBot],
                       rooms: [SummonRoom], shelvedRooms: [SummonRoom], lastSyncAt: Date?) -> SummonStore.LocalSnapshot {
         let trimmedHistory = messageHistory.mapValues { Array($0.suffix(100)) }
         let keptMessageIDs = Set(trimmedHistory.values.flatMap { $0.map(\.id) })
@@ -81,7 +85,7 @@ final class SummonMessageHistory {
             cached.work_state = nil
             return cached
         }
-        return SummonStore.LocalSnapshot(endpoint: endpoint, nodeID: activeNodeID, historyEpoch: historyEpoch, bots: bots, rooms: cachedRooms,
+        return SummonStore.LocalSnapshot(endpoint: endpoint, account: account, nodeID: activeNodeID, historyEpoch: historyEpoch, bots: bots, rooms: cachedRooms,
             shelvedRooms: cachedShelved.isEmpty ? nil : cachedShelved,
             messageHistory: trimmedHistory, summaries: trimmedSummaries.isEmpty ? nil : trimmedSummaries, savedAt: lastSyncAt ?? Date())
     }

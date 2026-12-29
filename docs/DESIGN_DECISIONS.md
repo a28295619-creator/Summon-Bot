@@ -22,7 +22,9 @@ Continuity also means obsolete instructions can be in flight. `goal_revision` id
 
 “That's enough” could accept a sample or ask someone to stop. A word list cannot establish which decision the user was responding to. A model interprets the message in context. Code checks the actor, goal, stage, revision and any revocation. The boundary remains clear even when the same confirmation card is open on two devices.
 
-The same division applies to tools. Repeated reads can indicate a loop or a careful comparison of sources. Repetition prompts the model to reconsider its approach. The platform enforces explicit authorization, privacy, resource limits and stop controls. [Development principles](DEVELOPMENT.md)
+A user might say “make just one sample” and later “do the rest like this.” To let the correction take effect, Summon passes both messages to the model and work engine. Older proposal markers serve as reminders to check the latest instructions. Models should follow those instructions. Code cannot enumerate every natural-language requirement or guarantee that a model will always interpret and follow it correctly. The platform checks workspace permissions, approval card revisions and room stops and enforces privacy and resource limits. [How execution starts](ARCHITECTURE.md)
+
+The same division applies to tools. Repeated reads can indicate a loop or a careful comparison of sources. Repetition prompts the model to reconsider its approach. [Development principles](DEVELOPMENT.md)
 
 ## How can a later job remember more and still correct earlier judgments?
 

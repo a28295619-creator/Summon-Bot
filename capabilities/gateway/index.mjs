@@ -247,6 +247,18 @@ function createGatewayLifecycle(dataRoot) {
     if (type === 'room' && payload?.id) event.roomId = payload.id;
     if (type === 'room_memory' && payload?.roomId) event.roomId = payload.roomId;
     if ((type === 'inference_speed' || type === 'hub_source_seen') && payload?.roomId) event.roomId = payload.roomId;
+    if (type === 'room_read' && payload?.roomId && payload?.attention) {
+      const unreadCount = Math.max(0, Number(payload.attention.unread_count) || 0);
+      Object.assign(event, {
+        roomId: payload.roomId,
+        attention: {
+          last_read_seq: Math.max(0, Number(payload.attention.last_read_seq) || 0),
+          unread_through_seq: Math.max(0, Number(payload.attention.unread_through_seq) || 0),
+          has_unread: unreadCount > 0,
+          unread_count: unreadCount,
+        },
+      });
+    }
     if (type === 'execution' && payload?.room_id) event.roomId = payload.room_id;
     if (type === 'focus_detached' && payload) Object.assign(event, payload);
     const line = `data: ${JSON.stringify(event)}\n\n`;

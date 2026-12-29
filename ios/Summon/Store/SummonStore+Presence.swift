@@ -63,7 +63,9 @@ extension SummonStore {
             reportPresenceTransition("heartbeat", roomID: roomID)
         }
         // Only flush already-queued offline visibility items on room open; never fabricate displayed status from preloaded messages!
-        reportVisibilitySnapshot(roomID: roomID, lastReadSeq: nil, visibleResults: [])
+        if let id = activeNodeID, let source = nodeReads[id] {
+            reportVisibilitySnapshot(roomID: roomID, source: source)
+        }
     }
 
     func reportPresenceTransition(_ type: String, roomID: String? = nil, composing: Bool? = nil) {
@@ -100,63 +102,56 @@ extension SummonStore {
         }
     }
 
-    func noteVisibleDeliveryResult(roomID: String, meta: SummonDeliveryMeta, sequence: Int? = nil) {
-        noteVisibleMessage(roomID: roomID, sequence: sequence, metas: [meta])
+    struct VisibilityContext: Hashable {
+        let connection: Int
+        let node: Int
+        let epoch: String?
+    }
+
+    func visibilityContext(for roomID: String) -> VisibilityContext? {
+        guard foreground, activeRoomID == roomID, let id = activeNodeID, nodeReads[id] != nil else { return nil }
+        return VisibilityContext(connection: connectionGeneration, node: nodeGeneration, epoch: historyEpoch)
     }
 
     func noteVisibleMessage(roomID: String, sequence: Int?, metas: [SummonDeliveryMeta] = []) {
-        var entry = visibleResultBuffer[roomID] ?? (lastSeq: nil, items: [:])
-        var changed = false
+        guard let id = activeNodeID, let source = nodeReads[id] else { return }
+        var entry = source.pending[roomID] ?? SummonNodeReads.VisibilityBatch()
+        let sentVisibilityKeys = source.sentVisibilityKeys[roomID] ?? []
         for meta in metas {
             let key = "\(meta.result_id):v\(meta.resolvedRevision)"
-            guard !sentVisibilityKeys.contains("\(roomID):\(key)") else { continue }
-            if entry.items[key] == nil {
-                entry.items[key] = meta
-                changed = true
-            }
+            if !sentVisibilityKeys.contains(key) { entry.items[key] = meta }
         }
-        if let sequence, sequence > 0, sequence > (sentReadSeqByRoom[roomID] ?? 0), sequence > (entry.lastSeq ?? 0) {
+        if let sequence, sequence > (source.sentReadSeqByRoom[roomID] ?? 0), sequence > (entry.lastSeq ?? 0) {
             entry.lastSeq = sequence
-            changed = true
         }
-        guard changed else { return }
-        visibleResultBuffer[roomID] = entry
-        visibleFlushTask?.cancel()
-        visibleFlushTask = Task { @MainActor [weak self] in
+        guard entry != source.pending[roomID], entry.lastSeq != nil || !entry.items.isEmpty else { return }
+        source.pending[roomID] = entry
+        saveVisibility(source)
+        guard source.flushes[roomID] == nil else { return }
+        source.flushes[roomID] = Task { [weak self, weak source] in
             try? await Task.sleep(for: .milliseconds(600))
-            guard !Task.isCancelled, let self else { return }
-            let pending = self.visibleResultBuffer
-            self.visibleResultBuffer.removeAll()
-            for (targetRoomID, buffered) in pending {
-                self.reportVisibilitySnapshot(
-                    roomID: targetRoomID,
-                    lastReadSeq: buffered.lastSeq,
-                    visibleResults: Array(buffered.items.values)
-                )
-            }
+            guard !Task.isCancelled, let self, let source else { return }
+            source.flushes[roomID] = nil
+            self.reportVisibilitySnapshot(roomID: roomID, source: source)
         }
     }
 
-    func reportVisibilitySnapshot(roomID: String, lastReadSeq: Int? = nil, visibleResults: [SummonDeliveryMeta] = []) {
-        let devID = presenceDeviceID()
-        let queueKey = "SummonNative.pendingVisibility.v1.\(roomID)"
-        var mergedResults: [String: SummonDeliveryMeta] = [:]
-        if let raw = defaults.data(forKey: queueKey),
-           let saved = try? JSONDecoder().decode([SummonDeliveryMeta].self, from: raw) {
-            for item in saved { mergedResults["\(item.result_id):v\(item.resolvedRevision)"] = item }
-        }
-        for item in visibleResults { mergedResults["\(item.result_id):v\(item.resolvedRevision)"] = item }
-        let batch = Array(mergedResults.values)
-        guard !batch.isEmpty || (lastReadSeq ?? 0) > 0 else { return }
-        guard let client, protocolReady else {
-            if let encoded = try? JSONEncoder().encode(batch) { defaults.set(encoded, forKey: queueKey) }
-            return
-        }
-        // Server accepts up to 64 items per request; only clear the exact chunk actually sent on success!
+    private func saveVisibility(_ source: SummonNodeReads) {
+        if source.pending.isEmpty { defaults.removeObject(forKey: source.queueKey) }
+        else if let data = try? JSONEncoder().encode(source.pending) { defaults.set(data, forKey: source.queueKey) }
+    }
+
+    // The saved queue is authoritative throughout the request, including failures.
+    func reportVisibilitySnapshot(roomID: String, source: SummonNodeReads) {
+        guard source.flushes[roomID] == nil, let entry = source.pending[roomID] else { return }
+        let batch = Array(entry.items.values)
+        guard !batch.isEmpty || entry.lastSeq != nil else { return }
+        guard let client, canSyncReads(source) else { return }
+        let api = client.forNode(source.nodeID)
+        let connection = connectionGeneration
         let chunk = Array(batch.prefix(64))
-        let sentKeys = Set(chunk.map { "\($0.result_id):v\($0.resolvedRevision)" })
         var payload: [String: SummonJSONValue] = [
-            "device_id": .string(devID),
+            "device_id": .string(presenceDeviceID()),
             "room_id": .string(roomID),
             "visible_results": .array(chunk.map { item in
                 .object([
@@ -166,34 +161,41 @@ extension SummonStore {
                 ])
             }),
         ]
-        if let lastReadSeq, lastReadSeq > 0 {
-            payload["last_read_seq"] = .number(Double(lastReadSeq))
-        }
-        Task { @MainActor [weak self] in
-            guard let self else { return }
+        if let sequence = entry.lastSeq { payload["last_read_seq"] = .number(Double(sequence)) }
+        source.flushes[roomID] = Task { [weak self, weak source] in
+            guard let self, let source, !Task.isCancelled else { return }
+            var again = false
+            defer {
+                if !Task.isCancelled {
+                    source.flushes[roomID] = nil
+                    if again { self.reportVisibilitySnapshot(roomID: roomID, source: source) }
+                }
+            }
+            guard connection == self.connectionGeneration, self.canSyncReads(source) else { return }
             do {
-                _ = try await client.request(SummonJSONValue.self, path: "/api/delivery/visibility", method: "POST", body: .object(payload))
-                if let lastReadSeq, lastReadSeq > (self.sentReadSeqByRoom[roomID] ?? 0) {
-                    self.sentReadSeqByRoom[roomID] = lastReadSeq
+                let result = try await api.request(SummonJSONValue.self, path: "/api/delivery/visibility",
+                                                   method: "POST", body: .object(payload))
+                guard !Task.isCancelled, connection == self.connectionGeneration, self.canSyncReads(source),
+                      result["ok"].bool == true, result["room_id"].string == roomID,
+                      var latest = source.pending[roomID] else { return }
+                let attention = result["attention"]
+                self.receiveRoomRead(nodeID: source.nodeID, roomID: roomID, attention: attention,
+                                     streamSerial: source.resetSerial)
+                if let sent = entry.lastSeq, let covered = attention["last_read_seq"].int, covered >= sent {
+                    source.sentReadSeqByRoom[roomID] = max(source.sentReadSeqByRoom[roomID] ?? 0, sent)
+                    if (latest.lastSeq ?? 0) <= sent { latest.lastSeq = nil }
                 }
-                for k in sentKeys { self.sentVisibilityKeys.insert("\(roomID):\(k)") }
-                var latest: [String: SummonDeliveryMeta] = [:]
-                if let raw = self.defaults.data(forKey: queueKey),
-                   let saved = try? JSONDecoder().decode([SummonDeliveryMeta].self, from: raw) {
-                    for item in saved { latest["\(item.result_id):v\(item.resolvedRevision)"] = item }
+                for meta in chunk {
+                    let key = "\(meta.result_id):v\(meta.resolvedRevision)"
+                    source.sentVisibilityKeys[roomID, default: []].insert(key)
+                    latest.items.removeValue(forKey: key)
                 }
-                for item in batch where !sentKeys.contains("\(item.result_id):v\(item.resolvedRevision)") {
-                    latest["\(item.result_id):v\(item.resolvedRevision)"] = item
-                }
-                for k in sentKeys { latest.removeValue(forKey: k) }
-                let remaining = Array(latest.values)
-                if remaining.isEmpty {
-                    self.defaults.removeObject(forKey: queueKey)
-                } else if let encoded = try? JSONEncoder().encode(remaining) {
-                    self.defaults.set(encoded, forKey: queueKey)
-                }
+                again = !latest.items.isEmpty || (latest.lastSeq ?? 0) > (entry.lastSeq ?? 0)
+                source.pending[roomID] = latest.items.isEmpty && latest.lastSeq == nil ? nil : latest
+                self.saveVisibility(source)
             } catch {
-                if let encoded = try? JSONEncoder().encode(batch) { self.defaults.set(encoded, forKey: queueKey) }
+                // Never restore a failed batch over observations made during the POST.
+                again = source.pending[roomID] != entry
             }
         }
     }

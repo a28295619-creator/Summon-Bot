@@ -2,6 +2,7 @@ import { hub, teardown, flushSession } from './lite-transport.js';
 
 const PROTOCOL_VERSION = 3;
 const VALID_NODE_ID_RE = /^[A-Za-z0-9-]+$/;
+const staleRemoteNodeIds = new Set();
 
 export function sanitizeNode(raw) {
   if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string' || !VALID_NODE_ID_RE.test(raw.id)) return null;
@@ -69,28 +70,40 @@ async function fetchRemoteNodeSnapshot(nodeId) {
   if (!nodeId || nodeId === hub.activeNodeId || !VALID_NODE_ID_RE.test(nodeId)) return;
   const node = nodeById(nodeId);
   if (!node || !node.online) return;
+  staleRemoteNodeIds.delete(nodeId);
   try {
     const res = await fetch(`/nodes/${encodeURIComponent(nodeId)}/api/state`, {
       headers: { 'X-Summon-Protocol': String(PROTOCOL_VERSION), Accept: 'application/json' },
       cache: 'no-store',
     });
-    if (!res.ok) return;
+    if (!res.ok) {
+      staleRemoteNodeIds.add(nodeId);
+      return;
+    }
     const data = await res.json();
     if (nodeId === hub.activeNodeId || !nodeById(nodeId)?.online) return;
     const snap = data.snapshot || data;
-    hub.nodeSnapshots.set(nodeId, {
+    const nextSnap = {
       rooms: Array.isArray(snap.rooms) ? snap.rooms : [],
       shelvedRooms: Array.isArray(snap.shelvedRooms) ? snap.shelvedRooms : [],
       archivedRooms: Array.isArray(snap.archivedRooms) ? snap.archivedRooms : [],
       bots: Array.isArray(snap.bots) ? snap.bots : [],
+      historyEpoch: snap.historyEpoch ?? data.historyEpoch ?? null,
       updatedAt: Date.now(),
-    });
+    };
+    hub.nodeSnapshots.set(nodeId, window.SummonReconcileNodeSnapshot?.(nodeId, nextSnap) || nextSnap);
     hub.callbacks?.onNodesUpdated?.();
-  } catch {}
+  } catch {
+    staleRemoteNodeIds.add(nodeId);
+  }
 }
 
 export function scheduleRemoteNodeRefresh(nodeId) {
-  if (!nodeId || nodeId === hub.activeNodeId || hub.filterNodeId !== 'all') return;
+  if (!nodeId || nodeId === hub.activeNodeId) return;
+  if (hub.filterNodeId !== 'all') {
+    staleRemoteNodeIds.add(nodeId);
+    return;
+  }
   if (hub.remoteTimers.has(nodeId)) return;
   const timer = setTimeout(() => {
     hub.remoteTimers.delete(nodeId);
@@ -101,6 +114,7 @@ export function scheduleRemoteNodeRefresh(nodeId) {
 
 export function syncActiveSnapshot(state) {
   if (!hub.activeNodeId || !state) return;
+  staleRemoteNodeIds.delete(hub.activeNodeId);
   hub.nodeSnapshots.set(hub.activeNodeId, {
     rooms: Array.isArray(state.rooms) ? state.rooms : [],
     shelvedRooms: Array.isArray(state.shelvedRooms) ? state.shelvedRooms : [],
@@ -121,6 +135,9 @@ export async function applyNodes(rawList, refreshOnline = false) {
 
   for (const id of [...hub.nodeSnapshots.keys()]) {
     if (!nextOnline.has(id)) hub.nodeSnapshots.delete(id);
+  }
+  for (const id of [...staleRemoteNodeIds]) {
+    if (!nextOnline.has(id)) staleRemoteNodeIds.delete(id);
   }
 
   // Account had 0 bound nodes at startup and a work PC was just bound: reload cleanly into it.
@@ -213,7 +230,7 @@ export function setFilterNode(nodeId) {
   hub.filterNodeId = next;
   if (next === 'all') {
     for (const n of onlineNodes()) {
-      if (n.id !== hub.activeNodeId && !hub.nodeSnapshots.has(n.id)) {
+      if (n.id !== hub.activeNodeId && (!hub.nodeSnapshots.has(n.id) || staleRemoteNodeIds.has(n.id))) {
         void fetchRemoteNodeSnapshot(n.id);
       }
     }

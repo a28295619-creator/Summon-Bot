@@ -1,11 +1,10 @@
 import { groupAvatar } from './avatars.js';
-import { renderTopbar } from './commands.js';
 import { contactTime, esc, formatTime } from './dom.js';
 import { collectHubLiveItems, isLegacySupersededHubCard } from './hub-feed.js';
 import { messagePreview, nameOf } from './identity.js';
 import { renderSidebarSpeedBolt } from './inference-speed.js';
 import { stripMarkdown } from './markdown.js';
-import { isWindowOccluded, scheduleVisibilitySnapshot } from './presence.js';
+import { isWindowOccluded, resolveRoomUnreadState, scheduleVisibilitySnapshot } from './presence.js';
 import {
   SUMMON_HUB_ROOM_ID, directRoom, groupRooms, isArchivedRoom,
   isFocusRoom, isShelvedRoom, isSummonHubRoom, roomShelfPolicy, state, ui,
@@ -13,69 +12,22 @@ import {
 import { displayMedia } from './viewport.js';
 import { WORK_PHASE_RANK, formatElapsedClock, formatLivePrimaryText, parseTimestampMs, roomLiveActivities } from './work-state.js';
 
-function roomReadMarkers() {
-  if (ui.readMarkersEpoch !== ui.historyEpoch || !ui.readMarkers) {
-    ui.readMarkersEpoch = ui.historyEpoch;
-    try { const saved = JSON.parse(localStorage.getItem('summon:room-read-markers:v1')); ui.readMarkers = saved?.historyEpoch === (ui.historyEpoch ?? null) ? saved.rooms || {} : {}; }
-    catch { ui.readMarkers = {}; }
-  }
-  return ui.readMarkers;
-}
-function saveRoomReadMarkers() { try { localStorage.setItem('summon:room-read-markers:v1', JSON.stringify({ historyEpoch: ui.historyEpoch ?? null, rooms: ui.readMarkers })); } catch {} }
 export function markCurrentRoomRead() {
-  if (ui.view !== 'chat' || ui.creatingRoom || isWindowOccluded() || displayMedia.matches && !ui.mobileRoom || ui.messagesRoomId !== ui.roomId) return;
-  const last = ui.messages.at(-1);
-  if (!last?.createdAt) return;
-  const markers = roomReadMarkers();
-  if (compareMessagePosition(last, markers[ui.roomId]) > 0) {
-    markers[ui.roomId] = { createdAt:last.createdAt, sequence:last.sequence }; saveRoomReadMarkers();
-    renderTopbar();
-  }
+  if (ui.view !== 'chat' || ui.creatingRoom || isWindowOccluded() || (displayMedia.matches && !ui.mobileRoom) || ui.messagesRoomId !== ui.roomId) return;
   scheduleVisibilitySnapshot(ui.roomId);
 }
-function compareMessagePosition(message, marker) {
-  if (!marker) return 1;
-  return String(message.createdAt).localeCompare(marker.createdAt ?? marker) || (message.sequence ?? 0) - (marker.sequence ?? 0);
-}
 export function roomUnreadInfo(room) {
-  if (!room) return { count: 0, hasUnread: false, html: '' };
-  const count = Number(room.unreadCount);
-  if (Number.isFinite(count) && count > 0) {
+  if (!room || isArchivedRoom(room)) return { count: 0, hasUnread: false, html: '' };
+  const resolved = resolveRoomUnreadState(room);
+  if (!resolved.hasUnread) return { count: 0, hasUnread: false, html: '' };
+  if (resolved.count > 0) {
     return {
-      count,
+      count: resolved.count,
       hasUnread: true,
-      html: `<span class="unread-count" aria-label="${count} 条未读">${count > 99 ? '99+' : count}</span>`,
+      html: `<span class="unread-count" aria-label="${resolved.count} 条未读">${resolved.count > 99 ? '99+' : resolved.count}</span>`,
     };
   }
-  const markers = roomReadMarkers(), last = room.lastMessage;
-  const serverCount = Number(room.attention?.unread_count);
-  const resolvedServerCount = Number.isFinite(serverCount) && serverCount > 0 ? serverCount : 0;
-  if (!markers[room.id] && room.attention?.has_unread === false) {
-    return { count: 0, hasUnread: false, html: '' };
-  }
-  if (last?.createdAt && last.senderId !== 'user' && compareMessagePosition(last, markers[room.id]) > 0) {
-    const known = ui.messageCache.get(room.id)?.messages?.filter(message => message.senderId !== 'user' && compareMessagePosition(message, markers[room.id]) > 0).length || 0;
-    const badgeCount = known > 0 ? known : (room.attention?.has_unread ? resolvedServerCount : 0);
-    if (badgeCount > 0) {
-      return {
-        count: badgeCount,
-        hasUnread: true,
-        html: `<span class="unread-count" aria-label="${badgeCount} 条未读">${badgeCount > 99 ? '99+' : badgeCount}</span>`,
-      };
-    }
-    return { count: 0, hasUnread: true, html: '<i class="unread-dot" aria-label="有新消息"></i>' };
-  }
-  if (room.attention?.has_unread && last?.senderId !== 'user' && (!last?.createdAt || !markers[room.id] || compareMessagePosition(last, markers[room.id]) > 0)) {
-    if (resolvedServerCount > 0) {
-      return {
-        count: resolvedServerCount,
-        hasUnread: true,
-        html: `<span class="unread-count" aria-label="${resolvedServerCount} 条未读">${resolvedServerCount > 99 ? '99+' : resolvedServerCount}</span>`,
-      };
-    }
-    return { count: 0, hasUnread: true, html: '<i class="unread-dot" aria-label="有新消息"></i>' };
-  }
-  return { count: 0, hasUnread: false, html: '' };
+  return { count: 0, hasUnread: true, html: '<i class="unread-dot" aria-label="有新消息"></i>' };
 }
 export function unreadRoomBadge(room) {
   return roomUnreadInfo(room).html;

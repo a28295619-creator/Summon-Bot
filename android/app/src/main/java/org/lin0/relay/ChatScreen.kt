@@ -287,7 +287,7 @@ fun ChatScreen(
             else -> (maxWidth * 0.42f).coerceIn(260.dp, 340.dp)
         }
         val showSplit = showingCanvas && splitWidth > 0.dp
-        val covered = (showingCanvas && !showSplit) || (returning && !canSplit)
+        val covered = ui.showDetails || (showingCanvas && !showSplit) || (returning && !canSplit)
         val slide = canvas.slide
         val moving = hasCanvas && slide != null && !canSplit && !ui.showDetails
         val target = if (showingCanvas) 1f else 0f
@@ -303,8 +303,8 @@ fun ChatScreen(
             } else position.snapTo(target)
             if (slide != null) canvas.finishSlide(slide)
         }
-        val isCovered = remember(canvas, canSplit) {
-            { (canvas.returning && !canSplit) || (canvas.isCanvasActive && (!canSplit || canvas.splitChatCollapsed)) }
+        val isCovered = remember(canvas, canSplit, ui) {
+            { ui.showDetails || (canvas.returning && !canSplit) || (canvas.isCanvasActive && (!canSplit || canvas.splitChatCollapsed)) }
         }
         LaunchedEffect(covered) {
             if (covered) focusManager.clearFocus(force = true)

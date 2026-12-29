@@ -170,14 +170,19 @@ class SummonStore(internal val app: Context) {
     internal val speedMutationSeq = mutableMapOf<String, Int>()
     internal var nodeGeneration = 0
     internal var otherComposers = mutableMapOf<String, SummonJson>()
-    internal var connectionGeneration = 0
-    internal var historyEpoch: String? = null
+    internal var connectionGeneration by mutableStateOf(0)
+    internal var historyEpoch by mutableStateOf<String?>(null)
+    internal val nodeReads = mutableMapOf<String, NodeReads>()
+    internal val activeReads: NodeReads? get() = activeNodeID?.let { nodeReads[it] }
+    internal var readResetSerial = 0
+    internal val deferredRoomReads = mutableMapOf<String, MutableSet<String>>()
+    internal val remoteReadAttempts = mutableMapOf<String, Int>()
     internal var activeRoomID by mutableStateOf<String?>(null)
     internal var includeRemoteOnRefresh = false
     internal var remoteRefreshJob: Job? = null
     internal val remotePending = mutableSetOf<String>()
     internal var refreshAgain = false
-    internal var foreground = false
+    internal var foreground by mutableStateOf(false)
     internal val prefs = app.getSharedPreferences(SETTINGS_KEY, Context.MODE_PRIVATE)
     internal val storageDirectory = File(app.filesDir, "RelayNative")
 
@@ -269,6 +274,9 @@ class SummonStore(internal val app: Context) {
             }
         }
         connectionGeneration++
+        nodeReads.values.forEach { it.pause() }
+        deferredRoomReads.clear()
+        remoteReadAttempts.clear()
         canvasStreamRevoked = false
         foreground = false
         streamJob?.cancel(); streamJob = null
@@ -333,6 +341,7 @@ class SummonStore(internal val app: Context) {
         SummonKeystore.save(app, token, next.storageKey)
         disconnect()
         clearServerState()
+        nodeReads.clear()
         otherComposers.clear()
         hubNodes = emptyList()
         remoteNodeRooms = emptyMap()
@@ -354,6 +363,7 @@ class SummonStore(internal val app: Context) {
         if (api != null) withContext(Dispatchers.IO) { api.hubLogout() }
         disconnect()
         clearServerState()
+        nodeReads.clear()
         otherComposers.clear()
         hubNodes = emptyList()
         remoteNodeRooms = emptyMap()
@@ -378,7 +388,11 @@ class SummonStore(internal val app: Context) {
 
     internal fun activateNode(id: String?, api: SummonApiClient) {
         if (id == activeNodeID) return
-        activeNodeID?.let { otherComposers[it] = currentComposer() }
+        activeNodeID?.let {
+            otherComposers[it] = currentComposer()
+            remoteNodeRooms = remoteNodeRooms + (it to rooms)
+            remoteNodeShelvedRooms = remoteNodeShelvedRooms + (it to shelvedRooms)
+        }
         nodeGeneration++
         activeRoomRefreshJob?.cancel(); activeRoomRefreshJob = null
         roomReads.clear(); latestReadsWaiting.clear(); olderReads.clear(); scheduledRoomID = null
@@ -389,8 +403,9 @@ class SummonStore(internal val app: Context) {
         settings = settings.copy(activeNodeID = id)
         client = api.forNode(id)
         if (id != null) {
-            rooms = remoteNodeRooms[id].orEmpty()
-            shelvedRooms = remoteNodeShelvedRooms[id].orEmpty()
+            historyEpoch = nodeReads[id]?.epoch
+            rooms = remoteNodeRooms[id].orEmpty().map { mergingReads(it) }
+            shelvedRooms = remoteNodeShelvedRooms[id].orEmpty().map { mergingReads(it) }
             bots = remoteNodeBots[id].orEmpty()
             otherComposers.remove(id)?.let(::loadComposer)
         }
@@ -440,9 +455,13 @@ class SummonStore(internal val app: Context) {
         }
     }
 
-    internal fun upsertRoom(room: SummonRoom) {
+    internal fun upsertRoom(incoming: SummonRoom) {
+        val room = mergingReads(incoming)
         val before = room(room.id)
-        if (before != null && (room.revision ?: 0) < (before.revision ?: 0)) return
+        if (before != null && (room.revision ?: 0) < (before.revision ?: 0)) {
+            activeReads?.let { publishRead(it, room.id) }
+            return
+        }
         val baseRooms = rooms.filterNot { it.id == room.id }
         val baseShelved = shelvedRooms.filterNot { it.id == room.id }
         val baseArchived = archivedRooms.filterNot { it.id == room.id }

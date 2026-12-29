@@ -20,7 +20,7 @@ Summon Bot 把长期协作放在群里。一个成员可以在群里接下“把
 | --- | --- | --- |
 | 收到请求 | 客户端用 `clientId` 发送消息。断线重试时，群服务按房间、发送者和这个 ID 查找已写入的消息，可以返回原回执。 | [ChatroomService.send](../capabilities/chatroom/service.mjs) |
 | 决定谁接 | 收到消息的成员各自独立快读，围绕“多想一次能否改变决定”输出多目标分发列表（`main` / `team_management` / `progress` / `research` × `record` / `wake` / `hint` / `interrupt`），并在需要时登记独立升档（`elevated_effort`）。 | [快读路由](../bot/src/runtime/fast-read.mjs) · [判读与多目标](../bot/src/runtime/fast-read-decision.mjs) |
-| 开工 | 接手的成员在工作入口经过统一边界检查（目标版本 `goal_revision`、`stop_epoch`、用户授权范围及未决/争议大范围提议约束）后，通过 `open_session` 启动后台工作，同时区分引发消息与目标原始用户消息，并向执行端注入三层交接信息与首个反馈点。 | [派工契约](../capabilities/platform/contract-work.mjs) · [会话与边界检查](../capabilities/platform/session-preparation.mjs) · [提议与异议](../capabilities/platform/cognition-decisions.mjs) |
+| 开工 | 通过 `open_session` 派工时，平台检查权限和群停止状态，提示目标版本变化和相关提议。交接时区分触发消息与用户原始要求，并说明首个反馈点。 | [派工契约](../capabilities/platform/contract-work.mjs) · [会话准备](../capabilities/platform/session-preparation.mjs) · [提议与异议](../capabilities/platform/cognition-proposals.mjs) |
 | 交付 | 常规命令与心跳由程序记账消化，不连环唤醒模型；关键失败、里程碑或首个可见成果关联产物版本回到关注成员。若目标范围变化或续接原生会话，`send_input` 与引擎启动会自动向原会话显式送达变更摘要、原话引用、生效约束与已撤销做法。 | [执行回执](../capabilities/platform/execution-receipts.mjs) · [追加输入同步](../capabilities/platform/execution-input.mjs) · [引擎续接装配](../capabilities/services/exec-launch.mjs) |
 
 如果用户在制作中补一句“导出时再加一列”，快读会按职责把变更送达相关主对话或工作对话，接手成员通过 `send_input` 把最新 `goal_revision` 变更明细与原话引用送回原会话；纯粹的“？”催进度不会覆盖原始目标。[快读结果](../bot/src/runtime/fast-read-decision.mjs) · [原话溯源](../capabilities/platform/cognition-origin.mjs) · [运行中输入](../capabilities/platform/contract-work.mjs)
@@ -47,7 +47,9 @@ Summon Bot 把长期协作放在群里。一个成员可以在群里接下“把
 
 一个群可以有多个并行目标，`room-tasks` 作为单一任务真相源永不物理删除（顶部任务栏清屏由 `panel_hidden_at` 控制，用户打回重开在原记录原地推进 `goal_revision`，无损保留红线、偏好与已否决路线）；执行轮次、返修与无任务独立会话作为独立原始事实按 `task_id` 关联。`TaskObserver` 先记录心跳和计数，遇到进展变化、重复错误、失败或新产物时再交给观察模型。张力监制通过外挂持久化监制账本（Supervisor Dossier）+ 极薄增量维护用户红线与未闭环关注项（废除重型历史滑窗裁剪，且第 0 条静态锚点不内嵌可变全局画像），对所有正常完成任务逐项做收尾审计并在无活跃执行任务时干净休眠。[任务记录](../capabilities/platform/tasks.mjs) · [任务观察](../bot/src/runtime/task-observer.mjs) · [张力监制](../bot/src/runtime/tension-supervisor.mjs)
 
-平台在 `open_session`、`send_input` 与直写附属代码工作区共享同一条**工作入口边界检查**：严格硬守用户明确边界（`discuss_only`、`partial_sample` 未扩权、用户 `rejected` 否决、未解决的用户异议与锁定阶段门禁，非用户证据或同伴反馈绝不可覆盖用户否决）；在用户已明确授权全面执行（`full_execute`）时，AI 内部 `pending_review`、同轮提议或纯 Bot 异议以**软提醒（`proposal_notices`）**告知主对话，由 AI 自行权衡是先收齐反馈/做小样还是直接推进。只读调研（`access:"read"`）与局部小样（`sample_scope:true`）可随时并行；交付与用户采纳分开记账，版本被否决时自动重开受影响选择。[提议与边界检查](../capabilities/platform/cognition-decisions.mjs) · [任务更新与重开](../capabilities/platform/task-update.mjs)
+**模型和工作引擎应结合上下文理解并遵守用户要求。** `open_session`、`send_input` 和挂接代码工作区的直接写入共用[提议检查](../capabilities/platform/cognition-proposals.mjs)。仅讨论、只做样品、已否决和未决异议等状态用于提醒执行者核对最新要求。阶段待确认（`gate.locked`）时，会话也可带提醒（`proposal_notices`）继续。平台允许提交一次调用，不代表用户同意扩大范围。[设计理由](DESIGN_DECISIONS.zh-CN.md) · [成员如何处理提醒](SUPERBOT.zh-CN.md)
+
+程序会[拒绝过期确认卡](../capabilities/platform/task-gates.mjs)，也会在[提交会话](../capabilities/platform/execution-opening.mjs)或[续接输入](../capabilities/platform/execution-input.mjs)时拒绝群停止前排队的过期请求（`stop_epoch`）。单独的目标换版（`goal_revision`）会提示复核，执行者可在原会话中纠偏。交付与用户采纳分开记账，否决交付版本可重开相关选择。[任务更新与重开](../capabilities/platform/task-update.mjs)
 
 ### 群工作区和项目工作区
 

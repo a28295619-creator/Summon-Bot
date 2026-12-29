@@ -114,16 +114,15 @@ flowchart TB
 
 ## 5. 工作入口边界与连续工程主线
 
-快读无法拦住同一轮主对话里连续发生的“刚提出想法、立刻全面开工”。因此，平台在 `open_session`、`send_input` 与直写附属代码工作区共享同一条**工作入口边界检查**。[派工契约](../capabilities/platform/contract-work.mjs) · [会话准备与边界检查](../capabilities/platform/session-preparation.mjs) · [提议与异议](../capabilities/platform/cognition-decisions.mjs)
+`open_session`、`send_input` 和挂接代码工作区的直接写入共用[提议检查](../capabilities/platform/cognition-proposals.mjs)。检查结果帮助成员发现旧提议与最新指示之间的差异。模型和工作引擎负责理解要求，平台另行核验工作区权限、停止状态和适用的委托。[设计理由](DESIGN_DECISIONS.zh-CN.md) · [会话准备](../capabilities/platform/session-preparation.mjs)
 
 ### 5.1 讨论、提案与施工分层推进
 
-| 到达工作入口时的状态 | 运行时动作 |
+| 情况 | 成员职责与平台行为 |
 | --- | --- |
-| 用户仅要求讨论（`inquiry`），或只授权了局部范围 | 严格沿用已授权范围；内部计划、Bot 转述或同伴赞同都不能擅自扩大授权。 |
-| 已授权的明确工作，无关联争议 | 直接交给负责成员执行，不额外增加多余评审仪式。 |
-| 操作依赖尚未解决的重大 AI 提议（`proposal`） | 提议先落盘并公开到群里；若存在明确用户边界（`discuss_only`、`partial_sample` 未扩权、`rejected` 否决、未解决的用户异议或锁定的阶段门禁），入口继续硬拦；若用户已授权全面执行（`full_execute`），AI 内部 `pending_review`、同轮提议或纯 Bot 异议以**软提醒（`proposal_notices`）**告知主对话，由 AI 自行权衡是先收齐同伴意见/做小样还是直接推进；只读调研（`access: "read"`）与限定小样（`sample_scope: true`）可随时并行推进。 |
-| 收到同伴反例、小样结果或用户决定 | 结合原目标明确保留、调整或撤销哪项选择，更新依据后按新范围续接；用户经 `decision_feedback` 仅放行 `authorization_scope: "partial_sample"` 时立刻放行局部小样并继续拦截全面工程写入，直至取得 `full_execute` 放行。 |
+| 用户只想讨论（`discuss_only`）或只要样品（`partial_sample`） | 成员按用户要求控制工作范围。提议标记可触发提醒，无法限制引擎能写哪些文件。同伴赞同或样品通过都不授予全面执行权限（`full_execute`）。 |
+| 工作已获授权，仍有内部提议待审或存在同伴异议 | 成员可在授权范围内直接推进，也可先查证或做样品。 |
+| 提议已被否决（`rejected`）、用户异议未解决或阶段待确认（`gate.locked`） | 平台可在提醒后继续提交调用。成员应核对用户原话与后续更正，调整或撤销受影响的选择。群主调整阶段标记本身不构成用户批准。 |
 
 ### 5.2 向同一条 ADE 会话交接与持续纠偏
 

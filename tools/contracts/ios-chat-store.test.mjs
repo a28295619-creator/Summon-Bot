@@ -239,9 +239,62 @@ test('snapshots are endpoint-scoped, omit live state and recover interrupted sen
 });
 
 test('presence sends only visible results, by revision, in acknowledged batches of at most 64', () => {
-  ordered(body(store, 'func recordRoomOpenedPresence('), 'now - prev >= 12 * 3600', 'lastReadSeq: nil, visibleResults: []');
-  ordered(body(store, 'func noteVisibleMessage('), 'meta.resolvedRevision', 'sentVisibilityKeys.contains', 'sequence > (entry.lastSeq ?? 0)',
-    '.milliseconds(600)', '!Task.isCancelled', 'self.reportVisibilitySnapshot');
-  ordered(body(store, 'func reportVisibilitySnapshot('), 'guard !batch.isEmpty', 'guard let client, protocolReady', 'batch.prefix(64)',
-    '"/api/delivery/visibility"', 'self.sentVisibilityKeys.insert', 'latest.removeValue', 'catch', 'encode(batch)');
+  const opened = body(store, 'func recordRoomOpenedPresence(');
+  const flush = 'reportVisibilitySnapshot(roomID: roomID, source: source)';
+  ordered(opened, 'now - prev >= 12 * 3600', 'let id = activeNodeID, let source = nodeReads[id]', flush);
+  assert.doesNotMatch(opened, /noteVisibleMessage|messagesForRoom|source\.pending|visibleResults|lastReadSeq/);
+  ordered(body(chat, 'var timelineRows:'), 'let reportVisibility = !chatCoveredByCanvas', 'let context = store.visibilityContext(for: roomID)',
+    'if reportVisibility, let context', '.onScrollVisibilityChange(threshold: 0.3)', 'if isVisible && !chatCoveredByCanvas',
+    'context == store.visibilityContext(for: roomID)', 'item.element.roomId == roomID && store.isCurrentMessage(item.element)',
+    'store.noteVisibleMessage(', 'roomID: roomID', 'sequence: item.element.sequence', 'metas: item.element.effectiveDeliveryMetas');
+  ordered(body(store, 'func visibilityContext('), 'guard foreground, activeRoomID == roomID', 'nodeReads[id] != nil',
+    'connection: connectionGeneration, node: nodeGeneration, epoch: historyEpoch');
+
+  const revisionKey = '"\\(meta.result_id):v\\(meta.resolvedRevision)"';
+  ordered(body(store, 'init(settings: SummonConnectionSettings, nodeID:'), '[settings.storageKey, settings.hubUsername, nodeID, epoch]',
+    'let key = fields.map', 'queueKey = "SummonNative.pendingVisibility.v2." + key', 'defaults.data(forKey: queueKey)',
+    'decode([String: VisibilityBatch].self, from: data)', 'pending = saved');
+  ordered(body(store, 'func noteVisibleMessage('), 'let id = activeNodeID, let source = nodeReads[id]', 'var entry = source.pending[roomID]',
+    'source.sentVisibilityKeys[roomID]', 'for meta in metas', revisionKey, '!sentVisibilityKeys.contains(key)', 'entry.items[key] = meta',
+    'sequence > (source.sentReadSeqByRoom[roomID] ?? 0)', 'sequence > (entry.lastSeq ?? 0)', 'entry.lastSeq = sequence',
+    'entry.lastSeq != nil || !entry.items.isEmpty', 'source.pending[roomID] = entry', 'saveVisibility(source)',
+    'guard source.flushes[roomID] == nil', '[weak self, weak source]', '.milliseconds(600)', '!Task.isCancelled',
+    'source.flushes[roomID] = nil', 'self.' + flush);
+  ordered(body(store, 'func saveVisibility('), 'if source.pending.isEmpty', 'defaults.removeObject(forKey: source.queueKey)',
+    'encode(source.pending)', 'defaults.set(data, forKey: source.queueKey)');
+  ordered(body(store, 'func canSyncReads('), 'foreground && (source.nodeID != activeNodeID || protocolReady)',
+    'nodeReads[source.nodeID] === source && source.verified', 'onlineNodes.contains(where: { $0.id == source.nodeID })');
+
+  const report = body(store, 'func reportVisibilitySnapshot(');
+  ordered(report, 'guard source.flushes[roomID] == nil, let entry = source.pending[roomID]', 'Array(entry.items.values)',
+    'guard !batch.isEmpty || entry.lastSeq != nil', 'guard let client, canSyncReads(source)', 'client.forNode(source.nodeID)',
+    'let connection = connectionGeneration', 'let chunk = Array(batch.prefix(64))', '"room_id": .string(roomID)',
+    '"visible_results": .array(chunk.map', '"result_id": .string(item.result_id)', '"result_revision": .number(Double(item.resolvedRevision))',
+    '"room_id": .string(roomID)', 'if let sequence = entry.lastSeq', 'payload["last_read_seq"] = .number(Double(sequence))',
+    'source.flushes[roomID] = Task', 'defer {', 'if !Task.isCancelled', 'source.flushes[roomID] = nil', 'if again { self.' + flush,
+    'guard connection == self.connectionGeneration, self.canSyncReads(source)', 'try await api.request(', '"/api/delivery/visibility"',
+    'method: "POST", body: .object(payload)', 'guard !Task.isCancelled, connection == self.connectionGeneration, self.canSyncReads(source)',
+    'result["ok"].bool == true, result["room_id"].string == roomID', 'var latest = source.pending[roomID]', 'let attention = result["attention"]',
+    'self.receiveRoomRead(nodeID: source.nodeID, roomID: roomID, attention: attention', 'if let sent = entry.lastSeq', 'for meta in chunk',
+    'again = !latest.items.isEmpty || (latest.lastSeq ?? 0) > (entry.lastSeq ?? 0)',
+    'source.pending[roomID] = latest.items.isEmpty && latest.lastSeq == nil ? nil : latest', 'self.saveVisibility(source)', '} catch {');
+  ordered(body(report, 'if let sent = entry.lastSeq'), 'let covered = attention["last_read_seq"].int, covered >= sent',
+    'source.sentReadSeqByRoom[roomID] = max(source.sentReadSeqByRoom[roomID] ?? 0, sent)',
+    'if (latest.lastSeq ?? 0) <= sent { latest.lastSeq = nil }');
+  ordered(body(report, 'for meta in chunk {'), revisionKey, 'source.sentVisibilityKeys[roomID, default: []].insert(key)',
+    'latest.items.removeValue(forKey: key)');
+  const failure = body(report, '} catch {');
+  assert.match(failure, /again = source\.pending\[roomID\] != entry/);
+  assert.doesNotMatch(failure, /source\.pending(?:\[roomID\])?\s*=|\.remove(?:All|Value)|saveVisibility|defaults\.|encode\(/);
+
+  ordered(body(store, 'func handleStreamFailure('), 'isConnected = false', 'for source in nodeReads.values { source.suspend() }');
+  ordered(body(store, 'func receiveStream('), 'connection == connectionGeneration', 'if !isConnected', 'scheduleRefresh()', 'isConnected = true');
+  ordered(body(store, 'func refresh('), 'activeClient.request(SummonState.self, path: "/api/state")', 'node == nodeGeneration',
+    'bindReads(nodeID: id, epoch: state.historyEpoch)', 'if includeRemote', 'scheduleRemoteRefresh(other.id)');
+  ordered(body(store, 'func scheduleRemoteRefresh('), 'client.forNode(id).request(SummonState.self', 'requested === nodeReads[id]',
+    'cacheRemoteState(snapshot, for: id)');
+  ordered(body(store, 'func cacheRemoteState('), 'bindReads(nodeID: id, epoch: snapshot.historyEpoch)');
+  ordered(body(store, 'func bindReads('), 'previous.epoch != epoch', 'previous.suspend()', 'nodeReads[nodeID] = nil',
+    'SummonNodeReads(settings: settings, nodeID: nodeID, epoch: epoch', 'guard !cached, let source = nodeReads[nodeID]',
+    'source.verified = true', 'for roomID in source.pending.keys', flush);
 });

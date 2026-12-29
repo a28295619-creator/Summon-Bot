@@ -302,15 +302,39 @@ export function routeActivity({ method, path, params, args, clientId }, { platfo
     return platform.nerves.recordPresenceTransition(args);
   }
   if (path === '/api/delivery/visibility' && method === 'POST') {
+    const rawRoomId = typeof args.room_id === 'string' && args.room_id.trim() ? args.room_id.trim() : null;
+    const rawSeq = args.last_read_seq != null ? Number(args.last_read_seq) : null;
+    const cleanSeq = rawSeq != null && Number.isSafeInteger(rawSeq) && rawSeq > 0 ? rawSeq : null;
+    const targetRoom = rawRoomId ? platform.store.get('rooms', rawRoomId) : null;
+    const validRoom = Boolean(
+      targetRoom
+      && targetRoom.mode === 'group'
+      && Array.isArray(targetRoom.members)
+      && targetRoom.members.includes(user.id),
+    );
     const result = platform.cognitionStore.recordClientVisibilitySnapshot({
       user_id: user.id,
       device_id: args.device_id || 'web-default',
-      room_id: args.room_id || null,
-      last_read_seq: args.last_read_seq != null ? Number(args.last_read_seq) : null,
+      room_id: validRoom ? rawRoomId : null,
+      last_read_seq: validRoom ? cleanSeq : null,
       visible_results: Array.isArray(args.visible_results) ? args.visible_results : [],
     });
-    if (result.updated_count && args.room_id && args.room_id !== summonHubRoomId) emit('hub_source_seen', { roomId: args.room_id });
-    return result;
+    if (result.updated_count && validRoom && rawRoomId !== summonHubRoomId) {
+      emit('hub_source_seen', { roomId: rawRoomId });
+    }
+    if (validRoom) {
+      const attention = platform.attentionSurface.readRoomUnread(targetRoom);
+      if (result.read_advanced) {
+        emit('room_read', { roomId: rawRoomId, attention });
+      }
+      return {
+        ok: true,
+        updated_count: result.updated_count,
+        room_id: rawRoomId,
+        attention,
+      };
+    }
+    return { ok: true, updated_count: result.updated_count };
   }
   if (path === '/api/mandates') {
     if (method === 'GET') return { items: platform.cognitionStore.listMandates({ status: params.get('status') || null, room_id: params.get('room') || null }) };

@@ -140,10 +140,13 @@ export function renderChatMessage(message, timeline, grouped, isGroup, previous 
   const supersedesBadge = message.supersedes
     ? `<div class="msg-supersedes-badge" role="note"><span>${message.correctionNote ? `更正：${esc(message.correctionNote)}` : '更正了早先消息'}</span><button type="button" class="msg-correction-jump" data-action="jump-to-prompt-msg" data-msg-id="${esc(message.supersedes)}">定位旧消息</button></div>`
     : '';
+  const seqAttr = !message._delivery && Number.isSafeInteger(message.sequence) && message.sequence > 0
+    ? ` data-message-seq="${message.sequence}"`
+    : '';
   if (message.compact && !message.prompt) {
     const compactLabel = own ? '画布 / 页面调整指令' : `${senderLabel} · 页面操作记录`;
     const compactPreview = messagePreview(message).slice(0, 72);
-    return `<article data-message-id="${esc(message.id)}" data-motion-key="message:${esc(message.clientId || message.id)}"
+    return `<article data-message-id="${esc(message.id)}"${seqAttr} data-motion-key="message:${esc(message.clientId || message.id)}"
         class="chat-message ${own ? 'outgoing' : 'incoming'} is-compact-op">
       <div class="bubble-column"><div class="message-bubble"><details class="compact-op-details">
         <summary><span>${esc(compactLabel)}</span>${compactPreview ? `<span>· ${esc(compactPreview)}</span>` : ''}</summary>
@@ -155,7 +158,7 @@ export function renderChatMessage(message, timeline, grouped, isGroup, previous 
     ? message.delivery_metas.filter(m => m?.result_id)
     : null;
   const resultAttrs = `${msgResultMeta ? ` data-result-id="${esc(msgResultMeta.result_id)}" data-result-revision="${esc(msgResultMeta.result_revision || 1)}"` : ''}${msgResultItems ? ` data-result-items="${esc(JSON.stringify(msgResultItems))}"` : ''}`;
-  return `<article data-message-id="${esc(message.id)}" data-motion-key="message:${esc(message.clientId || message.id)}"${resultAttrs}
+  return `<article data-message-id="${esc(message.id)}"${seqAttr} data-motion-key="message:${esc(message.clientId || message.id)}"${resultAttrs}
       class="chat-message ${own ? 'outgoing' : 'incoming'} ${isGroup ? 'in-group' : 'direct-message'} ${grouped ? 'continuation' : ''} ${platform ? 'system-message' : ''} ${isArticle ? 'is-article' : ''} ${supersededInfo ? 'is-superseded' : ''}"
       style="--member-color:${own || platform ? 'var(--accent)' : esc(botAvatar(sender).color)}">
     ${avatarSlot}
