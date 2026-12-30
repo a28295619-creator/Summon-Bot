@@ -81,12 +81,16 @@ test('catalog and default palettes keep known identities stable', () => {
   assert.equal(avatars.shapes.length, 8);
   assert.equal(avatars.templates.length, 12);
   assert.ok(Object.isFrozen(avatars));
-  for (const id of ['bot-engineer', 'bot-qa', 'bot-lead-room-default-bot-maintenance', 'new.bot']) {
-    assert.equal(avatars.defaults(id).shape, 'nuage');
+  for (const [id, shape, color] of [
+    ['bot-engineer', 'squircle', '#597C91'],
+    ['bot-qa', 'nuage', '#867399'],
+    ['bot-lead-room-default-bot-maintenance', 'nuage', '#68BBEB'],
+    ['new.bot', 'nuage', '#B2634F'],
+  ]) {
+    const avatar = avatars.defaults(id);
+    assert.deepEqual([avatar.shape, avatar.color], [shape, color], id);
   }
-  assert.equal(avatars.defaults('bot-engineer').color, '#597C91');
   assert.equal(avatars.normalize({ shape: 'squircle' }).shape, 'squircle');
-  assert.equal(avatars.defaults('bot-qa').color, '#867399');
   assert.deepEqual(avatars.defaults('new.bot', 5), avatars.defaults('new.bot', 7));
   for (const id of ['idle', 'work', 'wait', 'done', 'asleep', 'failed', 'alert', 'wink']) assert.ok(avatars.states.includes(id), id);
 });

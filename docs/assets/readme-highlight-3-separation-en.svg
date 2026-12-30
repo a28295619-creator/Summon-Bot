@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 456" width="1040" height="456">
+  <defs>
+      <style>
+        .font { font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+        .mono { font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace; }
+        .flow { stroke-dasharray: 6 4; animation: summonDash 12s linear infinite; }
+        .pulse { animation: summonPulse 2.2s ease-in-out infinite; }
+        @keyframes summonDash { to { stroke-dashoffset: -96; } }
+        @keyframes summonPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+      </style>
+      <linearGradient id="sb-paper-bg" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#F6F3EB"/>
+        <stop offset="100%" stop-color="#EDE8DC"/>
+      </linearGradient>
+      <filter id="sb-card-shadow" x="-3%" y="-4%" width="106%" height="112%">
+        <feDropShadow dx="0" dy="5" stdDeviation="8" flood-color="#221E17" flood-opacity="0.06"/>
+      </filter>
+      <!-- Authentic Summon Paper Avatars -->
+      <g id="sb-av-lead">
+        <rect x="-94" y="-94" width="188" height="188" rx="54" transform="translate(5 6) rotate(-4)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
+        <rect x="-94" y="-94" width="188" height="188" rx="54" fill="#597C91" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
+        <rect x="6" y="-62" width="18" height="40" rx="9" transform="rotate(-16 15 -42)" fill="#FFFBF0"/>
+        <rect x="44" y="-70" width="16" height="38" rx="8" transform="rotate(-14 52 -51)" fill="#FFFBF0"/>
+      </g>
+      <g id="sb-av-plan">
+        <circle cx="0" cy="0" r="92" transform="translate(5 6) rotate(-3)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
+        <circle cx="0" cy="0" r="92" fill="#648468" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
+        <rect x="4" y="-48" width="18" height="38" rx="9" transform="rotate(-15 13 -29)" fill="#FFFBF0"/>
+        <rect x="40" y="-56" width="16" height="36" rx="8" transform="rotate(-12 48 -38)" fill="#FFFBF0"/>
+      </g>
+      <g id="sb-av-tool">
+        <path d="M0 -104 L88 46 Q98 64 78 68 L-78 68 Q-98 64 -88 46 Z" transform="translate(5 6) rotate(-4)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
+        <path d="M0 -104 L88 46 Q98 64 78 68 L-78 68 Q-98 64 -88 46 Z" fill="#B2634F" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
+        <rect x="4" y="-46" width="17" height="36" rx="8.5" transform="rotate(-14 12 -28)" fill="#FFFBF0"/>
+        <rect x="36" y="-49" width="15" height="34" rx="7.5" transform="rotate(-12 43 -32)" fill="#FFFBF0"/>
+      </g>
+      <g id="sb-av-sec">
+        <rect x="-90" y="-86" width="180" height="172" rx="72" transform="translate(5 6) rotate(-3)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
+        <rect x="-90" y="-86" width="180" height="172" rx="72" fill="#A87932" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
+        <rect x="8" y="-52" width="18" height="38" rx="9" transform="rotate(-15 17 -33)" fill="#FFFBF0"/>
+        <rect x="45" y="-60" width="16" height="36" rx="8" transform="rotate(-12 53 -42)" fill="#FFFBF0"/>
+      </g>
+    </defs>
+  <rect x="8" y="8" width="1024" height="440" rx="22" fill="url(#sb-paper-bg)" stroke="#E1DBD0" stroke-width="1.5"/>
+  <rect x="30" y="22" width="302" height="28" rx="14" fill="#EEF3F7" stroke="#CBD9E6"/>
+  <text x="181" y="41" text-anchor="middle" class="font" font-size="12.2" font-weight="700" fill="#2C4F6B">Dual-Track · Live Chat × Continuous Worker</text>
+  <text x="346" y="42" class="font" font-size="17" font-weight="800" fill="#1F1E1B">Steer a 30-minute coding session mid-flight without blocking chat</text>
+
+  <!-- Left Chat Window -->
+  <g transform="translate(28, 64)">
+    <rect width="540" height="364" rx="18" fill="#F8F6F1" stroke="#E2DDD1" stroke-width="1.3" filter="url(#sb-card-shadow)"/>
+    <!-- Active Work Strip -->
+    <rect x="16" y="14" width="508" height="36" rx="10" fill="#1F242D"/>
+    <circle cx="34" cy="32" r="4.5" fill="#4ADE80" class="pulse"/>
+    <text x="48" y="36" class="mono" font-size="11.5" font-weight="700" fill="#E2E8F0">Codex Running · Battle Report Web Export (04:12)</text>
+    <text x="508" y="36" text-anchor="end" class="font" font-size="11.2" font-weight="600" fill="#93C5FD">Phone Connected</text>
+
+    <!-- User mid-flight change -->
+    <rect x="122" y="64" width="400" height="48" rx="14" fill="#E1EAE4" stroke="#CFE0D4"/>
+    <text x="138" y="93" class="font" font-size="13.2" font-weight="600" fill="#1E221E">One tweak: split it by season and send Season 1 first!</text>
+
+    <!-- User quick progress check -->
+    <rect x="262" y="120" width="260" height="42" rx="14" fill="#E1EAE4" stroke="#CFE0D4"/>
+    <text x="278" y="146" class="font" font-size="13.2" font-weight="600" fill="#1E221E">Also, how far along is the build?</text>
+
+    <!-- Summon Instant Reply -->
+    <use href="#sb-av-lead" transform="translate(38 202) scale(0.165)"/>
+    <text x="64" y="184" class="font" font-size="12.2" font-weight="700" fill="#325672">Summon <tspan font-weight="500" fill="#9A9386">16:21 · Instant reply</tspan></text>
+    <rect x="64" y="192" width="456" height="84" rx="14" fill="#EFECE4" stroke="#E2DCD0"/>
+    <text x="80" y="217" class="font" font-size="12.8" fill="#1F1E1B">Data parser just finished (65% complete).</text>
+    <text x="80" y="239" class="font" font-size="12.8" fill="#1F1E1B">Pushed “split by season + ship S1 first” (rev.2) straight</text>
+    <text x="80" y="261" class="font" font-size="12.8" fill="#1F1E1B">into the active Codex session—reusing finished code.</text>
+
+    <!-- Staged First Delivery -->
+    <rect x="64" y="290" width="456" height="54" rx="12" fill="#E9F4EC" stroke="#C5DEC9"/>
+    <text x="80" y="313" class="font" font-size="12.5" font-weight="700" fill="#225732">✓ Stage 1 Delivered: season-1-report.html (Ready to preview)</text>
+    <text x="80" y="332" class="font" font-size="11.5" fill="#3D6B4B">Worker continuing S2 / S3 exports in background...</text>
+  </g>
+
+  <line x1="568" y1="226" x2="600" y2="226" stroke="#325672" stroke-width="2.2" class="flow"/>
+
+  <!-- Right Engine Continuity Diagram -->
+  <g transform="translate(600, 64)">
+    <rect width="412" height="364" rx="18" fill="#FFFDF8" stroke="#E0DACB" stroke-width="1.3" filter="url(#sb-card-shadow)"/>
+    <text x="22" y="34" class="font" font-size="15.2" font-weight="800" fill="#1F1E1B">How Messages Route Without Blocking</text>
+
+    <rect x="20" y="54" width="372" height="78" rx="12" fill="#F4F1E8" stroke="#E0D9C8"/>
+    <text x="34" y="77" class="mono" font-size="12" font-weight="700" fill="#2C4F6B">Track A · Progress Query (progress)</text>
+    <text x="34" y="99" class="font" font-size="12" fill="#46423A">Reads compact room_state_summary projection;</text>
+    <text x="34" y="118" class="font" font-size="12" fill="#46423A">answers in 1s without interrupting the coding worker.</text>
+
+    <rect x="20" y="146" width="372" height="102" rx="12" fill="#EBF4EE" stroke="#CBE0D2"/>
+    <text x="34" y="169" class="mono" font-size="12" font-weight="700" fill="#235433">Track B · Mid-Flight Steer (send_input + rev.2)</text>
+    <text x="34" y="191" class="font" font-size="12" fill="#35473B">Bumps goal_revision and streams delta + verbatim quote</text>
+    <text x="34" y="210" class="font" font-size="12" fill="#35473B">into the warm Codex / Claude Code / Pi session;</text>
+    <text x="34" y="229" class="font" font-size="12" fill="#35473B">stop_epoch cleanly cancels obsolete queued actions.</text>
+
+    <rect x="20" y="262" width="372" height="82" rx="12" fill="#EEF3F7"/>
+    <text x="34" y="285" class="font" font-size="12.8" font-weight="700" fill="#2C4F6B">Seamless Relay Across Phone &amp; Any Browser</text>
+    <text x="34" y="307" class="font" font-size="12" fill="#3B4854">Start on your workstation -> steer from iOS/Android or any</text>
+    <text x="34" y="326" class="font" font-size="12" fill="#3B4854">zero-setup laptop browser as if sitting at your desk.</text>
+  </g>
+</svg>

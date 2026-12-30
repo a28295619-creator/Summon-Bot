@@ -4,8 +4,20 @@ import java.time.Instant
 import org.lin0.relay.SummonStore.Companion.newID
 import org.lin0.relay.SummonStore.Companion.roomPath
 
-suspend fun SummonStore.createBot(name: String, avatar: SummonAvatar, instructions: String): SummonBot {
-    val body = SummonJson.obj("name" to SummonJson.Str(name), "instructions" to SummonJson.Str(instructions), "avatar" to avatar.toJson())
+internal fun SummonAvatar.selectedJson(fields: Set<String>): SummonJson? {
+    if (fields.isEmpty()) return null
+    return SummonJson.Obj(toJson().obj.orEmpty().filterKeys { it in fields })
+}
+
+suspend fun SummonStore.createBot(
+    name: String, avatar: SummonAvatar, instructions: String,
+    avatarFields: Set<String> = SummonAvatar.allFields,
+): SummonBot {
+    val body = SummonJson.Obj(buildMap {
+        put("name", SummonJson.Str(name))
+        put("instructions", SummonJson.Str(instructions))
+        avatar.selectedJson(avatarFields)?.let { put("avatar", it) }
+    })
     return SummonBot.parse(request("/api/bots", "POST", body, newID())).also(::upsertBot)
 }
 

@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 460" width="1040" height="460">
+  <defs>
+      <style>
+        .font { font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+        .mono { font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace; }
+        .flow { stroke-dasharray: 6 4; animation: summonDash 12s linear infinite; }
+        .pulse { animation: summonPulse 2.2s ease-in-out infinite; }
+        @keyframes summonDash { to { stroke-dashoffset: -96; } }
+        @keyframes summonPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+      </style>
+      <linearGradient id="sb-paper-bg" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#F6F3EB"/>
+        <stop offset="100%" stop-color="#EDE8DC"/>
+      </linearGradient>
+      <filter id="sb-card-shadow" x="-3%" y="-4%" width="106%" height="112%">
+        <feDropShadow dx="0" dy="5" stdDeviation="8" flood-color="#221E17" flood-opacity="0.06"/>
+      </filter>
+      <!-- Authentic Summon Paper Avatars -->
+      <g id="sb-av-lead">
+        <rect x="-94" y="-94" width="188" height="188" rx="54" transform="translate(5 6) rotate(-4)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
+        <rect x="-94" y="-94" width="188" height="188" rx="54" fill="#597C91" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
+        <rect x="6" y="-62" width="18" height="40" rx="9" transform="rotate(-16 15 -42)" fill="#FFFBF0"/>
+        <rect x="44" y="-70" width="16" height="38" rx="8" transform="rotate(-14 52 -51)" fill="#FFFBF0"/>
+      </g>
+      <g id="sb-av-plan">
+        <circle cx="0" cy="0" r="92" transform="translate(5 6) rotate(-3)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
+        <circle cx="0" cy="0" r="92" fill="#648468" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
+        <rect x="4" y="-48" width="18" height="38" rx="9" transform="rotate(-15 13 -29)" fill="#FFFBF0"/>
+        <rect x="40" y="-56" width="16" height="36" rx="8" transform="rotate(-12 48 -38)" fill="#FFFBF0"/>
+      </g>
+      <g id="sb-av-tool">
+        <path d="M0 -104 L88 46 Q98 64 78 68 L-78 68 Q-98 64 -88 46 Z" transform="translate(5 6) rotate(-4)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
+        <path d="M0 -104 L88 46 Q98 64 78 68 L-78 68 Q-98 64 -88 46 Z" fill="#B2634F" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
+        <rect x="4" y="-46" width="17" height="36" rx="8.5" transform="rotate(-14 12 -28)" fill="#FFFBF0"/>
+        <rect x="36" y="-49" width="15" height="34" rx="7.5" transform="rotate(-12 43 -32)" fill="#FFFBF0"/>
+      </g>
+      <g id="sb-av-sec">
+        <rect x="-90" y="-86" width="180" height="172" rx="72" transform="translate(5 6) rotate(-3)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
+        <rect x="-90" y="-86" width="180" height="172" rx="72" fill="#A87932" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
+        <rect x="8" y="-52" width="18" height="38" rx="9" transform="rotate(-15 17 -33)" fill="#FFFBF0"/>
+        <rect x="45" y="-60" width="16" height="36" rx="8" transform="rotate(-12 53 -42)" fill="#FFFBF0"/>
+      </g>
+    </defs>
+  <rect x="8" y="8" width="1024" height="444" rx="22" fill="url(#sb-paper-bg)" stroke="#E1DBD0" stroke-width="1.5"/>
+  <rect x="30" y="22" width="326" height="28" rx="14" fill="#EFEAE0" stroke="#DDD5C5"/>
+  <text x="193" y="41" text-anchor="middle" class="font" font-size="12.2" font-weight="700" fill="#5C4828">Room Canvas × Split Chat · Custom Micro-Apps</text>
+  <text x="370" y="42" class="font" font-size="17" font-weight="800" fill="#1F1E1B">Host custom review boards, trackers &amp; mini-tools right beside chat</text>
+
+  <!-- Unified Split-Pane Window -->
+  <g transform="translate(28, 64)">
+    <rect width="984" height="366" rx="18" fill="#FFFDF9" stroke="#DDD6C7" stroke-width="1.4" filter="url(#sb-card-shadow)"/>
+    <!-- Window Top Bar -->
+    <rect x="1" y="1" width="982" height="42" rx="17" fill="#F3EFE6"/>
+    <circle cx="22" cy="22" r="5" fill="#E07A5F"/>
+    <circle cx="38" cy="22" r="5" fill="#E2B44F"/>
+    <circle cx="54" cy="22" r="5" fill="#4E9363"/>
+    <!-- Mini-Tool Tabs inside Room Canvas -->
+    <rect x="82" y="8" width="138" height="28" rx="8" fill="#FFFDF9" stroke="#D8D0C0"/>
+    <text x="151" y="26" text-anchor="middle" class="font" font-size="12" font-weight="700" fill="#1F1E1B">🎨 Poster Review</text>
+    <rect x="228" y="8" width="128" height="28" rx="8" fill="#EAE4D7"/>
+    <text x="292" y="26" text-anchor="middle" class="font" font-size="11.8" font-weight="600" fill="#5C564B">🏋️ Workout Board</text>
+    <rect x="364" y="8" width="128" height="28" rx="8" fill="#EAE4D7"/>
+    <text x="428" y="26" text-anchor="middle" class="font" font-size="11.8" font-weight="600" fill="#5C564B">⛺ Trip Compare</text>
+
+    <text x="962" y="26" text-anchor="end" class="font" font-size="11.8" font-weight="700" fill="#3B7A4E">⇄ Draggable / Collapsible Split</text>
+
+    <!-- LEFT PANE: Custom Room Canvas (width 616) -->
+    <g transform="translate(18, 56)">
+      <!-- 3 Visual Candidate Cards -->
+      <rect x="0" y="0" width="188" height="196" rx="13" fill="#EDF6F0" stroke="#47895B" stroke-width="2"/>
+      <rect x="12" y="12" width="164" height="88" rx="8" fill="#CBE3D3"/>
+      <text x="94" y="61" text-anchor="middle" class="font" font-size="13" font-weight="800" fill="#215231" textLength="146" lengthAdjust="spacingAndGlyphs">Concept A · Warm Paper</text>
+      <text x="14" y="122" class="font" font-size="12.2" font-weight="700" fill="#1F1E1B">✓ Selected (rev.4)</text>
+      <text x="14" y="143" class="font" font-size="11.3" fill="#496350">Note: Keep palette,</text>
+      <text x="14" y="160" class="font" font-size="11.3" fill="#496350">bump title size +15%</text>
+      <rect x="14" y="169" width="96" height="19" rx="9.5" fill="#2F6B48"/>
+      <text x="62" y="182" text-anchor="middle" class="font" font-size="10.2" font-weight="700" fill="#FFFFFF">Primary Pick</text>
+
+      <rect x="202" y="0" width="188" height="196" rx="13" fill="#FAF8F3" stroke="#E2DCD0"/>
+      <rect x="214" y="12" width="164" height="88" rx="8" fill="#E3E8EF"/>
+      <text x="296" y="61" text-anchor="middle" class="font" font-size="13" font-weight="700" fill="#3B536E">Concept B · Cool Slate</text>
+      <text x="216" y="122" class="font" font-size="12.2" font-weight="700" fill="#5C564B">○ Hold for backup</text>
+      <text x="216" y="143" class="font" font-size="11.3" fill="#787164">Good dark contrast,</text>
+      <text x="216" y="160" class="font" font-size="11.3" fill="#787164">saved as alt theme preset</text>
+
+      <rect x="404" y="0" width="188" height="196" rx="13" fill="#FAF8F3" stroke="#E2DCD0"/>
+      <rect x="416" y="12" width="164" height="88" rx="8" fill="#EFE4DC"/>
+      <text x="498" y="61" text-anchor="middle" class="font" font-size="13" font-weight="700" fill="#7D4935">Live Parameter Sliders</text>
+      <text x="418" y="122" class="mono" font-size="11" fill="#5C564B">titleScale: 1.15x</text>
+      <rect x="418" y="132" width="156" height="7" rx="3.5" fill="#E2DCD0"/>
+      <rect x="418" y="132" width="112" height="7" rx="3.5" fill="#3B7A4E"/>
+      <text x="418" y="158" class="mono" font-size="11" fill="#5C564B">contrast: WCAG AAA</text>
+      <rect x="418" y="168" width="156" height="7" rx="3.5" fill="#E2DCD0"/>
+      <rect x="418" y="168" width="136" height="7" rx="3.5" fill="#597C91"/>
+
+      <!-- Canvas Data &amp; Safe Send Bar -->
+      <rect x="0" y="212" width="592" height="82" rx="13" fill="#F4F1E8" stroke="#E0D9C8"/>
+      <text x="16" y="238" class="mono" font-size="11.5" font-weight="700" fill="#325672">SummonCanvas.writeData('review.json', { pick: 'A' })</text>
+      <text x="16" y="275" class="font" font-size="12" fill="#4A453D">JSON state stays in room canvas/data/—confirm before triggering rebuild</text>
+      <rect x="434" y="226" width="142" height="32" rx="9" fill="#2F6B48"/>
+      <text x="505" y="246" text-anchor="middle" class="font" font-size="11.8" font-weight="700" fill="#FFFFFF">Stage to Chat Box</text>
+    </g>
+
+    <!-- Draggable Split Divider -->
+    <line x1="628" y1="43" x2="628" y2="365" stroke="#D8D0C0" stroke-width="3"/>
+    <rect x="623" y="185" width="10" height="38" rx="5" fill="#B8AF9E"/>
+
+    <!-- RIGHT PANE: Synced Group Chat -->
+    <g transform="translate(644, 56)">
+      <rect x="24" y="4" width="300" height="58" rx="13" fill="#E1EAE4" stroke="#CFE0D4"/>
+      <text x="38" y="27" class="font" font-size="12.2" font-weight="600" fill="#1E221E">Finalize Concept A from canvas, and add</text>
+      <text x="38" y="47" class="font" font-size="12.2" font-weight="600" fill="#1E221E">a “1-click bilingual PNG export” button.</text>
+
+      <use href="#sb-av-lead" transform="translate(18 98) scale(0.145)"/>
+      <rect x="40" y="76" width="284" height="74" rx="13" fill="#EFECE4" stroke="#E2DCD0"/>
+      <text x="54" y="99" class="font" font-size="12" fill="#1F1E1B">Got it! Read Concept A params from</text>
+      <text x="54" y="119" class="font" font-size="12" fill="#1F1E1B">review.json and hot-updating the canvas</text>
+      <text x="54" y="139" class="font" font-size="12" fill="#1F1E1B">tool while preserving your annotations.</text>
+
+      <rect x="6" y="168" width="318" height="62" rx="11" fill="#EBF4EE" stroke="#CBE0D2"/>
+      <text x="20" y="191" class="font" font-size="12" font-weight="700" fill="#235433">One Room = Team Chat + Custom Mini-App</text>
+      <text x="20" y="212" class="font" font-size="11.3" fill="#425C4A">Ask bots to build or tweak tools anytime</text>
+
+      <!-- Composer Preview -->
+      <rect x="6" y="246" width="318" height="48" rx="12" fill="#FFFDF8" stroke="#D6CFC0"/>
+      <text x="20" y="274" class="font" font-size="11.5" fill="#8A8478">Linked Canvas Pick #A · Press Enter...</text>
+    </g>
+  </g>
+</svg>

@@ -35,7 +35,7 @@ export function createScenes() {
     enabled: true,
     status: 'idle',
     revision: 1,
-    avatar: i ? undefined : brandFace,
+    avatar: i ? { shape: brandFace.shape } : brandFace,
     role_id: i ? 'default' : 'group-lead',
     public_duty,
     built_in_role: i ? null : { id: 'group-lead' },

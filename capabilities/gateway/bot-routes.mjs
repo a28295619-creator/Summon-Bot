@@ -1,5 +1,4 @@
-import { defaultPaperAvatar } from '../shared/avatar-style.mjs';
-import { avatarOf } from '../shared/validation.mjs';
+import { avatarOf, avatarPatchOf } from '../shared/validation.mjs';
 import { botRecords } from '../bot-management/service.mjs';
 import { listBotFolderFiles, listBotMemoryItems, readBotFolderFile, validateBotRelPath, writeBotFolderFile } from '../bot-management/folders.mjs';
 import { summonLeadId } from '../bot-management/roles.mjs';
@@ -14,7 +13,9 @@ function saveAvatar(id, avatar, revision, userContext, { platform, emit }) {
     const current = platform.getBot(id);
     requireBotAccess(platform.visibleBot(current, userContext));
     if (revision !== undefined) assertRevision(current.revision, revision);
-    const bot = platform.store.save(botRecords, { id, avatar: avatarOf(avatar, current.avatar || defaultPaperAvatar(id)), revision: current.revision + 1 });
+    const style = avatarOf(avatar, current.avatar, id);
+    if (!style) return platform.manager.view(current, user);
+    const bot = platform.store.save(botRecords, { id, avatar: style, revision: current.revision + 1 });
     emit('bot');
     return platform.manager.view(bot, user);
   });
@@ -23,12 +24,18 @@ function saveAvatar(id, avatar, revision, userContext, { platform, emit }) {
 async function createBot({ args, clientId, userContext }, services) {
   const { platform, mutation } = services;
   const { avatar, ...bot } = args;
-  const style = avatar ? avatarOf(avatar) : undefined;
+  // The create tool assigns the ID. Validate only the supplied fields until then.
+  const style = avatar === undefined ? undefined : avatarPatchOf(avatar);
+  // calls.begin runs synchronously on entry to mutation. A retryable failure gets
+  // a new call ID, whereas replay returns the original ID even without reused.
+  const priorId = style && clientId ? platform.calls?.clientCall(userContext.actor, clientId)?.id : undefined;
   const result = await mutation('create_bot', bot, clientId);
-  if (!style || result.reused) return result;
+  if (!style || result.reused || !result.id) return result;
   const stored = platform.getBot(result.id);
-  return stored.revision === result.revision ? { ...saveAvatar(result.id, style, result.revision, userContext, services), call_id: result.call_id } :
-    { ...platform.manager.view(stored, user), call_id: result.call_id };
+  if ((priorId && priorId === result.call_id) || stored.revision !== result.revision) {
+    return { ...platform.manager.view(stored, user), call_id: result.call_id };
+  }
+  return { ...saveAvatar(result.id, style, result.revision, userContext, services), call_id: result.call_id };
 }
 
 async function readBot(bot, params, { platform, read }) {

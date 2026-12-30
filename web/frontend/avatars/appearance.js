@@ -69,17 +69,30 @@ function normalize(value = {}) {
     paper: normalizeHex(value.paper, blue ? SUMMON_AVATAR.paper : '#FFFBF0'),
   };
 }
-function defaults(id) {
-  if (!id || id === SUMMON_LEAD_ID) return { ...SUMMON_AVATAR };
-  const presets = {
-    'bot-engineer': 5, 'bot-components': 0, 'bot-qa': 6,
-    lumi: 0, 'bot-lumi': 0, 'bot-entry': 0,
-    'bot-chatroom': 1, 'bot-manager': 8, 'bot-memory': 1,
-  };
+const botPresets = new Map([
+  ['bot-engineer', ['squircle', 5]], ['bot-components', ['hexagone', 0]], ['bot-qa', ['nuage', 6]],
+  ['lumi', ['cercle', 0]], ['bot-lumi', ['cercle', 0]], ['bot-entry', ['cercle', 0]],
+  ['bot-chatroom', ['capsule', 1]], ['bot-manager', ['hexagone', 8]], ['bot-memory', ['galet', 1]],
+]);
+
+export function ordinaryAvatar(assigned, template, avatar) {
+  const shape = normalizeShape(avatar?.shape ?? assigned);
+  const explicitColor = normalizeHex(avatar?.color);
+  const color = explicitColor ?? template.color.toUpperCase();
+  const result = normalize({ ...template, ...avatar, shape, color });
+  if (shape === 'nuage' && color === SUMMON_AVATAR.color) {
+    if (!explicitColor) result.color = '#597C91';
+    else if (avatar?.shape !== 'nuage') result.shape = assigned === 'nuage' ? 'cercle' : assigned;
+  }
+  return result;
+}
+
+function defaults(id, avatar) {
+  if (!id || id === SUMMON_LEAD_ID) return normalize({ ...SUMMON_AVATAR, ...avatar });
   let h = 5381;
   for (const ch of String(id)) h = (Math.imul(h, 33) ^ ch.codePointAt(0)) >>> 0;
-  const colorIdx = presets[id] ?? (h % templates.length);
-  return normalize({ ...templates[colorIdx], shape: DEFAULT_AVATAR_SHAPE });
+  const [shape, palette] = botPresets.get(id) ?? [shapes[h % shapes.length].id, h % templates.length];
+  return ordinaryAvatar(shape, templates[palette], avatar);
 }
 
 function parseHexRgb(hex) {

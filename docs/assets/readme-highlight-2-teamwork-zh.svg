@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 462" width="1040" height="462">
+  <defs>
+      <style>
+        .font { font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+        .mono { font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace; }
+        .flow { stroke-dasharray: 6 4; animation: summonDash 12s linear infinite; }
+        .pulse { animation: summonPulse 2.2s ease-in-out infinite; }
+        @keyframes summonDash { to { stroke-dashoffset: -96; } }
+        @keyframes summonPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+      </style>
+      <linearGradient id="sb-paper-bg" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#F6F3EB"/>
+        <stop offset="100%" stop-color="#EDE8DC"/>
+      </linearGradient>
+      <filter id="sb-card-shadow" x="-3%" y="-4%" width="106%" height="112%">
+        <feDropShadow dx="0" dy="5" stdDeviation="8" flood-color="#221E17" flood-opacity="0.06"/>
+      </filter>
+      <!-- Authentic Summon Paper Avatars -->
+      <g id="sb-av-lead">
+        <rect x="-94" y="-94" width="188" height="188" rx="54" transform="translate(5 6) rotate(-4)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
+        <rect x="-94" y="-94" width="188" height="188" rx="54" fill="#597C91" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
+        <rect x="6" y="-62" width="18" height="40" rx="9" transform="rotate(-16 15 -42)" fill="#FFFBF0"/>
+        <rect x="44" y="-70" width="16" height="38" rx="8" transform="rotate(-14 52 -51)" fill="#FFFBF0"/>
+      </g>
+      <g id="sb-av-plan">
+        <circle cx="0" cy="0" r="92" transform="translate(5 6) rotate(-3)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
+        <circle cx="0" cy="0" r="92" fill="#648468" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
+        <rect x="4" y="-48" width="18" height="38" rx="9" transform="rotate(-15 13 -29)" fill="#FFFBF0"/>
+        <rect x="40" y="-56" width="16" height="36" rx="8" transform="rotate(-12 48 -38)" fill="#FFFBF0"/>
+      </g>
+      <g id="sb-av-tool">
+        <path d="M0 -104 L88 46 Q98 64 78 68 L-78 68 Q-98 64 -88 46 Z" transform="translate(5 6) rotate(-4)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
+        <path d="M0 -104 L88 46 Q98 64 78 68 L-78 68 Q-98 64 -88 46 Z" fill="#B2634F" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
+        <rect x="4" y="-46" width="17" height="36" rx="8.5" transform="rotate(-14 12 -28)" fill="#FFFBF0"/>
+        <rect x="36" y="-49" width="15" height="34" rx="7.5" transform="rotate(-12 43 -32)" fill="#FFFBF0"/>
+      </g>
+      <g id="sb-av-sec">
+        <rect x="-90" y="-86" width="180" height="172" rx="72" transform="translate(5 6) rotate(-3)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
+        <rect x="-90" y="-86" width="180" height="172" rx="72" fill="#A87932" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
+        <rect x="8" y="-52" width="18" height="38" rx="9" transform="rotate(-15 17 -33)" fill="#FFFBF0"/>
+        <rect x="45" y="-60" width="16" height="36" rx="8" transform="rotate(-12 53 -42)" fill="#FFFBF0"/>
+      </g>
+    </defs>
+  <rect x="8" y="8" width="1024" height="446" rx="22" fill="url(#sb-paper-bg)" stroke="#E1DBD0" stroke-width="1.5"/>
+  <rect x="30" y="22" width="244" height="28" rx="14" fill="#E6EFE9" stroke="#C8DDD0"/>
+  <circle cx="46" cy="36" r="4.5" fill="#3B7A4E" class="pulse"/>
+  <text x="163" y="41" text-anchor="middle" class="font" font-size="12.2" font-weight="700" fill="#235433">真实回放 · 同伴查证纠错 + 静默降噪</text>
+  <text x="288" y="42" class="font" font-size="17" font-weight="800" fill="#1F1E1B">专员敢读原件反驳错误假设</text>
+
+  <!-- Left Chat Replay Window -->
+  <g transform="translate(28, 64)">
+    <rect width="566" height="370" rx="18" fill="#F8F6F1" stroke="#E2DDD1" stroke-width="1.3" filter="url(#sb-card-shadow)"/>
+    <rect x="136" y="12" width="294" height="34" rx="17" fill="#FFFDF8" stroke="#E4DFD3"/>
+    <use href="#sb-av-lead" transform="translate(158 29) scale(0.085)"/>
+    <use href="#sb-av-tool" transform="translate(176 29) scale(0.085)"/>
+    <use href="#sb-av-plan" transform="translate(194 29) scale(0.085)"/>
+    <text x="212" y="34" class="font" font-size="13" font-weight="700" fill="#1F1E1B">openGym 健康改造群 · 3 位专员</text>
+
+    <!-- User Message -->
+    <rect x="116" y="58" width="430" height="50" rx="14" fill="#E1EAE4" stroke="#CFE0D4"/>
+    <text x="134" y="81" class="font" font-size="13.2" font-weight="600" fill="#1E221E">把旧数据库的睡眠和体重记录迁过来，今晚出一版恢复处方。</text>
+    <text x="532" y="101" text-anchor="end" class="font" font-size="10.8" fill="#6E8273">20:14</text>
+
+    <!-- Silent Details Pill (Key Mechanism!) -->
+    <rect x="22" y="118" width="522" height="44" rx="11" fill="#EFEAE0" stroke="#DDD3BE" stroke-dasharray="4 3"/>
+    <text x="38" y="137" class="mono" font-size="11.2" font-weight="700" fill="#7A5B25">⚡ 静默 details 内部交接（3 条 · 前台零打扰）</text>
+    <text x="38" y="154" class="font" font-size="11.8" fill="#594D3B">工程专员查完容器源码 → 推翻“有独立数据库”假设，并叫停冗余三方接口侦察</text>
+
+    <!-- Engineer Bot Correction -->
+    <use href="#sb-av-tool" transform="translate(38 196) scale(0.165)"/>
+    <text x="64" y="182" class="font" font-size="12.2" font-weight="700" fill="#7D3B2D">工程维护专员 <tspan font-weight="500" fill="#9A9386">20:17</tspan></text>
+    <rect x="64" y="188" width="480" height="68" rx="14" fill="#EFECE4" stroke="#E2DCD0"/>
+    <text x="80" y="212" class="font" font-size="13" fill="#1F1E1B">刚核对了线上容器源码，纠正一下：原项目并没有独立数据库，</text>
+    <text x="80" y="233" class="font" font-size="13" fill="#1F1E1B">数据是 JSON 文件直接落盘。我已改按文件直读接通 Webhook，免走弯路。</text>
+
+    <!-- Analyst Bot Self-Correction -->
+    <use href="#sb-av-plan" transform="translate(38 294) scale(0.165)"/>
+    <text x="64" y="278" class="font" font-size="12.2" font-weight="700" fill="#2B5638">训练分析师 <tspan font-weight="500" fill="#9A9386">20:18</tspan></text>
+    <rect x="64" y="284" width="480" height="68" rx="14" fill="#EFECE4" stroke="#E2DCD0"/>
+    <text x="80" y="308" class="font" font-size="13" fill="#1F1E1B">对照工程侧刚拿到的实测 JSON，撤回我刚才“体重停更”的误判——</text>
+    <text x="80" y="329" class="font" font-size="13" fill="#1F1E1B">最新恢复数据齐全，评估口径文档已同步对齐新字段。</text>
+  </g>
+
+  <!-- Connector -->
+  <line x1="594" y1="204" x2="622" y2="204" stroke="#8C6223" stroke-width="2.2" class="flow"/>
+
+  <!-- Right Mechanism Breakdown -->
+  <g transform="translate(622, 64)">
+    <rect width="390" height="370" rx="18" fill="#FFFDF8" stroke="#E0DACB" stroke-width="1.3" filter="url(#sb-card-shadow)"/>
+    <text x="22" y="34" class="font" font-size="15.5" font-weight="800" fill="#1F1E1B">为什么不会变成“群聊风暴”？</text>
+
+    <rect x="20" y="52" width="350" height="86" rx="12" fill="#EBF4EE"/>
+    <text x="34" y="76" class="font" font-size="13.2" font-weight="700" fill="#235433">① 秒级独立快读（Fast-Read 静默分流）</text>
+    <text x="34" y="98" class="font" font-size="12" fill="#3F4B42">收到消息各成员独立判断是否关己：无关即保持</text>
+    <text x="34" y="117" class="font" font-size="12" fill="#3F4B42">零发言静默，绝不排队说“收到，我同意楼上”。</text>
+
+    <rect x="20" y="150" width="350" height="92" rx="12" fill="#EEF3F7"/>
+    <text x="34" y="174" class="font" font-size="13.2" font-weight="700" fill="#2C4F6B">② 独立提出异议权（object_decision）</text>
+    <text x="34" y="196" class="font" font-size="12" fill="#3B4854">平台赋予专员直读原始文件与反驳主控提案的通道，</text>
+    <text x="34" y="215" class="font" font-size="12" fill="#3B4854">上游派工理解错了，下游查完代码当场纠偏止损。</text>
+
+    <rect x="20" y="254" width="350" height="94" rx="12" fill="#F6F1E6"/>
+    <text x="34" y="278" class="font" font-size="13.2" font-weight="700" fill="#785620">③ 常规心跳程序消化 + 内部交接折叠</text>
+    <text x="34" y="298" class="font" font-size="12" fill="#4F4639">工具进度由代码记账不连环唤醒模型。</text>
+    <text x="34" y="317" class="font" font-size="12" fill="#4F4639">openGym：43 条 Bot 消息中 22 条仅内部交接（51%）</text>
+    <text x="34" y="336" class="font" font-size="12" fill="#4F4639">用户只看关键结论。</text>
+  </g>
+</svg>

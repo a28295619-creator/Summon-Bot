@@ -1,0 +1,140 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 444" width="1040" height="444">
+  <defs>
+      <style>
+        .font { font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+        .mono { font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace; }
+        .flow { stroke-dasharray: 6 4; animation: summonDash 12s linear infinite; }
+        .pulse { animation: summonPulse 2.2s ease-in-out infinite; }
+        @keyframes summonDash { to { stroke-dashoffset: -96; } }
+        @keyframes summonPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+      </style>
+      <linearGradient id="sb-paper-bg" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#F6F3EB"/>
+        <stop offset="100%" stop-color="#EDE8DC"/>
+      </linearGradient>
+      <filter id="sb-card-shadow" x="-3%" y="-4%" width="106%" height="112%">
+        <feDropShadow dx="0" dy="5" stdDeviation="8" flood-color="#221E17" flood-opacity="0.06"/>
+      </filter>
+      <!-- Authentic Summon Paper Avatars -->
+      <g id="sb-av-lead">
+        <rect x="-94" y="-94" width="188" height="188" rx="54" transform="translate(5 6) rotate(-4)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
+        <rect x="-94" y="-94" width="188" height="188" rx="54" fill="#597C91" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
+        <rect x="6" y="-62" width="18" height="40" rx="9" transform="rotate(-16 15 -42)" fill="#FFFBF0"/>
+        <rect x="44" y="-70" width="16" height="38" rx="8" transform="rotate(-14 52 -51)" fill="#FFFBF0"/>
+      </g>
+      <g id="sb-av-plan">
+        <circle cx="0" cy="0" r="92" transform="translate(5 6) rotate(-3)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
+        <circle cx="0" cy="0" r="92" fill="#648468" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
+        <rect x="4" y="-48" width="18" height="38" rx="9" transform="rotate(-15 13 -29)" fill="#FFFBF0"/>
+        <rect x="40" y="-56" width="16" height="36" rx="8" transform="rotate(-12 48 -38)" fill="#FFFBF0"/>
+      </g>
+      <g id="sb-av-tool">
+        <path d="M0 -104 L88 46 Q98 64 78 68 L-78 68 Q-98 64 -88 46 Z" transform="translate(5 6) rotate(-4)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
+        <path d="M0 -104 L88 46 Q98 64 78 68 L-78 68 Q-98 64 -88 46 Z" fill="#B2634F" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
+        <rect x="4" y="-46" width="17" height="36" rx="8.5" transform="rotate(-14 12 -28)" fill="#FFFBF0"/>
+        <rect x="36" y="-49" width="15" height="34" rx="7.5" transform="rotate(-12 43 -32)" fill="#FFFBF0"/>
+      </g>
+      <g id="sb-av-sec">
+        <rect x="-90" y="-86" width="180" height="172" rx="72" transform="translate(5 6) rotate(-3)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
+        <rect x="-90" y="-86" width="180" height="172" rx="72" fill="#A87932" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
+        <rect x="8" y="-52" width="18" height="38" rx="9" transform="rotate(-15 17 -33)" fill="#FFFBF0"/>
+        <rect x="45" y="-60" width="16" height="36" rx="8" transform="rotate(-12 53 -42)" fill="#FFFBF0"/>
+      </g>
+    </defs>
+  <rect x="8" y="8" width="1024" height="428" rx="22" fill="url(#sb-paper-bg)" stroke="#E1DBD0" stroke-width="1.5"/>
+  <rect x="30" y="20" width="176" height="28" rx="14" fill="#E9F0F6" stroke="#CBD9E6"/>
+  <text x="118" y="39" text-anchor="middle" class="font" font-size="12" font-weight="700" fill="#2E5470">对比 01 · 对话式 ADE</text>
+  <text x="220" y="40" class="font" font-size="18" font-weight="800" fill="#1F1E1B">开五个黑框当“人肉接线员”  vs  坐进群里当甩手掌柜</text>
+
+  <!-- Left: Human Switchboard -->
+  <g transform="translate(30, 62)">
+    <rect width="466" height="352" rx="18" fill="#FAF8F4" stroke="#E4DDD2" stroke-width="1.2" filter="url(#sb-card-shadow)"/>
+    <rect x="1" y="1" width="464" height="40" rx="17" fill="#F3EFE7"/>
+    <circle cx="20" cy="21" r="4.5" fill="#C46B55"/>
+    <text x="34" y="25.5" class="font" font-size="13.2" font-weight="700" fill="#6E4439">直接多开 Codex / Claude Code（你成了最累的接线员）</text>
+
+    <!-- Visual Switchboard Operator Icon + Tangled Plug Wires -->
+    <rect x="111" y="52" width="244" height="38" rx="19" fill="#FFF2EE" stroke="#E2B5A8" stroke-width="1.4"/>
+    <circle cx="134" cy="71" r="11" fill="#C46B55"/>
+    <text x="134" y="75" text-anchor="middle" class="mono" font-size="11" font-weight="800" fill="#FFF">!</text>
+    <text x="249" y="76" text-anchor="middle" class="font" font-size="12.2" font-weight="800" fill="#7D3B2D">你：Ctrl+C / Ctrl+V 救火员</text>
+
+    <path d="M 185 90 C 155 112, 115 108, 108 130" fill="none" stroke="#C26A54" stroke-width="1.8" stroke-dasharray="4 3"/>
+    <path d="M 281 90 C 311 112, 351 108, 358 130" fill="none" stroke="#C26A54" stroke-width="1.8" stroke-dasharray="4 3"/>
+    <path d="M 218 164 L 248 164" stroke="#D97706" stroke-width="2" stroke-dasharray="3 2"/>
+
+    <rect x="20" y="130" width="198" height="72" rx="10" fill="#1F222A"/>
+    <rect x="148" y="138" width="60" height="16" rx="8" fill="#DC2626"/>
+    <text x="178" y="149.5" text-anchor="middle" class="mono" font-size="9.5" font-weight="700" fill="#FFF">BLOCKED</text>
+    <text x="32" y="151" class="mono" font-size="10.8" font-weight="700" fill="#F0F2F5">CLI #1 · Backend</text>
+    <text x="32" y="173" class="font" font-size="11.2" fill="#E8A295">弹窗等授权，人不在就停摆</text>
+    <text x="32" y="191" class="mono" font-size="10" fill="#8C93A3">Allow bash? [y/N] _</text>
+
+    <rect x="248" y="130" width="198" height="72" rx="10" fill="#1F222A"/>
+    <rect x="376" y="138" width="60" height="16" rx="8" fill="#D97706"/>
+    <text x="406" y="149.5" text-anchor="middle" class="mono" font-size="9.5" font-weight="700" fill="#FFF">WAITING</text>
+    <text x="260" y="151" class="mono" font-size="10.8" font-weight="700" fill="#F0F2F5">CLI #2 · Frontend</text>
+    <text x="260" y="173" class="font" font-size="11.2" fill="#F2CA85">缺 #1 新字段，等你手贴过来</text>
+    <text x="260" y="191" class="mono" font-size="10" fill="#8C93A3">Error: field undefined</text>
+
+    <rect x="20" y="216" width="426" height="74" rx="12" fill="#FBE8E2" stroke="#E5B9AD"/>
+    <text x="36" y="241" class="font" font-size="12.5" font-weight="800" fill="#8C3826">窗口开得越多，人被栓在屏幕前越死</text>
+    <text x="36" y="263" class="font" font-size="11.5" fill="#7A483B">半路改主意得挨个窗口复述；一旦离开电脑桌失联，日常琐事更指望不上</text>
+
+    <rect x="18" y="304" width="430" height="32" rx="9" fill="#F8ECE9"/>
+    <text x="233" y="325" text-anchor="middle" class="font" font-size="11.8" font-weight="700" fill="#8C3E2D">✕ 猛将虽强，全靠你本人当“人肉主板”串线盯屏</text>
+  </g>
+
+  <!-- Right: Lounge Commander + Mobile Remote -->
+  <g transform="translate(544, 62)">
+    <rect width="466" height="352" rx="18" fill="#FFFDF9" stroke="#CFE0D4" stroke-width="1.4" filter="url(#sb-card-shadow)"/>
+    <rect x="1" y="1" width="464" height="40" rx="17" fill="#EDF5EF"/>
+    <circle cx="20" cy="21" r="4.5" fill="#3B7A4E"/>
+    <text x="34" y="25.5" class="font" font-size="13.2" font-weight="700" fill="#235433">Summon Bot（给重型引擎罩上全端指挥室）</text>
+
+    <!-- Lounge + Mini Phone Icon -->
+    <rect x="20" y="52" width="426" height="72" rx="14" fill="#E1EAE4" stroke="#CBE0D2"/>
+    <use href="#sb-av-lead" transform="translate(46 88) scale(0.15)"/>
+    <use href="#sb-av-plan" transform="translate(80 88) scale(0.15)"/>
+    <use href="#sb-av-tool" transform="translate(114 88) scale(0.15)"/>
+    <!-- Vector Mobile Phone Frame -->
+    <rect x="398" y="62" width="32" height="52" rx="6" fill="#1F242D" stroke="#47895B" stroke-width="1.5"/>
+    <rect x="403" y="70" width="22" height="34" rx="2" fill="#E9F4EC"/>
+    <circle cx="414" cy="87" r="6" fill="#2F6B48"/>
+    <path d="M 411 87 L 413 89.5 L 417.5 84.5" fill="none" stroke="#FFF" stroke-width="1.5" stroke-linecap="round"/>
+
+    <text x="142" y="79" class="font" font-size="12.8" font-weight="800" fill="#1F1E1B">群里交代一句，下楼买水掏手机顺手批卡</text>
+    <text x="142" y="102" class="font" font-size="11.4" fill="#35523E" textLength="243" lengthAdjust="spacingAndGlyphs">专员自动拆活对齐接口，半途改口带版本增量续接</text>
+
+    <line x1="96" y1="124" x2="96" y2="152" stroke="#3E7650" stroke-width="2" class="flow"/>
+    <line x1="233" y1="124" x2="233" y2="152" stroke="#3E7650" stroke-width="2" class="flow"/>
+    <line x1="370" y1="124" x2="370" y2="152" stroke="#3E7650" stroke-width="2" class="flow"/>
+
+    <rect x="20" y="154" width="132" height="68" rx="11" fill="#171C26"/>
+    <circle cx="34" cy="172" r="3.5" fill="#4ADE80" class="pulse"/>
+    <text x="44" y="176" class="mono" font-size="10.8" font-weight="700" fill="#F3F4F8">Codex #1</text>
+    <text x="32" y="198" class="font" font-size="11" fill="#CBD5E1">后端接口连续施工</text>
+
+    <rect x="167" y="154" width="132" height="68" rx="11" fill="#171C26"/>
+    <circle cx="181" cy="172" r="3.5" fill="#4ADE80" class="pulse"/>
+    <text x="191" y="176" class="mono" font-size="10.8" font-weight="700" fill="#F3F4F8">Claude Code</text>
+    <text x="179" y="198" class="font" font-size="11" fill="#CBD5E1">前端与群画布联动</text>
+
+    <rect x="314" y="154" width="132" height="68" rx="11" fill="#171C26"/>
+    <circle cx="328" cy="172" r="3.5" fill="#93C5FD"/>
+    <text x="338" y="176" class="mono" font-size="10.8" font-weight="700" fill="#F3F4F8">Pi / Webhook</text>
+    <text x="326" y="198" class="font" font-size="11" fill="#CBD5E1">核验与日常专群常驻</text>
+
+    <rect x="20" y="236" width="426" height="54" rx="12" fill="#F4F1E8" stroke="#E0D9C8"/>
+    <text x="36" y="258" class="font" font-size="12.2" font-weight="700" fill="#235433">把顶级单兵编码引擎，编组成随身听令的自动驾驶车队</text>
+    <text x="36" y="277" class="font" font-size="11.3" fill="#524D42">统筹几十上百个重型会话的同时，连你的周末行程与健身记录一并打理</text>
+
+    <rect x="18" y="304" width="430" height="32" rx="9" fill="#E9F4EC" stroke="#C9E2D0"/>
+    <text x="233" y="325" text-anchor="middle" class="font" font-size="11.8" font-weight="700" fill="#225732">✓ 免人肉传话 · 进度秒查不卡聊 · 手机随时批卡放行</text>
+  </g>
+
+  <g transform="translate(520, 238)">
+    <circle cx="0" cy="0" r="19" fill="#1F1E1B" stroke="#F6F3EB" stroke-width="3"/>
+    <text x="0" y="4.5" text-anchor="middle" class="mono" font-size="11.5" font-weight="800" fill="#FFFDF8">VS</text>
+  </g>
+</svg>

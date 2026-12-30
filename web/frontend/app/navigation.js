@@ -57,9 +57,9 @@ export async function submitDraftGroupMessage(rawText) {
       ...(attachedWorkspaces.length ? { attached_workspaces: attachedWorkspaces } : {}),
     });
     if (generation !== ui.nodeGeneration) return;
-    const latestBots = await readList('/api/bots').catch(() => null);
+    // The team directory omits the avatars and revisions needed by the editor.
+    await refresh(false, false);
     if (generation !== ui.nodeGeneration) return;
-    if (latestBots) state.bots = latestBots;
     if (!state.rooms.some(item => item.id === room.id)) state.rooms.push(room);
     ui.creatingRoom = false;
     ui.creatingRoomBusy = false;

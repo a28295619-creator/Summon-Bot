@@ -30,14 +30,41 @@ export function normalizePaperAvatar(value = {}) {
     paper: validHex(value.paper, blue ? summonPaperAvatar.paper : '#FFFBF0'),
   };
 }
-export function defaultPaperAvatar(botId){
+const botPresets = new Map([
+  ['bot-engineer', ['squircle', 5]], ['bot-components', ['hexagone', 0]], ['bot-qa', ['nuage', 6]],
+  ['lumi', ['cercle', 0]], ['bot-lumi', ['cercle', 0]], ['bot-entry', ['cercle', 0]],
+  ['bot-chatroom', ['capsule', 1]], ['bot-manager', ['hexagone', 8]], ['bot-memory', ['galet', 1]],
+]);
+
+function ordinaryCloudColor(color) {
+  return color.toUpperCase() === summonPaperAvatar.color ? '#597C91' : color;
+}
+
+export function defaultPaperAvatar(botId) {
   if (!botId || botId === summonLeadId) return { ...summonPaperAvatar };
-  const known = {
-    'bot-engineer': 5, 'bot-components': 0, 'bot-qa': 6,
-    lumi: 0, 'bot-lumi': 0, 'bot-entry': 0,
-    'bot-chatroom': 1, 'bot-manager': 8, 'bot-memory': 1,
-  };
-  let value=5381;for(const c of String(botId))value=(Math.imul(value,33)^c.codePointAt(0))>>>0;
-  const palette = known[botId] ?? (value % paperTemplates.length);
-  return normalizePaperAvatar({ ...paperTemplates[palette], shape: defaultPaperShape });
+  let h = 5381;
+  for (const ch of String(botId)) h = (Math.imul(h, 33) ^ ch.codePointAt(0)) >>> 0;
+  const [shape, palette] = botPresets.get(botId) ?? [paperShapes[h % paperShapes.length].id, h % paperTemplates.length];
+  const template = paperTemplates[palette];
+  const color = shape === 'nuage' ? ordinaryCloudColor(template.color) : template.color;
+  return normalizePaperAvatar({ ...template, shape, color });
+}
+
+export function resolvePaperAvatar(botId, stored, patch) {
+  const base = defaultPaperAvatar(botId);
+  if (!stored && !patch) return base;
+  const fields = { ...stored, ...patch };
+  const avatar = normalizePaperAvatar({
+    ...base, ...fields, shape: fields.shape ?? base.shape, color: validHex(fields.color, base.color),
+  });
+  if (!botId || botId === summonLeadId || avatar.shape !== 'nuage' || avatar.color !== summonPaperAvatar.color) return avatar;
+
+  // An existing explicit pair is kept on read. New assignments must resolve the collision.
+  const explicitBlue = validHex(fields.color) === summonPaperAvatar.color;
+  if (!patch && fields.shape === 'nuage' && explicitBlue) return avatar;
+  if (patch?.shape && patch?.color) return base;
+  if (patch?.color || (explicitBlue && fields.shape !== 'nuage')) {
+    return { ...avatar, shape: base.shape === 'nuage' ? 'cercle' : base.shape };
+  }
+  return { ...avatar, color: ordinaryCloudColor(base.color) };
 }

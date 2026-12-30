@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 456" width="1040" height="456">
+  <defs>
+      <style>
+        .font { font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+        .mono { font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace; }
+        .flow { stroke-dasharray: 6 4; animation: summonDash 12s linear infinite; }
+        .pulse { animation: summonPulse 2.2s ease-in-out infinite; }
+        @keyframes summonDash { to { stroke-dashoffset: -96; } }
+        @keyframes summonPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+      </style>
+      <linearGradient id="sb-paper-bg" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#F6F3EB"/>
+        <stop offset="100%" stop-color="#EDE8DC"/>
+      </linearGradient>
+      <filter id="sb-card-shadow" x="-3%" y="-4%" width="106%" height="112%">
+        <feDropShadow dx="0" dy="5" stdDeviation="8" flood-color="#221E17" flood-opacity="0.06"/>
+      </filter>
+      <!-- Authentic Summon Paper Avatars -->
+      <g id="sb-av-lead">
+        <rect x="-94" y="-94" width="188" height="188" rx="54" transform="translate(5 6) rotate(-4)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
+        <rect x="-94" y="-94" width="188" height="188" rx="54" fill="#597C91" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
+        <rect x="6" y="-62" width="18" height="40" rx="9" transform="rotate(-16 15 -42)" fill="#FFFBF0"/>
+        <rect x="44" y="-70" width="16" height="38" rx="8" transform="rotate(-14 52 -51)" fill="#FFFBF0"/>
+      </g>
+      <g id="sb-av-plan">
+        <circle cx="0" cy="0" r="92" transform="translate(5 6) rotate(-3)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
+        <circle cx="0" cy="0" r="92" fill="#648468" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
+        <rect x="4" y="-48" width="18" height="38" rx="9" transform="rotate(-15 13 -29)" fill="#FFFBF0"/>
+        <rect x="40" y="-56" width="16" height="36" rx="8" transform="rotate(-12 48 -38)" fill="#FFFBF0"/>
+      </g>
+      <g id="sb-av-tool">
+        <path d="M0 -104 L88 46 Q98 64 78 68 L-78 68 Q-98 64 -88 46 Z" transform="translate(5 6) rotate(-4)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
+        <path d="M0 -104 L88 46 Q98 64 78 68 L-78 68 Q-98 64 -88 46 Z" fill="#B2634F" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
+        <rect x="4" y="-46" width="17" height="36" rx="8.5" transform="rotate(-14 12 -28)" fill="#FFFBF0"/>
+        <rect x="36" y="-49" width="15" height="34" rx="7.5" transform="rotate(-12 43 -32)" fill="#FFFBF0"/>
+      </g>
+      <g id="sb-av-sec">
+        <rect x="-90" y="-86" width="180" height="172" rx="72" transform="translate(5 6) rotate(-3)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
+        <rect x="-90" y="-86" width="180" height="172" rx="72" fill="#A87932" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
+        <rect x="8" y="-52" width="18" height="38" rx="9" transform="rotate(-15 17 -33)" fill="#FFFBF0"/>
+        <rect x="45" y="-60" width="16" height="36" rx="8" transform="rotate(-12 53 -42)" fill="#FFFBF0"/>
+      </g>
+    </defs>
+  <rect x="8" y="8" width="1024" height="440" rx="22" fill="url(#sb-paper-bg)" stroke="#E1DBD0" stroke-width="1.5"/>
+  <rect x="30" y="22" width="224" height="28" rx="14" fill="#EEF3F7" stroke="#CBD9E6"/>
+  <text x="142" y="41" text-anchor="middle" class="font" font-size="12.2" font-weight="700" fill="#2C4F6B">并行双轨 · 主聊决策 × 后台重型引擎</text>
+  <text x="268" y="42" class="font" font-size="17" font-weight="800" fill="#1F1E1B">后台跑着几十分钟重型工程，前台照样秒回进度、半途改需求</text>
+
+  <!-- Left Chat Window -->
+  <g transform="translate(28, 64)">
+    <rect width="540" height="364" rx="18" fill="#F8F6F1" stroke="#E2DDD1" stroke-width="1.3" filter="url(#sb-card-shadow)"/>
+    <!-- Active Work Strip -->
+    <rect x="16" y="14" width="508" height="36" rx="10" fill="#1F242D"/>
+    <circle cx="34" cy="32" r="4.5" fill="#4ADE80" class="pulse"/>
+    <text x="48" y="36" class="mono" font-size="11.5" font-weight="700" fill="#E2E8F0">Codex 正在施工 · 导出战报网页 (04:12)</text>
+    <text x="508" y="36" text-anchor="end" class="font" font-size="11.2" font-weight="600" fill="#93C5FD">手机端在线接力</text>
+
+    <!-- User mid-flight change -->
+    <rect x="122" y="64" width="400" height="48" rx="14" fill="#E1EAE4" stroke="#CFE0D4"/>
+    <text x="138" y="93" class="font" font-size="13.2" font-weight="600" fill="#1E221E">加一句：按赛季分开导出，第一份做完先发我！</text>
+
+    <!-- User quick progress check -->
+    <rect x="262" y="120" width="260" height="42" rx="14" fill="#E1EAE4" stroke="#CFE0D4"/>
+    <text x="278" y="146" class="font" font-size="13.2" font-weight="600" fill="#1E221E">顺便问下现在打包到哪了？</text>
+
+    <!-- Summon Instant Reply -->
+    <use href="#sb-av-lead" transform="translate(38 202) scale(0.165)"/>
+    <text x="64" y="184" class="font" font-size="12.2" font-weight="700" fill="#325672">Summon <tspan font-weight="500" fill="#9A9386">16:21 · 秒回，不卡主聊</tspan></text>
+    <rect x="64" y="192" width="456" height="84" rx="14" fill="#EFECE4" stroke="#E2DCD0"/>
+    <text x="80" y="217" class="font" font-size="12.8" fill="#1F1E1B">目前数据层已解析完（进度 65%）。</text>
+    <text x="80" y="239" class="font" font-size="12.8" fill="#1F1E1B">“按赛季拆分 + 先发首份”已升版为 rev.2 送进正在跑的</text>
+    <text x="80" y="261" class="font" font-size="12.8" fill="#1F1E1B">Codex 会话，保留已有代码现场继续改，无需重跑。</text>
+
+    <!-- Staged First Delivery -->
+    <rect x="64" y="290" width="456" height="54" rx="12" fill="#E9F4EC" stroke="#C5DEC9"/>
+    <text x="80" y="313" class="font" font-size="12.5" font-weight="700" fill="#225732">✓ 第一阶段成果已送达：season-1-report.html（可立即预览）</text>
+    <text x="80" y="332" class="font" font-size="11.5" fill="#3D6B4B">后台正在继续生成 S2 / S3 赛季分卷…</text>
+  </g>
+
+  <line x1="568" y1="226" x2="600" y2="226" stroke="#325672" stroke-width="2.2" class="flow"/>
+
+  <!-- Right Engine Continuity Diagram -->
+  <g transform="translate(600, 64)">
+    <rect width="412" height="364" rx="18" fill="#FFFDF8" stroke="#E0DACB" stroke-width="1.3" filter="url(#sb-card-shadow)"/>
+    <text x="22" y="34" class="font" font-size="15.2" font-weight="800" fill="#1F1E1B">一条消息进来，后台如何分轨处理</text>
+
+    <rect x="20" y="54" width="372" height="78" rx="12" fill="#F4F1E8" stroke="#E0D9C8"/>
+    <text x="34" y="77" class="mono" font-size="12" font-weight="700" fill="#2C4F6B">路径 A · 问进度（progress 轻量轨）</text>
+    <text x="34" y="99" class="font" font-size="12" fill="#46423A">直接读取单一事实投影 room_state_summary，</text>
+    <text x="34" y="118" class="font" font-size="12" fill="#46423A">1 秒回答当前阶段，绝不打断或覆盖原任务目标。</text>
+
+    <rect x="20" y="146" width="372" height="102" rx="12" fill="#EBF4EE" stroke="#CBE0D2"/>
+    <text x="34" y="169" class="mono" font-size="12" font-weight="700" fill="#235433">路径 B · 改要求（send_input + goal_revision）</text>
+    <text x="34" y="191" class="font" font-size="12" fill="#35473B">自动推进目标版本号，向原 Codex / Claude Code 会话</text>
+    <text x="34" y="210" class="font" font-size="12" fill="#35473B">精准注入变更摘要与用户原话；若方向彻底推翻，则由</text>
+    <text x="34" y="229" class="font" font-size="12" fill="#35473B">stop_epoch 原子作废旧排队指令，杜绝新旧代码打架。</text>
+
+    <rect x="20" y="262" width="372" height="82" rx="12" fill="#EEF3F7"/>
+    <text x="34" y="285" class="font" font-size="12.8" font-weight="700" fill="#2C4F6B">多端随身无缝接管同一工作机现场</text>
+    <text x="34" y="307" class="font" font-size="12" fill="#3B4854">电脑合盖前发起长任务 → 路上掏出 iOS / Android 或借用</text>
+    <text x="34" y="326" class="font" font-size="12" fill="#3B4854">任意无 AI 环境的电脑网页，像坐在主机前一样丝滑操控。</text>
+  </g>
+</svg>

@@ -75,9 +75,28 @@ export const roomActions = {
   },
 };
 
+let editBotRequest = 0;
+function editableBot(bot) {
+  return bot?.avatar && Number.isSafeInteger(bot.revision) && typeof bot.instructions === 'string';
+}
+
 export const botActions = {
   'new-bot'() { return openCreateBot(); },
-  'edit-bot'({ id }) { return openBotEdit(botById(id)); },
+  async 'edit-bot'({ id, element }) {
+    const request = ++editBotRequest;
+    const current = () => state.bots.find(bot => bot.id === id);
+    const bot = current();
+    if (editableBot(bot)) return openBotEdit(bot);
+    const { nodeGeneration, navigationSeq } = ui;
+    const modalContent = $('#modal-content')?.firstElementChild;
+    const detail = await api('/api/bots/' + encodeURIComponent(id));
+    if (request !== editBotRequest || nodeGeneration !== ui.nodeGeneration || navigationSeq !== ui.navigationSeq ||
+        !element.isConnected || modalContent !== $('#modal-content')?.firstElementChild) return;
+    const latest = current();
+    if (editableBot(latest) && (!editableBot(detail) || latest.revision >= detail.revision)) return openBotEdit(latest);
+    if (detail?.id !== id || !editableBot(detail) || latest?.revision > detail.revision) throw new Error(t('error.not_found'));
+    return openBotEdit(detail);
+  },
   'kick-bot'({ element, id }) { return kickBotConfirm(botById(id), element.dataset.room); },
 };
 

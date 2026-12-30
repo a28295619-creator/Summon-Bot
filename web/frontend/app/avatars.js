@@ -1,4 +1,4 @@
-import { SUMMON_AVATAR } from '../avatars/appearance.js';
+import { SUMMON_AVATAR, ordinaryAvatar } from '../avatars/appearance.js';
 import { api, openModal, refresh, refreshOpenSettingsBody, render, toast } from './commands.js';
 import { $, esc, icon } from './dom.js';
 import { t } from './i18n.js';
@@ -88,10 +88,11 @@ export function handleAvatarAction(action, element) {
     }
     case 'avatar-random': {
       const choice = templates[Math.floor(Math.random() * templates.length)];
-      ui.avatarDraft = window.SummonAvatars.normalize({ ...choice, shape: shapes[Math.floor(Math.random() * shapes.length)].id });
+      const shape = shapes[Math.floor(Math.random() * shapes.length)].id;
+      ui.avatarDraft = botId === SUMMON_LEAD_ID ? window.SummonAvatars.normalize({ ...choice, shape }) : ordinaryAvatar(shape, choice);
       break;
     }
-    case 'avatar-reset': ui.avatarDraft = defaults(botId); break;
+    case 'avatar-reset': ui.avatarDraft = botId ? defaults(botId) : {}; break;
     default: return;
   }
   updateAvatarPicker();
@@ -104,10 +105,22 @@ function changeAvatarInput(input) {
   updateAvatarPicker();
 }
 
+// The draft contains only explicit choices, even when a click matches the preview.
+function avatarPreview() {
+  return window.SummonAvatars.normalize({ ...ui.avatarBase, ...ui.avatarDraft });
+}
+
+function avatarFields() {
+  const keys = Object.keys(ui.avatarDraft);
+  if (!keys.length) return {};
+  const preview = avatarPreview();
+  return { avatar: Object.fromEntries(keys.map(key => [key, preview[key]])) };
+}
+
 function renderAvatarPicker(botId = null) {
   const editing = Boolean(botId);
   const isLead = botId === SUMMON_LEAD_ID;
-  const selected = window.SummonAvatars.normalize(ui.avatarDraft);
+  const selected = avatarPreview();
   const isSummon = Object.entries(SUMMON_AVATAR).every(([key, value]) => selected[key] === value);
   const colorName = isLead && selected.color === SUMMON_AVATAR.color ? t('avatar.color.summon_blue')
     : window.SummonAvatars.templates.find(item => item.color === selected.color)?.name || t('common.custom');
@@ -133,27 +146,28 @@ function renderAvatarPicker(botId = null) {
     <div class="avatar-palettes" role="group" aria-label="${esc(t('avatar.style.palettes'))}">${colors}</div>
     <details class="avatar-custom" ${ui.avatarCustomOpen ? 'open' : ''}><summary>${esc(t('avatar.style.custom_colors'))}</summary><div class="avatar-color-fields">${custom}</div></details>
     <div class="shape-grid" role="group" aria-label="${esc(t('avatar.style.shapes'))}">${shapes}</div>
-    ${editing ? `<div class="bot-style-tools">
-      <button class="text-button" type="button" data-action="avatar-random">${esc(t('avatar.style.random'))}</button>
+    <div class="bot-style-tools">
+      ${editing ? `<button class="text-button" type="button" data-action="avatar-random">${esc(t('avatar.style.random'))}</button>` : ''}
       <button class="text-button" type="button" data-action="avatar-reset">${esc(t('common.reset_default'))}</button>
-    </div>` : ''}
+    </div>
   </div>`;
 }
 
 function editPreview() {
-  return face(ui.avatarDraft, 92, { key: 'slot:edit-preview', preview: true, followPointer: true });
+  return face(avatarPreview(), 92, { key: 'slot:edit-preview', preview: true, followPointer: true });
 }
 
 export function openBotEdit(bot) {
-  if (!bot || bot.archived_at) return;
+  if (!bot || bot.archived_at || !Number.isSafeInteger(bot.revision)) return;
   const { id, revision, name } = bot;
   const publicDuty = bot.public_duty || '', instructions = (bot.instructions || '').replaceAll('\r\n', '\n');
   const node = activeNodeId();
+  const generation = ui.nodeGeneration;
   const ordinary = id !== SUMMON_LEAD_ID;
   window.SummonAvatars.release('slot:edit-preview');
   ui.avatarCustomOpen = false;
-  const original = botAvatar(bot);
-  ui.avatarDraft = { ...original };
+  ui.avatarBase = botAvatar(bot);
+  ui.avatarDraft = {};
   const advanced = ordinary ? `<details class="bot-advanced">
     <summary>${esc(t('web.avatars.advanced_section'))}</summary>
     ${field(t('web.avatars.public_duty'), 'public_duty', publicDuty, { type: 'textarea', rows: 2 })}
@@ -166,15 +180,13 @@ export function openBotEdit(bot) {
     <div id="create-avatar-picker">${renderAvatarPicker(id)}</div>
     ${advanced}
   </div>`, async data => {
-    if (node !== activeNodeId()) throw new Error(t('error.node_switched'));
+    if (node !== activeNodeId() || generation !== ui.nodeGeneration) throw new Error(t('error.node_switched'));
     const nextName = data.get('name').trim();
     if (!nextName) throw new Error(t('web.avatars.err_bot_name_required'));
-    const changes = {};
+    const changes = avatarFields();
     if (nextName !== name) changes.name = nextName;
     if (ordinary && data.get('public_duty') !== publicDuty) changes.public_duty = data.get('public_duty').trim();
     if (ordinary && data.get('instructions') !== instructions) changes.instructions = data.get('instructions');
-    const avatar = window.SummonAvatars.normalize(ui.avatarDraft);
-    if (Object.keys(avatar).some(key => avatar[key] !== original[key])) changes.avatar = avatar;
     if (!Object.keys(changes).length) return;
     await api('/api/bots/' + encodeURIComponent(id), 'PATCH', { revision, ...changes });
     toast(t('web.avatars.bot_updated'));
@@ -184,15 +196,35 @@ export function openBotEdit(bot) {
 export function openCreateBot() {
   window.SummonAvatars?.release('slot:create-preview');
   ui.avatarCustomOpen = false;
-  ui.avatarDraft = window.SummonAvatars.normalize();
+  ui.avatarBase = SUMMON_AVATAR;
+  ui.avatarDraft = {};
   ui.menu = null; render();
   const modal = $('#modal'); captureMotion($('#modal-content')); modal.classList.remove('settings-modal', 'lang-preview-modal'); modal.classList.add('create-bot-modal');
-  $('#modal-content').innerHTML = `<div class="modal-header"><h2>${esc(t('web.avatars.create_bot_title'))}</h2><button class="icon-button" data-action="close-modal" aria-label="${esc(t('common.close'))}">${icon('close', 24)}</button></div><form id="modal-form" class="create-bot-form"><div class="create-bot-body"><button type="button" id="create-avatar-preview" class="create-avatar-preview" data-action="avatar-greet" aria-label="${esc(t('web.avatars.greet_bot_a11y'))}">${face(ui.avatarDraft, 144, { key: 'slot:create-preview', identity: 'create-preview', preview: true, intro: true, followPointer: true })}</button><input id="create-bot-name" name="name" placeholder="${esc(t('web.avatars.create_bot_placeholder'))}" aria-label="${esc(t('web.avatars.create_bot_name_a11y'))}" required maxlength="100" autocomplete="off"><div class="create-picker-scroll"><div id="create-avatar-picker">${renderAvatarPicker()}</div><div class="form-error" role="alert"></div></div></div><div class="modal-footer"><button class="secondary-button" type="button" data-action="close-modal">${esc(t('common.cancel'))}</button><button id="create-bot-submit" class="primary-button" type="submit" disabled>${esc(t('common.create'))}</button></div></form>`;
+  $('#modal-content').innerHTML = `<div class="modal-header"><h2>${esc(t('web.avatars.create_bot_title'))}</h2><button class="icon-button" data-action="close-modal" aria-label="${esc(t('common.close'))}">${icon('close', 24)}</button></div><form id="modal-form" class="create-bot-form"><div class="create-bot-body"><button type="button" id="create-avatar-preview" class="create-avatar-preview" data-action="avatar-greet" aria-label="${esc(t('web.avatars.greet_bot_a11y'))}">${face(avatarPreview(), 144, { key: 'slot:create-preview', identity: 'create-preview', preview: true, intro: true, followPointer: true })}</button><input id="create-bot-name" name="name" placeholder="${esc(t('web.avatars.create_bot_placeholder'))}" aria-label="${esc(t('web.avatars.create_bot_name_a11y'))}" required maxlength="100" autocomplete="off"><div class="create-picker-scroll"><div id="create-avatar-picker">${renderAvatarPicker()}</div><div class="form-error" role="alert"></div></div></div><div class="modal-footer"><button class="secondary-button" type="button" data-action="close-modal">${esc(t('common.cancel'))}</button><button id="create-bot-submit" class="primary-button" type="submit" disabled>${esc(t('common.create'))}</button></div></form>`;
+  let submitting = false;
   $('#modal-form').onsubmit = async event => {
-    event.preventDefault(); const form = event.target, button = $('#create-bot-submit', form), name = $('#create-bot-name', form).value.trim(), avatar = { ...ui.avatarDraft }; if (!name) return;
-    button.disabled = true; $('.form-error', event.target).textContent = '';
-    try { const bot = await api('/api/bots', 'POST', { name, instructions:'', avatar }); const ownsDialog = modal.open && $('#modal-form') === form; if (ownsDialog) await closeModal(modal); const stillOwns = $('#modal-form') === form; if (ownsDialog && stillOwns) ui.avatarDraft = null; await refresh(); toast(t('web.avatars.bot_created', { name: bot.name })); }
-    catch (error) { if (form.isConnected) $('.form-error', form).textContent = error.message; else toast(error.message, true); } finally { button.disabled = false; }
+    event.preventDefault();
+    const form = event.target, button = $('#create-bot-submit', form), input = $('#create-bot-name', form);
+    const name = input.value.trim();
+    if (!name || submitting) return;
+    submitting = true;
+    button.disabled = true;
+    $('.form-error', form).textContent = '';
+    try {
+      const bot = await api('/api/bots', 'POST', { name, instructions: '', ...avatarFields() });
+      if (modal.open && $('#modal-form') === form) {
+        await closeModal(modal);
+        if ($('#modal-form') === form) ui.avatarDraft = null;
+      }
+      await refresh();
+      toast(t('web.avatars.bot_created', { name: bot.name }));
+    } catch (error) {
+      if (form.isConnected) $('.form-error', form).textContent = error.message;
+      else toast(error.message, true);
+    } finally {
+      submitting = false;
+      button.disabled = !input.value.trim();
+    }
   };
   showModal(modal);
   if (!matchMedia('(pointer:coarse)').matches) $('#create-bot-name').focus({ preventScroll: true });
@@ -203,7 +235,7 @@ function updateAvatarPicker() {
   const motion = captureMotion(root);
   const preview = $(editing ? '#edit-avatar-preview' : '#create-avatar-preview', root);
   preview.innerHTML = editing ? editPreview() :
-    face(ui.avatarDraft, 144, { key: 'slot:create-preview', identity: 'create-preview', preview: true, followPointer: true });
+    face(avatarPreview(), 144, { key: 'slot:create-preview', identity: 'create-preview', preview: true, followPointer: true });
   $('#create-avatar-picker', root).innerHTML = renderAvatarPicker($('.bot-profile-editor', root)?.dataset.editBot);
   hydrateMotion(root, motion);
 }

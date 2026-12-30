@@ -9,6 +9,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -20,13 +21,14 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun BotDetailsScreen(store: SummonStore, botID: String, roomID: String? = null, onBack: () -> Unit) {
-    val scope = rememberCoroutineScope()
+    val scope = key(botID) { rememberCoroutineScope() }
     val isLead = botID == SUMMON_LEAD_ID
     var current by remember(botID) { mutableStateOf<SummonBot?>(null) }
     var name by remember(botID) { mutableStateOf("") }
     var instructions by remember(botID) { mutableStateOf("") }
     var duty by remember(botID) { mutableStateOf("") }
     var avatar by remember(botID) { mutableStateOf(SummonAvatar()) }
+    var avatarFields by remember(botID) { mutableStateOf(emptySet<String>()) }
     var busy by remember(botID) { mutableStateOf(false) }
     var error by remember(botID) { mutableStateOf<String?>(null) }
     var advanced by remember(botID) { mutableStateOf(false) }
@@ -44,17 +46,22 @@ fun BotDetailsScreen(store: SummonStore, botID: String, roomID: String? = null, 
         }
     }
 
+    fun populate(bot: SummonBot) {
+        current = bot
+        name = bot.name
+        duty = bot.publicDuty.orEmpty()
+        instructions = bot.instructions.orEmpty()
+        avatar = bot.resolvedAvatar
+        avatarFields = emptySet()
+        error = null
+    }
+
     LaunchedEffect(botID, store.protocolReady) {
         if (current != null) return@LaunchedEffect
         try {
             val bot = store.bot(botID)?.takeIf { it.revision != null && (isLead || it.instructions != null) }
                 ?: if (store.protocolReady) SummonBot.parse(store.read(SummonReference("bot", botID))) else return@LaunchedEffect
-            current = bot
-            name = bot.name
-            duty = bot.publicDuty.orEmpty()
-            instructions = bot.instructions.orEmpty()
-            avatar = bot.resolvedAvatar
-            error = null
+            populate(bot)
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: Exception) { error = failure.localizedMessage }
     }
@@ -70,8 +77,18 @@ fun BotDetailsScreen(store: SummonStore, botID: String, roomID: String? = null, 
                 MemberAvatar(bot.copy(avatar = avatar), 80.dp, motion = store.botMotion(botID), animated = true)
                 SummonTextField(tr("common.name"), name, { name = it }, enabled = enabled)
             }
-            AvatarPicker(avatar, showSummonPreset = isLead) { if (enabled) avatar = it }
-            TextButton(enabled = enabled, onClick = { avatar = SummonAvatar.defaultFor(botID) }) { Text(tr("mobile.bot.reset_avatar")) }
+            key(botID) {
+                AvatarPicker(avatar, showSummonPreset = isLead) { next, fields ->
+                    if (enabled) {
+                        avatar = next
+                        avatarFields += fields
+                    }
+                }
+            }
+            TextButton(enabled = enabled, onClick = {
+                avatar = SummonAvatar.defaultFor(botID)
+                avatarFields = SummonAvatar.allFields
+            }) { Text(tr("mobile.bot.reset_avatar")) }
             if (!isLead) {
                 TextButton(onClick = { advanced = !advanced }) { Text(if (advanced) tr("mobile.bot.advanced") + " ▴" else tr("mobile.bot.advanced") + " ▾") }
                 if (advanced) {
@@ -82,14 +99,18 @@ fun BotDetailsScreen(store: SummonStore, botID: String, roomID: String? = null, 
             Button(enabled = enabled && name.isNotBlank(), onClick = {
                 val changes = buildMap<String, SummonJson> {
                     if (name.trim() != bot.name) put("name", SummonJson.Str(name.trim()))
-                    if (avatar != bot.resolvedAvatar) put("avatar", avatar.toJson())
+                    if (isLead) {
+                        if (avatarFields == SummonAvatar.allFields || avatar != bot.resolvedAvatar) put("avatar", avatar.toJson())
+                    } else {
+                        avatar.selectedJson(avatarFields)?.let { put("avatar", it) }
+                    }
                     if (!isLead) {
                         if (instructions != bot.instructions.orEmpty()) put("instructions", SummonJson.Str(instructions))
                         if (duty != bot.publicDuty.orEmpty()) put("public_duty", SummonJson.Str(duty))
                     }
                 }
                 update {
-                    if (changes.isNotEmpty()) current = store.updateBot(bot, *changes.toList().toTypedArray())
+                    if (changes.isNotEmpty()) populate(store.updateBot(bot, *changes.toList().toTypedArray()))
                     onBack()
                 }
             }) { Text(tr("common.save")) }

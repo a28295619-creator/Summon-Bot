@@ -20,31 +20,50 @@ data class SummonAvatar(
     })
 
     companion object {
+        private const val MIST = "#597C91"
         val summon = SummonAvatar()
+        val creationPreview = SummonAvatar("nuage", MIST, secondary = "#E6DDC8", ink = "#414A3C", paper = "#FFFBF0")
+        val colorFields = setOf("color", "secondary", "ink", "paper")
+        val allFields = colorFields + "shape"
         val shapes get() = PaperLibrary.ids.zip(PaperLibrary.names)
 
-        fun parse(json: SummonJson): SummonAvatar = SummonAvatar(
-            shape = json["shape"].string ?: summon.shape,
-            color = json["color"].string ?: summon.color,
-            secondary = json["secondary"].string,
-            ink = json["ink"].string,
-            paper = json["paper"].string,
-        )
+        fun parse(json: SummonJson, id: String = ""): SummonAvatar {
+            val shape = json["shape"].string
+            val color = json["color"].string
+            val secondary = json["secondary"].string
+            val ink = json["ink"].string
+            val paper = json["paper"].string
+            if (shape != null && color != null && secondary != null && ink != null && paper != null) {
+                return SummonAvatar(shape, color, secondary, ink, paper)
+            }
+            val base = defaultFor(id)
+            val result = SummonAvatar(shape ?: base.shape, color ?: base.color,
+                secondary ?: base.secondary, ink ?: base.ink, paper ?: base.paper)
+            if (id.isNotEmpty() && id != SUMMON_LEAD_ID && result.shape == summon.shape && result.color.equals(summon.color, true)) {
+                if (shape == null) return result.copy(shape = "cercle")
+                if (color == null) return result.copy(color = MIST)
+            }
+            return result
+        }
 
         fun defaultFor(id: String): SummonAvatar {
-            if (id == SUMMON_LEAD_ID) return summon
+            if (id.isEmpty() || id == SUMMON_LEAD_ID) return summon
             var value = 5381L
             for (character in id.codePoints().toArray()) value = ((value * 33) xor character.toLong()) and 0xFFFFFFFFL
             val colors = PaperLibrary.defaultColors
-            val index = when (id) {
-                "bot-engineer" -> 5
-                "bot-components", "lumi", "bot-lumi", "bot-entry" -> 0
-                "bot-qa" -> 6
-                "bot-chatroom", "bot-memory" -> 1
-                "bot-manager" -> 8
-                else -> (value % colors.size).toInt()
+            val ids = PaperLibrary.ids
+            val (shape, index) = when (id) {
+                "bot-engineer" -> "squircle" to 5
+                "bot-components" -> "hexagone" to 0
+                "bot-qa" -> "nuage" to 6
+                "lumi", "bot-lumi", "bot-entry" -> "cercle" to 0
+                "bot-chatroom" -> "capsule" to 1
+                "bot-manager" -> "hexagone" to 8
+                "bot-memory" -> "galet" to 1
+                else -> ids[(value % ids.size).toInt()] to (value % colors.size).toInt()
             }
-            return SummonAvatar(shape = "nuage", color = colors[index], secondary = "#E6DDC8", ink = "#414A3C", paper = "#FFFBF0")
+            val color = if (shape == summon.shape && colors[index].equals(summon.color, true)) MIST else colors[index]
+            return SummonAvatar(shape = shape, color = color, secondary = "#E6DDC8", ink = "#414A3C", paper = "#FFFBF0")
         }
     }
 }
@@ -128,7 +147,7 @@ data class SummonBot(
             val id = json["id"].string ?: throw SummonApiException.invalidResponse
             return SummonBot(id, json["name"].string ?: id, json["instructions"].string, json["model"], json["revision"].int,
                 json["enabled"].bool, json["control"],
-                json["avatar"].takeIf { it.obj != null }?.let(SummonAvatar::parse),
+                json["avatar"].takeIf { it.obj != null }?.let { SummonAvatar.parse(it, id) },
                 json["memory_items"].array.orEmpty(),
                 json["activity"].string,
                 json["role_id"].string,

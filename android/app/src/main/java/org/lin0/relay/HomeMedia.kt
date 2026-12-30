@@ -64,7 +64,8 @@ fun CreateBotSheet(store: SummonStore, onCreated: (SummonBot) -> Unit = {}, onDi
     val palette = LocalSummonPalette.current
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf("") }
-    var avatar by remember { mutableStateOf(SummonAvatar()) }
+    var avatar by remember { mutableStateOf(SummonAvatar.creationPreview) }
+    var avatarFields by remember { mutableStateOf(emptySet<String>()) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = palette.background) {
@@ -76,13 +77,22 @@ fun CreateBotSheet(store: SummonStore, onCreated: (SummonBot) -> Unit = {}, onDi
             OutlinedTextField(name, { name = it }, placeholder = { Text(tr("mobile.bot.name_placeholder")) },
                 modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp))
             if (title.length > 100) Text(tr("mobile.bot.name_too_long"), color = palette.warn)
-            AvatarPicker(avatar) { avatar = it }
+            AvatarPicker(avatar) { next, fields ->
+                avatar = next
+                avatarFields += fields
+            }
+            if (avatarFields.isNotEmpty()) {
+                TextButton(enabled = !busy, onClick = {
+                    avatar = SummonAvatar.creationPreview
+                    avatarFields = emptySet()
+                }) { Text(tr("mobile.bot.reset_avatar")) }
+            }
             error?.let { Text(it, color = palette.warn) }
             Button(onClick = {
                 scope.launch {
                     busy = true; error = null
                     try {
-                        val bot = store.createBot(name.trim(), avatar, "")
+                        val bot = store.createBot(name.trim(), avatar, "", avatarFields = avatarFields)
                         onDismiss(); onCreated(bot)
                     } catch (exception: Exception) { error = exception.message }
                     finally { busy = false }
@@ -98,7 +108,11 @@ fun CreateBotSheet(store: SummonStore, onCreated: (SummonBot) -> Unit = {}, onDi
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AvatarPicker(avatar: SummonAvatar, showSummonPreset: Boolean = false, onChange: (SummonAvatar) -> Unit) {
+fun AvatarPicker(
+    avatar: SummonAvatar,
+    showSummonPreset: Boolean = false,
+    onPick: (SummonAvatar, Set<String>) -> Unit,
+) {
     val palette = LocalSummonPalette.current
     val context = androidx.compose.ui.platform.LocalContext.current
     val templates = remember { PaperLibrary.data(context).getJSONArray("templates") }
@@ -109,7 +123,7 @@ fun AvatarPicker(avatar: SummonAvatar, showSummonPreset: Boolean = false, onChan
             Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(12.dp))
                 .background(if (isSummon) palette.selectionBg else palette.surface)
                 .semantics { selected = isSummon }
-                .summonPress { onChange(SummonAvatar.summon) }
+                .summonPress { onPick(SummonAvatar.summon, SummonAvatar.allFields) }
                 .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -122,7 +136,7 @@ fun AvatarPicker(avatar: SummonAvatar, showSummonPreset: Boolean = false, onChan
     FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         SummonAvatar.shapes.forEach { (id,label) ->
             val selected=PaperLibrary.role(avatar.shape)==id
-            Column(Modifier.width(68.dp).clip(RoundedCornerShape(10.dp)).background(if(selected) palette.selectionBg else Color.Transparent).border(if(selected) 1.5.dp else 0.dp, if(selected) palette.ok else Color.Transparent, RoundedCornerShape(10.dp)).summonPress { onChange(avatar.copy(shape = id)) }.padding(5.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+            Column(Modifier.width(68.dp).clip(RoundedCornerShape(10.dp)).background(if(selected) palette.selectionBg else Color.Transparent).border(if(selected) 1.5.dp else 0.dp, if(selected) palette.ok else Color.Transparent, RoundedCornerShape(10.dp)).summonPress { onPick(avatar.copy(shape = id), setOf("shape")) }.padding(5.dp),horizontalAlignment=Alignment.CenterHorizontally) {
                 BotAvatar(id,avatar.color,size=43.dp,secondary=avatar.secondary,ink=avatar.ink,paper=avatar.paper,animated=false)
                 Text(label,style=MaterialTheme.typography.labelSmall)
             }
@@ -133,7 +147,9 @@ fun AvatarPicker(avatar: SummonAvatar, showSummonPreset: Boolean = false, onChan
         for(i in 0 until templates.length()) {
             val t=templates.getJSONObject(i)
             val selected=avatar.color.equals(t.getString("color"),true) && avatar.secondary.equals(t.getString("secondary"),true)
-            Column(Modifier.width(68.dp).clip(RoundedCornerShape(8.dp)).background(if(selected) palette.selectionBg else Color.Transparent).border(if(selected) 1.5.dp else 0.dp, if(selected) palette.ok else Color.Transparent, RoundedCornerShape(8.dp)).summonPress { onChange(avatar.copy(color=t.getString("color"),secondary=t.getString("secondary"),ink=t.getString("ink"),paper=t.getString("paper"))) }.padding(4.dp)) {
+            Column(Modifier.width(68.dp).clip(RoundedCornerShape(8.dp)).background(if(selected) palette.selectionBg else Color.Transparent).border(if(selected) 1.5.dp else 0.dp, if(selected) palette.ok else Color.Transparent, RoundedCornerShape(8.dp)).summonPress {
+                onPick(avatar.copy(color=t.getString("color"),secondary=t.getString("secondary"),ink=t.getString("ink"),paper=t.getString("paper")), SummonAvatar.colorFields)
+            }.padding(4.dp)) {
                 Row(Modifier.clip(RoundedCornerShape(5.dp))) { Box(Modifier.weight(1f).height(24.dp).background(summonColor(t.getString("color"))));Box(Modifier.weight(1f).height(24.dp).background(summonColor(t.getString("secondary")))) }
                 Text(tr("avatar.color." + t.getString("id")),style=MaterialTheme.typography.labelSmall)
             }
@@ -141,10 +157,10 @@ fun AvatarPicker(avatar: SummonAvatar, showSummonPreset: Boolean = false, onChan
     }
     TextButton(onClick={custom=!custom}) { Text(if(custom) tr("avatar.style.custom_colors") + " ▴" else tr("avatar.style.custom_colors") + " ▾") }
     if(custom) {
-        PaperColorField(tr("avatar.field.color"),avatar.color) { onChange(avatar.copy(color=it)) }
-        PaperColorField(tr("avatar.field.secondary"),avatar.secondary ?: "#E6DDC8") { onChange(avatar.copy(secondary=it)) }
-        PaperColorField(tr("avatar.field.ink"),avatar.ink ?: "#414A3C") { onChange(avatar.copy(ink=it)) }
-        PaperColorField(tr("avatar.field.paper"),avatar.paper ?: "#FFFBF0") { onChange(avatar.copy(paper=it)) }
+        PaperColorField(tr("avatar.field.color"),avatar.color) { onPick(avatar.copy(color=it), setOf("color")) }
+        PaperColorField(tr("avatar.field.secondary"),avatar.secondary ?: "#E6DDC8") { onPick(avatar.copy(secondary=it), setOf("secondary")) }
+        PaperColorField(tr("avatar.field.ink"),avatar.ink ?: "#414A3C") { onPick(avatar.copy(ink=it), setOf("ink")) }
+        PaperColorField(tr("avatar.field.paper"),avatar.paper ?: "#FFFBF0") { onPick(avatar.copy(paper=it), setOf("paper")) }
     }
 }
 

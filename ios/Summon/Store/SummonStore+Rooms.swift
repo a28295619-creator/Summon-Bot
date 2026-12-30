@@ -38,18 +38,20 @@ extension SummonStore {
         try await business(SummonBot.self, "/api/bots/\(SummonAPIClient.component(id))", "GET", nil)
     }
 
-    func createBot(name: String, avatar: SummonAvatar, instructions: String) async throws -> SummonBot {
-        let result = try await business(SummonBot.self, "/api/bots", "POST", .object([
-            "name": .string(name), "instructions": .string(instructions), "avatar": try Self.json(avatar)
-        ]), clientID: Self.newID())
+    func createBot(name: String, avatar: SummonAvatar, instructions: String,
+                   avatarFields: Set<String> = SummonAvatar.allFields) async throws -> SummonBot {
+        var body: [String: SummonJSONValue] = ["name": .string(name), "instructions": .string(instructions)]
+        body["avatar"] = try Self.avatarJSON(avatar, fields: avatarFields)
+        let result = try await business(SummonBot.self, "/api/bots", "POST", .object(body), clientID: Self.newID())
         upsertBot(result)
         return result
     }
 
-    func updateBot(_ bot: SummonBot, changes: [String: SummonJSONValue], avatar: SummonAvatar?) async throws -> SummonBot {
+    func updateBot(_ bot: SummonBot, changes: [String: SummonJSONValue], avatar: SummonAvatar?,
+                   avatarFields: Set<String> = SummonAvatar.allFields) async throws -> SummonBot {
         guard let revision = bot.revision else { throw SummonAPIError.invalidResponse }
         var body = changes
-        if let avatar { body["avatar"] = try Self.json(avatar) }
+        if let avatar { body["avatar"] = try Self.avatarJSON(avatar, fields: avatarFields) }
         body["revision"] = .number(Double(revision))
         let result = try await business(SummonBot.self, "/api/bots/\(SummonAPIClient.component(bot.id))", "PATCH",
                                         .object(body), clientID: Self.newID())
@@ -202,7 +204,9 @@ extension SummonStore {
         upsertRoom(try await business(SummonRoom.self, Self.roomPath(room.id), "PATCH", .object(body), clientID: Self.newID()))
     }
 
-    private static func json<T: Encodable>(_ value: T) throws -> SummonJSONValue {
-        try JSONDecoder().decode(SummonJSONValue.self, from: JSONEncoder().encode(value))
+    private static func avatarJSON(_ avatar: SummonAvatar, fields: Set<String>) throws -> SummonJSONValue? {
+        guard !fields.isEmpty else { return nil }
+        let values = try JSONDecoder().decode([String: SummonJSONValue].self, from: JSONEncoder().encode(avatar))
+        return .object(values.filter { fields.contains($0.key) })
     }
 }

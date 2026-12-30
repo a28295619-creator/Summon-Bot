@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 448" width="1040" height="448">
+  <defs>
+      <style>
+        .font { font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+        .mono { font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace; }
+        .flow { stroke-dasharray: 6 4; animation: summonDash 12s linear infinite; }
+        .pulse { animation: summonPulse 2.2s ease-in-out infinite; }
+        @keyframes summonDash { to { stroke-dashoffset: -96; } }
+        @keyframes summonPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+      </style>
+      <linearGradient id="sb-paper-bg" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#F6F3EB"/>
+        <stop offset="100%" stop-color="#EDE8DC"/>
+      </linearGradient>
+      <filter id="sb-card-shadow" x="-3%" y="-4%" width="106%" height="112%">
+        <feDropShadow dx="0" dy="5" stdDeviation="8" flood-color="#221E17" flood-opacity="0.06"/>
+      </filter>
+      <!-- Authentic Summon Paper Avatars -->
+      <g id="sb-av-lead">
+        <rect x="-94" y="-94" width="188" height="188" rx="54" transform="translate(5 6) rotate(-4)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
+        <rect x="-94" y="-94" width="188" height="188" rx="54" fill="#597C91" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
+        <rect x="6" y="-62" width="18" height="40" rx="9" transform="rotate(-16 15 -42)" fill="#FFFBF0"/>
+        <rect x="44" y="-70" width="16" height="38" rx="8" transform="rotate(-14 52 -51)" fill="#FFFBF0"/>
+      </g>
+      <g id="sb-av-plan">
+        <circle cx="0" cy="0" r="92" transform="translate(5 6) rotate(-3)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
+        <circle cx="0" cy="0" r="92" fill="#648468" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
+        <rect x="4" y="-48" width="18" height="38" rx="9" transform="rotate(-15 13 -29)" fill="#FFFBF0"/>
+        <rect x="40" y="-56" width="16" height="36" rx="8" transform="rotate(-12 48 -38)" fill="#FFFBF0"/>
+      </g>
+      <g id="sb-av-tool">
+        <path d="M0 -104 L88 46 Q98 64 78 68 L-78 68 Q-98 64 -88 46 Z" transform="translate(5 6) rotate(-4)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
+        <path d="M0 -104 L88 46 Q98 64 78 68 L-78 68 Q-98 64 -88 46 Z" fill="#B2634F" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
+        <rect x="4" y="-46" width="17" height="36" rx="8.5" transform="rotate(-14 12 -28)" fill="#FFFBF0"/>
+        <rect x="36" y="-49" width="15" height="34" rx="7.5" transform="rotate(-12 43 -32)" fill="#FFFBF0"/>
+      </g>
+      <g id="sb-av-sec">
+        <rect x="-90" y="-86" width="180" height="172" rx="72" transform="translate(5 6) rotate(-3)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
+        <rect x="-90" y="-86" width="180" height="172" rx="72" fill="#A87932" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
+        <rect x="8" y="-52" width="18" height="38" rx="9" transform="rotate(-15 17 -33)" fill="#FFFBF0"/>
+        <rect x="45" y="-60" width="16" height="36" rx="8" transform="rotate(-12 53 -42)" fill="#FFFBF0"/>
+      </g>
+    </defs>
+  <rect x="8" y="8" width="1024" height="432" rx="22" fill="url(#sb-paper-bg)" stroke="#E1DBD0" stroke-width="1.5"/>
+  <rect x="30" y="20" width="196" height="28" rx="14" fill="#EBF4EE" stroke="#C8DDD0"/>
+  <text x="128" y="39" text-anchor="middle" class="font" font-size="12" font-weight="700" fill="#235433">对比 04 · 常驻 Bot 项目</text>
+  <text x="240" y="40" class="font" font-size="18" font-weight="800" fill="#1F1E1B">单窗大乱炖 &amp; 轮流传话筒  vs  有编制、守规矩的常驻正规军</text>
+
+  <!-- Left: OpenClaw Soup + GrokBot/OpenBot Megaphone -->
+  <g transform="translate(30, 62)">
+    <rect width="466" height="356" rx="18" fill="#FAF8F4" stroke="#E4DDD2" stroke-width="1.2" filter="url(#sb-card-shadow)"/>
+    <rect x="1" y="1" width="464" height="40" rx="17" fill="#F3EFE7"/>
+    <circle cx="20" cy="21" r="4.5" fill="#C46B55"/>
+    <text x="34" y="25.5" class="font" font-size="13.2" font-weight="700" fill="#6E4439">小龙虾（OpenClaw）与 GrokBot / OpenBot 的痛点</text>
+
+    <!-- Soup Pot / Single Pipe Visual -->
+    <rect x="20" y="54" width="426" height="114" rx="13" fill="#FFF7F4" stroke="#E4C3B8"/>
+    <rect x="350" y="64" width="84" height="20" rx="10" fill="#FEE2E2"/>
+    <text x="392" y="78" text-anchor="middle" class="font" font-size="10" font-weight="800" fill="#991B1B">单窗大乱炖</text>
+    <text x="34" y="78" class="font" font-size="12.6" font-weight="800" fill="#7D3B2D">🦞 小龙虾（OpenClaw）等单入口操作助手</text>
+    <text x="34" y="101" class="font" font-size="11.5" fill="#6E4E45">• 闲聊、200 行脚本报错和改代码全炖一锅，聊长了压缩失忆</text>
+    <text x="34" y="122" class="font" font-size="11.5" fill="#6E4E45">• 想分专职角色得手搓 SOUL.md / JSON 去绑多个外部机器人号</text>
+    <text x="34" y="146" class="mono" font-size="10.5" font-weight="700" fill="#B85540">[牙医提醒] + [nginx stacktrace] + [家庭账单] -> 上下文串味</text>
+
+    <!-- Megaphone Turn-Passing &amp; License Box -->
+    <rect x="20" y="180" width="426" height="114" rx="13" fill="#F4F0E8" stroke="#DED6C6"/>
+    <rect x="336" y="190" width="98" height="20" rx="10" fill="#FEF3C7"/>
+    <text x="385" y="204" text-anchor="middle" class="font" font-size="10" font-weight="800" fill="#92400E">传话筒 &amp; 限商用</text>
+    <text x="34" y="204" class="font" font-size="12.6" font-weight="800" fill="#5C4828">📢 GrokBot（云主机）与 OpenBot（本地多 Bot）</text>
+    <text x="34" y="227" class="font" font-size="11.5" fill="#574F43">• GrokBot 绑死云端；OpenBot 靠 SPEAK/YIELD 文本轮流接话</text>
+    <text x="34" y="248" class="font" font-size="11.5" fill="#574F43">• 一次性粗放授权全盘读写，且受 Polyform 非商用协议限制</text>
+    <text x="34" y="272" class="mono" font-size="10.5" font-weight="700" fill="#8C6223">Bot A: SPEAK -> Bot B: YIELD -> Bot C: ASK (前台刷屏)</text>
+
+    <rect x="18" y="308" width="430" height="32" rx="9" fill="#F8ECE9"/>
+    <text x="233" y="329" text-anchor="middle" class="font" font-size="11.8" font-weight="700" fill="#8C3E2D">✕ 单管道易失忆 · 文本传话易啰嗦 · 权限粗放或协议限商用</text>
+  </g>
+
+  <!-- Right: Summon Pro Squad -->
+  <g transform="translate(544, 62)">
+    <rect width="466" height="356" rx="18" fill="#FFFDF9" stroke="#CFE0D4" stroke-width="1.4" filter="url(#sb-card-shadow)"/>
+    <rect x="1" y="1" width="464" height="40" rx="17" fill="#EDF5EF"/>
+    <circle cx="20" cy="21" r="4.5" fill="#3B7A4E"/>
+    <text x="34" y="25.5" class="font" font-size="13.2" font-weight="700" fill="#235433">Summon Bot（长年常驻不崩的正规军运行时）</text>
+
+    <rect x="20" y="54" width="426" height="58" rx="11" fill="#EBF4EE"/>
+    <text x="34" y="76" class="font" font-size="12.2" font-weight="800" fill="#235433">① 自然分群演进：主群 → 轻量主题 → 项目群原地升格</text>
+    <text x="34" y="97" class="font" font-size="11.4" fill="#3F5746">免手配外部机器人；闲置自动热收纳，专员跨群复用自动隔离旧路径</text>
+
+    <rect x="20" y="122" width="426" height="58" rx="11" fill="#EEF3F7"/>
+    <text x="34" y="144" class="font" font-size="12.2" font-weight="800" fill="#2C4F6B">② 秒级静默快读 + RoomDreamer 做梦沉淀 + 92.19% 缓存</text>
+    <text x="34" y="165" class="font" font-size="11.4" fill="#3B4B59">openGym · 22/43 条 Bot 消息仅内部交接；动作保留压缩长聊不失忆</text>
+
+    <rect x="20" y="190" width="426" height="58" rx="11" fill="#F6F1E6"/>
+    <text x="34" y="212" class="font" font-size="12.2" font-weight="800" fill="#785620">③ 原生四端（Tauri / SwiftUI / Compose / Web）+ 分屏群画布</text>
+    <text x="34" y="233" class="font" font-size="11.4" fill="#544938">公开 iOS TestFlight 随手控主机；每个群都能挂载自己的交互小工具</text>
+
+    <rect x="20" y="258" width="426" height="38" rx="11" fill="#1A222D"/>
+    <text x="34" y="281" class="font" font-size="11.6" font-weight="700" fill="#E2E8F0">④ HTTP 凭据代理 + 阶段提醒 · MIT</text>
+
+    <rect x="18" y="308" width="430" height="32" rx="9" fill="#E9F4EC" stroke="#C9E2D0"/>
+    <text x="233" y="329" text-anchor="middle" class="font" font-size="11.8" font-weight="700" fill="#225732">✓ 51 剧本回放 + 74 契约测试护航 · 个人日用与团队产线皆自由</text>
+  </g>
+
+  <g transform="translate(520, 240)">
+    <circle cx="0" cy="0" r="19" fill="#1F1E1B" stroke="#F6F3EB" stroke-width="3"/>
+    <text x="0" y="4.5" text-anchor="middle" class="mono" font-size="11.5" font-weight="800" fill="#FFFDF8">VS</text>
+  </g>
+</svg>

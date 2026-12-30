@@ -1296,7 +1296,7 @@ function startGuide(host) {
     </div>`;
   }
   function teamFace(role, size) {
-    const appearance = role === 'travel' ? window.SummonAvatars.defaults('bot-components') : brandFace;
+    const appearance = role === 'travel' ? { ...window.SummonAvatars.defaults('bot-components'), shape: brandFace.shape } : brandFace;
     return window.SummonAvatars.render(appearance, size, {
       viewSpan: 236,
       key: 'guide-role-' + role + '-' + size,

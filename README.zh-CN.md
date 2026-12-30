@@ -4,78 +4,121 @@
 
 # Summon Bot
 
-[English](README.md) | 简体中文
+[English](README.md) &nbsp;|&nbsp; **简体中文**
 
-**在你电脑上运行的多 Bot 群聊助理**
+**常驻你电脑上的全能 AI 协作团队——既能统筹上百个重型工程会话，也能随身打理日常生活**
 
-[![Source and docs checks](https://github.com/buyun00/Summon-Bot/actions/workflows/source-checks.yml/badge.svg?branch=main)](https://github.com/buyun00/Summon-Bot/actions/workflows/source-checks.yml)
-[![End-to-end replay](https://github.com/buyun00/Summon-Bot/actions/workflows/replay.yml/badge.svg?branch=main)](https://github.com/buyun00/Summon-Bot/actions/workflows/replay.yml)
+[![Release](https://img.shields.io/github/v/release/buyun00/Summon-Bot?filter=client-v%2A&sort=date&display_name=tag&label=Release&color=2563eb)](https://github.com/buyun00/Summon-Bot/releases/latest)
+[![Clients: macOS · Windows · iOS · Android · Web](https://img.shields.io/static/v1?label=Clients&message=macOS%20%C2%B7%20Windows%20%C2%B7%20iOS%20%C2%B7%20Android%20%C2%B7%20Web&color=0ea5e9)](docs/CLIENT_RELEASES.zh-CN.md)
+[![iOS: TestFlight](https://img.shields.io/static/v1?label=iOS&message=TestFlight&color=0284c7)](https://testflight.apple.com/join/quWXakuV)
+[![Engines: Codex · Claude Code · Pi · OpenCode](https://img.shields.io/static/v1?label=Engines&message=Codex%20%C2%B7%20Claude%20Code%20%C2%B7%20Pi%20%C2%B7%20OpenCode&color=4f46e5)](docs/AGENT_CONNECTION_SUPPORT.zh-CN.md)
+[![License: MIT](https://img.shields.io/static/v1?label=License&message=MIT&color=10b981)](LICENSE)
 
-[下载安装包](https://github.com/buyun00/Summon-Bot/releases) · [为什么这样设计](docs/DESIGN_DECISIONS.zh-CN.md) · [文档目录](#docs)
+[下载安装包](https://github.com/buyun00/Summon-Bot/releases)&nbsp;· &thinsp;[为什么这样设计](docs/DESIGN_DECISIONS.zh-CN.md)&nbsp;· &thinsp;[核心亮点演示](#design-highlights)&nbsp;· &thinsp;[文档目录](docs/)
 
 </div>
 
-- **[四端共用一套自研 Agent 运行时](docs/CLIENT_ARCHITECTURE.zh-CN.md)**。在网页或 Tauri 桌面端发起任务，用原生 iOS（SwiftUI）或 Android（Compose）接着指挥，任务始终在你的电脑上运行。
-- **[输入 Token 缓存命中率 92.19%](docs/REAL_WORLD_CASES.zh-CN.md#本机用量与缓存实测样本)**。单台主机实测，按模型供应商返回完整缓存数据的 4,118 次成功调用加权统计。
-- **[HTTP 密钥代理](docs/SECURITY_ARCHITECTURE.zh-CN.md#http-出站代理)**。支持代理的工具只拿到会话令牌，本机代理在转发请求时才注入真实密钥。
+Summon Bot 是一支驻扎在你主力电脑上的<strong>[全能 AI 协作团队](docs/ONBOARDING_AND_HELP.zh-CN.md)</strong>。这里的[每个 Bot](docs/PAPER_AVATARS.zh-CN.md) 都带着独立专业记忆长期上岗，能在群内乃至跨群分工配合、查证原件、互相质疑与纠错，绝非换套提示词演戏的“赛博 Cosplay”。
 
-## 开始使用
+依托全端实时同步，哪怕你出门在外只揣着手机，或坐在一台没装任何 AI 工具与开发环境的轻量电脑前，也能像直接坐在工作机屏幕前一样丝滑掌舵全局；遇到需要反复比对或持续追踪的事务，随时在群里展开<strong>自定义交互画布</strong>，把你的各类专属小工具集于一处。
 
-1. 从 [GitHub Releases](https://github.com/buyun00/Summon-Bot/releases) 安装 Windows x64 或 Apple Silicon Mac 桌面端。Tauri 客户端自带本机运行时。
-2. 在设置中连接聊天模型。可以使用 Codex 或 Grok 订阅，也可以配置模型 API。需要操作工程时，启用本机工作引擎并授权相应工作区。
-3. 在主群说出目标，附上原始资料。持续讨论可以展开成轻量主题，再升格为项目群。
-4. 需要在手机上接手时，安装 Android APK 或加入 [iOS TestFlight](https://testflight.apple.com/join/quWXakuV)，通过中转 Hub 选择已配对的在线电脑。
+小到健身打卡、行程与周末出游，大到同时统筹几十上百个重型 AI 会话并行攻坚，都能在一间群聊里稳妥接住。
 
-群记录、工作区与执行环境由所选电脑托管。云模型会收到完成请求所需的上下文。数据目录、中转地址和凭据管理见[运行维护](docs/OPERATIONS.zh-CN.md)。
+---
 
-## 一项工作怎样在群里推进
+<a name="design-highlights"></a>
+<sub><strong>MODULE 02 · 核心设计亮点</strong></sub>
 
-你可以把一份战报交给群里的工程专员做成网页，继续和策划讨论下一章，再随口补一句“按赛季分开，先发第一份”。Summon 负责组织分工、把修改送回正在工作的会话，并把结果带回群里。
+## 为什么 Summon 用起来不像传统的 Agent 工具
 
-**先明确谁负责。** Summon 可以邀请已有专员或创建长期岗位。成员独立判断何时接手，发现方向有误可以直接提出异议。
+### 1. 坐进后排报目的地就走：连方向盘都省掉的 Cybercab
 
-[![战报示例一，Summon 组织团队并邀请关卡策划](docs/assets/readme-story-1-zh.svg)](docs/assets/readme-story-1-zh.svg)
+打开传统 Agent 客户端往往像进驾驶舱开飞机，满屏都是模型下拉框、思考档位旋钮、节点连线和终端日志。Summon 走的是 <strong>Cybercab（无人专车）</strong>路线：选模路由、推理深度升档与多账号额度油箱统统藏进引擎盖下，你只管坐进最熟悉的群聊报出目的地，缺人自动拉专员，复杂调度全程自动驾驶。
 
-**聊天与执行并行。** 查资料、核进度和配人各有独立上下文。需要动手时，主对话可调用 Pi、Codex、Claude Code、Antigravity、Grok Build 或 OpenCode。补充要求可以跟着原任务继续走。
+[![1. 坐进后排报目的地就走：连方向盘都省掉的 Cybercab](docs/assets/readme-highlight-1-cybercab-zh.svg)](docs/assets/readme-highlight-1-cybercab-zh.svg)
 
-[![战报示例二，成员在制作过程中补充资料和修改要求](docs/assets/readme-story-2-zh.svg)](docs/assets/readme-story-2-zh.svg)
+<br>
 
-**成果和依据一起留下。** 讨论、批注和交付物可以留在群工作区，源码留在挂接的项目里。需要反复比较时，可以让 Bot 建一张[群画布](docs/ROOM_CANVAS.zh-CN.md)。
+### 2. 敢查源码唱反调的真同事，聊出干货还不掀“群聊风暴”
 
-[![战报示例三，分批交付并保留可复用的经验](docs/assets/readme-story-3-zh.svg)](docs/assets/readme-story-3-zh.svg)
+群里的专员带着长期岗位记忆上岗，发现主控派工假设有误，会直接去翻一手源码当场纠偏，从不凑热闹演“收到，同意楼上”的客套戏。靠程序记账、秒级快读（Fast-Read）分流，在 openGym 案例中，43 条 Bot 消息里有 22 条（51%）仅用 `details` 在内部交接——<strong>分工干脆利落，也彻底杜绝 AI 互相接话烧光 Token 的群聊风暴</strong>。
 
-以上是流程示意。想看实际运行中专员如何纠正存储判断、行程通知如何跨天延续，见 [openGym 与 TeslaMate 脱敏实录](docs/REAL_WORLD_CASES.zh-CN.md)。
+[![2. 敢查源码唱反调的真同事，聊出干货还不掀“群聊风暴”](docs/assets/readme-highlight-2-teamwork-zh.svg)](docs/assets/readme-highlight-2-teamwork-zh.svg)
 
-<details>
-<summary>更多图例 · 网页制作、服务器维护、并行开发与行程调整</summary>
+<br>
 
-[![网页制作中的分工与交付](docs/assets/readme-scene-1-zh.svg)](docs/assets/readme-scene-1-zh.svg)
+### 3. 聊天与重型施工分离：边做边聊，半途改口不断线
 
-[![运维专员在重启前提出保留现场的建议](docs/assets/readme-scene-2-zh.svg)](docs/assets/readme-scene-2-zh.svg)
+主对话只管沟通与拍板，Codex、Claude Code、Pi 等重型工作引擎在后台独立持有工程现场；无论在手机还是没装任何开发环境的电脑上都能随时接手。任务跑到一半，你可以一边秒查进度、聊下一章方案，一边随口补一句“按赛季分开，先发第一份”——<strong>变更会带着版本增量精准注入正在干活的原会话，既不卡死聊天，也不用推倒重来</strong>。
 
-[![后台并行开发时讨论下一项需求](docs/assets/readme-scene-3-zh.svg)](docs/assets/readme-scene-3-zh.svg)
+[![3. 聊天与重型施工分离：边做边聊，半途改口不断线](docs/assets/readme-highlight-3-separation-zh.svg)](docs/assets/readme-highlight-3-separation-zh.svg)
 
-[![在原会话中调整行程并分批接收文件](docs/assets/readme-scene-4-zh.svg)](docs/assets/readme-scene-4-zh.svg)
+<br>
 
-[![网页、桌面客户端和两种原生移动客户端](docs/assets/readme-clients-zh.svg)](docs/assets/readme-clients-zh.svg)
+### 4. 自定义分屏画布：把散落各处的专属小工具收进同一个群
 
-</details>
+气泡留住讨论来龙去脉，画布摆开你的趁手小工具。任何群都能在左侧展开自包含的<strong>自定义交互画布（Room Canvas）</strong>，把海报审稿台、参数滑杆、健身看板或周末行程比选集于一处，右侧保留可自由拖宽或收起的群聊随时一句话微调工具本身——每一间群，都是一个随造随用的微应用。
 
-<a id="docs"></a>
+[![4. 自定义分屏画布：把散落各处的专属小工具收进同一个群](docs/assets/readme-highlight-4-canvas-zh.svg)](docs/assets/readme-highlight-4-canvas-zh.svg)
 
-## 文档目录
+<br>
 
-| 主题 | 阅读入口 |
-| --- | --- |
-| 入门与运行 | [交给 AI 部署](docs/DEPLOYMENT.zh-CN.md) · [运行维护](docs/OPERATIONS.zh-CN.md) · [访问认证](docs/WEB_AUTH.zh-CN.md) · [下载与更新](docs/CLIENT_RELEASES.zh-CN.md) |
-| 系统设计 | [为什么这样设计](docs/DESIGN_DECISIONS.zh-CN.md) · [消息与状态](docs/ARCHITECTURE.zh-CN.md) · [成员分工](docs/SUPERBOT.zh-CN.md) · [凭据与脱敏](docs/SECURITY_ARCHITECTURE.zh-CN.md) |
-| 主动协作 | [张力与授权](docs/PROACTIVE_ASSISTANCE.zh-CN.md) · [轻量主题与收纳](docs/ATTENTION_SURFACE.zh-CN.md) · [真实运行案例](docs/REAL_WORLD_CASES.zh-CN.md) |
-| 模型与工具 | [模型路由与用量](docs/MODEL_CONNECTIONS.zh-CN.md) · [工作引擎](docs/AGENT_CONNECTION_SUPPORT.zh-CN.md) · [联网搜索](docs/WEB_SEARCH.zh-CN.md) · [加速与额度](docs/INFERENCE_SPEED.zh-CN.md) |
-| 交互与客户端 | [首次使用与群内帮助设计提案](docs/ONBOARDING_AND_HELP.zh-CN.md) · [群画布](docs/ROOM_CANVAS.zh-CN.md) · [聊天客户端架构](docs/CLIENT_ARCHITECTURE.zh-CN.md) · [纸片头像](docs/PAPER_AVATARS.zh-CN.md) |
-| 开发与发行 | [开发约定](docs/DEVELOPMENT.zh-CN.md) · [TestFlight 与推送](docs/IOS_TESTFLIGHT.zh-CN.md) · [macOS 签名与公证](docs/MACOS_SIGNING.zh-CN.md) |
+### 5. 平时静默记心上，到点带着答案敲门：活体记忆与 92% 缓存命中
 
-[参与贡献](.github/CONTRIBUTING.zh-CN.md) · [业务回放](tools/replay/README.zh-CN.md) · [反馈问题](https://github.com/buyun00/Summon-Bot/issues/new/choose) · [私密安全报告](https://github.com/buyun00/Summon-Bot/security/advisories/new)
+三层作用域记忆配合空闲时的后台“做梦”机制（`RoomDreamer`），自动把碎片对话蒸馏成跨群复用的个人偏好与项目活规矩。闲置话题自动热收纳、无新证据时 7 天零 Token 静默，临近周末或后台新模型实测跑完才主动顶回主群简报；配合严格锁死静态前缀的上下文组装，<strong>单机 4,118 次真实调用实测输入缓存命中率达 92.19%</strong>。
 
-## 许可证
+[![5. 平时静默记心上，到点带着答案敲门：活体记忆与 92% 缓存命中](docs/assets/readme-highlight-5-memory-cache-zh.svg)](docs/assets/readme-highlight-5-memory-cache-zh.svg)
 
-Summon Bot 的原创代码和文档采用 [MIT 许可证](LICENSE)。第三方组件和素材适用各自的许可证。
+<br>
+
+### 6. 把工作交给主力机：凭据代理与阶段确认
+
+通过本机 `HTTP Secret Broker` 发起请求时，工具只拿临时令牌，代理在请求发出前注入真实密钥。若改用环境变量直接传递密钥，指定工具可以读取真值。“仅讨论”与阶段确认会提醒团队复核授权范围，不会强制锁住写入。
+
+[![6. 把工作交给主力机：凭据代理与阶段确认](docs/assets/readme-highlight-6-security-zh.svg)](docs/assets/readme-highlight-6-security-zh.svg)
+
+---
+
+<sub><strong>MODULE 03 · 生态定位与同类对比</strong></sub>
+
+## 和其他 AI 工具相比，Summon 到底有什么不同？
+
+市面上已经有很强的单兵编码 CLI 和云端轻量助手，Summon 补上的是“既能统御本机重型引擎、又能零门槛打理日常”那块拼图：
+
+| 维度 &#8199;&#8199;&#8199;&#8199;&#8199;&#8199;&#8199;&#8199;&#8199;&#8199; | Summon&nbsp;Bot | Codex&nbsp;/&nbsp;CC 等 ADE | Orca 等编排器 | Muse 等云端 PA | 小龙虾 / OpenBot |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **产品形态** | **Cybercab 群聊 + 分屏画布** | 单兵编码窗口（靠人肉多开） | 多终端分屏 + Worktree 面板 | 厂商封闭云虚拟机助手 | 单窗操作助手 / 文本传话筒 |
+| **场景跨度** | **百路重型工程 + 7×24 日常** | 仅单仓改代码，不管生活 | 专注提 PR 与工单，无日常 | 轻量消费代办，隔绝本机 | 单管道易串味，或锁云端 |
+| **协作拓扑** | **静默快读 + 查原件提异议** | 靠人肉跨窗口复制粘贴 | 中心主脑派单，难反向纠偏 | 单主代理 + 权限哨兵 | 手配 JSON 绑号 / 轮流喊话 |
+| **记忆与成本** | **三层做梦记忆 · 92.19% 缓存** | 单会话上下文，关窗即散 | 静态 Markdown 笔记 | 黑盒云记忆，锁专属月费 | 长聊易压缩失忆 |
+| **安全与协议** | **HTTP 凭据代理 + 阶段提醒 · MIT** | 终端弹窗，离开桌面即卡住 | MIT · 偏本地全权信任 | 闭源商业托管服务 | 一次性粗放授权 / 限商用 |
+
+### 1. 对比直接多开 Codex / Claude Code 等对话式 ADE
+
+Codex 和 Claude Code 单兵战斗力极强——Summon 底层正是直接调度它们干重活。差别在于多线并行时的体感：直接开四五个窗口跑大项目，<strong>你得自己当最累的“人肉接线员”</strong>，在不同黑框间手贴接口变更、盯权限弹窗，一离开电脑桌就彻底失联；Summon 给这群猛将配了一间<strong>全端同步的指挥室</strong>，由长期专员自动拆活对齐依赖、半路改口带版本增量续接，你揣着手机下楼买杯水也能顺手批卡放行。
+
+[![1. 对比直接多开 Codex / Claude Code 等对话式 ADE](docs/assets/readme-cmp-1-ade-zh.svg)](docs/assets/readme-cmp-1-ade-zh.svg)
+
+<br>
+
+### 2. 对比 Orca 等多 Agent 编排工作台
+
+Orca 等编排器擅长把多个 CLI 终端、Git Worktree、Diff 视图与工单看板并排铺满显示器，像一套为硬核程序员打造的<strong>“多引擎操作台 + 单中心主脑派单”</strong>：非技术同伴一看就头大，场景锁死在提 PR，而且中心 Coordinator 一旦看走眼，底下被动领单的子 Agent 也会跟着跑偏。Summon 把复杂的终端仪表收进引擎盖，只留<strong>零门槛群聊与按需自定义画布</strong>；群里是一群能独立快读、敢查原件直接提异议（`object_decision`）的扁平队友，连零代码策划都能一周并行跑通 6 个项目，顺手还把日常小工具一起包圆。
+
+[![2. 对比 Orca 等多 Agent 编排工作台](docs/assets/readme-cmp-2-orca-zh.svg)](docs/assets/readme-cmp-2-orca-zh.svg)
+
+<br>
+
+### 3. 对比 Muse 等云端 Personal Agent
+
+以 Meta Muse 为代表的大厂个人 Agent 住在厂商托管的封闭云虚拟机（Cloud VM）里，绑定自家月费模型：查网页、办点消费级小事很顺手，但隔着一层云沙盒，<strong>你电脑里的私有代码仓、内网环境、本地编译链以及现成的 Codex / Claude 订阅它统统够不着</strong>，真正费神的重活还得你自己熬夜干。Summon <strong>100% 驻留在你自己的主力机上</strong>，自由混搭手头已有的全部订阅，既有跨天惦记周末天气的贴心主动性，又能直接调动本机引擎把硬骨头啃完——放心去冲咖啡，真工作交给它。
+
+[![3. 对比 Muse 等云端 Personal Agent](docs/assets/readme-cmp-3-pa-zh.svg)](docs/assets/readme-cmp-3-pa-zh.svg)
+
+<br>
+
+### 4. 对比“小龙虾（OpenClaw）”与 GrokBot / OpenBot 等 Bot 项目
+
+同样做常驻 Bot，Summon 把功夫下在了长年跑不崩的运行时细节上：<strong>小龙虾（OpenClaw）</strong>把闲聊、脚本报错与改代码全炖在一个窗口里，聊久了容易串味失忆，想分角色还得手搓 `SOUL.md` 和 JSON 去绑多个外部机器人；<strong>GrokBot</strong> 锁在云端主机，<strong>OpenBot</strong> 则靠 `SPEAK/YIELD` 文本传话筒轮流接话、一次性粗放授权且受 Polyform 非商用协议限制。Summon 开箱自带<strong>主群 → 轻量主题 → 项目群</strong>自然分流、openGym：43 条 Bot 消息中 22 条仅内部交接（51%）、`RoomDreamer` 三层做梦记忆（92.19% 缓存命中）、`HTTP Secret Broker` 临时令牌与无附加限制的 <strong>MIT 协议</strong>，从个人日用到团队产线都能稳稳扛住。
+
+[![4. 对比“小龙虾（OpenClaw）”与 GrokBot / OpenBot 等 Bot 项目](docs/assets/readme-cmp-4-bots-zh.svg)](docs/assets/readme-cmp-4-bots-zh.svg)

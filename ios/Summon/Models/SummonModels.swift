@@ -1,15 +1,34 @@
 import Foundation
 
 struct SummonAvatar: Codable, Equatable, Sendable {
-    static let summon = SummonAvatar(shape: "nuage", color: "#68BBEB", secondary: "#E1E5E9", ink: "#414955", paper: "#F7F8FA")
-    var shape: String
-    var color: String
+    private static let cloud = "nuage"
+    private static let summonBlue = "#68BBEB"
+    private static let mist = "#597C91"
+    static let summon = SummonAvatar(shape: cloud, color: summonBlue, secondary: "#E1E5E9", ink: "#414955", paper: "#F7F8FA")
+    static let creationPreview = SummonAvatar(shape: cloud, color: mist, secondary: "#E6DDC8", ink: "#414A3C", paper: "#FFFBF0")
+    static let colorFields: Set<String> = ["color", "secondary", "ink", "paper"]
+    static let allFields = colorFields.union(["shape"])
+
+    // Keep absent keys distinct from an explicitly chosen cloud or blue until the Bot ID is known.
+    private enum CodingKeys: String, CodingKey {
+        case storedShape = "shape", storedColor = "color", secondary, ink, paper
+    }
+    private var storedShape: String?
+    private var storedColor: String?
+    var shape: String {
+        get { storedShape ?? Self.cloud }
+        set { storedShape = newValue }
+    }
+    var color: String {
+        get { storedColor ?? Self.summonBlue }
+        set { storedColor = newValue }
+    }
     var secondary: String?
     var ink: String?
     var paper: String?
     init() { self = .summon }
     init(shape: String, color: String, secondary: String? = nil, ink: String? = nil, paper: String? = nil) {
-        self.shape = shape; self.color = color
+        storedShape = shape; storedColor = color
         self.secondary = secondary; self.ink = ink; self.paper = paper
     }
 }
@@ -111,7 +130,7 @@ struct SummonBot: Codable, Identifiable, Equatable, Sendable {
     var avatar: SummonAvatar?
 
     var isPaused: Bool { enabled == false || control?["state"].string == "paused" || activity == "paused" }
-    var resolvedAvatar: SummonAvatar { avatar ?? SummonAvatar.defaultAvatar(for: id) }
+    var resolvedAvatar: SummonAvatar { avatar?.resolved(for: id) ?? SummonAvatar.defaultAvatar(for: id) }
 }
 
 struct SummonVaultHttpPolicy: Codable, Equatable, Sendable {
@@ -687,16 +706,37 @@ enum SummonJSONValue: Codable, Equatable, Sendable {
 }
 
 extension SummonAvatar {
+    private static let defaultShapes = ["cercle", "galet", "squircle", "capsule", "triangle", "hexagone", "nuage", "goutte"]
+    private static let presets: [String: (String, Int)] = [
+        "bot-engineer": ("squircle", 5), "bot-components": ("hexagone", 0), "bot-qa": ("nuage", 6),
+        "lumi": ("cercle", 0), "bot-lumi": ("cercle", 0), "bot-entry": ("cercle", 0),
+        "bot-chatroom": ("capsule", 1), "bot-manager": ("hexagone", 8), "bot-memory": ("galet", 1)
+    ]
+
     static func defaultAvatar(for id: String) -> SummonAvatar {
-        if id == SummonBot.summonLeadID { return .summon }
-        let colors = ["#7D824B", "#648468", "#B2634F", "#BC8053", "#A87932", "#597C91",
+        if id.isEmpty || id == SummonBot.summonLeadID { return .summon }
+        let colors = ["#7D824B", "#648468", "#B2634F", "#BC8053", "#A87932", mist,
                       "#867399", "#AF7286", "#4D5C69", "#927057", "#898B80", "#DED1B2"]
         var value: UInt32 = 5381
         for character in id.unicodeScalars { value = (value &* 33) ^ character.value }
-        let seeded = ["bot-engineer": 5, "bot-components": 0, "bot-qa": 6, "lumi": 0, "bot-lumi": 0,
-                      "bot-entry": 0, "bot-chatroom": 1, "bot-manager": 8, "bot-memory": 1]
-        let index = seeded[id] ?? Int(value % UInt32(colors.count))
-        return SummonAvatar(shape: "nuage", color: colors[index], secondary: "#E6DDC8", ink: "#414A3C", paper: "#FFFBF0")
+        let (shape, index) = presets[id] ?? (
+            defaultShapes[Int(value % UInt32(defaultShapes.count))], Int(value % UInt32(colors.count))
+        )
+        let color = shape == cloud && colors[index].uppercased() == summonBlue ? mist : colors[index]
+        return SummonAvatar(shape: shape, color: color, secondary: "#E6DDC8", ink: "#414A3C", paper: "#FFFBF0")
+    }
+
+    fileprivate func resolved(for id: String) -> SummonAvatar {
+        if storedShape != nil, storedColor != nil, secondary != nil, ink != nil, paper != nil { return self }
+        let base = Self.defaultAvatar(for: id)
+        var result = SummonAvatar(shape: storedShape ?? base.shape, color: storedColor ?? base.color,
+                                  secondary: secondary ?? base.secondary, ink: ink ?? base.ink, paper: paper ?? base.paper)
+        if !id.isEmpty, id != SummonBot.summonLeadID,
+           result.shape == Self.cloud, result.color.uppercased() == Self.summonBlue {
+            if storedShape == nil { result.shape = "cercle" }
+            else if storedColor == nil { result.color = Self.mist }
+        }
+        return result
     }
 }
 

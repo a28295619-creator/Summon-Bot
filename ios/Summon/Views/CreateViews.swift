@@ -7,7 +7,8 @@ struct CreateBotView: View {
     @Environment(\.dismiss) private var dismiss
     let onCreated: (SummonBot) -> Void
     @State private var name = ""
-    @State private var avatar = SummonAvatar()
+    @State private var avatar = SummonAvatar.creationPreview
+    @State private var avatarFields: Set<String> = []
     @State private var busy = false
     @State private var errorMessage: String?
 
@@ -47,7 +48,13 @@ struct CreateBotView: View {
                     if name.trimmingCharacters(in: .whitespacesAndNewlines).utf16.count > 100 {
                         InlineError(message: i18n.t("mobile.bot.name_too_long"))
                     }
-                    AvatarPicker(avatar: $avatar)
+                    AvatarPicker(avatar: $avatar, onPick: { avatarFields.formUnion($0) })
+                    if !avatarFields.isEmpty {
+                        Button(i18n.t("mobile.bot.reset_avatar")) {
+                            avatar = .creationPreview
+                            avatarFields.removeAll()
+                        }.disabled(busy)
+                    }
                     if let errorMessage { InlineError(message: errorMessage) }
                 }.padding(24)
             }
@@ -81,7 +88,8 @@ struct CreateBotView: View {
         busy = true; errorMessage = nil
         defer { busy = false }
         do {
-            let bot = try await store.createBot(name: name.trimmingCharacters(in: .whitespacesAndNewlines), avatar: avatar, instructions: "")
+            let bot = try await store.createBot(name: name.trimmingCharacters(in: .whitespacesAndNewlines),
+                                                avatar: avatar, instructions: "", avatarFields: avatarFields)
             dismiss(); onCreated(bot)
         } catch { errorMessage = error.localizedDescription }
     }
@@ -93,11 +101,15 @@ struct AvatarPicker: View {
     @Namespace private var selection
     @Binding var avatar: SummonAvatar
     var showSummonPreset = false
+    var onPick: (Set<String>) -> Void = { _ in }
     @State private var custom = false
     var body: some View {
         VStack(spacing: 20) {
             if showSummonPreset {
-                Button { avatar = .summon } label: {
+                Button {
+                    avatar = .summon
+                    onPick(SummonAvatar.allFields)
+                } label: {
                     HStack(spacing: 10) {
                         MemberAvatar(bot: nil, size: 34)
                         Text(i18n.t("mobile.bot.preset_summon_cloud")).summonFont(.subheadline)
@@ -112,7 +124,10 @@ struct AvatarPicker: View {
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 12) {
                 ForEach(AvatarPalette.shapes(using: i18n), id: \.id) { shape in
-                    Button { avatar.shape = shape.id } label: {
+                    Button {
+                        avatar.shape = shape.id
+                        onPick(["shape"])
+                    } label: {
                         VStack(spacing:4) {
                             BotAvatar(shape:shape.id,color:avatar.color,size:43,secondary:avatar.secondary,ink:avatar.ink,paper:avatar.paper,animated:false)
                             Text(shape.label).summonFont(.caption2).lineLimit(1).minimumScaleFactor(0.8)
@@ -131,6 +146,7 @@ struct AvatarPicker: View {
                     let paletteLabel = PaperLibrary.localizedTemplateName(template, i18n: i18n)
                     Button {
                         avatar.color=template["color"]!;avatar.secondary=template["secondary"];avatar.ink=template["ink"];avatar.paper=template["paper"]
+                        onPick(SummonAvatar.colorFields)
                     } label: {
                         VStack(spacing:4) {
                             HStack(spacing:0) { Color(summonHex:template["color"]!);Color(summonHex:template["secondary"]!) }.frame(height:26).clipShape(RoundedRectangle(cornerRadius:7))
@@ -162,6 +178,7 @@ struct AvatarPicker: View {
             UIColor(value).getRed(&r,green:&g,blue:&b,alpha:&a)
             let hex=String(format:"#%02X%02X%02X",Int(r*255),Int(g*255),Int(b*255))
             switch field {case "color":avatar.color=hex;case "secondary":avatar.secondary=hex;case "ink":avatar.ink=hex;default:avatar.paper=hex}
+            onPick([field])
         })
     }
 }

@@ -11,12 +11,13 @@ struct BotDetailsView: View {
     @State private var publicDuty = ""
     @State private var instructions = ""
     @State private var avatar = SummonAvatar()
+    @State private var avatarFields: Set<String> = []
     @State private var busy = false
     @State private var error: String?
     @State private var confirmingKick = false
 
     private var isLead: Bool { botID == SummonBot.summonLeadID }
-    private var canEdit: Bool { store.protocolReady && current?.revision != nil && !busy }
+    private var canEdit: Bool { store.protocolReady && current?.id == botID && current?.revision != nil && !busy }
     private var group: SummonRoom? {
         guard !isLead, let roomID, let room = store.room(id: roomID),
               room.isGroup, !room.isArchived, room.members.contains(botID) else { return nil }
@@ -32,8 +33,12 @@ struct BotDetailsView: View {
                               motion: store.botMotion(for: botID), animated: true, identity: "edit:\(botID)")
                     TextField(i18n.t("common.name"), text: $name)
                 }
-                AvatarPicker(avatar: $avatar, showSummonPreset: isLead).padding(.vertical, 8)
-                Button(i18n.t("mobile.bot.reset_avatar")) { avatar = .defaultAvatar(for: botID) }
+                AvatarPicker(avatar: $avatar, showSummonPreset: isLead) { avatarFields.formUnion($0) }
+                    .padding(.vertical, 8)
+                Button(i18n.t("mobile.bot.reset_avatar")) {
+                    avatar = .defaultAvatar(for: botID)
+                    avatarFields = SummonAvatar.allFields
+                }
             }.disabled(!canEdit)
             if !isLead {
                 Section {
@@ -75,26 +80,38 @@ struct BotDetailsView: View {
             }
         }
         .task(id: store.protocolReady) {
+            if current?.id != botID {
+                populate(nil)
+                confirmingKick = false
+                busy = false
+            }
             guard current == nil else { return }
             if let bot = store.bot(id: botID), bot.revision != nil && (isLead || bot.instructions != nil) {
                 populate(bot)
             } else if store.protocolReady {
-                do { populate(try await store.fetchBot(botID)) }
+                do {
+                    let bot = try await store.fetchBot(botID)
+                    try Task.checkCancellation()
+                    populate(bot)
+                }
                 catch { if !Task.isCancelled { self.error = error.localizedDescription } }
             }
         }
+        .id(botID)
     }
 
-    private func populate(_ bot: SummonBot) {
+    private func populate(_ bot: SummonBot?) {
         current = bot
-        name = bot.name
-        publicDuty = bot.public_duty ?? ""
-        instructions = bot.instructions ?? ""
-        avatar = bot.resolvedAvatar
+        name = bot?.name ?? ""
+        publicDuty = bot?.public_duty ?? ""
+        instructions = bot?.instructions ?? ""
+        avatar = bot?.resolvedAvatar ?? .defaultAvatar(for: botID)
+        avatarFields.removeAll()
+        error = nil
     }
 
     private func saveBot() async throws {
-        guard let current else { return }
+        guard let current, current.id == botID else { return }
         var changes: [String: SummonJSONValue] = [:]
         let nextName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if nextName != current.name { changes["name"] = .string(nextName) }
@@ -102,9 +119,19 @@ struct BotDetailsView: View {
             if publicDuty != (current.public_duty ?? "") { changes["public_duty"] = .string(publicDuty) }
             if instructions != (current.instructions ?? "") { changes["instructions"] = .string(instructions) }
         }
-        let newAvatar = avatar == current.resolvedAvatar ? nil : avatar
+        let newAvatar: SummonAvatar?
+        if avatarFields.isEmpty {
+            newAvatar = nil
+        } else if isLead && avatarFields != SummonAvatar.allFields {
+            newAvatar = avatar == current.resolvedAvatar ? nil : avatar
+        } else {
+            newAvatar = avatar
+        }
         if !changes.isEmpty || newAvatar != nil {
-            self.current = try await store.updateBot(current, changes: changes, avatar: newAvatar)
+            let saved = try await store.updateBot(current, changes: changes, avatar: newAvatar,
+                                                  avatarFields: isLead ? SummonAvatar.allFields : avatarFields)
+            guard self.current?.id == botID else { return }
+            populate(saved)
         }
         dismiss()
     }
@@ -113,9 +140,9 @@ struct BotDetailsView: View {
         guard !busy else { return }
         busy = true; error = nil
         Task {
-            defer { busy = false }
+            defer { if current?.id == botID { busy = false } }
             do { try await operation() }
-            catch { if !Task.isCancelled { self.error = error.localizedDescription } }
+            catch { if !Task.isCancelled, current?.id == botID { self.error = error.localizedDescription } }
         }
     }
 }
