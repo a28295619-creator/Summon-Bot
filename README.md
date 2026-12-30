@@ -20,9 +20,9 @@
 
 Summon Bot puts an <strong>[all-around AI team](docs/ONBOARDING_AND_HELP.md)</strong> right on your primary workstation. [Every Bot](docs/PAPER_AVATARS.md) is a long-term teammate with lasting domain memory that collaborates within and across rooms, inspects primary source files, and catches each other’s mistakes—far beyond prompt-swapped cyber cosplay.
 
-With real-time sync across native <strong>iOS, Android, desktop, and web</strong>, you can steer your workstation from your phone on the go—or from any lightweight computer with zero AI or dev tools installed—just as if you were sitting right in front of it. Whenever chat bubbles aren’t enough, unfold a <strong>custom interactive Room Canvas</strong> to host your own mini-tools side by side with the conversation.
+Nor does it sit idle waiting for every prompt: powered by a built-in <strong>[Tension System](docs/PROACTIVE_ASSISTANCE.md)</strong>, the team separates *what to investigate*, *what to execute*, and *when to interrupt you*—burning zero tokens when nothing changes, yet proactively following through or running isolated idle experiments within your <strong>revocable standing mandate</strong> and knocking only when there is a real result.
 
-From workouts, trip tracking, and weekend plans to orchestrating dozens or hundreds of heavy coding sessions in parallel, one workspace handles it all.
+With real-time sync across native <strong>iOS, Android, desktop, and web</strong>, you can steer your workstation from your phone on the go—or from any lightweight computer with zero AI or dev tools installed—just as if you were sitting right in front of it. Whenever chat bubbles aren’t enough, unfold a <strong>custom interactive Room Canvas</strong> to host your own mini-tools side by side with the conversation—handling everything from workouts and weekend plans to dozens or hundreds of parallel heavy coding sessions in one workspace.
 
 ---
 
@@ -62,19 +62,27 @@ Chat timelines capture decisions well, but comparing twelve drafts or tracking d
 
 <br>
 
-### 5. Smarter Over Time Without Getting Pricier: Living Memory & 92.19% Cache Hit Rate
+### 5. Tension-Driven Initiative (L1 → L5): Silent When Idle, Proactive Within Your Bounds
 
-Three-tier scoped memory and idle background dreaming (`RoomDreamer`) distill daily chats into lasting preferences and project playbooks. Quiet topics auto-shelve with zero model calls when idle, resurfacing in your Hub Digest right before the weekend or after an autonomous benchmark—while strict prefix locking delivers a <strong>92.19% measured input cache hit rate across 4,118 calls</strong>.
+Most tools either wait passively forever (L1) or run blind cron loops that burn tokens and spam logs when nothing changed. Summon’s built-in <strong>[Tension System](docs/PROACTIVE_ASSISTANCE.md)</strong> decouples <strong>Understanding</strong> (worth checking?), <strong>Action</strong> (authorized to act?), and <strong>Interaction</strong> (worth interrupting you?): code diffs changes first so empty days trigger zero autonomous model calls, and ten Bots seeing one event share a single lookup. It scales smoothly from deferred follow-through (L3) to spotting recurring rework across rooms (L4) and running isolated experiments with spare idle quota inside your <strong>revocable standing mandate</strong> (L5)—yielding immediately to foreground chat and knocking only with real findings.
 
-[![5. Smarter Over Time Without Getting Pricier: Living Memory & 92.19% Cache Hit Rate](docs/assets/readme-highlight-5-memory-cache-en.svg)](docs/assets/readme-highlight-5-memory-cache-en.svg)
+[![5. Tension-Driven Initiative (L1 → L5): Silent When Idle, Proactive Within Your Bounds](docs/assets/readme-highlight-tension-en.svg)](docs/assets/readme-highlight-tension-en.svg)
 
 <br>
 
-### 6. Working on Your Own Machine: Credential Proxy & Stage Confirmations
+### 6. Smarter Over Time Without Getting Pricier: 3-Tier Living Memory & 92.19% Cache Hit Rate
 
-When a request goes through the local `HTTP Secret Broker`, the tool receives a temporary token. The proxy adds the real key before forwarding the request. A tool given a key directly through an environment variable can read it. Discussion-only mode and stage confirmations remind the team to check authorization; they do not block writes.
+Three-tier scoped memory (global profile × room playbook × specialist skills) and idle background dreaming (`RoomDreamer`) distill daily chats into lasting preferences and project playbooks, while reference docs stay indexed on demand instead of bloating context. Paired with tension-aware topic shelving and strict prefix locking, it delivers a <strong>92.19% measured input cache hit rate across 4,118 calls</strong>.
 
-[![6. Working on Your Own Machine: Credential Proxy & Stage Confirmations](docs/assets/readme-highlight-6-security-en.svg)](docs/assets/readme-highlight-6-security-en.svg)
+[![6. Smarter Over Time Without Getting Pricier: 3-Tier Living Memory & 92.19% Cache Hit Rate](docs/assets/readme-highlight-5-memory-cache-en.svg)](docs/assets/readme-highlight-5-memory-cache-en.svg)
+
+<br>
+
+### 7. Working on Your Own Machine: Credential Proxy, Mandates & Stage Confirmations
+
+When a request goes through the local `HTTP Secret Broker`, the tool receives a temporary token and the proxy adds the real key before forwarding; a tool given a key directly through an environment variable can read it. Autonomous exploration requires a user-confirmed <strong>revocable standing mandate</strong> (pause or revoke anytime), while discussion-only mode and stage confirmations remind the team to check authorization without hard-blocking writes.
+
+[![7. Working on Your Own Machine: Credential Proxy, Mandates & Stage Confirmations](docs/assets/readme-highlight-6-security-en.svg)](docs/assets/readme-highlight-6-security-en.svg)
 
 ---
 
@@ -89,12 +97,13 @@ Great coding CLIs and cloud assistants already exist—Summon connects workstati
 | **Surface** | **Cybercab chat + Room Canvas** | Isolated CLI/IDE sessions | Tiled terminals + Worktrees | Walled vendor cloud VM | 1-pipe bot / turn-passing |
 | **Scope** | **100+ heavy builds + daily life** | Single-repo coding only | Dev tickets & PRs only | Web errands; cut off from PC | Context soup or cloud lock |
 | **Teamwork** | **1s silent triage + peer objection** | Manual human copy-paste | Top-down router; passive subs | Single agent + sentinel | Manual JSON or noisy turns |
+| **Initiative** | **3 tensions · L1–L5 · 0 idle calls** | Passive L1; stops on close | Ticket-driven; no discovery | Light cloud nudges only | Blind cron loops & log spam |
 | **Memory** | **3-tier Dreamer · 92.19% cache** | Per-session window only | Static Markdown notes | Closed cloud & locked tiers | Compaction amnesia |
 | **Security** | **HTTP proxy + stage reminders · MIT** | Terminal prompts block away | MIT · broad host trust | Proprietary SaaS | Blanket consent / Non-comm |
 
 ### 1. Compared with Direct Conversational ADEs (Codex / Claude Code)
 
-Codex and Claude Code are powerhouse execution engines—Summon orchestrates them directly under the hood rather than replacing them. Yet running four or five ADE sessions directly turns <strong>you into a human switchboard</strong>: copying API schemas between windows, babysitting permission prompts, and losing touch the moment you leave your desk. Summon wraps them in a <strong>cross-device group chat cabin</strong> where persistent specialists split tasks, align dependencies, inject mid-flight revisions with versioned diffs, and let you approve gates from your phone.
+Codex and Claude Code are powerhouse execution engines—Summon orchestrates them directly under the hood rather than replacing them. Yet running four or five ADE sessions directly turns <strong>you into a human switchboard</strong>—copying schemas between windows, babysitting prompts, and stuck at strictly <strong>passive L1</strong> where deferred follow-ups and cross-session gaps vanish the moment a terminal closes. Summon wraps them in a <strong>cross-device group chat cabin backed by the Tension System</strong>: persistent specialists split tasks, align dependencies, keep open commitments alive until conditions are ready, inject mid-flight revisions with versioned diffs, and let you approve gates from your phone.
 
 [![1. Compared with Direct Conversational ADEs (Codex / Claude Code)](docs/assets/readme-cmp-1-ade-en.svg)](docs/assets/readme-cmp-1-ade-en.svg)
 
@@ -102,7 +111,7 @@ Codex and Claude Code are powerhouse execution engines—Summon orchestrates the
 
 ### 2. Compared with Multi-Agent Orchestrators (Orca)
 
-Tools like Orca tile multiple CLI terminals, Git worktrees, diffs, and issue boards across your monitor—powerful for terminal enthusiasts, but still a <strong>developer cockpit driven by a top-down coordinator</strong> where one misread spec sends passive sub-agents down the wrong path, and non-coding or daily life tasks feel out of place. Summon trades terminal clutter for <strong>zero-knob chat + on-demand Room Canvases</strong>, and replaces single-brain bottlenecks with <strong>flat peers equipped with independent Fast-Read and primary-source objection rights</strong>—uniting heavy R&D and daily life.
+Tools like Orca tile multiple CLI terminals, Git worktrees, diffs, and issue boards across your monitor—powerful for terminal enthusiasts, but still a <strong>ticket-driven developer cockpit under a top-down coordinator</strong> where one misread spec sends passive sub-agents down the wrong path, nothing discovers problems unless you file a ticket, and daily life tasks feel out of place. Summon trades terminal clutter for <strong>zero-knob chat + on-demand Room Canvases</strong>, and pairs <strong>flat peers with independent source-code objection rights</strong> alongside <strong>idle tension reflection</strong> that spots recurring cross-project rework and proposes verified experiments on its own.
 
 [![2. Compared with Multi-Agent Orchestrators (Orca)](docs/assets/readme-cmp-2-orca-en.svg)](docs/assets/readme-cmp-2-orca-en.svg)
 
@@ -110,7 +119,7 @@ Tools like Orca tile multiple CLI terminals, Git worktrees, diffs, and issue boa
 
 ### 3. Compared with Cloud Personal Agents (Meta Muse)
 
-Consumer cloud PAs like Meta Muse run inside vendor-hosted cloud VMs locked to proprietary model tiers. They handle web errands nicely, but because they are cut off from your workstation, <strong>they cannot touch your private repos, local toolchains, intranet services, or the Codex and Claude subscriptions you already pay for</strong>—leaving the hardest work on your shoulders. Summon stays <strong>100% local-first on your machine with BYO subscriptions</strong>, pairing proactive weekend digests and living memory with direct local engine execution.
+Consumer cloud PAs like Meta Muse run inside vendor-hosted cloud VMs locked to proprietary model tiers. Their proactive nudges stay trapped in light web errands—because they are cut off from your workstation, <strong>they cannot touch your private repos, local toolchains, intranet services, or the Codex and Claude subscriptions you already pay for</strong>, leaving real work on your shoulders. Summon stays <strong>100% local-first on your machine with BYO subscriptions</strong>: its <strong>Tension System</strong> stays silent when nothing changes, then wakes to pair proactive weekend planning with isolated local sandbox benchmarks on spare idle quota—reporting back only once real results are ready.
 
 [![3. Compared with Cloud Personal Agents (Meta Muse)](docs/assets/readme-cmp-3-pa-en.svg)](docs/assets/readme-cmp-3-pa-en.svg)
 
@@ -118,7 +127,7 @@ Consumer cloud PAs like Meta Muse run inside vendor-hosted cloud VMs locked to p
 
 ### 4. Compared with Persistent Bot Projects (OpenClaw, GrokBot, OpenBot)
 
-Within the persistent-bot space, Summon resolves two recurring traps: unlike single-pipe desktop assistants such as <strong>OpenClaw</strong>—where errands, cron logs, and code edits collide in one window until compaction forgets your rules unless you hand-wire JSON files to external bots—Summon natively evolves <strong>Hub → Focus → Project rooms</strong> with `RoomDreamer` 3-tier memory. And unlike <strong>GrokBot</strong> (locked to xAI cloud VMs) or <strong>OpenBot</strong> (kanban + text turn-passing, broad one-time consent, and Polyform Non-Commercial restrictions), Summon ships <strong>silent Fast-Read triage [openGym: 22 of 43 Bot messages were internal handoffs only (51%)], 92.19% cache reuse, native 4-platform apps + Room Canvas, temporary tokens via `HTTP Secret Broker`, stage reminders, and a clean MIT license</strong>.
+Within the persistent-bot space, Summon resolves two recurring traps: unlike single-pipe desktop assistants such as <strong>OpenClaw</strong>—where errands, blind cron polling, and code edits collide in one window until compaction forgets your rules unless you hand-wire JSON files—Summon natively evolves <strong>Hub → Focus → Project rooms</strong> backed by `RoomDreamer` 3-tier memory and <strong>three-tension scheduling (zero autonomous calls when nothing changed + revocable standing mandates)</strong>. And unlike <strong>GrokBot</strong> (locked to xAI cloud VMs) or <strong>OpenBot</strong> (kanban + text turn-passing, broad one-time consent, and Polyform Non-Commercial restrictions), Summon ships <strong>silent Fast-Read triage [openGym: 22 of 43 Bot messages were internal handoffs only (51%)], 92.19% cache reuse, native 4-platform apps + Room Canvas, temporary tokens via `HTTP Secret Broker`, stage reminders, and a clean MIT license</strong>.
 
 [![4. Compared with Persistent Bot Projects (OpenClaw, GrokBot, OpenBot)](docs/assets/readme-cmp-4-bots-en.svg)](docs/assets/readme-cmp-4-bots-en.svg)
 

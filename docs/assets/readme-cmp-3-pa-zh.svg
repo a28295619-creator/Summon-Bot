@@ -103,13 +103,13 @@
       <path d="M43 38 C43 34 46 34 46 30 M50 38 C50 34 53 34 53 30 M57 38 C57 34 60 34 60 30" fill="none" stroke="#C49562" stroke-width="2" stroke-linecap="round"/>
 
       <text x="98" y="44" class="font" font-size="16.5" font-weight="800" fill="#5E4014">你去冲手冲咖啡，手机扫一眼</text>
-      <text x="98" y="72" class="font" font-size="14.5" font-weight="600" fill="#7D6136">数据 100% 留在本机硬盘</text>
+      <text x="98" y="72" class="font" font-size="14.5" font-weight="600" fill="#7D6136">数据留在本机 · 复用已有全部订阅</text>
 
       <line x1="201" y1="98" x2="201" y2="128" stroke="#2F7A4D" stroke-width="2.6" class="flow"/>
       <polygon points="201,133 195,123 207,123" fill="#2F7A4D"/>
 
       <rect x="0" y="134" width="402" height="156" rx="15" fill="#EFF7F2" stroke="#C2DFCA" stroke-width="1.4"/>
-      <text x="201" y="164" text-anchor="middle" class="font" font-size="16" font-weight="800" fill="#1F5733">你的主力工作机 · 团队后台交付</text>
+      <text x="201" y="164" text-anchor="middle" class="font" font-size="16" font-weight="800" fill="#1F5733">你的主力工作机 · 张力自主推进</text>
 
       <rect x="16" y="180" width="116" height="94" rx="13" fill="#FFFDF9" stroke="#CCE2D3"/>
       <use href="#c3zh-av-tool" transform="translate(74 214) scale(0.18)"/>
@@ -121,12 +121,12 @@
 
       <rect x="270" y="180" width="116" height="94" rx="13" fill="#FFFDF9" stroke="#CCE2D3"/>
       <use href="#c3zh-av-sec" transform="translate(328 214) scale(0.18)"/>
-      <text x="328" y="259" text-anchor="middle" class="font" font-size="15.5" font-weight="800" fill="#1F1E1B">自有订阅</text>
+      <text x="328" y="259" text-anchor="middle" class="font" font-size="15.5" font-weight="800" fill="#1F1E1B">空闲评测</text>
     </g>
 
     <rect x="18" y="378" width="402" height="76" rx="14" fill="#E6F4EB" stroke="#B9DCC4" stroke-width="1.3"/>
     <text x="219" y="409" text-anchor="middle" class="font" font-size="18" font-weight="800" fill="#1C5230">你去冲咖啡，本机 AI 干完真活</text>
-    <text x="219" y="438" text-anchor="middle" class="font" font-size="15.5" font-weight="600" fill="#356145">主机级生产力 + 贴心主动陪伴</text>
+    <text x="219" y="438" text-anchor="middle" class="font" font-size="15.5" font-weight="600" fill="#356145">主机级生产力 + 张力主动陪伴</text>
   </g>
   <g transform="translate(480, 258)">
     <circle cx="0" cy="0" r="22" fill="#1F1E1B" stroke="#F7F4EC" stroke-width="4"/>

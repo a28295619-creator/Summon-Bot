@@ -1,0 +1,157 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" width="960" height="520">
+  <defs>
+    <style>
+      .font { font-family: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
+      .mono { font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace; }
+      .flow { stroke-dasharray: 7 5; animation: htenDash 14s linear infinite; }
+      .pulse { animation: htenPulse 2.4s ease-in-out infinite; }
+      @keyframes htenDash { to { stroke-dashoffset: -120; } }
+      @keyframes htenPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+    </style>
+    <linearGradient id="hten-bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F7F4EC"/>
+      <stop offset="100%" stop-color="#EEE9DD"/>
+    </linearGradient>
+    <linearGradient id="hten-cab-sky" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#E7F4FC"/>
+      <stop offset="55%" stop-color="#F3F8F2"/>
+      <stop offset="100%" stop-color="#FBF6EA"/>
+    </linearGradient>
+    <linearGradient id="hten-cockpit" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#222733"/>
+      <stop offset="100%" stop-color="#171B24"/>
+    </linearGradient>
+    <filter id="hten-shadow" x="-3%" y="-4%" width="106%" height="112%">
+      <feDropShadow dx="0" dy="5" stdDeviation="8" flood-color="#221E17" flood-opacity="0.065"/>
+    </filter>
+    <!-- Authentic Summon Sky-Blue Cloud Avatar -->
+    <g id="hten-av-summon">
+      <path d="M-64 46 C-92 44 -102 18 -88 -4 C-94 -34 -70 -62 -38 -58 C-20 -88 28 -88 46 -58 C78 -62 100 -34 90 -2 C104 20 90 48 60 50 C42 66 -40 66 -64 46 Z" transform="translate(5 6) rotate(-3)" fill="#DDE4EC" stroke="#C4CED9" stroke-width="2.5"/>
+      <path d="M-64 46 C-92 44 -102 18 -88 -4 C-94 -34 -70 -62 -38 -58 C-20 -88 28 -88 46 -58 C78 -62 100 -34 90 -2 C104 20 90 48 60 50 C42 66 -40 66 -64 46 Z" fill="#68BBEB" stroke="#3F5A6E" stroke-width="2.5" stroke-opacity="0.22"/>
+      <rect x="-2" y="-34" width="20" height="42" rx="10" transform="rotate(-14 8 -13)" fill="#F7F8FA"/>
+      <rect x="34" y="-42" width="18" height="40" rx="9" transform="rotate(-12 43 -22)" fill="#F7F8FA"/>
+    </g>
+    <!-- Sage Circle -->
+    <g id="hten-av-plan">
+      <circle cx="0" cy="0" r="90" transform="translate(5 6) rotate(-3)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2.5"/>
+      <circle cx="0" cy="0" r="90" fill="#648468" stroke="#414A3C" stroke-width="2.5" stroke-opacity="0.22"/>
+      <rect x="4" y="-46" width="19" height="40" rx="9.5" transform="rotate(-15 13 -26)" fill="#FFFBF0"/>
+      <rect x="40" y="-54" width="17" height="38" rx="8.5" transform="rotate(-12 48 -35)" fill="#FFFBF0"/>
+    </g>
+    <!-- Clay Triangle -->
+    <g id="hten-av-tool">
+      <path d="M0 -98 L86 46 Q96 64 76 68 L-76 68 Q-96 64 -86 46 Z" transform="translate(5 6) rotate(-4)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2.5"/>
+      <path d="M0 -98 L86 46 Q96 64 76 68 L-76 68 Q-96 64 -86 46 Z" fill="#B2634F" stroke="#414A3C" stroke-width="2.5" stroke-opacity="0.22"/>
+      <rect x="4" y="-44" width="18" height="38" rx="9" transform="rotate(-14 13 -25)" fill="#FFFBF0"/>
+      <rect x="36" y="-48" width="16" height="36" rx="8" transform="rotate(-12 44 -30)" fill="#FFFBF0"/>
+    </g>
+    <!-- Ochre Pebble -->
+    <g id="hten-av-sec">
+      <rect x="-88" y="-82" width="176" height="164" rx="68" transform="translate(5 6) rotate(-3)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2.5"/>
+      <rect x="-88" y="-82" width="176" height="164" rx="68" fill="#A87932" stroke="#414A3C" stroke-width="2.5" stroke-opacity="0.22"/>
+      <rect x="6" y="-50" width="19" height="40" rx="9.5" transform="rotate(-15 15 -30)" fill="#FFFBF0"/>
+      <rect x="44" y="-58" width="17" height="38" rx="8.5" transform="rotate(-12 52 -39)" fill="#FFFBF0"/>
+    </g>
+  </defs>
+  <rect x="6" y="6" width="948" height="508" rx="22" fill="url(#hten-bg)" stroke="#DDD6C7" stroke-width="1.5"/>
+
+  <!-- LEFT: Passive L1 + Blind Cron Polling -->
+  <g transform="translate(24, 24)">
+    <rect width="438" height="472" rx="18" fill="#FAF8F4" stroke="#E2DAD0" stroke-width="1.4" filter="url(#hten-shadow)"/>
+    <path d="M18 0.7 H420 Q437.3 0.7 437.3 18 V54 H0.7 V18 Q0.7 0.7 18 0.7 Z" fill="#F4EDE6"/>
+    <circle cx="24" cy="27" r="6" fill="#C85A42"/>
+    <text x="42" y="34" class="font" font-size="19" font-weight="800" fill="#6E3529">Passive CLIs &amp; Blind Cron Loops</text>
+
+    <g transform="translate(18, 70)">
+      <!-- Box 1: Passive L1 Dark Terminal -->
+      <rect width="402" height="124" rx="14" fill="url(#hten-cockpit)" stroke="#374054" stroke-width="1.4"/>
+      <!-- Pause Icon -->
+      <rect x="18" y="20" width="8" height="22" rx="3" fill="#64748B"/>
+      <rect x="31" y="20" width="8" height="22" rx="3" fill="#64748B"/>
+      <text x="52" y="37" class="font" font-size="16.5" font-weight="800" fill="#FCA5A5">Passive L1 · Dead Silent Until Asked</text>
+      <text x="20" y="72" class="mono" font-size="14" font-weight="700" fill="#94A3B8">$ waiting for user prompt...</text>
+      <text x="20" y="104" class="font" font-size="14.5" font-weight="600" fill="#CBD5E1">Deferred goals &amp; rework gaps die on close</text>
+
+      <!-- Box 2: Blind Cron Loop -->
+      <rect x="0" y="140" width="402" height="152" rx="14" fill="#FFF5F2" stroke="#E4C1B6" stroke-width="1.4"/>
+      <!-- Vector Clock Icon -->
+      <circle cx="30" cy="170" r="12" fill="#FFFFFF" stroke="#C85A42" stroke-width="2.2"/>
+      <line x1="30" y1="170" x2="30" y2="163" stroke="#C85A42" stroke-width="2.2" stroke-linecap="round"/>
+      <line x1="30" y1="170" x2="36" y2="173" stroke="#C85A42" stroke-width="2.2" stroke-linecap="round"/>
+      <text x="52" y="176" class="font" font-size="16.5" font-weight="800" fill="#8C3322">Blind Cron Loops · Burns on Idle</text>
+
+      <!-- Repeating Tick Strip -->
+      <rect x="18" y="196" width="66" height="32" rx="8" fill="#FFFFFF" stroke="#E4C1B6"/>
+      <text x="51" y="217" text-anchor="middle" class="mono" font-size="13.5" font-weight="700" fill="#7D493D">09:00</text>
+      <path d="M90 212 H104 M100 208 L104 212 L100 216" fill="none" stroke="#C85A42" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+
+      <rect x="110" y="196" width="66" height="32" rx="8" fill="#FFFFFF" stroke="#E4C1B6"/>
+      <text x="143" y="217" text-anchor="middle" class="mono" font-size="13.5" font-weight="700" fill="#7D493D">10:00</text>
+      <path d="M182 212 H196 M192 208 L196 212 L192 216" fill="none" stroke="#C85A42" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+
+      <rect x="202" y="196" width="66" height="32" rx="8" fill="#FFFFFF" stroke="#E4C1B6"/>
+      <text x="235" y="217" text-anchor="middle" class="mono" font-size="13.5" font-weight="700" fill="#7D493D">11:00</text>
+
+      <rect x="282" y="196" width="102" height="32" rx="16" fill="#DC2626"/>
+      <text x="333" y="217" text-anchor="middle" class="font" font-size="14" font-weight="800" fill="#FFFFFF">Burns $$$</text>
+
+      <text x="20" y="268" class="font" font-size="14.5" font-weight="600" fill="#7D493D">Spams logs on no change · loose bounds</text>
+    </g>
+
+    <rect x="18" y="378" width="402" height="76" rx="14" fill="#FCECE7" stroke="#E8B9AC" stroke-width="1.3"/>
+    <text x="219" y="409" text-anchor="middle" class="font" font-size="18" font-weight="800" fill="#8C3322">Either dead silent or burning quota</text>
+    <text x="219" y="438" text-anchor="middle" class="font" font-size="15.5" font-weight="600" fill="#7D493D">Tangles checking, acting &amp; interrupting</text>
+  </g>
+
+  <!-- RIGHT: Summon 3-Stage Tension Funnel (Understanding -> Action -> Interaction) -->
+  <g transform="translate(498, 24)">
+    <rect width="438" height="472" rx="18" fill="#FFFDF9" stroke="#C5DFCE" stroke-width="1.6" filter="url(#hten-shadow)"/>
+    <path d="M18 0.7 H420 Q437.3 0.7 437.3 18 V54 H0.7 V18 Q0.7 0.7 18 0.7 Z" fill="#EBF5EE"/>
+    <circle cx="24" cy="27" r="6" fill="#2F7A4D"/>
+    <text x="42" y="34" class="font" font-size="19" font-weight="800" fill="#1E5233">Summon Tension System · L1 -&gt; L5</text>
+
+    <g transform="translate(18, 70)">
+      <rect width="402" height="292" rx="15" fill="url(#hten-cab-sky)" stroke="#CBE0D2"/>
+
+      <!-- Stage 1: Understanding Tension -->
+      <rect x="14" y="14" width="374" height="76" rx="13" fill="#FFFFFF" stroke="#B6D6EE" stroke-width="1.5"/>
+      <circle cx="40" cy="40" r="11" fill="#E6F2FA" stroke="#2D6A92" stroke-width="2.2"/>
+      <circle cx="40" cy="40" r="4" fill="#2D6A92"/>
+      <text x="60" y="45" class="font" font-size="16" font-weight="800" fill="#1D4B6B">1. Understanding</text>
+      <rect x="272" y="25" width="102" height="26" rx="13" fill="#E5F1FA" stroke="#9AC4E3"/>
+      <text x="323" y="43" text-anchor="middle" class="font" font-size="13.5" font-weight="800" fill="#1D4B6B">0 Idle Calls</text>
+      <text x="30" y="75" class="font" font-size="14.5" font-weight="600" fill="#3A566B">Code diffs first · 10 Bots share 1 lookup</text>
+
+      <!-- Arrow 1 -> 2 -->
+      <line x1="201" y1="90" x2="201" y2="106" stroke="#2D6A92" stroke-width="2.4" class="flow"/>
+      <polygon points="201,110 195,101 207,101" fill="#2D6A92"/>
+
+      <!-- Stage 2: Action Tension (L4-L5) -->
+      <rect x="14" y="110" width="374" height="78" rx="13" fill="#FFFBF2" stroke="#DFC99B" stroke-width="1.5"/>
+      <polygon points="44,124 34,142 42,142 38,154 51,136 43,136" fill="#B67E1E"/>
+      <text x="60" y="143" class="font" font-size="16" font-weight="800" fill="#6E4E18">2. Action · L4-L5</text>
+      <rect x="262" y="123" width="112" height="26" rx="13" fill="#E6F4EB" stroke="#9ED0B0"/>
+      <text x="318" y="141" text-anchor="middle" class="font" font-size="13.5" font-weight="800" fill="#1C5230">Yields to Chat</text>
+      <text x="30" y="173" class="font" font-size="14.5" font-weight="600" fill="#635032">Revocable mandate · spare idle lab runs</text>
+
+      <!-- Arrow 2 -> 3 -->
+      <line x1="201" y1="188" x2="201" y2="204" stroke="#2F7A4D" stroke-width="2.4" class="flow"/>
+      <polygon points="201,208 195,199 207,199" fill="#2F7A4D"/>
+
+      <!-- Stage 3: Interaction Tension -->
+      <rect x="14" y="208" width="374" height="72" rx="13" fill="#E9F6EE" stroke="#7CC096" stroke-width="1.6"/>
+      <use href="#hten-av-summon" transform="translate(46 244) scale(0.18)"/>
+      <text x="80" y="238" class="font" font-size="16" font-weight="800" fill="#1C5230">3. Interaction · Restrained</text>
+      <text x="80" y="266" class="font" font-size="14.5" font-weight="600" fill="#356145">Stays quiet · knocks only with real results</text>
+    </g>
+
+    <rect x="18" y="378" width="402" height="76" rx="14" fill="#E6F4EB" stroke="#B9DCC4" stroke-width="1.3"/>
+    <text x="219" y="409" text-anchor="middle" class="font" font-size="18" font-weight="800" fill="#1C5230">Zero idle burn · knocks with answers</text>
+    <text x="219" y="438" text-anchor="middle" class="font" font-size="15.5" font-weight="600" fill="#356145">Check / act / notify split · revocable</text>
+  </g>
+  <g transform="translate(480, 258)">
+    <circle cx="0" cy="0" r="22" fill="#1F1E1B" stroke="#F7F4EC" stroke-width="4"/>
+    <text x="0" y="6" text-anchor="middle" class="mono" font-size="14" font-weight="800" fill="#FFFDF8">VS</text>
+  </g>
+
+</svg>

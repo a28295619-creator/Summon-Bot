@@ -20,9 +20,9 @@
 
 Summon Bot 是一支驻扎在你主力电脑上的<strong>[全能 AI 协作团队](docs/ONBOARDING_AND_HELP.zh-CN.md)</strong>。这里的[每个 Bot](docs/PAPER_AVATARS.zh-CN.md) 都带着独立专业记忆长期上岗，能在群内乃至跨群分工配合、查证原件、互相质疑与纠错，绝非换套提示词演戏的“赛博 Cosplay”。
 
-依托全端实时同步，哪怕你出门在外只揣着手机，或坐在一台没装任何 AI 工具与开发环境的轻量电脑前，也能像直接坐在工作机屏幕前一样丝滑掌舵全局；遇到需要反复比对或持续追踪的事务，随时在群里展开<strong>自定义交互画布</strong>，把你的各类专属小工具集于一处。
+它也不止被动等你下指令：依托内置的<strong>[张力系统](docs/PROACTIVE_ASSISTANCE.zh-CN.md)</strong>，团队会把“要不要查、要不要动手、值不值得打扰你”分开判断——无新证据时零 Token 静默休眠，条件成熟或在你的<strong>可撤回长期委托</strong>边界内趁空闲做出真成果时，才主动带着答案敲门。
 
-小到健身打卡、行程与周末出游，大到同时统筹几十上百个重型 AI 会话并行攻坚，都能在一间群聊里稳妥接住。
+依托全端实时同步，哪怕你出门在外只揣着手机，或坐在一台没装任何 AI 工具与开发环境的轻量电脑前，也能像直接坐在工作机屏幕前一样丝滑掌舵全局；遇到需要反复比对或持续追踪的事务，随时在群里展开<strong>自定义交互画布</strong>，把你的各类专属小工具集于一处。小到健身打卡、行程与周末出游，大到同时统筹几十上百个重型 AI 会话并行攻坚，都能在一间群聊里稳妥接住。
 
 ---
 
@@ -62,19 +62,27 @@ Summon Bot 是一支驻扎在你主力电脑上的<strong>[全能 AI 协作团�
 
 <br>
 
-### 5. 平时静默记心上，到点带着答案敲门：活体记忆与 92% 缓存命中
+### 5. 张力驱动的主动协作（L1 → L5）：无事零空转，有事带着答案敲门
 
-三层作用域记忆配合空闲时的后台“做梦”机制（`RoomDreamer`），自动把碎片对话蒸馏成跨群复用的个人偏好与项目活规矩。闲置话题自动热收纳、无新证据时 7 天零 Token 静默，临近周末或后台新模型实测跑完才主动顶回主群简报；配合严格锁死静态前缀的上下文组装，<strong>单机 4,118 次真实调用实测输入缓存命中率达 92.19%</strong>。
+传统工具要么纯被动（L1）等你催，要么靠定时 Cron 机械轮询——没变化也空烧 Token、动辄刷屏。Summon 内置的<strong>[张力系统](docs/PROACTIVE_ASSISTANCE.zh-CN.md)</strong>将<strong>认知张力</strong>（值不值得查）、<strong>行动张力</strong>（有没有授权做）与<strong>交互张力</strong>（值不值得打扰你）拆开判断：程序先零成本比对变化，无新证据时零自主模型调用，十个 Bot 看到同一件事也共用一次查证；既能按原委托主动跟进（L3），也能从跨群返工中主动发现机会（L4），并在你确认过的<strong>可撤回长期委托</strong>边界内趁前台空闲用剩余额度做隔离实验、自检修复（L5）——前台有任务立刻让路，做出真结论才敲门汇报。
 
-[![5. 平时静默记心上，到点带着答案敲门：活体记忆与 92% 缓存命中](docs/assets/readme-highlight-5-memory-cache-zh.svg)](docs/assets/readme-highlight-5-memory-cache-zh.svg)
+[![5. 张力驱动的主动协作（L1 → L5）：无事零空转，有事带着答案敲门](docs/assets/readme-highlight-tension-zh.svg)](docs/assets/readme-highlight-tension-zh.svg)
 
 <br>
 
-### 6. 把工作交给主力机：凭据代理与阶段确认
+### 6. 越用越懂你，反而更省 Token：三层活体记忆与 92.19% 缓存命中
 
-通过本机 `HTTP Secret Broker` 发起请求时，工具只拿临时令牌，代理在请求发出前注入真实密钥。若改用环境变量直接传递密钥，指定工具可以读取真值。“仅讨论”与阶段确认会提醒团队复核授权范围，不会强制锁住写入。
+三层作用域记忆（全局画像 × 项目活规矩 × 专员个体技能）配合空闲时的后台“做梦”机制（`RoomDreamer`），自动把碎片对话蒸馏成跨群复用的个人偏好与项目经验；参考资料只挂目录摘要、按需直读原件，绝不塞爆上下文。配合张力调度下的闲置热收纳与严格锁死静态前缀的上下文组装，<strong>单机 4,118 次真实调用实测输入缓存命中率达 92.19%</strong>。
 
-[![6. 把工作交给主力机：凭据代理与阶段确认](docs/assets/readme-highlight-6-security-zh.svg)](docs/assets/readme-highlight-6-security-zh.svg)
+[![6. 越用越懂你，反而更省 Token：三层活体记忆与 92.19% 缓存命中](docs/assets/readme-highlight-5-memory-cache-zh.svg)](docs/assets/readme-highlight-5-memory-cache-zh.svg)
+
+<br>
+
+### 7. 把工作交给主力机：凭据代理、可撤回委托与阶段确认
+
+通过本机 `HTTP Secret Broker` 发起请求时，工具只拿临时令牌，代理在请求发出前注入真实密钥；若改用环境变量直接传递密钥，指定工具可以读取真值。跨会话自主探索须经用户确认<strong>可撤回长期委托卡</strong>（随时一键暂停或撤权），而“仅讨论”与阶段确认会提醒团队复核授权范围，不会强制锁住写入。
+
+[![7. 把工作交给主力机：凭据代理、可撤回委托与阶段确认](docs/assets/readme-highlight-6-security-zh.svg)](docs/assets/readme-highlight-6-security-zh.svg)
 
 ---
 
@@ -89,12 +97,13 @@ Summon Bot 是一支驻扎在你主力电脑上的<strong>[全能 AI 协作团�
 | **产品形态** | **Cybercab 群聊 + 分屏画布** | 单兵编码窗口（靠人肉多开） | 多终端分屏 + Worktree 面板 | 厂商封闭云虚拟机助手 | 单窗操作助手 / 文本传话筒 |
 | **场景跨度** | **百路重型工程 + 7×24 日常** | 仅单仓改代码，不管生活 | 专注提 PR 与工单，无日常 | 轻量消费代办，隔绝本机 | 单管道易串味，或锁云端 |
 | **协作拓扑** | **静默快读 + 查原件提异议** | 靠人肉跨窗口复制粘贴 | 中心主脑派单，难反向纠偏 | 单主代理 + 权限哨兵 | 手配 JSON 绑号 / 轮流喊话 |
+| **主动协作** | **三类张力 · L1–L5 · 无变化零调用** | 纯被动 L1，关窗即止 | 被动接工单，无跨项发现 | 轻量云提醒，碰不到工程 | 机械 Cron 轮询，易空烧刷屏 |
 | **记忆与成本** | **三层做梦记忆 · 92.19% 缓存** | 单会话上下文，关窗即散 | 静态 Markdown 笔记 | 黑盒云记忆，锁专属月费 | 长聊易压缩失忆 |
 | **安全与协议** | **HTTP 凭据代理 + 阶段提醒 · MIT** | 终端弹窗，离开桌面即卡住 | MIT · 偏本地全权信任 | 闭源商业托管服务 | 一次性粗放授权 / 限商用 |
 
 ### 1. 对比直接多开 Codex / Claude Code 等对话式 ADE
 
-Codex 和 Claude Code 单兵战斗力极强——Summon 底层正是直接调度它们干重活。差别在于多线并行时的体感：直接开四五个窗口跑大项目，<strong>你得自己当最累的“人肉接线员”</strong>，在不同黑框间手贴接口变更、盯权限弹窗，一离开电脑桌就彻底失联；Summon 给这群猛将配了一间<strong>全端同步的指挥室</strong>，由长期专员自动拆活对齐依赖、半路改口带版本增量续接，你揣着手机下楼买杯水也能顺手批卡放行。
+Codex 和 Claude Code 单兵战斗力极强——Summon 底层正是直接调度它们干重活。差别在于多线并行与长线跟进的体感：直接开四五个窗口跑大项目，<strong>你得自己当最累的“人肉接线员”</strong>，手贴接口变更、盯权限弹窗、一离桌就失联，而且它们永远停在<strong>纯被动 L1</strong>，关窗后不会记着跨天承诺或主动复盘返工；Summon 给这群猛将配了一间<strong>全端同步、带张力系统的指挥室</strong>，长期专员自动拆活对齐依赖、把未解问题和到期承诺留在运行时里条件成熟自动续推，你揣着手机下楼买杯水也能顺手批卡放行。
 
 [![1. 对比直接多开 Codex / Claude Code 等对话式 ADE](docs/assets/readme-cmp-1-ade-zh.svg)](docs/assets/readme-cmp-1-ade-zh.svg)
 
@@ -102,7 +111,7 @@ Codex 和 Claude Code 单兵战斗力极强——Summon 底层正是直接调度
 
 ### 2. 对比 Orca 等多 Agent 编排工作台
 
-Orca 等编排器擅长把多个 CLI 终端、Git Worktree、Diff 视图与工单看板并排铺满显示器，像一套为硬核程序员打造的<strong>“多引擎操作台 + 单中心主脑派单”</strong>：非技术同伴一看就头大，场景锁死在提 PR，而且中心 Coordinator 一旦看走眼，底下被动领单的子 Agent 也会跟着跑偏。Summon 把复杂的终端仪表收进引擎盖，只留<strong>零门槛群聊与按需自定义画布</strong>；群里是一群能独立快读、敢查原件直接提异议（`object_decision`）的扁平队友，连零代码策划都能一周并行跑通 6 个项目，顺手还把日常小工具一起包圆。
+Orca 等编排器擅长把多个 CLI 终端、Git Worktree、Diff 视图与工单看板并排铺满显示器，像一套为硬核程序员打造的<strong>“多引擎操作台 + 单中心主脑派单”</strong>：不仅非技术同伴上手门槛高、只能被动跑人建好的代码工单，中心 Coordinator 一旦看走眼，底下被动领单的子 Agent 也会跟着跑偏。Summon 把复杂的终端仪表收进引擎盖，只留<strong>零门槛群聊与按需自定义画布</strong>；群里是能独立快读、敢查原件提异议（`object_decision`）的扁平队友，再加上空闲时的<strong>张力反思（Reflection）</strong>从多次跨群返工中主动发现盲区并提出实验验证，连零代码策划都能一周并行跑通 6 个项目，顺手把日常小工具一起包圆。
 
 [![2. 对比 Orca 等多 Agent 编排工作台](docs/assets/readme-cmp-2-orca-zh.svg)](docs/assets/readme-cmp-2-orca-zh.svg)
 
@@ -110,7 +119,7 @@ Orca 等编排器擅长把多个 CLI 终端、Git Worktree、Diff 视图与工�
 
 ### 3. 对比 Muse 等云端 Personal Agent
 
-以 Meta Muse 为代表的大厂个人 Agent 住在厂商托管的封闭云虚拟机（Cloud VM）里，绑定自家月费模型：查网页、办点消费级小事很顺手，但隔着一层云沙盒，<strong>你电脑里的私有代码仓、内网环境、本地编译链以及现成的 Codex / Claude 订阅它统统够不着</strong>，真正费神的重活还得你自己熬夜干。Summon <strong>100% 驻留在你自己的主力机上</strong>，自由混搭手头已有的全部订阅，既有跨天惦记周末天气的贴心主动性，又能直接调动本机引擎把硬骨头啃完——放心去冲咖啡，真工作交给它。
+以 Meta Muse 为代表的大厂个人 Agent 住在厂商托管的封闭云虚拟机（Cloud VM）里，绑定自家月费模型：查网页、做点轻量云端提醒很顺手，但隔着一层云沙盒，<strong>你电脑里的私有代码仓、内网环境、本地编译链以及现成的 Codex / Claude 订阅它统统够不着</strong>，真正费神的重活还得你自己熬夜干。Summon <strong>100% 驻留在你自己的主力机上</strong>，自由混搭手头已有的全部订阅，并靠<strong>张力系统</strong>把主动性真正落地到生活与工程两端——平时零打扰，临近周末或新模型解锁时，一边把平地露营地筛好，一边趁电脑空闲用剩余额度跑完本地沙箱评测再带着结论敲门，放心去冲咖啡，真工作交给它。
 
 [![3. 对比 Muse 等云端 Personal Agent](docs/assets/readme-cmp-3-pa-zh.svg)](docs/assets/readme-cmp-3-pa-zh.svg)
 
@@ -118,7 +127,7 @@ Orca 等编排器擅长把多个 CLI 终端、Git Worktree、Diff 视图与工�
 
 ### 4. 对比“小龙虾（OpenClaw）”与 GrokBot / OpenBot 等 Bot 项目
 
-同样做常驻 Bot，Summon 把功夫下在了长年跑不崩的运行时细节上：<strong>小龙虾（OpenClaw）</strong>把闲聊、脚本报错与改代码全炖在一个窗口里，聊久了容易串味失忆，想分角色还得手搓 `SOUL.md` 和 JSON 去绑多个外部机器人；<strong>GrokBot</strong> 锁在云端主机，<strong>OpenBot</strong> 则靠 `SPEAK/YIELD` 文本传话筒轮流接话、一次性粗放授权且受 Polyform 非商用协议限制。Summon 开箱自带<strong>主群 → 轻量主题 → 项目群</strong>自然分流、openGym：43 条 Bot 消息中 22 条仅内部交接（51%）、`RoomDreamer` 三层做梦记忆（92.19% 缓存命中）、`HTTP Secret Broker` 临时令牌与无附加限制的 <strong>MIT 协议</strong>，从个人日用到团队产线都能稳稳扛住。
+同样做常驻 Bot，Summon 把功夫下在了长年跑不崩的运行时细节上：<strong>小龙虾（OpenClaw）</strong>把闲聊、机械 Cron 轮询报错与改代码全炖在一个窗口里，没变化也容易空烧 Token、聊久了串味失忆，想分角色还得手搓 `SOUL.md` 和 JSON 绑外部机器人；<strong>GrokBot</strong> 锁在云端主机，<strong>OpenBot</strong> 则靠 `SPEAK/YIELD` 文本传话筒轮流接话、一次性粗放授权且受 Polyform 非商用协议限制。Summon 开箱自带<strong>主群 → 轻量主题 → 项目群</strong>自然分流、<strong>三类张力调度（无新证据零自主调用 + 可撤回长期委托卡）</strong>、openGym：43 条 Bot 消息中 22 条仅内部交接（51%）、`RoomDreamer` 三层做梦记忆（92.19% 缓存命中）、`HTTP Secret Broker` 临时令牌与无附加限制的 <strong>MIT 协议</strong>，从个人日用到团队产线都能稳稳扛住。
 
 [![4. 对比“小龙虾（OpenClaw）”与 GrokBot / OpenBot 等 Bot 项目](docs/assets/readme-cmp-4-bots-zh.svg)](docs/assets/readme-cmp-4-bots-zh.svg)
 

@@ -103,13 +103,13 @@
       <path d="M43 38 C43 34 46 34 46 30 M50 38 C50 34 53 34 53 30 M57 38 C57 34 60 34 60 30" fill="none" stroke="#C49562" stroke-width="2" stroke-linecap="round"/>
 
       <text x="98" y="44" class="font" font-size="16.5" font-weight="800" fill="#5E4014">Brew coffee &amp; glance at phone</text>
-      <text x="98" y="72" class="font" font-size="14.5" font-weight="600" fill="#7D6136">100% local memory &amp; full ownership</text>
+      <text x="98" y="72" class="font" font-size="14.5" font-weight="600" fill="#7D6136">100% local data · BYO existing plans</text>
 
       <line x1="201" y1="98" x2="201" y2="128" stroke="#2F7A4D" stroke-width="2.6" class="flow"/>
       <polygon points="201,133 195,123 207,123" fill="#2F7A4D"/>
 
       <rect x="0" y="134" width="402" height="156" rx="15" fill="#EFF7F2" stroke="#C2DFCA" stroke-width="1.4"/>
-      <text x="201" y="164" text-anchor="middle" class="font" font-size="16" font-weight="800" fill="#1F5733">Your Workstation · Team Ships Live</text>
+      <text x="201" y="164" text-anchor="middle" class="font" font-size="16" font-weight="800" fill="#1F5733">Your Machine · Tension-Driven Team</text>
 
       <rect x="16" y="180" width="116" height="94" rx="13" fill="#FFFDF9" stroke="#CCE2D3"/>
       <use href="#c3en-av-tool" transform="translate(74 214) scale(0.18)"/>
@@ -121,12 +121,12 @@
 
       <rect x="270" y="180" width="116" height="94" rx="13" fill="#FFFDF9" stroke="#CCE2D3"/>
       <use href="#c3en-av-sec" transform="translate(328 214) scale(0.18)"/>
-      <text x="328" y="259" text-anchor="middle" class="font" font-size="15.5" font-weight="800" fill="#1F1E1B">BYO Plans</text>
+      <text x="328" y="259" text-anchor="middle" class="font" font-size="15.5" font-weight="800" fill="#1F1E1B">Idle Lab</text>
     </g>
 
     <rect x="18" y="378" width="402" height="76" rx="14" fill="#E6F4EB" stroke="#B9DCC4" stroke-width="1.3"/>
     <text x="219" y="409" text-anchor="middle" class="font" font-size="18" font-weight="800" fill="#1C5230">Brew coffee while local AI ships</text>
-    <text x="219" y="438" text-anchor="middle" class="font" font-size="15.5" font-weight="600" fill="#356145">Workstation power + proactive care</text>
+    <text x="219" y="438" text-anchor="middle" class="font" font-size="15.5" font-weight="600" fill="#356145">Local power + tension-driven initiative</text>
   </g>
   <g transform="translate(480, 258)">
     <circle cx="0" cy="0" r="22" fill="#1F1E1B" stroke="#F7F4EC" stroke-width="4"/>
