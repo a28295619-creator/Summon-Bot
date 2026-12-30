@@ -64,8 +64,9 @@ export function createRateLimiter({ maxPerKey = 20, maxGlobal = 200, windowMs = 
       item = { count: 0, reset: now + windowMs };
       entries.set(key, item);
     }
+    if (item.count >= maxPerKey || globalCount >= maxGlobal) return false;
     item.count += 1;
     globalCount += 1;
-    return item.count <= maxPerKey && globalCount <= maxGlobal;
+    return true;
   };
 }
