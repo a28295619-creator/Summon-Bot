@@ -200,14 +200,15 @@ test('state shares the active-session snapshot, filters archived work and emits 
     runtime: { roomActivities: (id, sessions) => { assert.equal(sessions, activeSessions); return activities; } },
     tasks: { buildWorkState: (id, ctx, shared) => {
       assert.equal(id, 'r');
-      assert.deepEqual(shared, { activeSessions, liveConvIds, activities,
+      assert.deepEqual(shared, { activeSessions, liveConvIds, liveConversationsById: new Map(), activities,
         openPromptsByRoom: new Map(), roomActivitiesByRoom: new Map([['r', activities]]),
-        dispatchBlocksByRoom: new Map([['r', [block]]]) });
+        roomTasksByRoom: new Map(), dispatchBlocksByRoom: new Map([['r', [block]]]),
+        wakeupsByRoom: new Map(), slimTasks: true });
       return { tasks: [task, null, { status: 'completed' }], stop_epoch: 3 };
     } },
     engines: { list: () => [{ id: 'one', available: true }, { id: 'two' }] },
     field: { listIdeas: () => [{ room_id: 'r', source_bot_id: 'b' }], listTensions: () => ['t'] },
-    cognitionStore: { listMandates: () => ['m'] }, onboardingState: () => 'done', readUiPreferences: () => ({}),
+    cognitionStore: { listMandates: () => [{ id: 'm', status: 'active' }] }, onboardingState: () => 'done', readUiPreferences: () => ({}),
   }, {
     room: { rooms: () => [{ id: 'r', name: 'Room' }, { id: 'archived', archived_at: true }] },
     models: {

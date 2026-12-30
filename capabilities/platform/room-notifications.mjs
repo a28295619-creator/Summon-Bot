@@ -205,12 +205,13 @@ export class RoomNotifications {
     };
   }
 
-  checkUnansweredFallbacks() {
+  checkUnansweredFallbacks({ throttled = false } = {}) {
     if (this.isDraining() || !this.getRuntime()) return;
     const nowMs = Date.now();
     // Avoid scanning every unarchived room's latest message on every 500ms tick;
     // a 5-second cadence keeps fallback detection responsive while cutting idle SQLite scans by 10x.
-    if (nowMs - this._lastFallbackCheckMs < 5_000) return;
+    // Direct event-driven calls (e.g. consumeDelivery) run immediately without throttling.
+    if (throttled && nowMs - this._lastFallbackCheckMs < 5_000) return;
     this._lastFallbackCheckMs = nowMs;
     const cutoff = nowMs - 15 * 60 * 1000;
     for (const room of this.store.list('rooms')) {

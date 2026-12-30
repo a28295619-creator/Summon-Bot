@@ -85,7 +85,7 @@ async function readRoom(ref, messages, { params, userContext }, { platform, read
   const result = await read(ref, params);
   const nativeTasks = messages && params.get('taskSync') === '1';
   if (nativeTasks && params.has('cursor')) return { ...result, historyEpoch };
-  const activeSessions = platform.activeSessionRecords();
+  const activeSessions = platform.activeSessionRecords?.() || [];
   const liveConvIds = platform.executions?.liveConversationIds?.() || new Set();
   const openPromptsByRoom = new Map([[ref.id, platform.room?.listOpenPrompts?.(ref.id) || []]]);
   const activities = platform.runtime?.roomActivities?.(ref.id, activeSessions) || [];

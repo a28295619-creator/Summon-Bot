@@ -499,15 +499,15 @@ export class SummonPlatform {
     return this.notifications.deliverResultToHost(input);
   }
 
-  checkUnansweredFallbacks() {
-    return this.notifications.checkUnansweredFallbacks();
+  checkUnansweredFallbacks(options) {
+    return this.notifications.checkUnansweredFallbacks(options);
   }
 
   async tick({ observations = true, deliveries = true } = {}) {
     this.selfUpdate?.onTick();
     if (!this.draining && observations) {
       this.deliveries.tickTime();
-      this.checkUnansweredFallbacks();
+      this.checkUnansweredFallbacks({ throttled: true });
       this.tasks.tick();
       this.nerves?.tick();
       this.attentionScheduler?.tick();

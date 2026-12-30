@@ -64,7 +64,7 @@ export function buildState({ platform, room, models, historyEpoch, userContext }
     return list;
   };
   const rawRooms = platform.store.list('rooms');
-  const shared = {
+  const roomShared = {
     rawRooms,
     activeSessions,
     liveConvIds,
@@ -76,6 +76,16 @@ export function buildState({ platform, room, models, historyEpoch, userContext }
     dispatchBlocksByRoom,
     wakeupsByRoom,
     registeredWorkspacesById,
+  };
+  const workStateShared = {
+    activeSessions,
+    liveConvIds,
+    liveConversationsById,
+    openPromptsByRoom,
+    roomActivitiesByRoom,
+    roomTasksByRoom,
+    dispatchBlocksByRoom,
+    wakeupsByRoom,
     slimTasks: true,
   };
   const enrichBot = bot => {
@@ -90,7 +100,7 @@ export function buildState({ platform, room, models, historyEpoch, userContext }
     }
     const activities = getRoomActivities(roomItem.id);
     const { tasks: fullTasks, ...work_state } = platform.tasks.buildWorkState(roomItem.id, userContext, {
-      ...shared,
+      ...workStateShared,
       activities,
     });
     const tasks = Array.isArray(fullTasks)
@@ -104,7 +114,7 @@ export function buildState({ platform, room, models, historyEpoch, userContext }
       getRoomActivities(rawRoom.id);
     }
   }
-  const allRooms = room.rooms(user.id, shared).map(enrichRoom);
+  const allRooms = room.rooms(user.id, roomShared).map(enrichRoom);
   const engines = platform.engines.list();
   const modelSettings = models.summary(catalog, engines.filter(item => item.available));
   const rawOpenIdeas = platform.field?.listIdeas() || [];

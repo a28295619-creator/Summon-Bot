@@ -430,7 +430,11 @@ export async function effectiveInput(executions, current, {
             }
           }
         };
-        let packet = await executions.platform.cognitionResolver.assembleWorkerPacketAsync({
+        const resolver = executions.platform.cognitionResolver;
+        const assemblePacket = opts => (typeof resolver.assembleWorkerPacketAsync === 'function'
+          ? resolver.assembleWorkerPacketAsync(opts)
+          : resolver.assembleWorkerPacket(opts));
+        let packet = await assemblePacket({
           actor: context.actor,
           session: current,
           task: linkedTask,
@@ -445,7 +449,7 @@ export async function effectiveInput(executions, current, {
           if (latestRev > effectiveRev) {
             linkedTask = latestTask;
             effectiveRev = latestRev;
-            packet = await executions.platform.cognitionResolver.assembleWorkerPacketAsync({
+            packet = await assemblePacket({
               actor: context.actor,
               session: current,
               task: linkedTask,

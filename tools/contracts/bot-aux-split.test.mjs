@@ -22,7 +22,7 @@ test('dream writes retry only unaffected topics and use the new revision', () =>
   assert.deepEqual(calls, [[ops, { expectedMtimeMs: 4, strict: false }], [[ops[1]], { expectedMtimeMs: 9, strict: false }]]);
   assert.equal(result.conflict, false);
   assert.deepEqual(dream.applySlottedOpsWithMergeRetry(() => fresh, () => ({ conflict: true }), [ops[0]], snapshot),
-    { skipped: true, conflict: true });
+    { skipped: true, conflict: true, conflicted_topics: ['old'] });
 });
 
 test('reflection stores a single silent decision in one transaction and propagates storage errors', () => {

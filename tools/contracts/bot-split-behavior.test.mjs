@@ -14,6 +14,7 @@ const stubs = {
     export const readRoomMemory = () => ({ content: '', entry_count: 0 });
     export const readHostProfile = readRoomMemory, readHostExperience = readRoomMemory;
     export const resolveRoomMemoryKey = () => 'r', summarizeMemoryCatalog = () => ({ exists: false });
+    export const tryNormalizeTopicSlug = raw => { const s = String(raw || '').trim().toLowerCase(); return s || null; };
     export const mutateRoomMemory = () => { throw Error('unexpected mutation'); };
     export const mutateHostProfile = mutateRoomMemory, mutateHostExperience = mutateRoomMemory;
   `,
@@ -243,17 +244,17 @@ test('fast-read routes an addressed bot handoff once, without lowering the room 
   assert.equal(find('model'), undefined);
 });
 
-test('prompt assembly consumes one-shot notices, marks the view and avoids repeat profile facts', () => {
+test('prompt assembly consumes one-shot notices, marks the view and avoids repeat profile facts', async () => {
   const { platform } = fixture({});
   const job = { binding: {}, conversation: { space: { kind: 'room', id: 'r' }, bot_id: 'b' }, pendingFastReadNotices: [{ action: 'interrupt' }] };
   const opts = { boundaryFacts: [], authorizedView: 6, sameRun: [], currentUserName: 'U', isRoomConversation: true };
-  const { newFacts } = collectPromptContext(platform, job, opts);
+  const { newFacts } = await collectPromptContext(platform, job, opts);
   const types = facts => facts.map(f => JSON.parse(f.content[0].text).type);
   assert.ok(newFacts.every(f => f.view_revision === 6 && f.runtime_fact));
   assert.ok(types(newFacts).includes('fast_read_notice'));
   assert.ok(types(newFacts).includes('user_profile'));
   assert.equal(job.pendingFastReadNotices.length, 0);
-  const next = collectPromptContext(platform, job, { ...opts, sameRun: newFacts });
+  const next = await collectPromptContext(platform, job, { ...opts, sameRun: newFacts });
   assert.ok(!types(next.newFacts).includes('user_profile'));
 });
 

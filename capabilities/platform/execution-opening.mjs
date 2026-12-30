@@ -168,9 +168,13 @@ export async function withSessionResources(executions, prepared, matBatch, conte
   // Assemble versioned primary-source snapshot & issue short-lived session-scoped cognition query token (Section 3.4 & 6)
   if (executions.platform.cognitionResolver) {
     try {
+      const resolver = executions.platform.cognitionResolver;
+      const assemblePacket = opts => (typeof resolver.assembleWorkerPacketAsync === 'function'
+        ? resolver.assembleWorkerPacketAsync(opts)
+        : resolver.assembleWorkerPacket(opts));
       let linkedTask = session.task_id ? executions.platform.tasks?.get?.(session.task_id) : null;
       let deliveredRev = session.goal_revision || linkedTask?.goal_revision || 1;
-      let packet = await executions.platform.cognitionResolver.assembleWorkerPacketAsync({
+      let packet = await assemblePacket({
         actor: context.actor,
         session,
         task: linkedTask,
@@ -186,7 +190,7 @@ export async function withSessionResources(executions, prepared, matBatch, conte
         if (latestRev > deliveredRev) {
           linkedTask = latestTask;
           deliveredRev = latestRev;
-          packet = await executions.platform.cognitionResolver.assembleWorkerPacketAsync({
+          packet = await assemblePacket({
             actor: context.actor,
             session,
             task: linkedTask,
@@ -272,9 +276,13 @@ export async function withSessionResources(executions, prepared, matBatch, conte
 export async function piInput(executions, session, context, execInput) {
   let deliveredRev = session.goal_revision ?? 1;
   try {
+    const resolver = executions.platform.cognitionResolver;
+    const assemblePacket = opts => (typeof resolver.assembleWorkerPacketAsync === 'function'
+      ? resolver.assembleWorkerPacketAsync(opts)
+      : resolver.assembleWorkerPacket(opts));
     let linkedTask = session.task_id ? executions.platform.tasks?.get?.(session.task_id) : null;
     deliveredRev = session.goal_revision || linkedTask?.goal_revision || 1;
-    let packet = await executions.platform.cognitionResolver.assembleWorkerPacketAsync({
+    let packet = await assemblePacket({
       actor: context.actor,
       session,
       task: linkedTask,
@@ -289,7 +297,7 @@ export async function piInput(executions, session, context, execInput) {
       if (latestRev > deliveredRev) {
         linkedTask = latestTask;
         deliveredRev = latestRev;
-        packet = await executions.platform.cognitionResolver.assembleWorkerPacketAsync({
+        packet = await assemblePacket({
           actor: context.actor,
           session,
           task: linkedTask,
