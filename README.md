@@ -14,7 +14,7 @@
 [![Engines: Codex · Claude Code · Pi · OpenCode](https://img.shields.io/static/v1?label=Engines&message=Codex%20%C2%B7%20Claude%20Code%20%C2%B7%20Pi%20%C2%B7%20OpenCode&color=4f46e5)](docs/AGENT_CONNECTION_SUPPORT.md)
 [![License: MIT](https://img.shields.io/static/v1?label=License&message=MIT&color=10b981)](LICENSE)
 
-[Download](https://github.com/buyun00/Summon-Bot/releases)&nbsp;· &thinsp;[Why&nbsp;this&nbsp;design](docs/DESIGN_DECISIONS.md)&nbsp;· &thinsp;[Design&nbsp;Highlights](#design-highlights)&nbsp;· &thinsp;[Documentation](docs/)
+[Website](https://summon.jiayan.ink/)&nbsp;· &thinsp;[Download](https://github.com/buyun00/Summon-Bot/releases)&nbsp;· &thinsp;[Why&nbsp;this&nbsp;design](docs/DESIGN_DECISIONS.md)&nbsp;· &thinsp;[Design&nbsp;Highlights](#design-highlights)&nbsp;· &thinsp;[Comparisons](#comparisons)&nbsp;· &thinsp;[Documentation](#docs)
 
 </div>
 
@@ -26,8 +26,7 @@ From workouts, trip tracking, and weekend plans to orchestrating dozens or hundr
 
 ---
 
-<a name="design-highlights"></a>
-<sub><strong>MODULE 02 · DESIGN HIGHLIGHTS</strong></sub>
+<a id="design-highlights"></a>
 
 ## Why Summon Feels Nothing Like a Traditional Agent Panel
 
@@ -79,7 +78,7 @@ When a request goes through the local `HTTP Secret Broker`, the tool receives a 
 
 ---
 
-<sub><strong>MODULE 03 · ECOSYSTEM POSITIONING &amp; COMPARISONS</strong></sub>
+<a id="comparisons"></a>
 
 ## How Summon Compares to Other AI Agents & Workspaces
 
@@ -122,3 +121,24 @@ Consumer cloud PAs like Meta Muse run inside vendor-hosted cloud VMs locked to p
 Within the persistent-bot space, Summon resolves two recurring traps: unlike single-pipe desktop assistants such as <strong>OpenClaw</strong>—where errands, cron logs, and code edits collide in one window until compaction forgets your rules unless you hand-wire JSON files to external bots—Summon natively evolves <strong>Hub → Focus → Project rooms</strong> with `RoomDreamer` 3-tier memory. And unlike <strong>GrokBot</strong> (locked to xAI cloud VMs) or <strong>OpenBot</strong> (kanban + text turn-passing, broad one-time consent, and Polyform Non-Commercial restrictions), Summon ships <strong>silent Fast-Read triage [openGym: 22 of 43 Bot messages were internal handoffs only (51%)], 92.19% cache reuse, native 4-platform apps + Room Canvas, temporary tokens via `HTTP Secret Broker`, stage reminders, and a clean MIT license</strong>.
 
 [![4. Compared with Persistent Bot Projects (OpenClaw, GrokBot, OpenBot)](docs/assets/readme-cmp-4-bots-en.svg)](docs/assets/readme-cmp-4-bots-en.svg)
+
+---
+
+<a id="docs"></a>
+
+## Documentation
+
+| Topic | Guides |
+| --- | --- |
+| Getting started | [AI-assisted deployment](docs/DEPLOYMENT.md) · [Operations](docs/OPERATIONS.md) · [Authentication](docs/WEB_AUTH.md) · [Client updates](docs/CLIENT_RELEASES.md) |
+| System design | [Design decisions](docs/DESIGN_DECISIONS.md) · [Messages and state](docs/ARCHITECTURE.md) · [Team roles](docs/SUPERBOT.md) · [Credentials and redaction](docs/SECURITY_ARCHITECTURE.md) |
+| Initiative | [Attention and authority](docs/PROACTIVE_ASSISTANCE.md) · [Focus topics and shelving](docs/ATTENTION_SURFACE.md) · [Production cases](docs/REAL_WORLD_CASES.md) |
+| Models and tools | [Model routing and usage](docs/MODEL_CONNECTIONS.md) · [Work engines](docs/AGENT_CONNECTION_SUPPORT.md) · [Web search](docs/WEB_SEARCH.md) · [Speed and quota](docs/INFERENCE_SPEED.md) |
+| Clients | [First use and in-chat help](docs/ONBOARDING_AND_HELP.md) · [Room canvas](docs/ROOM_CANVAS.md) · [Chat client architecture](docs/CLIENT_ARCHITECTURE.md) · [Paper avatars](docs/PAPER_AVATARS.md) |
+| Development | [Development guide](docs/DEVELOPMENT.md) · [TestFlight and push](docs/IOS_TESTFLIGHT.md) · [macOS signing and notarization](docs/MACOS_SIGNING.md) |
+
+[Website](https://summon.jiayan.ink/) · [Download](https://github.com/buyun00/Summon-Bot/releases) · [Contribute](.github/CONTRIBUTING.md) · [Business replays](tools/replay/README.md) · [Report an issue](https://github.com/buyun00/Summon-Bot/issues/new/choose) · [Report a vulnerability privately](https://github.com/buyun00/Summon-Bot/security/advisories/new)
+
+## License
+
+Summon Bot's original code and documentation are licensed under the [MIT License](LICENSE). Third-party components and assets are covered by their respective licenses.

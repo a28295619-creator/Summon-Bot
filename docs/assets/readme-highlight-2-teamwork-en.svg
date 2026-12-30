@@ -1,108 +1,132 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 462" width="1040" height="462">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" width="960" height="520">
   <defs>
-      <style>
-        .font { font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-        .mono { font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace; }
-        .flow { stroke-dasharray: 6 4; animation: summonDash 12s linear infinite; }
-        .pulse { animation: summonPulse 2.2s ease-in-out infinite; }
-        @keyframes summonDash { to { stroke-dashoffset: -96; } }
-        @keyframes summonPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
-      </style>
-      <linearGradient id="sb-paper-bg" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="#F6F3EB"/>
-        <stop offset="100%" stop-color="#EDE8DC"/>
-      </linearGradient>
-      <filter id="sb-card-shadow" x="-3%" y="-4%" width="106%" height="112%">
-        <feDropShadow dx="0" dy="5" stdDeviation="8" flood-color="#221E17" flood-opacity="0.06"/>
-      </filter>
-      <!-- Authentic Summon Paper Avatars -->
-      <g id="sb-av-lead">
-        <rect x="-94" y="-94" width="188" height="188" rx="54" transform="translate(5 6) rotate(-4)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
-        <rect x="-94" y="-94" width="188" height="188" rx="54" fill="#597C91" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
-        <rect x="6" y="-62" width="18" height="40" rx="9" transform="rotate(-16 15 -42)" fill="#FFFBF0"/>
-        <rect x="44" y="-70" width="16" height="38" rx="8" transform="rotate(-14 52 -51)" fill="#FFFBF0"/>
-      </g>
-      <g id="sb-av-plan">
-        <circle cx="0" cy="0" r="92" transform="translate(5 6) rotate(-3)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
-        <circle cx="0" cy="0" r="92" fill="#648468" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
-        <rect x="4" y="-48" width="18" height="38" rx="9" transform="rotate(-15 13 -29)" fill="#FFFBF0"/>
-        <rect x="40" y="-56" width="16" height="36" rx="8" transform="rotate(-12 48 -38)" fill="#FFFBF0"/>
-      </g>
-      <g id="sb-av-tool">
-        <path d="M0 -104 L88 46 Q98 64 78 68 L-78 68 Q-98 64 -88 46 Z" transform="translate(5 6) rotate(-4)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
-        <path d="M0 -104 L88 46 Q98 64 78 68 L-78 68 Q-98 64 -88 46 Z" fill="#B2634F" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
-        <rect x="4" y="-46" width="17" height="36" rx="8.5" transform="rotate(-14 12 -28)" fill="#FFFBF0"/>
-        <rect x="36" y="-49" width="15" height="34" rx="7.5" transform="rotate(-12 43 -32)" fill="#FFFBF0"/>
-      </g>
-      <g id="sb-av-sec">
-        <rect x="-90" y="-86" width="180" height="172" rx="72" transform="translate(5 6) rotate(-3)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
-        <rect x="-90" y="-86" width="180" height="172" rx="72" fill="#A87932" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
-        <rect x="8" y="-52" width="18" height="38" rx="9" transform="rotate(-15 17 -33)" fill="#FFFBF0"/>
-        <rect x="45" y="-60" width="16" height="36" rx="8" transform="rotate(-12 53 -42)" fill="#FFFBF0"/>
-      </g>
-    </defs>
-  <rect x="8" y="8" width="1024" height="446" rx="22" fill="url(#sb-paper-bg)" stroke="#E1DBD0" stroke-width="1.5"/>
-  <rect x="30" y="22" width="318" height="28" rx="14" fill="#E6EFE9" stroke="#C8DDD0"/>
-  <circle cx="46" cy="36" r="4.5" fill="#3B7A4E" class="pulse"/>
-  <text x="200" y="41" text-anchor="middle" class="font" font-size="12.2" font-weight="700" fill="#235433" textLength="270" lengthAdjust="spacingAndGlyphs">Live Replay · Peer Correction &amp; Noise Control</text>
-  <text x="362" y="42" class="font" font-size="17" font-weight="800" fill="#1F1E1B">Specialists verify code to challenge bad assumptions</text>
+    <style>
+      .font { font-family: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
+      .mono { font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace; }
+      .flow { stroke-dasharray: 7 5; animation: h2enDash 14s linear infinite; }
+      .pulse { animation: h2enPulse 2.4s ease-in-out infinite; }
+      @keyframes h2enDash { to { stroke-dashoffset: -120; } }
+      @keyframes h2enPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+    </style>
+    <linearGradient id="h2en-bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F7F4EC"/>
+      <stop offset="100%" stop-color="#EEE9DD"/>
+    </linearGradient>
+    <linearGradient id="h2en-cab-sky" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#E7F4FC"/>
+      <stop offset="55%" stop-color="#F3F8F2"/>
+      <stop offset="100%" stop-color="#FBF6EA"/>
+    </linearGradient>
+    <linearGradient id="h2en-cockpit" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#222733"/>
+      <stop offset="100%" stop-color="#171B24"/>
+    </linearGradient>
+    <filter id="h2en-shadow" x="-3%" y="-4%" width="106%" height="112%">
+      <feDropShadow dx="0" dy="5" stdDeviation="8" flood-color="#221E17" flood-opacity="0.065"/>
+    </filter>
+    <!-- Authentic Summon Sky-Blue Cloud Avatar -->
+    <g id="h2en-av-summon">
+      <path d="M-64 46 C-92 44 -102 18 -88 -4 C-94 -34 -70 -62 -38 -58 C-20 -88 28 -88 46 -58 C78 -62 100 -34 90 -2 C104 20 90 48 60 50 C42 66 -40 66 -64 46 Z" transform="translate(5 6) rotate(-3)" fill="#DDE4EC" stroke="#C4CED9" stroke-width="2.5"/>
+      <path d="M-64 46 C-92 44 -102 18 -88 -4 C-94 -34 -70 -62 -38 -58 C-20 -88 28 -88 46 -58 C78 -62 100 -34 90 -2 C104 20 90 48 60 50 C42 66 -40 66 -64 46 Z" fill="#68BBEB" stroke="#3F5A6E" stroke-width="2.5" stroke-opacity="0.22"/>
+      <rect x="-2" y="-34" width="20" height="42" rx="10" transform="rotate(-14 8 -13)" fill="#F7F8FA"/>
+      <rect x="34" y="-42" width="18" height="40" rx="9" transform="rotate(-12 43 -22)" fill="#F7F8FA"/>
+    </g>
+    <!-- Sage Circle -->
+    <g id="h2en-av-plan">
+      <circle cx="0" cy="0" r="90" transform="translate(5 6) rotate(-3)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2.5"/>
+      <circle cx="0" cy="0" r="90" fill="#648468" stroke="#414A3C" stroke-width="2.5" stroke-opacity="0.22"/>
+      <rect x="4" y="-46" width="19" height="40" rx="9.5" transform="rotate(-15 13 -26)" fill="#FFFBF0"/>
+      <rect x="40" y="-54" width="17" height="38" rx="8.5" transform="rotate(-12 48 -35)" fill="#FFFBF0"/>
+    </g>
+    <!-- Clay Triangle -->
+    <g id="h2en-av-tool">
+      <path d="M0 -98 L86 46 Q96 64 76 68 L-76 68 Q-96 64 -86 46 Z" transform="translate(5 6) rotate(-4)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2.5"/>
+      <path d="M0 -98 L86 46 Q96 64 76 68 L-76 68 Q-96 64 -86 46 Z" fill="#B2634F" stroke="#414A3C" stroke-width="2.5" stroke-opacity="0.22"/>
+      <rect x="4" y="-44" width="18" height="38" rx="9" transform="rotate(-14 13 -25)" fill="#FFFBF0"/>
+      <rect x="36" y="-48" width="16" height="36" rx="8" transform="rotate(-12 44 -30)" fill="#FFFBF0"/>
+    </g>
+    <!-- Ochre Pebble -->
+    <g id="h2en-av-sec">
+      <rect x="-88" y="-82" width="176" height="164" rx="68" transform="translate(5 6) rotate(-3)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2.5"/>
+      <rect x="-88" y="-82" width="176" height="164" rx="68" fill="#A87932" stroke="#414A3C" stroke-width="2.5" stroke-opacity="0.22"/>
+      <rect x="6" y="-50" width="19" height="40" rx="9.5" transform="rotate(-15 15 -30)" fill="#FFFBF0"/>
+      <rect x="44" y="-58" width="17" height="38" rx="8.5" transform="rotate(-12 52 -39)" fill="#FFFBF0"/>
+    </g>
+  </defs>
+  <rect x="6" y="6" width="948" height="508" rx="22" fill="url(#h2en-bg)" stroke="#DDD6C7" stroke-width="1.5"/>
 
-  <!-- Left Chat Replay Window -->
-  <g transform="translate(28, 64)">
-    <rect width="566" height="370" rx="18" fill="#F8F6F1" stroke="#E2DDD1" stroke-width="1.3" filter="url(#sb-card-shadow)"/>
-    <rect x="124" y="12" width="318" height="34" rx="17" fill="#FFFDF8" stroke="#E4DFD3"/>
-    <use href="#sb-av-lead" transform="translate(146 29) scale(0.085)"/>
-    <use href="#sb-av-tool" transform="translate(164 29) scale(0.085)"/>
-    <use href="#sb-av-plan" transform="translate(182 29) scale(0.085)"/>
-    <text x="200" y="34" class="font" font-size="13" font-weight="700" fill="#1F1E1B">openGym Upgrade Room · 3 Bots</text>
+  <!-- LEFT: Clean Authentic Chat Replay (540px wide) -->
+  <g transform="translate(24, 24)">
+    <rect width="540" height="472" rx="18" fill="#FAF8F3" stroke="#E0D9CA" stroke-width="1.4" filter="url(#h2en-shadow)"/>
+    <!-- Floating Room Pill Header -->
+    <rect x="100" y="14" width="340" height="40" rx="20" fill="#FFFDF8" stroke="#E2DCD0" stroke-width="1.3"/>
+    <use href="#h2en-av-summon" transform="translate(128 34) scale(0.11)"/>
+    <use href="#h2en-av-tool" transform="translate(150 34) scale(0.10)"/>
+    <use href="#h2en-av-plan" transform="translate(170 34) scale(0.10)"/>
+    <text x="194" y="40" class="font" font-size="16" font-weight="800" fill="#1F1E1B">openGym Upgrade Room</text>
 
     <!-- User Message -->
-    <rect x="48" y="58" width="498" height="50" rx="14" fill="#E1EAE4" stroke="#CFE0D4"/>
-    <text x="64" y="81" class="font" font-size="13.2" font-weight="600" fill="#1E221E" textLength="464" lengthAdjust="spacingAndGlyphs">Migrate sleep &amp; weight rows from the old DB and draft a recovery plan.</text>
-    <text x="532" y="101" text-anchor="end" class="font" font-size="10.8" fill="#6E8273">20:14</text>
+    <rect x="126" y="70" width="394" height="52" rx="15" fill="#DFECE3" stroke="#C4DDC9" stroke-width="1.3"/>
+    <text x="146" y="102" class="font" font-size="16.5" font-weight="700" fill="#1B2A1F">Migrate sleep &amp; weight from the old DB</text>
 
-    <!-- Silent Details Pill (Key Mechanism!) -->
-    <rect x="22" y="118" width="522" height="44" rx="11" fill="#EFEAE0" stroke="#DDD3BE" stroke-dasharray="4 3"/>
-    <text x="38" y="137" class="mono" font-size="11.2" font-weight="700" fill="#7A5B25">⚡ Silent details handoff (3 internal checks · 0 chat spam)</text>
-    <text x="38" y="154" class="font" font-size="11.8" fill="#594D3B" textLength="480" lengthAdjust="spacingAndGlyphs">Eng Bot checked container code -> refuted DB assumption &amp; halted redundant probe</text>
+    <!-- Folded Silent Internal Handoff Strip -->
+    <rect x="20" y="136" width="500" height="68" rx="13" fill="#F2ECE0" stroke="#D8CCA9" stroke-width="1.4" stroke-dasharray="6 4"/>
+    <polygon points="44,151 34,171 43,171 39,187 54,165 44,165" fill="#B67E1E"/>
+    <text x="66" y="165" class="font" font-size="15.5" font-weight="800" fill="#785418">3 silent internal checks · 0 chat spam</text>
+    <text x="66" y="191" class="font" font-size="14.5" font-weight="600" fill="#5E513D">Checked container code -&gt; refuted DB guess</text>
 
-    <!-- Engineer Bot Correction -->
-    <use href="#sb-av-tool" transform="translate(38 196) scale(0.165)"/>
-    <text x="64" y="182" class="font" font-size="12.2" font-weight="700" fill="#7D3B2D">Engineering Specialist <tspan font-weight="500" fill="#9A9386">20:17</tspan></text>
-    <rect x="64" y="188" width="480" height="68" rx="14" fill="#EFECE4" stroke="#E2DCD0"/>
-    <text x="80" y="212" class="font" font-size="13" fill="#1F1E1B" textLength="439" lengthAdjust="spacingAndGlyphs">Checked live container source—quick correction: there is no separate DB;</text>
-    <text x="80" y="233" class="font" font-size="13" fill="#1F1E1B" textLength="436" lengthAdjust="spacingAndGlyphs">records persist as JSON files. Wired direct file sync + Webhook instead.</text>
+    <!-- Eng Specialist Correction Bubble -->
+    <use href="#h2en-av-tool" transform="translate(46 266) scale(0.21)"/>
+    <text x="80" y="236" class="font" font-size="15.5" font-weight="800" fill="#8C3D2B">Eng Specialist</text>
+    <rect x="204" y="218" width="108" height="24" rx="12" fill="#FCE8E3" stroke="#E5B7AA"/>
+    <text x="258" y="235" text-anchor="middle" class="font" font-size="13.5" font-weight="800" fill="#9E3A26">Code Check</text>
+    <rect x="80" y="248" width="440" height="84" rx="15" fill="#EFECE4" stroke="#DED7C8" stroke-width="1.2"/>
+    <text x="98" y="280" class="font" font-size="16" font-weight="600" fill="#1F1E1B">Checked live source: there is no DB—</text>
+    <text x="98" y="310" class="font" font-size="16" font-weight="600" fill="#1F1E1B">records live in JSON. Wired direct sync.</text>
 
-    <!-- Analyst Bot Self-Correction -->
-    <use href="#sb-av-plan" transform="translate(38 294) scale(0.165)"/>
-    <text x="64" y="278" class="font" font-size="12.2" font-weight="700" fill="#2B5638">Training Analyst <tspan font-weight="500" fill="#9A9386">20:18</tspan></text>
-    <rect x="64" y="284" width="480" height="68" rx="14" fill="#EFECE4" stroke="#E2DCD0"/>
-    <text x="80" y="308" class="font" font-size="13" fill="#1F1E1B" textLength="438" lengthAdjust="spacingAndGlyphs">Verified the live JSON from Engineering—retracting my stale-weight note.</text>
-    <text x="80" y="329" class="font" font-size="13" fill="#1F1E1B">Recent recovery metrics are intact; updated the evaluation playbook.</text>
+    <!-- Analyst Self-Correction Bubble -->
+    <use href="#h2en-av-plan" transform="translate(46 398) scale(0.21)"/>
+    <text x="80" y="366" class="font" font-size="15.5" font-weight="800" fill="#2A5E3B">Training Analyst</text>
+    <rect x="80" y="376" width="440" height="80" rx="15" fill="#EFECE4" stroke="#DED7C8" stroke-width="1.2"/>
+    <text x="98" y="408" class="font" font-size="16" font-weight="600" fill="#1F1E1B">Verified the live JSON from Eng—</text>
+    <text x="98" y="438" class="font" font-size="16" font-weight="600" fill="#1F1E1B">retracting my stale-data guess.</text>
   </g>
 
-  <!-- Connector -->
-  <line x1="594" y1="204" x2="622" y2="204" stroke="#8C6223" stroke-width="2.2" class="flow"/>
+  <!-- Connector Arrow -->
+  <line x1="564" y1="260" x2="594" y2="260" stroke="#8C6223" stroke-width="2.6" class="flow"/>
+  <polygon points="598,260 588,254 588,266" fill="#8C6223"/>
 
-  <!-- Right Mechanism Breakdown -->
-  <g transform="translate(622, 64)">
-    <rect width="390" height="370" rx="18" fill="#FFFDF8" stroke="#E0DACB" stroke-width="1.3" filter="url(#sb-card-shadow)"/>
-    <text x="22" y="34" class="font" font-size="15.5" font-weight="800" fill="#1F1E1B">How It Prevents Token-Burning Chat Storms</text>
+  <!-- RIGHT: Visual Signal-vs-Noise Breakdown (338px wide) -->
+  <g transform="translate(598, 24)">
+    <rect width="338" height="472" rx="18" fill="#FFFDF9" stroke="#DDD5C5" stroke-width="1.4" filter="url(#h2en-shadow)"/>
+    <text x="22" y="40" class="font" font-size="19" font-weight="800" fill="#1F1E1B">Zero Chat Storms</text>
 
-    <rect x="20" y="52" width="350" height="86" rx="12" fill="#EBF4EE"/>
-    <text x="34" y="76" class="font" font-size="13.2" font-weight="700" fill="#235433" textLength="310" lengthAdjust="spacingAndGlyphs">1. Independent Fast-Read Triage (1.16s median)</text>
-    <text x="34" y="98" class="font" font-size="12" fill="#3F4B42">Each specialist independently decides to stay silent,</text>
-    <text x="34" y="117" class="font" font-size="12" fill="#3F4B42">record, or step in—never echoing polite filler.</text>
+    <!-- Big Visual 51% Split Card (Centered for generous margins) -->
+    <rect x="20" y="58" width="298" height="162" rx="15" fill="#F4F0E5" stroke="#DFD5BE" stroke-width="1.3"/>
+    <text x="169" y="108" text-anchor="middle" class="mono" font-size="46" font-weight="800" fill="#7D5416">51%</text>
+    <text x="169" y="135" text-anchor="middle" class="font" font-size="15" font-weight="800" fill="#1F1E1B">22 of 43 Bot msgs stayed internal</text>
 
-    <rect x="20" y="150" width="350" height="92" rx="12" fill="#EEF3F7"/>
-    <text x="34" y="174" class="font" font-size="13.2" font-weight="700" fill="#2C4F6B">2. Protected Right to Object (Primary Evidence)</text>
-    <text x="34" y="196" class="font" font-size="12" fill="#3B4854">Workers query primary files directly so upstream</text>
-    <text x="34" y="215" class="font" font-size="12" fill="#3B4854">misunderstandings get caught before wasted builds.</text>
+    <!-- Visual Segmented Proportion Bar -->
+    <rect x="36" y="152" width="266" height="26" rx="13" fill="#DDEBE1"/>
+    <rect x="36" y="152" width="136" height="26" rx="13" fill="#B68029"/>
+    <text x="104" y="170" text-anchor="middle" class="font" font-size="13.5" font-weight="800" fill="#FFFDF8">Internal</text>
+    <text x="236" y="170" text-anchor="middle" class="font" font-size="13.5" font-weight="800" fill="#235433">Chat</text>
+    <text x="169" y="204" text-anchor="middle" class="mono" font-size="13.5" font-weight="700" fill="#786850">openGym · 22 details / 43 total</text>
 
-    <rect x="20" y="254" width="350" height="94" rx="12" fill="#F6F1E6"/>
-    <text x="34" y="278" class="font" font-size="13.2" font-weight="700" fill="#785620" textLength="319" lengthAdjust="spacingAndGlyphs">3. Programmatic Heartbeats &amp; Backstage Handoffs</text>
-    <text x="34" y="298" class="font" font-size="12" fill="#4F4639">Routine tool ticks settle in code.</text>
-    <text x="34" y="317" class="font" font-size="12" fill="#4F4639">openGym: 22 of 43 Bot messages were</text>
-    <text x="34" y="336" class="font" font-size="12" fill="#4F4639">internal handoffs only (51%).</text>
+    <!-- Mechanism 1 Card -->
+    <rect x="20" y="236" width="298" height="102" rx="14" fill="#EBF5EE" stroke="#C5DFCE"/>
+    <circle cx="46" cy="272" r="13" fill="#FFF" stroke="#2F7A4D" stroke-width="2.2"/>
+    <line x1="46" y1="272" x2="46" y2="264" stroke="#2F7A4D" stroke-width="2.2" stroke-linecap="round"/>
+    <line x1="46" y1="272" x2="53" y2="275" stroke="#2F7A4D" stroke-width="2.2" stroke-linecap="round"/>
+    <text x="70" y="278" class="font" font-size="17" font-weight="800" fill="#1F5733">1s Silent Fast-Read</text>
+    <text x="32" y="315" class="font" font-size="14.5" font-weight="600" fill="#395744">Stays quiet when irrelevant—no filler</text>
+
+    <!-- Mechanism 2 Card -->
+    <rect x="20" y="352" width="298" height="102" rx="14" fill="#ECF3F9" stroke="#C5D9EB"/>
+    <circle cx="44" cy="386" r="11" fill="#FFF" stroke="#2C5D82" stroke-width="2.4"/>
+    <line x1="52" y1="394" x2="60" y2="402" stroke="#2C5D82" stroke-width="3" stroke-linecap="round"/>
+    <text x="70" y="394" class="font" font-size="17" font-weight="800" fill="#224C6E">Code-First Objection</text>
+    <text x="32" y="431" class="font" font-size="14.5" font-weight="600" fill="#3B5366">Reads source to refute bad guesses</text>
   </g>
+
 </svg>

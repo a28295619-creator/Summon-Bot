@@ -1,101 +1,124 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 448" width="1040" height="448">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" width="960" height="520">
   <defs>
-      <style>
-        .font { font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-        .mono { font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace; }
-        .flow { stroke-dasharray: 6 4; animation: summonDash 12s linear infinite; }
-        .pulse { animation: summonPulse 2.2s ease-in-out infinite; }
-        @keyframes summonDash { to { stroke-dashoffset: -96; } }
-        @keyframes summonPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
-      </style>
-      <linearGradient id="sb-paper-bg" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="#F6F3EB"/>
-        <stop offset="100%" stop-color="#EDE8DC"/>
-      </linearGradient>
-      <filter id="sb-card-shadow" x="-3%" y="-4%" width="106%" height="112%">
-        <feDropShadow dx="0" dy="5" stdDeviation="8" flood-color="#221E17" flood-opacity="0.06"/>
-      </filter>
-      <!-- Authentic Summon Paper Avatars -->
-      <g id="sb-av-lead">
-        <rect x="-94" y="-94" width="188" height="188" rx="54" transform="translate(5 6) rotate(-4)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
-        <rect x="-94" y="-94" width="188" height="188" rx="54" fill="#597C91" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
-        <rect x="6" y="-62" width="18" height="40" rx="9" transform="rotate(-16 15 -42)" fill="#FFFBF0"/>
-        <rect x="44" y="-70" width="16" height="38" rx="8" transform="rotate(-14 52 -51)" fill="#FFFBF0"/>
-      </g>
-      <g id="sb-av-plan">
-        <circle cx="0" cy="0" r="92" transform="translate(5 6) rotate(-3)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
-        <circle cx="0" cy="0" r="92" fill="#648468" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
-        <rect x="4" y="-48" width="18" height="38" rx="9" transform="rotate(-15 13 -29)" fill="#FFFBF0"/>
-        <rect x="40" y="-56" width="16" height="36" rx="8" transform="rotate(-12 48 -38)" fill="#FFFBF0"/>
-      </g>
-      <g id="sb-av-tool">
-        <path d="M0 -104 L88 46 Q98 64 78 68 L-78 68 Q-98 64 -88 46 Z" transform="translate(5 6) rotate(-4)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
-        <path d="M0 -104 L88 46 Q98 64 78 68 L-78 68 Q-98 64 -88 46 Z" fill="#B2634F" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
-        <rect x="4" y="-46" width="17" height="36" rx="8.5" transform="rotate(-14 12 -28)" fill="#FFFBF0"/>
-        <rect x="36" y="-49" width="15" height="34" rx="7.5" transform="rotate(-12 43 -32)" fill="#FFFBF0"/>
-      </g>
-      <g id="sb-av-sec">
-        <rect x="-90" y="-86" width="180" height="172" rx="72" transform="translate(5 6) rotate(-3)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
-        <rect x="-90" y="-86" width="180" height="172" rx="72" fill="#A87932" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
-        <rect x="8" y="-52" width="18" height="38" rx="9" transform="rotate(-15 17 -33)" fill="#FFFBF0"/>
-        <rect x="45" y="-60" width="16" height="36" rx="8" transform="rotate(-12 53 -42)" fill="#FFFBF0"/>
-      </g>
-    </defs>
-  <rect x="8" y="8" width="1024" height="432" rx="22" fill="url(#sb-paper-bg)" stroke="#E1DBD0" stroke-width="1.5"/>
-  <rect x="30" y="22" width="258" height="28" rx="14" fill="#F5EFE2" stroke="#E2D4B4"/>
-  <text x="159" y="41" text-anchor="middle" class="font" font-size="12.2" font-weight="700" fill="#8C6223">Credential proxy &amp; stage reminders</text>
-  <text x="302" y="42" class="font" font-size="17" font-weight="800" fill="#1F1E1B" textLength="684" lengthAdjust="spacingAndGlyphs">The HTTP proxy adds the key; stage prompts remind the team to check scope</text>
+    <style>
+      .font { font-family: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
+      .mono { font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace; }
+      .flow { stroke-dasharray: 7 5; animation: h6enDash 14s linear infinite; }
+      .pulse { animation: h6enPulse 2.4s ease-in-out infinite; }
+      @keyframes h6enDash { to { stroke-dashoffset: -120; } }
+      @keyframes h6enPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+    </style>
+    <linearGradient id="h6en-bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F7F4EC"/>
+      <stop offset="100%" stop-color="#EEE9DD"/>
+    </linearGradient>
+    <linearGradient id="h6en-cab-sky" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#E7F4FC"/>
+      <stop offset="55%" stop-color="#F3F8F2"/>
+      <stop offset="100%" stop-color="#FBF6EA"/>
+    </linearGradient>
+    <linearGradient id="h6en-cockpit" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#222733"/>
+      <stop offset="100%" stop-color="#171B24"/>
+    </linearGradient>
+    <filter id="h6en-shadow" x="-3%" y="-4%" width="106%" height="112%">
+      <feDropShadow dx="0" dy="5" stdDeviation="8" flood-color="#221E17" flood-opacity="0.065"/>
+    </filter>
+    <!-- Authentic Summon Sky-Blue Cloud Avatar -->
+    <g id="h6en-av-summon">
+      <path d="M-64 46 C-92 44 -102 18 -88 -4 C-94 -34 -70 -62 -38 -58 C-20 -88 28 -88 46 -58 C78 -62 100 -34 90 -2 C104 20 90 48 60 50 C42 66 -40 66 -64 46 Z" transform="translate(5 6) rotate(-3)" fill="#DDE4EC" stroke="#C4CED9" stroke-width="2.5"/>
+      <path d="M-64 46 C-92 44 -102 18 -88 -4 C-94 -34 -70 -62 -38 -58 C-20 -88 28 -88 46 -58 C78 -62 100 -34 90 -2 C104 20 90 48 60 50 C42 66 -40 66 -64 46 Z" fill="#68BBEB" stroke="#3F5A6E" stroke-width="2.5" stroke-opacity="0.22"/>
+      <rect x="-2" y="-34" width="20" height="42" rx="10" transform="rotate(-14 8 -13)" fill="#F7F8FA"/>
+      <rect x="34" y="-42" width="18" height="40" rx="9" transform="rotate(-12 43 -22)" fill="#F7F8FA"/>
+    </g>
+    <!-- Sage Circle -->
+    <g id="h6en-av-plan">
+      <circle cx="0" cy="0" r="90" transform="translate(5 6) rotate(-3)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2.5"/>
+      <circle cx="0" cy="0" r="90" fill="#648468" stroke="#414A3C" stroke-width="2.5" stroke-opacity="0.22"/>
+      <rect x="4" y="-46" width="19" height="40" rx="9.5" transform="rotate(-15 13 -26)" fill="#FFFBF0"/>
+      <rect x="40" y="-54" width="17" height="38" rx="8.5" transform="rotate(-12 48 -35)" fill="#FFFBF0"/>
+    </g>
+    <!-- Clay Triangle -->
+    <g id="h6en-av-tool">
+      <path d="M0 -98 L86 46 Q96 64 76 68 L-76 68 Q-96 64 -86 46 Z" transform="translate(5 6) rotate(-4)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2.5"/>
+      <path d="M0 -98 L86 46 Q96 64 76 68 L-76 68 Q-96 64 -86 46 Z" fill="#B2634F" stroke="#414A3C" stroke-width="2.5" stroke-opacity="0.22"/>
+      <rect x="4" y="-44" width="18" height="38" rx="9" transform="rotate(-14 13 -25)" fill="#FFFBF0"/>
+      <rect x="36" y="-48" width="16" height="36" rx="8" transform="rotate(-12 44 -30)" fill="#FFFBF0"/>
+    </g>
+    <!-- Ochre Pebble -->
+    <g id="h6en-av-sec">
+      <rect x="-88" y="-82" width="176" height="164" rx="68" transform="translate(5 6) rotate(-3)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2.5"/>
+      <rect x="-88" y="-82" width="176" height="164" rx="68" fill="#A87932" stroke="#414A3C" stroke-width="2.5" stroke-opacity="0.22"/>
+      <rect x="6" y="-50" width="19" height="40" rx="9.5" transform="rotate(-15 15 -30)" fill="#FFFBF0"/>
+      <rect x="44" y="-58" width="17" height="38" rx="8.5" transform="rotate(-12 52 -39)" fill="#FFFBF0"/>
+    </g>
+  </defs>
+  <rect x="6" y="6" width="948" height="508" rx="22" fill="url(#h6en-bg)" stroke="#DDD6C7" stroke-width="1.5"/>
 
-  <!-- Left: HTTP Secret Broker Pipeline -->
-  <g transform="translate(28, 64)">
-    <rect width="528" height="356" rx="18" fill="#FFFDF8" stroke="#E0DACB" stroke-width="1.3" filter="url(#sb-card-shadow)"/>
-    <text x="24" y="34" class="font" font-size="15" font-weight="800" fill="#1F1E1B">HTTP Secret Broker</text>
+  <!-- LEFT: Visual Secret Broker Pipeline -->
+  <g transform="translate(24, 24)">
+    <rect width="456" height="472" rx="18" fill="#FFFDF9" stroke="#DDD5C5" stroke-width="1.4" filter="url(#h6en-shadow)"/>
+    <text x="22" y="42" class="font" font-size="19" font-weight="800" fill="#1F1E1B">HTTP Secret Broker · Temp Tokens</text>
 
-    <rect x="22" y="54" width="484" height="72" rx="12" fill="#F4F1E8" stroke="#E0D9C8"/>
-    <text x="38" y="78" class="mono" font-size="12" font-weight="700" fill="#785620">1. OS Keychain / DPAPI (vault.enc · AES-256-GCM)</text>
-    <text x="38" y="101" class="font" font-size="12.2" fill="#46423A">Keychain / DPAPI seals master key · {{vault:id}}</text>
+    <rect x="20" y="64" width="416" height="96" rx="15" fill="#F5F0E3" stroke="#DED2B8" stroke-width="1.4"/>
+    <g transform="translate(38, 84)">
+      <rect x="0" y="20" width="38" height="30" rx="7" fill="#A87932"/>
+      <path d="M8 20 V12 A11 11 0 0 1 30 12 V20" fill="none" stroke="#A87932" stroke-width="4.5"/>
+      <circle cx="19" cy="35" r="4" fill="#FFFDF8"/>
+    </g>
+    <text x="94" y="103" class="font" font-size="17.5" font-weight="800" fill="#6E4E18">Local Encrypted Vault</text>
+    <text x="94" y="133" class="mono" font-size="14" font-weight="700" fill="#786342">OS Keychain / DPAPI · AES-256-GCM</text>
 
-    <line x1="264" y1="126" x2="264" y2="148" stroke="#8C6223" stroke-width="2.2" class="flow"/>
+    <line x1="228" y1="160" x2="228" y2="192" stroke="#A87932" stroke-width="2.6" class="flow"/>
+    <polygon points="228,197 222,187 234,187" fill="#A87932"/>
 
-    <rect x="22" y="150" width="484" height="82" rx="12" fill="#1F242D"/>
-    <text x="38" y="175" class="mono" font-size="12" font-weight="700" fill="#93C5FD">2. Via HTTP proxy: tools receive a temporary token</text>
-    <text x="38" y="198" class="mono" font-size="12" fill="#4ADE80">OPENAI_API_KEY = "summon_grant_8f3c91a0..."  (TTL: session)</text>
-    <text x="38" y="218" class="font" font-size="11.5" fill="#CBD5E1">Direct env injection: the designated tool can read the key</text>
+    <rect x="20" y="198" width="416" height="114" rx="15" fill="#1C222D"/>
+    <text x="38" y="230" class="font" font-size="16" font-weight="800" fill="#93C5FD">Via HTTP proxy: tool gets temp token</text>
+    <text x="38" y="262" class="mono" font-size="15" font-weight="700" fill="#4ADE80">API_KEY = &quot;summon_grant_8f3c...&quot;</text>
+    <text x="38" y="293" class="font" font-size="14.5" font-weight="600" fill="#CBD5E1">Direct env var lets the tool read the key</text>
 
-    <line x1="264" y1="232" x2="264" y2="254" stroke="#3B7A4E" stroke-width="2.2" class="flow"/>
+    <line x1="228" y1="312" x2="228" y2="344" stroke="#2F7A4D" stroke-width="2.6" class="flow"/>
+    <polygon points="228,349 222,339 234,339" fill="#2F7A4D"/>
 
-    <rect x="22" y="256" width="484" height="80" rx="12" fill="#EBF4EE" stroke="#C5DEC9"/>
-    <text x="38" y="280" class="font" font-size="12.8" font-weight="700" fill="#235433">3. Loopback Broker Verifies Host Allowlist -> Injects Key + Redacts</text>
-    <text x="38" y="302" class="font" font-size="11.8" fill="#3D5945">StreamRedactor scrubs split stdout chunks</text>
+    <rect x="20" y="350" width="416" height="100" rx="15" fill="#E6F4EB" stroke="#B9DCC4" stroke-width="1.4"/>
+    <g transform="translate(38, 372)">
+      <path d="M19 0 L38 8 V24 C38 38 29 48 19 54 C9 48 0 38 0 24 V8 Z" fill="#2F7A4D"/>
+      <path d="M11 26 L17 32 L28 19" fill="none" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <text x="94" y="391" class="font" font-size="17.5" font-weight="800" fill="#1C5230">Loopback Broker Adds Real Key</text>
+    <text x="94" y="423" class="font" font-size="15" font-weight="600" fill="#366146">Host allowlist + stdout stream redaction</text>
   </g>
 
-  <!-- Right: Stage Confirmation Card -->
-  <g transform="translate(578, 64)">
-    <rect width="434" height="356" rx="18" fill="#F8F6F1" stroke="#E2DDD1" stroke-width="1.3" filter="url(#sb-card-shadow)"/>
-    <text x="24" y="34" class="font" font-size="15" font-weight="800" fill="#1F1E1B">Stage prompts do not block writes</text>
+  <!-- RIGHT: Stage Confirmation Card -->
+  <g transform="translate(504, 24)">
+    <rect width="432" height="472" rx="18" fill="#FAF8F3" stroke="#E0D9CA" stroke-width="1.4" filter="url(#h6en-shadow)"/>
+    <text x="22" y="42" class="font" font-size="19" font-weight="800" fill="#1F1E1B">Stage Prompts · Check Scope</text>
 
-    <rect x="22" y="54" width="390" height="52" rx="12" fill="#E1EAE4" stroke="#CFE0D4"/>
-    <text x="36" y="76" class="font" font-size="11.5" font-weight="700" fill="#2B5B3A">You in chat:</text>
-    <text x="36" y="96" class="font" font-size="12.8" font-weight="600" fill="#1F1E1B" textLength="357" lengthAdjust="spacingAndGlyphs">“Just discuss the migration plan first—don't touch prod.”</text>
+    <rect x="20" y="64" width="392" height="58" rx="15" fill="#DFECE3" stroke="#C4DDC9" stroke-width="1.3"/>
+    <text x="38" y="99" class="font" font-size="16" font-weight="700" fill="#1B2A1F">&quot;Discuss migration first—skip prod.&quot;</text>
 
-    <!-- Confirmation Card -->
-    <rect x="22" y="120" width="390" height="150" rx="14" fill="#FFFDF8" stroke="#D8C8A8" stroke-width="1.5"/>
-    <rect x="36" y="134" width="268" height="22" rx="11" fill="#F5EFE2"/>
-    <text x="170" y="149" text-anchor="middle" class="mono" font-size="10.8" font-weight="700" fill="#8C6223">Discussion only · Check authorization</text>
-    <use href="#sb-av-sec" transform="translate(52 188) scale(0.15)"/>
-    <text x="76" y="180" class="font" font-size="12.8" font-weight="700" fill="#1F1E1B">Stage 2 · Confirm scope (goal rev.3)</text>
-    <text x="76" y="201" class="font" font-size="11.8" fill="#4A453D">• Allowed now: Read-only audit &amp; isolated sample</text>
-    <text x="76" y="220" class="font" font-size="11.8" fill="#4A453D" textLength="316" lengthAdjust="spacingAndGlyphs">• Check: repo writes, outbound requests or paid actions</text>
+    <rect x="20" y="140" width="392" height="232" rx="16" fill="#FFFDF9" stroke="#D8C49E" stroke-width="1.8"/>
+    <rect x="36" y="156" width="254" height="30" rx="15" fill="#F6EFE0"/>
+    <text x="163" y="177" text-anchor="middle" class="font" font-size="14" font-weight="800" fill="#8C6223">Discussion Only · Check Scope</text>
 
-    <rect x="38" y="232" width="114" height="26" rx="8" fill="#2F6B48"/>
-    <text x="95" y="249" text-anchor="middle" class="font" font-size="11.2" font-weight="700" fill="#FFFFFF">Approve Stage 2</text>
-    <rect x="160" y="232" width="114" height="26" rx="8" fill="#EFECE4" stroke="#D6CFC0"/>
-    <text x="217" y="249" text-anchor="middle" class="font" font-size="11.2" font-weight="600" fill="#4A453D">Keep Discuss Only</text>
-    <rect x="282" y="232" width="112" height="26" rx="8" fill="#FBE8E2" stroke="#E5B9AD"/>
-    <text x="338" y="249" text-anchor="middle" class="font" font-size="11.2" font-weight="700" fill="#8C3826">Revoke Mandate</text>
+    <use href="#h6en-av-sec" transform="translate(56 226) scale(0.19)"/>
+    <text x="88" y="220" class="font" font-size="17" font-weight="800" fill="#1F1E1B">Stage 2 Confirmation (rev.3)</text>
+    <!-- Vector green checkmark + amber alert dot -->
+    <path d="M88 244.5 L92.17857142857143 248.67857142857142 L100.07142857142857 240.32142857142858" fill="none" stroke="#235733" stroke-width="2.2285714285714286" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="108" y="250" class="font" font-size="15" font-weight="700" fill="#235733">Now: Read-only audit / sandbox</text>
+    <circle cx="95" cy="274" r="6" fill="#D97706"/>
+    <text x="95" y="278" text-anchor="middle" class="mono" font-size="10" font-weight="800" fill="#FFF">!</text>
+    <text x="108" y="280" class="font" font-size="15" font-weight="700" fill="#8C5318">Check: Prod writes / outbound calls</text>
 
-    <rect x="22" y="284" width="390" height="54" rx="11" fill="#EFEAE0"/>
-    <text x="36" y="306" class="font" font-size="11.8" font-weight="700" fill="#5C4828">Stage confirmations</text>
-    <text x="36" y="325" class="font" font-size="11.4" fill="#594D3B">Check the goal and action before confirming</text>
+    <rect x="36" y="310" width="130" height="42" rx="11" fill="#2F7A4D"/>
+    <text x="101" y="337" text-anchor="middle" class="font" font-size="15.5" font-weight="800" fill="#FFFFFF">Approve</text>
+    <rect x="176" y="310" width="124" height="42" rx="11" fill="#EFECE4" stroke="#D4CCB9"/>
+    <text x="238" y="337" text-anchor="middle" class="font" font-size="15.5" font-weight="700" fill="#464037">Discuss</text>
+    <rect x="310" y="310" width="86" height="42" rx="11" fill="#FCECE7" stroke="#E5B7AA"/>
+    <text x="353" y="337" text-anchor="middle" class="font" font-size="15" font-weight="800" fill="#8C3322">Revoke</text>
+
+    <rect x="20" y="390" width="392" height="60" rx="13" fill="#EFEAE0" stroke="#DDD4C0"/>
+    <text x="216" y="426" text-anchor="middle" class="font" font-size="15.5" font-weight="700" fill="#594A32">Reminds team to check scope—no write lock</text>
   </g>
+
 </svg>

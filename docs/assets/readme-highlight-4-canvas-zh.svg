@@ -1,129 +1,149 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 460" width="1040" height="460">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" width="960" height="520">
   <defs>
-      <style>
-        .font { font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-        .mono { font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace; }
-        .flow { stroke-dasharray: 6 4; animation: summonDash 12s linear infinite; }
-        .pulse { animation: summonPulse 2.2s ease-in-out infinite; }
-        @keyframes summonDash { to { stroke-dashoffset: -96; } }
-        @keyframes summonPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
-      </style>
-      <linearGradient id="sb-paper-bg" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="#F6F3EB"/>
-        <stop offset="100%" stop-color="#EDE8DC"/>
-      </linearGradient>
-      <filter id="sb-card-shadow" x="-3%" y="-4%" width="106%" height="112%">
-        <feDropShadow dx="0" dy="5" stdDeviation="8" flood-color="#221E17" flood-opacity="0.06"/>
-      </filter>
-      <!-- Authentic Summon Paper Avatars -->
-      <g id="sb-av-lead">
-        <rect x="-94" y="-94" width="188" height="188" rx="54" transform="translate(5 6) rotate(-4)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
-        <rect x="-94" y="-94" width="188" height="188" rx="54" fill="#597C91" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
-        <rect x="6" y="-62" width="18" height="40" rx="9" transform="rotate(-16 15 -42)" fill="#FFFBF0"/>
-        <rect x="44" y="-70" width="16" height="38" rx="8" transform="rotate(-14 52 -51)" fill="#FFFBF0"/>
-      </g>
-      <g id="sb-av-plan">
-        <circle cx="0" cy="0" r="92" transform="translate(5 6) rotate(-3)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
-        <circle cx="0" cy="0" r="92" fill="#648468" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
-        <rect x="4" y="-48" width="18" height="38" rx="9" transform="rotate(-15 13 -29)" fill="#FFFBF0"/>
-        <rect x="40" y="-56" width="16" height="36" rx="8" transform="rotate(-12 48 -38)" fill="#FFFBF0"/>
-      </g>
-      <g id="sb-av-tool">
-        <path d="M0 -104 L88 46 Q98 64 78 68 L-78 68 Q-98 64 -88 46 Z" transform="translate(5 6) rotate(-4)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
-        <path d="M0 -104 L88 46 Q98 64 78 68 L-78 68 Q-98 64 -88 46 Z" fill="#B2634F" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
-        <rect x="4" y="-46" width="17" height="36" rx="8.5" transform="rotate(-14 12 -28)" fill="#FFFBF0"/>
-        <rect x="36" y="-49" width="15" height="34" rx="7.5" transform="rotate(-12 43 -32)" fill="#FFFBF0"/>
-      </g>
-      <g id="sb-av-sec">
-        <rect x="-90" y="-86" width="180" height="172" rx="72" transform="translate(5 6) rotate(-3)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
-        <rect x="-90" y="-86" width="180" height="172" rx="72" fill="#A87932" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
-        <rect x="8" y="-52" width="18" height="38" rx="9" transform="rotate(-15 17 -33)" fill="#FFFBF0"/>
-        <rect x="45" y="-60" width="16" height="36" rx="8" transform="rotate(-12 53 -42)" fill="#FFFBF0"/>
-      </g>
-    </defs>
-  <rect x="8" y="8" width="1024" height="444" rx="22" fill="url(#sb-paper-bg)" stroke="#E1DBD0" stroke-width="1.5"/>
-  <rect x="30" y="22" width="238" height="28" rx="14" fill="#EFEAE0" stroke="#DDD5C5"/>
-  <text x="149" y="41" text-anchor="middle" class="font" font-size="12.2" font-weight="700" fill="#5C4828">左画布 × 右群聊 · 自定义小工具工作台</text>
-  <text x="282" y="42" class="font" font-size="17" font-weight="800" fill="#1F1E1B">把审稿台、对比器、健身与行程看板直接嵌进群里，边看边改</text>
+    <style>
+      .font { font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+      .mono { font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace; }
+      .flow { stroke-dasharray: 7 5; animation: h4zhDash 14s linear infinite; }
+      .pulse { animation: h4zhPulse 2.4s ease-in-out infinite; }
+      @keyframes h4zhDash { to { stroke-dashoffset: -120; } }
+      @keyframes h4zhPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+    </style>
+    <linearGradient id="h4zh-bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F7F4EC"/>
+      <stop offset="100%" stop-color="#EEE9DD"/>
+    </linearGradient>
+    <linearGradient id="h4zh-cab-sky" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#E7F4FC"/>
+      <stop offset="55%" stop-color="#F3F8F2"/>
+      <stop offset="100%" stop-color="#FBF6EA"/>
+    </linearGradient>
+    <linearGradient id="h4zh-cockpit" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#222733"/>
+      <stop offset="100%" stop-color="#171B24"/>
+    </linearGradient>
+    <filter id="h4zh-shadow" x="-3%" y="-4%" width="106%" height="112%">
+      <feDropShadow dx="0" dy="5" stdDeviation="8" flood-color="#221E17" flood-opacity="0.065"/>
+    </filter>
+    <!-- Authentic Summon Sky-Blue Cloud Avatar -->
+    <g id="h4zh-av-summon">
+      <path d="M-64 46 C-92 44 -102 18 -88 -4 C-94 -34 -70 -62 -38 -58 C-20 -88 28 -88 46 -58 C78 -62 100 -34 90 -2 C104 20 90 48 60 50 C42 66 -40 66 -64 46 Z" transform="translate(5 6) rotate(-3)" fill="#DDE4EC" stroke="#C4CED9" stroke-width="2.5"/>
+      <path d="M-64 46 C-92 44 -102 18 -88 -4 C-94 -34 -70 -62 -38 -58 C-20 -88 28 -88 46 -58 C78 -62 100 -34 90 -2 C104 20 90 48 60 50 C42 66 -40 66 -64 46 Z" fill="#68BBEB" stroke="#3F5A6E" stroke-width="2.5" stroke-opacity="0.22"/>
+      <rect x="-2" y="-34" width="20" height="42" rx="10" transform="rotate(-14 8 -13)" fill="#F7F8FA"/>
+      <rect x="34" y="-42" width="18" height="40" rx="9" transform="rotate(-12 43 -22)" fill="#F7F8FA"/>
+    </g>
+    <!-- Sage Circle -->
+    <g id="h4zh-av-plan">
+      <circle cx="0" cy="0" r="90" transform="translate(5 6) rotate(-3)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2.5"/>
+      <circle cx="0" cy="0" r="90" fill="#648468" stroke="#414A3C" stroke-width="2.5" stroke-opacity="0.22"/>
+      <rect x="4" y="-46" width="19" height="40" rx="9.5" transform="rotate(-15 13 -26)" fill="#FFFBF0"/>
+      <rect x="40" y="-54" width="17" height="38" rx="8.5" transform="rotate(-12 48 -35)" fill="#FFFBF0"/>
+    </g>
+    <!-- Clay Triangle -->
+    <g id="h4zh-av-tool">
+      <path d="M0 -98 L86 46 Q96 64 76 68 L-76 68 Q-96 64 -86 46 Z" transform="translate(5 6) rotate(-4)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2.5"/>
+      <path d="M0 -98 L86 46 Q96 64 76 68 L-76 68 Q-96 64 -86 46 Z" fill="#B2634F" stroke="#414A3C" stroke-width="2.5" stroke-opacity="0.22"/>
+      <rect x="4" y="-44" width="18" height="38" rx="9" transform="rotate(-14 13 -25)" fill="#FFFBF0"/>
+      <rect x="36" y="-48" width="16" height="36" rx="8" transform="rotate(-12 44 -30)" fill="#FFFBF0"/>
+    </g>
+    <!-- Ochre Pebble -->
+    <g id="h4zh-av-sec">
+      <rect x="-88" y="-82" width="176" height="164" rx="68" transform="translate(5 6) rotate(-3)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2.5"/>
+      <rect x="-88" y="-82" width="176" height="164" rx="68" fill="#A87932" stroke="#414A3C" stroke-width="2.5" stroke-opacity="0.22"/>
+      <rect x="6" y="-50" width="19" height="40" rx="9.5" transform="rotate(-15 15 -30)" fill="#FFFBF0"/>
+      <rect x="44" y="-58" width="17" height="38" rx="8.5" transform="rotate(-12 52 -39)" fill="#FFFBF0"/>
+    </g>
+  </defs>
+  <rect x="6" y="6" width="948" height="508" rx="22" fill="url(#h4zh-bg)" stroke="#DDD6C7" stroke-width="1.5"/>
 
-  <!-- Unified Split-Pane Window -->
-  <g transform="translate(28, 64)">
-    <rect width="984" height="366" rx="18" fill="#FFFDF9" stroke="#DDD6C7" stroke-width="1.4" filter="url(#sb-card-shadow)"/>
+  <!-- Full-Width Split-Pane App Window -->
+  <g transform="translate(24, 22)">
+    <rect width="912" height="476" rx="18" fill="#FFFDF9" stroke="#D8D0C0" stroke-width="1.5" filter="url(#h4zh-shadow)"/>
     <!-- Window Top Bar -->
-    <rect x="1" y="1" width="982" height="42" rx="17" fill="#F3EFE6"/>
-    <circle cx="22" cy="22" r="5" fill="#E07A5F"/>
-    <circle cx="38" cy="22" r="5" fill="#E2B44F"/>
-    <circle cx="54" cy="22" r="5" fill="#4E9363"/>
-    <!-- Mini-Tool Tabs inside Room Canvas -->
-    <rect x="82" y="8" width="138" height="28" rx="8" fill="#FFFDF9" stroke="#D8D0C0"/>
-    <text x="151" y="26" text-anchor="middle" class="font" font-size="12" font-weight="700" fill="#1F1E1B">🎨 海报并排审稿台</text>
-    <rect x="228" y="8" width="128" height="28" rx="8" fill="#EAE4D7"/>
-    <text x="292" y="26" text-anchor="middle" class="font" font-size="11.8" font-weight="600" fill="#5C564B">🏋️ 训练恢复看板</text>
-    <rect x="364" y="8" width="128" height="28" rx="8" fill="#EAE4D7"/>
-    <text x="428" y="26" text-anchor="middle" class="font" font-size="11.8" font-weight="600" fill="#5C564B">⛺ 周末行程比选</text>
+    <path d="M18 0.7 H894 Q911.3 0.7 911.3 18 V52 H0.7 V18 Q0.7 0.7 18 0.7 Z" fill="#F2EDE3"/>
+    <line x1="0" y1="52" x2="912" y2="52" stroke="#E2DACB"/>
+    <circle cx="24" cy="26" r="6" fill="#E07A5F"/>
+    <circle cx="44" cy="26" r="6" fill="#E2B44F"/>
+    <circle cx="64" cy="26" r="6" fill="#4E9363"/>
 
-    <text x="962" y="26" text-anchor="end" class="font" font-size="11.8" font-weight="700" fill="#3B7A4E">⇄ 分屏栏可拖宽 / 可一键收起</text>
+    <!-- Vector-Icon Tabs -->
+    <rect x="92" y="10" width="164" height="34" rx="10" fill="#FFFDF9" stroke="#D4CBB8" stroke-width="1.3"/>
+    <rect x="106" y="19" width="16" height="16" rx="4" fill="#68BBEB"/>
+    <circle cx="114" cy="27" r="3" fill="#FFF"/>
+    <text x="130" y="33" class="font" font-size="15" font-weight="800" fill="#1F1E1B">海报审稿台</text>
 
-    <!-- LEFT PANE: Custom Room Canvas (width 616) -->
-    <g transform="translate(18, 56)">
-      <!-- 3 Visual Candidate Cards -->
-      <rect x="0" y="0" width="188" height="196" rx="13" fill="#EDF6F0" stroke="#47895B" stroke-width="2"/>
-      <rect x="12" y="12" width="164" height="88" rx="8" fill="#CBE3D3"/>
-      <text x="94" y="61" text-anchor="middle" class="font" font-size="13" font-weight="800" fill="#215231">主视觉 A · 暖纸风</text>
-      <text x="14" y="122" class="font" font-size="12.2" font-weight="700" fill="#1F1E1B">✓ 已勾选入围（rev.4）</text>
-      <text x="14" y="143" class="font" font-size="11.3" fill="#496350">批注：保留这套配色，</text>
-      <text x="14" y="160" class="font" font-size="11.3" fill="#496350">主标题字号再放大 15%</text>
-      <rect x="14" y="169" width="96" height="19" rx="9.5" fill="#2F6B48"/>
-      <text x="62" y="182" text-anchor="middle" class="font" font-size="10.2" font-weight="700" fill="#FFFFFF">首选基准版</text>
+    <rect x="266" y="10" width="154" height="34" rx="10" fill="#E9E2D4"/>
+    <path d="M280 29 L286 29 L289 21 L293 33 L297 26 L302 26" fill="none" stroke="#5C564B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="310" y="33" class="font" font-size="14.5" font-weight="700" fill="#5C564B">训练看板</text>
 
-      <rect x="202" y="0" width="188" height="196" rx="13" fill="#FAF8F3" stroke="#E2DCD0"/>
-      <rect x="214" y="12" width="164" height="88" rx="8" fill="#E3E8EF"/>
-      <text x="296" y="61" text-anchor="middle" class="font" font-size="13" font-weight="700" fill="#3B536E">主视觉 B · 冷蓝风</text>
-      <text x="216" y="122" class="font" font-size="12.2" font-weight="700" fill="#5C564B">○ 留作备选对比</text>
-      <text x="216" y="143" class="font" font-size="11.3" fill="#787164">夜间模式可读性不错，</text>
-      <text x="216" y="160" class="font" font-size="11.3" fill="#787164">作为第二套皮肤参数保存</text>
+    <rect x="430" y="10" width="150" height="34" rx="10" fill="#E9E2D4"/>
+    <polygon points="452,19 442,35 462,35" fill="none" stroke="#5C564B" stroke-width="2" stroke-linejoin="round"/>
+    <text x="470" y="33" class="font" font-size="14.5" font-weight="700" fill="#5C564B">周末行程</text>
 
-      <rect x="404" y="0" width="188" height="196" rx="13" fill="#FAF8F3" stroke="#E2DCD0"/>
-      <rect x="416" y="12" width="164" height="88" rx="8" fill="#EFE4DC"/>
-      <text x="498" y="61" text-anchor="middle" class="font" font-size="13" font-weight="700" fill="#7D4935">实时参数滑杆小工具</text>
-      <text x="418" y="122" class="mono" font-size="11" fill="#5C564B">titleScale: 1.15x</text>
-      <rect x="418" y="132" width="156" height="7" rx="3.5" fill="#E2DCD0"/>
-      <rect x="418" y="132" width="112" height="7" rx="3.5" fill="#3B7A4E"/>
-      <text x="418" y="158" class="mono" font-size="11" fill="#5C564B">contrast: WCAG AAA</text>
-      <rect x="418" y="168" width="156" height="7" rx="3.5" fill="#E2DCD0"/>
-      <rect x="418" y="168" width="136" height="7" rx="3.5" fill="#597C91"/>
+    <!-- Vector Swap Icon + Split Note -->
+    <g stroke="#2F7A4D" stroke-width="1.8571428571428572" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M764 23.714285714285715 H777 M773.75 20.928571428571427 L777 23.714285714285715 L773.75 26.5"/>
+    <path d="M777 29.75 H764 M767.25 26.964285714285715 L764 29.75 L767.25 32.535714285714285"/>
+  </g>
+    <text x="890" y="33" text-anchor="end" class="font" font-size="15" font-weight="800" fill="#2F7A4D">可拖宽 / 收起</text>
 
-      <!-- Canvas Data &amp; Safe Send Bar -->
-      <rect x="0" y="212" width="592" height="82" rx="13" fill="#F4F1E8" stroke="#E0D9C8"/>
-      <text x="16" y="238" class="mono" font-size="11.5" font-weight="700" fill="#325672">SummonCanvas.writeData('review.json', { pick: 'A' })</text>
-      <text x="16" y="275" class="font" font-size="12" fill="#4A453D">批注数据独立存于群工作区 canvas/data/，零源码污染；点选后先确认再派工</text>
-      <rect x="434" y="226" width="142" height="32" rx="9" fill="#2F6B48"/>
-      <text x="505" y="246" text-anchor="middle" class="font" font-size="11.8" font-weight="700" fill="#FFFFFF">带入右侧输入框确认</text>
+    <!-- LEFT PANE: Custom Interactive Room Canvas -->
+    <g transform="translate(20, 70)">
+      <!-- Draft Card A (Selected) -->
+      <rect x="0" y="0" width="256" height="278" rx="15" fill="#EFF7F1" stroke="#368052" stroke-width="2.2"/>
+      <rect x="14" y="14" width="228" height="156" rx="10" fill="#F8F3E6" stroke="#D8CEB8"/>
+      <rect x="28" y="28" width="96" height="16" rx="8" fill="#2F7A4D"/>
+      <rect x="28" y="54" width="150" height="12" rx="6" fill="#C4B9A3"/>
+      <rect x="28" y="74" width="120" height="10" rx="5" fill="#DBD3C2"/>
+      <circle cx="196" cy="120" r="28" fill="#68BBEB" opacity="0.85"/>
+      <rect x="28" y="104" width="108" height="48" rx="8" fill="#DCECE0" stroke="#A6CFAF"/>
+      <text x="128" y="204" text-anchor="middle" class="font" font-size="17" font-weight="800" fill="#1C4F2F">主视觉 A · 暖纸风</text>
+      <rect x="44" y="222" width="168" height="34" rx="17" fill="#2F7A4D"/>
+      <path d="M66 238 L69.85714285714286 241.85714285714286 L77.14285714285714 234.14285714285714" fill="none" stroke="#FFFFFF" stroke-width="2.057142857142857" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="138" y="245" text-anchor="middle" class="font" font-size="15" font-weight="800" fill="#FFFFFF">已选基准版</text>
+
+      <!-- Draft Card B (Alt) -->
+      <rect x="274" y="0" width="256" height="278" rx="15" fill="#FAF8F4" stroke="#DED7C8" stroke-width="1.4"/>
+      <rect x="288" y="14" width="228" height="156" rx="10" fill="#1F2735" stroke="#364257"/>
+      <rect x="302" y="28" width="96" height="16" rx="8" fill="#60A5FA"/>
+      <rect x="302" y="54" width="144" height="12" rx="6" fill="#4B5B75"/>
+      <rect x="302" y="74" width="110" height="10" rx="5" fill="#374459"/>
+      <rect x="302" y="104" width="198" height="48" rx="8" fill="#293548" stroke="#455875"/>
+      <text x="402" y="204" text-anchor="middle" class="font" font-size="17" font-weight="800" fill="#3B4D61">主视觉 B · 冷蓝风</text>
+      <rect x="326" y="222" width="152" height="34" rx="17" fill="#ECE7DC" stroke="#D5CCB9"/>
+      <circle cx="352" cy="239" r="5" fill="none" stroke="#787164" stroke-width="2"/>
+      <text x="410" y="245" text-anchor="middle" class="font" font-size="15" font-weight="700" fill="#5C564B">备选对比</text>
+
+      <!-- Interactive Controls + Send Bar -->
+      <rect x="0" y="296" width="530" height="90" rx="14" fill="#F4F0E5" stroke="#DFD7C6" stroke-width="1.3"/>
+      <text x="20" y="328" class="font" font-size="15.5" font-weight="800" fill="#334B5E">字号缩放 1.15×</text>
+      <rect x="20" y="344" width="286" height="12" rx="6" fill="#DDD6C5"/>
+      <rect x="20" y="344" width="212" height="12" rx="6" fill="#2F7A4D"/>
+      <circle cx="232" cy="350" r="10" fill="#FFFFFF" stroke="#2F7A4D" stroke-width="3"/>
+      <rect x="336" y="317" width="174" height="48" rx="12" fill="#2F7A4D"/>
+      <text x="423" y="347" text-anchor="middle" class="font" font-size="15.5" font-weight="800" fill="#FFFFFF">带入右侧确认</text>
     </g>
 
     <!-- Draggable Split Divider -->
-    <line x1="628" y1="43" x2="628" y2="365" stroke="#D8D0C0" stroke-width="3"/>
-    <rect x="623" y="185" width="10" height="38" rx="5" fill="#B8AF9E"/>
+    <line x1="572" y1="53" x2="572" y2="475" stroke="#D6CEBC" stroke-width="3"/>
+    <rect x="566" y="232" width="12" height="52" rx="6" fill="#ABA18E"/>
 
     <!-- RIGHT PANE: Synced Group Chat -->
-    <g transform="translate(644, 56)">
-      <rect x="24" y="4" width="300" height="58" rx="13" fill="#E1EAE4" stroke="#CFE0D4"/>
-      <text x="38" y="27" class="font" font-size="12.2" font-weight="600" fill="#1E221E">按画布勾选的 A 版定稿，再给看板加个</text>
-      <text x="38" y="47" class="font" font-size="12.2" font-weight="600" fill="#1E221E">“一键导出双语长图”的小按钮。</text>
+    <g transform="translate(590, 70)">
+      <rect x="14" y="0" width="288" height="76" rx="15" fill="#DFECE3" stroke="#C4DDC9" stroke-width="1.3"/>
+      <text x="30" y="32" class="font" font-size="15.5" font-weight="700" fill="#1B2A1F">按 A 版定稿，再给画布加个</text>
+      <text x="30" y="60" class="font" font-size="15.5" font-weight="700" fill="#1B2A1F">“一键导出双语长图”按钮。</text>
 
-      <use href="#sb-av-lead" transform="translate(18 98) scale(0.145)"/>
-      <rect x="40" y="76" width="284" height="74" rx="13" fill="#EFECE4" stroke="#E2DCD0"/>
-      <text x="54" y="99" class="font" font-size="12" fill="#1F1E1B">收到！已读取 review.json 的 A 版参数，</text>
-      <text x="54" y="119" class="font" font-size="12" fill="#1F1E1B">正在给左侧画布热更新“导出长图”按钮，</text>
-      <text x="54" y="139" class="font" font-size="12" fill="#1F1E1B">你的批注记录会完整保留。</text>
+      <use href="#h4zh-av-summon" transform="translate(24 138) scale(0.18)"/>
+      <rect x="50" y="96" width="252" height="84" rx="15" fill="#EFECE4" stroke="#DED7C8" stroke-width="1.2"/>
+      <text x="66" y="130" class="font" font-size="15.5" font-weight="600" fill="#1F1E1B">已读 A 版参数，正给左侧</text>
+      <text x="66" y="160" class="font" font-size="15.5" font-weight="600" fill="#1F1E1B">画布热更新按钮，批注全保留。</text>
 
-      <rect x="6" y="168" width="318" height="62" rx="11" fill="#EBF4EE" stroke="#CBE0D2"/>
-      <text x="20" y="191" class="font" font-size="12" font-weight="700" fill="#235433">一个群 = 聊天协作 + 你的专属小工具集</text>
-      <text x="20" y="212" class="font" font-size="11.3" fill="#425C4A">缺什么面板一句话现搭，随时复用与改版</text>
+      <rect x="0" y="206" width="302" height="76" rx="14" fill="#E8F5EC" stroke="#BBDCC6" stroke-width="1.3"/>
+      <text x="151" y="250" text-anchor="middle" class="font" font-size="16" font-weight="800" fill="#1C5230">一间群 = 群聊 + 专属小工具</text>
 
-      <!-- Composer Preview -->
-      <rect x="6" y="246" width="318" height="48" rx="12" fill="#FFFDF8" stroke="#D6CFC0"/>
-      <text x="20" y="274" class="font" font-size="11.5" fill="#8A8478">已关联画布选项 #A · 回车确认发送…</text>
+      <rect x="0" y="316" width="302" height="70" rx="14" fill="#FFFDF8" stroke="#D5CCB9" stroke-width="1.4"/>
+      <text x="18" y="357" class="font" font-size="15" font-weight="600" fill="#7D7669">已关联画布 #A · 回车发送…</text>
     </g>
   </g>
+
 </svg>

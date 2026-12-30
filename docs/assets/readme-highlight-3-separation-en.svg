@@ -1,103 +1,147 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 456" width="1040" height="456">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" width="960" height="520">
   <defs>
-      <style>
-        .font { font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-        .mono { font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace; }
-        .flow { stroke-dasharray: 6 4; animation: summonDash 12s linear infinite; }
-        .pulse { animation: summonPulse 2.2s ease-in-out infinite; }
-        @keyframes summonDash { to { stroke-dashoffset: -96; } }
-        @keyframes summonPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
-      </style>
-      <linearGradient id="sb-paper-bg" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="#F6F3EB"/>
-        <stop offset="100%" stop-color="#EDE8DC"/>
-      </linearGradient>
-      <filter id="sb-card-shadow" x="-3%" y="-4%" width="106%" height="112%">
-        <feDropShadow dx="0" dy="5" stdDeviation="8" flood-color="#221E17" flood-opacity="0.06"/>
-      </filter>
-      <!-- Authentic Summon Paper Avatars -->
-      <g id="sb-av-lead">
-        <rect x="-94" y="-94" width="188" height="188" rx="54" transform="translate(5 6) rotate(-4)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
-        <rect x="-94" y="-94" width="188" height="188" rx="54" fill="#597C91" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
-        <rect x="6" y="-62" width="18" height="40" rx="9" transform="rotate(-16 15 -42)" fill="#FFFBF0"/>
-        <rect x="44" y="-70" width="16" height="38" rx="8" transform="rotate(-14 52 -51)" fill="#FFFBF0"/>
-      </g>
-      <g id="sb-av-plan">
-        <circle cx="0" cy="0" r="92" transform="translate(5 6) rotate(-3)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
-        <circle cx="0" cy="0" r="92" fill="#648468" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
-        <rect x="4" y="-48" width="18" height="38" rx="9" transform="rotate(-15 13 -29)" fill="#FFFBF0"/>
-        <rect x="40" y="-56" width="16" height="36" rx="8" transform="rotate(-12 48 -38)" fill="#FFFBF0"/>
-      </g>
-      <g id="sb-av-tool">
-        <path d="M0 -104 L88 46 Q98 64 78 68 L-78 68 Q-98 64 -88 46 Z" transform="translate(5 6) rotate(-4)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
-        <path d="M0 -104 L88 46 Q98 64 78 68 L-78 68 Q-98 64 -88 46 Z" fill="#B2634F" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
-        <rect x="4" y="-46" width="17" height="36" rx="8.5" transform="rotate(-14 12 -28)" fill="#FFFBF0"/>
-        <rect x="36" y="-49" width="15" height="34" rx="7.5" transform="rotate(-12 43 -32)" fill="#FFFBF0"/>
-      </g>
-      <g id="sb-av-sec">
-        <rect x="-90" y="-86" width="180" height="172" rx="72" transform="translate(5 6) rotate(-3)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
-        <rect x="-90" y="-86" width="180" height="172" rx="72" fill="#A87932" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
-        <rect x="8" y="-52" width="18" height="38" rx="9" transform="rotate(-15 17 -33)" fill="#FFFBF0"/>
-        <rect x="45" y="-60" width="16" height="36" rx="8" transform="rotate(-12 53 -42)" fill="#FFFBF0"/>
-      </g>
-    </defs>
-  <rect x="8" y="8" width="1024" height="440" rx="22" fill="url(#sb-paper-bg)" stroke="#E1DBD0" stroke-width="1.5"/>
-  <rect x="30" y="22" width="302" height="28" rx="14" fill="#EEF3F7" stroke="#CBD9E6"/>
-  <text x="181" y="41" text-anchor="middle" class="font" font-size="12.2" font-weight="700" fill="#2C4F6B">Dual-Track · Live Chat × Continuous Worker</text>
-  <text x="346" y="42" class="font" font-size="17" font-weight="800" fill="#1F1E1B">Steer a 30-minute coding session mid-flight without blocking chat</text>
+    <style>
+      .font { font-family: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
+      .mono { font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace; }
+      .flow { stroke-dasharray: 7 5; animation: h3enDash 14s linear infinite; }
+      .pulse { animation: h3enPulse 2.4s ease-in-out infinite; }
+      @keyframes h3enDash { to { stroke-dashoffset: -120; } }
+      @keyframes h3enPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+    </style>
+    <linearGradient id="h3en-bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F7F4EC"/>
+      <stop offset="100%" stop-color="#EEE9DD"/>
+    </linearGradient>
+    <linearGradient id="h3en-cab-sky" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#E7F4FC"/>
+      <stop offset="55%" stop-color="#F3F8F2"/>
+      <stop offset="100%" stop-color="#FBF6EA"/>
+    </linearGradient>
+    <linearGradient id="h3en-cockpit" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#222733"/>
+      <stop offset="100%" stop-color="#171B24"/>
+    </linearGradient>
+    <filter id="h3en-shadow" x="-3%" y="-4%" width="106%" height="112%">
+      <feDropShadow dx="0" dy="5" stdDeviation="8" flood-color="#221E17" flood-opacity="0.065"/>
+    </filter>
+    <!-- Authentic Summon Sky-Blue Cloud Avatar -->
+    <g id="h3en-av-summon">
+      <path d="M-64 46 C-92 44 -102 18 -88 -4 C-94 -34 -70 -62 -38 -58 C-20 -88 28 -88 46 -58 C78 -62 100 -34 90 -2 C104 20 90 48 60 50 C42 66 -40 66 -64 46 Z" transform="translate(5 6) rotate(-3)" fill="#DDE4EC" stroke="#C4CED9" stroke-width="2.5"/>
+      <path d="M-64 46 C-92 44 -102 18 -88 -4 C-94 -34 -70 -62 -38 -58 C-20 -88 28 -88 46 -58 C78 -62 100 -34 90 -2 C104 20 90 48 60 50 C42 66 -40 66 -64 46 Z" fill="#68BBEB" stroke="#3F5A6E" stroke-width="2.5" stroke-opacity="0.22"/>
+      <rect x="-2" y="-34" width="20" height="42" rx="10" transform="rotate(-14 8 -13)" fill="#F7F8FA"/>
+      <rect x="34" y="-42" width="18" height="40" rx="9" transform="rotate(-12 43 -22)" fill="#F7F8FA"/>
+    </g>
+    <!-- Sage Circle -->
+    <g id="h3en-av-plan">
+      <circle cx="0" cy="0" r="90" transform="translate(5 6) rotate(-3)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2.5"/>
+      <circle cx="0" cy="0" r="90" fill="#648468" stroke="#414A3C" stroke-width="2.5" stroke-opacity="0.22"/>
+      <rect x="4" y="-46" width="19" height="40" rx="9.5" transform="rotate(-15 13 -26)" fill="#FFFBF0"/>
+      <rect x="40" y="-54" width="17" height="38" rx="8.5" transform="rotate(-12 48 -35)" fill="#FFFBF0"/>
+    </g>
+    <!-- Clay Triangle -->
+    <g id="h3en-av-tool">
+      <path d="M0 -98 L86 46 Q96 64 76 68 L-76 68 Q-96 64 -86 46 Z" transform="translate(5 6) rotate(-4)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2.5"/>
+      <path d="M0 -98 L86 46 Q96 64 76 68 L-76 68 Q-96 64 -86 46 Z" fill="#B2634F" stroke="#414A3C" stroke-width="2.5" stroke-opacity="0.22"/>
+      <rect x="4" y="-44" width="18" height="38" rx="9" transform="rotate(-14 13 -25)" fill="#FFFBF0"/>
+      <rect x="36" y="-48" width="16" height="36" rx="8" transform="rotate(-12 44 -30)" fill="#FFFBF0"/>
+    </g>
+    <!-- Ochre Pebble -->
+    <g id="h3en-av-sec">
+      <rect x="-88" y="-82" width="176" height="164" rx="68" transform="translate(5 6) rotate(-3)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2.5"/>
+      <rect x="-88" y="-82" width="176" height="164" rx="68" fill="#A87932" stroke="#414A3C" stroke-width="2.5" stroke-opacity="0.22"/>
+      <rect x="6" y="-50" width="19" height="40" rx="9.5" transform="rotate(-15 15 -30)" fill="#FFFBF0"/>
+      <rect x="44" y="-58" width="17" height="38" rx="8.5" transform="rotate(-12 52 -39)" fill="#FFFBF0"/>
+    </g>
+  </defs>
+  <rect x="6" y="6" width="948" height="508" rx="22" fill="url(#h3en-bg)" stroke="#DDD6C7" stroke-width="1.5"/>
 
-  <!-- Left Chat Window -->
-  <g transform="translate(28, 64)">
-    <rect width="540" height="364" rx="18" fill="#F8F6F1" stroke="#E2DDD1" stroke-width="1.3" filter="url(#sb-card-shadow)"/>
-    <!-- Active Work Strip -->
-    <rect x="16" y="14" width="508" height="36" rx="10" fill="#1F242D"/>
-    <circle cx="34" cy="32" r="4.5" fill="#4ADE80" class="pulse"/>
-    <text x="48" y="36" class="mono" font-size="11.5" font-weight="700" fill="#E2E8F0">Codex Running · Battle Report Web Export (04:12)</text>
-    <text x="508" y="36" text-anchor="end" class="font" font-size="11.2" font-weight="600" fill="#93C5FD">Phone Connected</text>
+  <!-- LEFT: Live Responsive Chat Window -->
+  <g transform="translate(24, 24)">
+    <rect width="516" height="472" rx="18" fill="#FAF8F3" stroke="#E0D9CA" stroke-width="1.4" filter="url(#h3en-shadow)"/>
 
-    <!-- User mid-flight change -->
-    <rect x="122" y="64" width="400" height="48" rx="14" fill="#E1EAE4" stroke="#CFE0D4"/>
-    <text x="138" y="93" class="font" font-size="13.2" font-weight="600" fill="#1E221E">One tweak: split it by season and send Season 1 first!</text>
+    <!-- Dark Active Worker Status Strip -->
+    <rect x="18" y="16" width="480" height="44" rx="12" fill="#1C222D"/>
+    <circle cx="38" cy="38" r="6" fill="#4ADE80" class="pulse"/>
+    <text x="54" y="44" class="mono" font-size="14.5" font-weight="700" fill="#F1F5F9">Codex Running · 04:12</text>
+    <rect x="362" y="25" width="124" height="26" rx="13" fill="#2A3A52"/>
+    <text x="424" y="43" text-anchor="middle" class="font" font-size="13.5" font-weight="700" fill="#93C5FD">Phone Synced</text>
 
-    <!-- User quick progress check -->
-    <rect x="262" y="120" width="260" height="42" rx="14" fill="#E1EAE4" stroke="#CFE0D4"/>
-    <text x="278" y="146" class="font" font-size="13.2" font-weight="600" fill="#1E221E">Also, how far along is the build?</text>
+    <!-- User Messages -->
+    <rect x="116" y="76" width="382" height="50" rx="15" fill="#DFECE3" stroke="#C4DDC9" stroke-width="1.3"/>
+    <text x="136" y="107" class="font" font-size="16.5" font-weight="700" fill="#1B2A1F">Split by season &amp; ship S1 first!</text>
 
-    <!-- Summon Instant Reply -->
-    <use href="#sb-av-lead" transform="translate(38 202) scale(0.165)"/>
-    <text x="64" y="184" class="font" font-size="12.2" font-weight="700" fill="#325672">Summon <tspan font-weight="500" fill="#9A9386">16:21 · Instant reply</tspan></text>
-    <rect x="64" y="192" width="456" height="84" rx="14" fill="#EFECE4" stroke="#E2DCD0"/>
-    <text x="80" y="217" class="font" font-size="12.8" fill="#1F1E1B">Data parser just finished (65% complete).</text>
-    <text x="80" y="239" class="font" font-size="12.8" fill="#1F1E1B">Pushed “split by season + ship S1 first” (rev.2) straight</text>
-    <text x="80" y="261" class="font" font-size="12.8" fill="#1F1E1B">into the active Codex session—reusing finished code.</text>
+    <rect x="206" y="138" width="292" height="48" rx="15" fill="#DFECE3" stroke="#C4DDC9" stroke-width="1.3"/>
+    <text x="226" y="168" class="font" font-size="16.5" font-weight="700" fill="#1B2A1F">How far along is the build?</text>
 
-    <!-- Staged First Delivery -->
-    <rect x="64" y="290" width="456" height="54" rx="12" fill="#E9F4EC" stroke="#C5DEC9"/>
-    <text x="80" y="313" class="font" font-size="12.5" font-weight="700" fill="#225732">✓ Stage 1 Delivered: season-1-report.html (Ready to preview)</text>
-    <text x="80" y="332" class="font" font-size="11.5" fill="#3D6B4B">Worker continuing S2 / S3 exports in background...</text>
+    <!-- Summon Blue Cloud Reply -->
+    <use href="#h3en-av-summon" transform="translate(46 254) scale(0.22)"/>
+    <text x="84" y="218" class="font" font-size="15.5" font-weight="800" fill="#235A80">Summon · Instant Reply</text>
+    <rect x="84" y="228" width="414" height="90" rx="15" fill="#EFECE4" stroke="#DED7C8" stroke-width="1.2"/>
+    <text x="102" y="262" class="font" font-size="16.5" font-weight="600" fill="#1F1E1B">65% done! Sent rev.2 straight into</text>
+    <text x="102" y="294" class="font" font-size="16.5" font-weight="600" fill="#1F1E1B">the warm Codex session—no restart.</text>
+
+    <!-- Staged Deliverable Card with Crisp Vector Checkmark -->
+    <rect x="84" y="336" width="414" height="114" rx="15" fill="#E6F4EB" stroke="#B9DCC4" stroke-width="1.4"/>
+    <rect x="102" y="358" width="44" height="54" rx="8" fill="#FFFFFF" stroke="#8BC29E" stroke-width="1.5"/>
+    <line x1="112" y1="376" x2="136" y2="376" stroke="#2F7A4D" stroke-width="2.5" stroke-linecap="round"/>
+    <line x1="112" y1="388" x2="132" y2="388" stroke="#649E7B" stroke-width="2.5" stroke-linecap="round"/>
+    <line x1="112" y1="400" x2="126" y2="400" stroke="#99C4AA" stroke-width="2.5" stroke-linecap="round"/>
+    <circle cx="170" cy="378" r="10" fill="#2F7A4D"/>
+    <path d="M164.5 377 L167.71428571428572 380.2142857142857 L173.78571428571428 373.7857142857143" fill="none" stroke="#FFFFFF" stroke-width="1.7142857142857142" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="188" y="384" class="font" font-size="16.5" font-weight="800" fill="#1C5230">Delivered: season-1.html</text>
+    <text x="160" y="416" class="font" font-size="15" font-weight="600" fill="#3D6B4B">Continuing S2 / S3 in background...</text>
   </g>
 
-  <line x1="568" y1="226" x2="600" y2="226" stroke="#325672" stroke-width="2.2" class="flow"/>
+  <!-- Connector Arrow -->
+  <line x1="540" y1="260" x2="570" y2="260" stroke="#2E658C" stroke-width="2.6" class="flow"/>
+  <polygon points="574,260 564,254 564,266" fill="#2E658C"/>
 
-  <!-- Right Engine Continuity Diagram -->
-  <g transform="translate(600, 64)">
-    <rect width="412" height="364" rx="18" fill="#FFFDF8" stroke="#E0DACB" stroke-width="1.3" filter="url(#sb-card-shadow)"/>
-    <text x="22" y="34" class="font" font-size="15.2" font-weight="800" fill="#1F1E1B">How Messages Route Without Blocking</text>
+  <!-- RIGHT: Visual Dual-Track Diagram + Multi-Device Sync -->
+  <g transform="translate(574, 24)">
+    <rect width="362" height="472" rx="18" fill="#FFFDF9" stroke="#DDD5C5" stroke-width="1.4" filter="url(#h3en-shadow)"/>
+    <text x="22" y="40" class="font" font-size="19" font-weight="800" fill="#1F1E1B">Dual-Track Parallel Flow</text>
 
-    <rect x="20" y="54" width="372" height="78" rx="12" fill="#F4F1E8" stroke="#E0D9C8"/>
-    <text x="34" y="77" class="mono" font-size="12" font-weight="700" fill="#2C4F6B">Track A · Progress Query (progress)</text>
-    <text x="34" y="99" class="font" font-size="12" fill="#46423A">Reads compact room_state_summary projection;</text>
-    <text x="34" y="118" class="font" font-size="12" fill="#46423A">answers in 1s without interrupting the coding worker.</text>
+    <!-- Track 1 Visual Pipe -->
+    <rect x="20" y="60" width="322" height="114" rx="15" fill="#ECF3F9" stroke="#C0D8EC" stroke-width="1.3"/>
+    <rect x="34" y="76" width="10" height="82" rx="5" fill="#4682B4"/>
+    <text x="56" y="106" class="font" font-size="17" font-weight="800" fill="#1F4B6E">Fast Lane · 1s Status</text>
+    <text x="56" y="136" class="font" font-size="14.5" font-weight="600" fill="#3A556B">Reads summary · never blocks work</text>
+    <text x="56" y="160" class="mono" font-size="13.5" font-weight="700" fill="#4682B4">progress · room_state_summary</text>
 
-    <rect x="20" y="146" width="372" height="102" rx="12" fill="#EBF4EE" stroke="#CBE0D2"/>
-    <text x="34" y="169" class="mono" font-size="12" font-weight="700" fill="#235433">Track B · Mid-Flight Steer (send_input + rev.2)</text>
-    <text x="34" y="191" class="font" font-size="12" fill="#35473B">Bumps goal_revision and streams delta + verbatim quote</text>
-    <text x="34" y="210" class="font" font-size="12" fill="#35473B">into the warm Codex / Claude Code / Pi session;</text>
-    <text x="34" y="229" class="font" font-size="12" fill="#35473B">stop_epoch cleanly cancels obsolete queued actions.</text>
+    <!-- Track 2 Visual Pipe -->
+    <rect x="20" y="190" width="322" height="128" rx="15" fill="#E8F5EC" stroke="#BBDCC6" stroke-width="1.3"/>
+    <rect x="34" y="206" width="10" height="96" rx="5" fill="#2F7A4D"/>
+    <text x="56" y="234" class="font" font-size="17" font-weight="800" fill="#1C5230">Live Steer · rev.1 -&gt; rev.2</text>
+    <text x="56" y="263" class="font" font-size="14.5" font-weight="600" fill="#355942">Streams diff into warm Codex / CC</text>
+    <!-- Visual Live Worker Chips (Tightly Sized) -->
+    <rect x="56" y="276" width="80" height="28" rx="8" fill="#1C222D"/>
+    <circle cx="70" cy="290" r="4" fill="#4ADE80" class="pulse"/>
+    <text x="82" y="295" class="mono" font-size="13.5" font-weight="700" fill="#FFF">Codex</text>
+    <rect x="144" y="276" width="124" height="28" rx="8" fill="#1C222D"/>
+    <circle cx="158" cy="290" r="4" fill="#4ADE80" class="pulse"/>
+    <text x="170" y="295" class="mono" font-size="13.5" font-weight="700" fill="#FFF">Claude Code</text>
+    <rect x="276" y="276" width="54" height="28" rx="8" fill="#1C222D"/>
+    <circle cx="290" cy="290" r="4" fill="#68BBEB"/>
+    <text x="302" y="295" class="mono" font-size="13.5" font-weight="700" fill="#FFF">Pi</text>
 
-    <rect x="20" y="262" width="372" height="82" rx="12" fill="#EEF3F7"/>
-    <text x="34" y="285" class="font" font-size="12.8" font-weight="700" fill="#2C4F6B">Seamless Relay Across Phone &amp; Any Browser</text>
-    <text x="34" y="307" class="font" font-size="12" fill="#3B4854">Start on your workstation -> steer from iOS/Android or any</text>
-    <text x="34" y="326" class="font" font-size="12" fill="#3B4854">zero-setup laptop browser as if sitting at your desk.</text>
+    <!-- Bottom Multi-Device Visual Illustration -->
+    <rect x="20" y="334" width="322" height="120" rx="15" fill="#F5F1E6" stroke="#DFD6C3" stroke-width="1.3"/>
+    <g transform="translate(50, 354)">
+      <rect width="62" height="42" rx="6" fill="#222733" stroke="#597C91" stroke-width="2"/>
+      <rect x="6" y="6" width="50" height="30" rx="2" fill="#E6F2FA"/>
+      <rect x="22" y="42" width="18" height="6" fill="#597C91"/>
+      <rect x="12" y="48" width="38" height="4" rx="2" fill="#597C91"/>
+    </g>
+    <line x1="120" y1="376" x2="156" y2="376" stroke="#2F7A4D" stroke-width="2.6" class="flow"/>
+    <use href="#h3en-av-summon" transform="translate(182 376) scale(0.21)"/>
+    <line x1="208" y1="376" x2="246" y2="376" stroke="#2F7A4D" stroke-width="2.6" class="flow"/>
+    <g transform="translate(256, 348)">
+      <rect width="38" height="58" rx="8" fill="#222733" stroke="#2F7A4D" stroke-width="2"/>
+      <rect x="5" y="9" width="28" height="40" rx="3" fill="#E6F4EB"/>
+      <circle cx="19" cy="29" r="8" fill="#2F7A4D"/>
+      <path d="M15 29 L18 32 L23.5 26" fill="none" stroke="#FFF" stroke-width="2.2" stroke-linecap="round"/>
+    </g>
+    <text x="181" y="438" text-anchor="middle" class="font" font-size="15" font-weight="800" fill="#463E31">Start on PC -&gt; Steer on Phone / Web</text>
   </g>
+
 </svg>

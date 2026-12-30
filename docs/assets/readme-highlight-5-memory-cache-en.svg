@@ -1,100 +1,124 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 462" width="1040" height="462">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" width="960" height="520">
   <defs>
-      <style>
-        .font { font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-        .mono { font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace; }
-        .flow { stroke-dasharray: 6 4; animation: summonDash 12s linear infinite; }
-        .pulse { animation: summonPulse 2.2s ease-in-out infinite; }
-        @keyframes summonDash { to { stroke-dashoffset: -96; } }
-        @keyframes summonPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
-      </style>
-      <linearGradient id="sb-paper-bg" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="#F6F3EB"/>
-        <stop offset="100%" stop-color="#EDE8DC"/>
-      </linearGradient>
-      <filter id="sb-card-shadow" x="-3%" y="-4%" width="106%" height="112%">
-        <feDropShadow dx="0" dy="5" stdDeviation="8" flood-color="#221E17" flood-opacity="0.06"/>
-      </filter>
-      <!-- Authentic Summon Paper Avatars -->
-      <g id="sb-av-lead">
-        <rect x="-94" y="-94" width="188" height="188" rx="54" transform="translate(5 6) rotate(-4)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
-        <rect x="-94" y="-94" width="188" height="188" rx="54" fill="#597C91" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
-        <rect x="6" y="-62" width="18" height="40" rx="9" transform="rotate(-16 15 -42)" fill="#FFFBF0"/>
-        <rect x="44" y="-70" width="16" height="38" rx="8" transform="rotate(-14 52 -51)" fill="#FFFBF0"/>
-      </g>
-      <g id="sb-av-plan">
-        <circle cx="0" cy="0" r="92" transform="translate(5 6) rotate(-3)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
-        <circle cx="0" cy="0" r="92" fill="#648468" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
-        <rect x="4" y="-48" width="18" height="38" rx="9" transform="rotate(-15 13 -29)" fill="#FFFBF0"/>
-        <rect x="40" y="-56" width="16" height="36" rx="8" transform="rotate(-12 48 -38)" fill="#FFFBF0"/>
-      </g>
-      <g id="sb-av-tool">
-        <path d="M0 -104 L88 46 Q98 64 78 68 L-78 68 Q-98 64 -88 46 Z" transform="translate(5 6) rotate(-4)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
-        <path d="M0 -104 L88 46 Q98 64 78 68 L-78 68 Q-98 64 -88 46 Z" fill="#B2634F" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
-        <rect x="4" y="-46" width="17" height="36" rx="8.5" transform="rotate(-14 12 -28)" fill="#FFFBF0"/>
-        <rect x="36" y="-49" width="15" height="34" rx="7.5" transform="rotate(-12 43 -32)" fill="#FFFBF0"/>
-      </g>
-      <g id="sb-av-sec">
-        <rect x="-90" y="-86" width="180" height="172" rx="72" transform="translate(5 6) rotate(-3)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
-        <rect x="-90" y="-86" width="180" height="172" rx="72" fill="#A87932" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
-        <rect x="8" y="-52" width="18" height="38" rx="9" transform="rotate(-15 17 -33)" fill="#FFFBF0"/>
-        <rect x="45" y="-60" width="16" height="36" rx="8" transform="rotate(-12 53 -42)" fill="#FFFBF0"/>
-      </g>
-    </defs>
-  <rect x="8" y="8" width="1024" height="446" rx="22" fill="url(#sb-paper-bg)" stroke="#E1DBD0" stroke-width="1.5"/>
-  <rect x="30" y="22" width="312" height="28" rx="14" fill="#E6EFE9" stroke="#C8DDD0"/>
-  <text x="186" y="41" text-anchor="middle" class="font" font-size="12.2" font-weight="700" fill="#235433">Attention Surface × Memory × 92.19% Cache</text>
-  <text x="356" y="42" class="font" font-size="17" font-weight="800" fill="#1F1E1B">Zero-token idle shelving, proactive weekend return &amp; locked KV prefix</text>
+    <style>
+      .font { font-family: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
+      .mono { font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace; }
+      .flow { stroke-dasharray: 7 5; animation: h5enDash 14s linear infinite; }
+      .pulse { animation: h5enPulse 2.4s ease-in-out infinite; }
+      @keyframes h5enDash { to { stroke-dashoffset: -120; } }
+      @keyframes h5enPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+    </style>
+    <linearGradient id="h5en-bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F7F4EC"/>
+      <stop offset="100%" stop-color="#EEE9DD"/>
+    </linearGradient>
+    <linearGradient id="h5en-cab-sky" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#E7F4FC"/>
+      <stop offset="55%" stop-color="#F3F8F2"/>
+      <stop offset="100%" stop-color="#FBF6EA"/>
+    </linearGradient>
+    <linearGradient id="h5en-cockpit" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#222733"/>
+      <stop offset="100%" stop-color="#171B24"/>
+    </linearGradient>
+    <filter id="h5en-shadow" x="-3%" y="-4%" width="106%" height="112%">
+      <feDropShadow dx="0" dy="5" stdDeviation="8" flood-color="#221E17" flood-opacity="0.065"/>
+    </filter>
+    <!-- Authentic Summon Sky-Blue Cloud Avatar -->
+    <g id="h5en-av-summon">
+      <path d="M-64 46 C-92 44 -102 18 -88 -4 C-94 -34 -70 -62 -38 -58 C-20 -88 28 -88 46 -58 C78 -62 100 -34 90 -2 C104 20 90 48 60 50 C42 66 -40 66 -64 46 Z" transform="translate(5 6) rotate(-3)" fill="#DDE4EC" stroke="#C4CED9" stroke-width="2.5"/>
+      <path d="M-64 46 C-92 44 -102 18 -88 -4 C-94 -34 -70 -62 -38 -58 C-20 -88 28 -88 46 -58 C78 -62 100 -34 90 -2 C104 20 90 48 60 50 C42 66 -40 66 -64 46 Z" fill="#68BBEB" stroke="#3F5A6E" stroke-width="2.5" stroke-opacity="0.22"/>
+      <rect x="-2" y="-34" width="20" height="42" rx="10" transform="rotate(-14 8 -13)" fill="#F7F8FA"/>
+      <rect x="34" y="-42" width="18" height="40" rx="9" transform="rotate(-12 43 -22)" fill="#F7F8FA"/>
+    </g>
+    <!-- Sage Circle -->
+    <g id="h5en-av-plan">
+      <circle cx="0" cy="0" r="90" transform="translate(5 6) rotate(-3)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2.5"/>
+      <circle cx="0" cy="0" r="90" fill="#648468" stroke="#414A3C" stroke-width="2.5" stroke-opacity="0.22"/>
+      <rect x="4" y="-46" width="19" height="40" rx="9.5" transform="rotate(-15 13 -26)" fill="#FFFBF0"/>
+      <rect x="40" y="-54" width="17" height="38" rx="8.5" transform="rotate(-12 48 -35)" fill="#FFFBF0"/>
+    </g>
+    <!-- Clay Triangle -->
+    <g id="h5en-av-tool">
+      <path d="M0 -98 L86 46 Q96 64 76 68 L-76 68 Q-96 64 -86 46 Z" transform="translate(5 6) rotate(-4)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2.5"/>
+      <path d="M0 -98 L86 46 Q96 64 76 68 L-76 68 Q-96 64 -86 46 Z" fill="#B2634F" stroke="#414A3C" stroke-width="2.5" stroke-opacity="0.22"/>
+      <rect x="4" y="-44" width="18" height="38" rx="9" transform="rotate(-14 13 -25)" fill="#FFFBF0"/>
+      <rect x="36" y="-48" width="16" height="36" rx="8" transform="rotate(-12 44 -30)" fill="#FFFBF0"/>
+    </g>
+    <!-- Ochre Pebble -->
+    <g id="h5en-av-sec">
+      <rect x="-88" y="-82" width="176" height="164" rx="68" transform="translate(5 6) rotate(-3)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2.5"/>
+      <rect x="-88" y="-82" width="176" height="164" rx="68" fill="#A87932" stroke="#414A3C" stroke-width="2.5" stroke-opacity="0.22"/>
+      <rect x="6" y="-50" width="19" height="40" rx="9.5" transform="rotate(-15 15 -30)" fill="#FFFBF0"/>
+      <rect x="44" y="-58" width="17" height="38" rx="8.5" transform="rotate(-12 52 -39)" fill="#FFFBF0"/>
+    </g>
+  </defs>
+  <rect x="6" y="6" width="948" height="508" rx="22" fill="url(#h5en-bg)" stroke="#DDD6C7" stroke-width="1.5"/>
 
-  <!-- Left Cross-Day Attention Replay -->
-  <g transform="translate(28, 64)">
-    <rect width="556" height="370" rx="18" fill="#F8F6F1" stroke="#E2DDD1" stroke-width="1.3" filter="url(#sb-card-shadow)"/>
-    <text x="24" y="32" class="font" font-size="14.5" font-weight="800" fill="#1F1E1B">Cross-Day Timeline: Quiet When Idle, Timely When Needed</text>
+  <!-- LEFT: Cross-Day Visual Timeline -->
+  <g transform="translate(24, 24)">
+    <rect width="532" height="472" rx="18" fill="#FAF8F3" stroke="#E0D9CA" stroke-width="1.4" filter="url(#h5en-shadow)"/>
+    <text x="24" y="42" class="font" font-size="19" font-weight="800" fill="#1F1E1B">Quiet When Idle, Timely When Needed</text>
 
-    <!-- Monday -->
-    <rect x="22" y="48" width="512" height="62" rx="12" fill="#E1EAE4" stroke="#CFE0D4"/>
-    <text x="38" y="70" class="font" font-size="11.5" font-weight="700" fill="#2B5B3A">Mon 10:15 · Casual Chat in Main Hub</text>
-    <text x="38" y="94" class="font" font-size="13" font-weight="600" fill="#1F1E1B">“Family camping this weekend? Let's pick Friday with weather.”</text>
+    <line x1="48" y1="90" x2="48" y2="386" stroke="#CFC5B2" stroke-width="3" stroke-dasharray="6 5"/>
 
-    <!-- Tue-Thu Shelving &amp; Dreaming -->
-    <rect x="22" y="122" width="512" height="68" rx="12" fill="#EFEAE0" stroke="#DDD3BE" stroke-dasharray="5 3"/>
-    <text x="38" y="146" class="mono" font-size="11.5" font-weight="700" fill="#7A5B25">Tue–Thu · Auto-Shelved + RoomDreamer Idle Consolidation</text>
-    <text x="38" y="169" class="font" font-size="12" fill="#594D3B">Shelved quietly; distills “avoid steep trails”; 0 idle LLM calls</text>
+    <circle cx="48" cy="100" r="18" fill="#DFECE3" stroke="#2F7A4D" stroke-width="2.2"/>
+    <text x="48" y="106" text-anchor="middle" class="font" font-size="13.5" font-weight="800" fill="#1E5233">Mon</text>
+    <rect x="80" y="68" width="430" height="66" rx="14" fill="#E3EFE6" stroke="#C2DCCB" stroke-width="1.3"/>
+    <text x="98" y="107" class="font" font-size="16" font-weight="700" fill="#1D2B20">&quot;Family camping this weekend—check Fri.&quot;</text>
 
-    <!-- Friday Resurface Card -->
-    <rect x="22" y="204" width="512" height="146" rx="14" fill="#FFFDF8" stroke="#47895B" stroke-width="1.6"/>
-    <rect x="36" y="218" width="234" height="22" rx="11" fill="#E6EFE9"/>
-    <text x="153" y="233" text-anchor="middle" class="font" font-size="11" font-weight="700" fill="#235433">Fri 17:30 · Resurfaced in Hub Digest</text>
-    <use href="#sb-av-lead" transform="translate(52 276) scale(0.16)"/>
-    <text x="78" y="264" class="font" font-size="13" font-weight="700" fill="#1F1E1B">Weekend Camping Follow-Up (Tailored to Family Profile)</text>
-    <text x="78" y="287" class="font" font-size="12.4" fill="#3F3C35">• Checked Saturday forecast (Sunny 23°C); filtered out steep trails;</text>
-    <text x="78" y="309" class="font" font-size="12.4" fill="#3F3C35">• Picked 2 drive-in lawn camps; also finished sandbox test on new LLM.</text>
-    <text x="78" y="333" class="font" font-size="11.5" font-weight="700" fill="#2F6B48">[Open Camp Canvas]   [View New Model Benchmark]   [Snooze]</text>
+    <circle cx="48" cy="204" r="18" fill="#F2ECE0" stroke="#A87932" stroke-width="2.2"/>
+    <path d="M51 196 A8 8 0 1 0 56 209 A6.5 6.5 0 1 1 51 196 Z" fill="#A87932"/>
+    <rect x="80" y="156" width="430" height="96" rx="14" fill="#F3EEE3" stroke="#D9CDAE" stroke-width="1.5" stroke-dasharray="6 4"/>
+    <text x="98" y="186" class="font" font-size="14" font-weight="800" fill="#8C6223">Tue – Thu</text>
+    <text x="98" y="213" class="font" font-size="16.5" font-weight="800" fill="#5E4318">Auto-Shelved · 0 Idle LLM Calls</text>
+    <text x="98" y="239" class="font" font-size="15" font-weight="600" fill="#6E5D43">RoomDreamer saves &quot;avoid steep trails&quot;</text>
+
+    <circle cx="48" cy="348" r="18" fill="#68BBEB" stroke="#2D6A92" stroke-width="2.2"/>
+    <circle cx="48" cy="348" r="6" fill="#FFFDF8"/>
+    <rect x="80" y="274" width="430" height="176" rx="15" fill="#FFFDF9" stroke="#368052" stroke-width="2"/>
+    <rect x="98" y="290" width="306" height="28" rx="14" fill="#E6F4EB"/>
+    <text x="251" y="309" text-anchor="middle" class="font" font-size="14" font-weight="800" fill="#1E5233">Fri 17:30 · Resurfaced in Hub Digest</text>
+    <use href="#h5en-av-summon" transform="translate(122 362) scale(0.20)"/>
+    <text x="158" y="352" class="font" font-size="16" font-weight="700" fill="#1F1E1B">Sat Sunny 23°C · 2 flat drive-in camps</text>
+    <text x="158" y="380" class="font" font-size="16" font-weight="700" fill="#1F1E1B">ready, plus your new LLM benchmark.</text>
+
+    <rect x="158" y="400" width="144" height="34" rx="10" fill="#2F7A4D"/>
+    <text x="230" y="422" text-anchor="middle" class="font" font-size="14.5" font-weight="800" fill="#FFFFFF">Camp Canvas</text>
+    <rect x="314" y="400" width="128" height="34" rx="10" fill="#ECE7DC" stroke="#D2C8B4"/>
+    <text x="378" y="422" text-anchor="middle" class="font" font-size="14.5" font-weight="700" fill="#4B4438">Benchmark</text>
   </g>
 
-  <line x1="584" y1="246" x2="612" y2="246" stroke="#3B7A4E" stroke-width="2.2" class="flow"/>
+  <!-- RIGHT: Giant 92.19% Cache Meter + 3-Layer Stack -->
+  <g transform="translate(580, 24)">
+    <rect width="356" height="472" rx="18" fill="#FFFDF9" stroke="#DDD5C5" stroke-width="1.4" filter="url(#h5en-shadow)"/>
+    <text x="22" y="42" class="font" font-size="19" font-weight="800" fill="#1F1E1B">Smarter Without Token Bloat</text>
 
-  <!-- Right Memory &amp; Prefix Cache Card -->
-  <g transform="translate(612, 64)">
-    <rect width="400" height="370" rx="18" fill="#FFFDF8" stroke="#E0DACB" stroke-width="1.3" filter="url(#sb-card-shadow)"/>
-    <text x="22" y="34" class="font" font-size="15.2" font-weight="800" fill="#1F1E1B">Deeper Memory Without Token Bloat</text>
+    <rect x="20" y="62" width="316" height="176" rx="16" fill="#E8F5EC" stroke="#B9DCC4" stroke-width="1.5"/>
+    <text x="178" y="122" text-anchor="middle" class="mono" font-size="50" font-weight="800" fill="#1B5631">92.19%</text>
+    <text x="178" y="152" text-anchor="middle" class="font" font-size="16" font-weight="800" fill="#1F1E1B">Measured Input Cache Hit</text>
+    <text x="178" y="177" text-anchor="middle" class="font" font-size="14.5" font-weight="600" fill="#42634D">4,118 real provider calls</text>
 
-    <!-- Big Metric Highlight -->
-    <rect x="20" y="50" width="360" height="76" rx="13" fill="#EBF4EE" stroke="#C5DEC9"/>
-    <text x="36" y="96" class="mono" font-size="33" font-weight="800" fill="#215732">92.19%</text>
-    <text x="176" y="77" class="font" font-size="12.8" font-weight="700" fill="#1F1E1B" textLength="187" lengthAdjust="spacingAndGlyphs">Measured Input Cache Hit Rate</text>
-    <text x="176" y="98" class="font" font-size="11.4" fill="#46614E">Across 4,118 real provider calls</text>
-    <text x="176" y="114" class="mono" font-size="10.8" fill="#2F6B48">Append-Only + state_diff</text>
+    <rect x="36" y="196" width="284" height="24" rx="12" fill="#D2E0D6"/>
+    <rect x="36" y="196" width="262" height="24" rx="12" fill="#2B7A4B"/>
+    <text x="167" y="213" text-anchor="middle" class="font" font-size="13.5" font-weight="800" fill="#FFFFFF">92.19% Locked KV Prefix</text>
 
-    <rect x="20" y="138" width="360" height="104" rx="12" fill="#F4F1E8"/>
-    <text x="34" y="162" class="font" font-size="13" font-weight="700" fill="#5C4828">3-Tier Living Memory + Index-On-Demand</text>
-    <text x="34" y="184" class="font" font-size="11.8" fill="#46423A">• Global profile × Room playbook × Specialist skills</text>
-    <text x="34" y="204" class="font" font-size="11.8" fill="#46423A">• Separates one-off exceptions from lasting habits</text>
-    <text x="34" y="224" class="font" font-size="11.8" fill="#46423A" textLength="326" lengthAdjust="spacingAndGlyphs">• Injects compact file indexes; reads full docs on demand</text>
+    <text x="22" y="274" class="font" font-size="16.5" font-weight="800" fill="#4F4536">3-Tier Memory · Indexed On Demand</text>
 
-    <rect x="20" y="254" width="360" height="96" rx="12" fill="#EEF3F7"/>
-    <text x="34" y="278" class="font" font-size="13" font-weight="700" fill="#2C4F6B">Action-Preserving Compaction + FTS5</text>
-    <text x="34" y="300" class="font" font-size="11.8" fill="#3B4854">Preserves recent tool call/receipt pairs &amp; image facts</text>
-    <text x="34" y="320" class="font" font-size="11.8" fill="#3B4854" textLength="326" lengthAdjust="spacingAndGlyphs">with SQLite FTS5 recall so long runs never lose the thread.</text>
+    <rect x="20" y="290" width="316" height="46" rx="12" fill="#E5F1FA" stroke="#BDDAF0"/>
+    <circle cx="46" cy="313" r="10" fill="#68BBEB"/>
+    <text x="68" y="319" class="font" font-size="16" font-weight="800" fill="#1D4B6B">Global Profile</text>
+    <text x="318" y="319" text-anchor="end" class="mono" font-size="14" font-weight="700" fill="#467699">L1</text>
+
+    <rect x="20" y="348" width="316" height="46" rx="12" fill="#F4EFE2" stroke="#DDD0B4"/>
+    <circle cx="46" cy="371" r="10" fill="#A87932"/>
+    <text x="68" y="377" class="font" font-size="16" font-weight="800" fill="#6E4E18">Room Playbook</text>
+    <text x="318" y="377" text-anchor="end" class="mono" font-size="14" font-weight="700" fill="#8C672A">L2</text>
+
+    <rect x="20" y="406" width="316" height="46" rx="12" fill="#EBF5EE" stroke="#C0DEC9"/>
+    <circle cx="46" cy="429" r="10" fill="#648468"/>
+    <text x="68" y="435" class="font" font-size="16" font-weight="800" fill="#235433">Specialist Skills</text>
+    <text x="318" y="435" text-anchor="end" class="mono" font-size="14" font-weight="700" fill="#427351">L3</text>
   </g>
+
 </svg>

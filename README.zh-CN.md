@@ -14,7 +14,7 @@
 [![Engines: Codex · Claude Code · Pi · OpenCode](https://img.shields.io/static/v1?label=Engines&message=Codex%20%C2%B7%20Claude%20Code%20%C2%B7%20Pi%20%C2%B7%20OpenCode&color=4f46e5)](docs/AGENT_CONNECTION_SUPPORT.zh-CN.md)
 [![License: MIT](https://img.shields.io/static/v1?label=License&message=MIT&color=10b981)](LICENSE)
 
-[下载安装包](https://github.com/buyun00/Summon-Bot/releases)&nbsp;· &thinsp;[为什么这样设计](docs/DESIGN_DECISIONS.zh-CN.md)&nbsp;· &thinsp;[核心亮点演示](#design-highlights)&nbsp;· &thinsp;[文档目录](docs/)
+[官网](https://summon.jiayan.ink/)&nbsp;· &thinsp;[下载安装包](https://github.com/buyun00/Summon-Bot/releases)&nbsp;· &thinsp;[为什么这样设计](docs/DESIGN_DECISIONS.zh-CN.md)&nbsp;· &thinsp;[核心亮点](#design-highlights)&nbsp;· &thinsp;[同类对比](#comparisons)&nbsp;· &thinsp;[文档目录](#docs)
 
 </div>
 
@@ -26,8 +26,7 @@ Summon Bot 是一支驻扎在你主力电脑上的<strong>[全能 AI 协作团�
 
 ---
 
-<a name="design-highlights"></a>
-<sub><strong>MODULE 02 · 核心设计亮点</strong></sub>
+<a id="design-highlights"></a>
 
 ## 为什么 Summon 用起来不像传统的 Agent 工具
 
@@ -79,7 +78,7 @@ Summon Bot 是一支驻扎在你主力电脑上的<strong>[全能 AI 协作团�
 
 ---
 
-<sub><strong>MODULE 03 · 生态定位与同类对比</strong></sub>
+<a id="comparisons"></a>
 
 ## 和其他 AI 工具相比，Summon 到底有什么不同？
 
@@ -122,3 +121,24 @@ Orca 等编排器擅长把多个 CLI 终端、Git Worktree、Diff 视图与工�
 同样做常驻 Bot，Summon 把功夫下在了长年跑不崩的运行时细节上：<strong>小龙虾（OpenClaw）</strong>把闲聊、脚本报错与改代码全炖在一个窗口里，聊久了容易串味失忆，想分角色还得手搓 `SOUL.md` 和 JSON 去绑多个外部机器人；<strong>GrokBot</strong> 锁在云端主机，<strong>OpenBot</strong> 则靠 `SPEAK/YIELD` 文本传话筒轮流接话、一次性粗放授权且受 Polyform 非商用协议限制。Summon 开箱自带<strong>主群 → 轻量主题 → 项目群</strong>自然分流、openGym：43 条 Bot 消息中 22 条仅内部交接（51%）、`RoomDreamer` 三层做梦记忆（92.19% 缓存命中）、`HTTP Secret Broker` 临时令牌与无附加限制的 <strong>MIT 协议</strong>，从个人日用到团队产线都能稳稳扛住。
 
 [![4. 对比“小龙虾（OpenClaw）”与 GrokBot / OpenBot 等 Bot 项目](docs/assets/readme-cmp-4-bots-zh.svg)](docs/assets/readme-cmp-4-bots-zh.svg)
+
+---
+
+<a id="docs"></a>
+
+## 文档目录
+
+| 主题 | 阅读入口 |
+| --- | --- |
+| 入门与运行 | [交给 AI 部署](docs/DEPLOYMENT.zh-CN.md) · [运行维护](docs/OPERATIONS.zh-CN.md) · [访问认证](docs/WEB_AUTH.zh-CN.md) · [下载与更新](docs/CLIENT_RELEASES.zh-CN.md) |
+| 系统设计 | [为什么这样设计](docs/DESIGN_DECISIONS.zh-CN.md) · [消息与状态](docs/ARCHITECTURE.zh-CN.md) · [成员分工](docs/SUPERBOT.zh-CN.md) · [凭据与脱敏](docs/SECURITY_ARCHITECTURE.zh-CN.md) |
+| 主动协作 | [张力与授权](docs/PROACTIVE_ASSISTANCE.zh-CN.md) · [轻量主题与收纳](docs/ATTENTION_SURFACE.zh-CN.md) · [真实运行案例](docs/REAL_WORLD_CASES.zh-CN.md) |
+| 模型与工具 | [模型路由与用量](docs/MODEL_CONNECTIONS.zh-CN.md) · [工作引擎](docs/AGENT_CONNECTION_SUPPORT.zh-CN.md) · [联网搜索](docs/WEB_SEARCH.zh-CN.md) · [加速与额度](docs/INFERENCE_SPEED.zh-CN.md) |
+| 交互与客户端 | [首次使用与群内帮助](docs/ONBOARDING_AND_HELP.zh-CN.md) · [群画布](docs/ROOM_CANVAS.zh-CN.md) · [聊天客户端架构](docs/CLIENT_ARCHITECTURE.zh-CN.md) · [纸片头像](docs/PAPER_AVATARS.zh-CN.md) |
+| 开发与发行 | [开发约定](docs/DEVELOPMENT.zh-CN.md) · [TestFlight 与推送](docs/IOS_TESTFLIGHT.zh-CN.md) · [macOS 签名与公证](docs/MACOS_SIGNING.zh-CN.md) |
+
+[官网](https://summon.jiayan.ink/) · [下载安装包](https://github.com/buyun00/Summon-Bot/releases) · [参与贡献](.github/CONTRIBUTING.zh-CN.md) · [业务回放](tools/replay/README.zh-CN.md) · [反馈问题](https://github.com/buyun00/Summon-Bot/issues/new/choose) · [私密安全报告](https://github.com/buyun00/Summon-Bot/security/advisories/new)
+
+## 许可证
+
+Summon Bot 的原创代码和文档采用 [MIT 许可证](LICENSE)。第三方组件和素材适用各自的许可证。

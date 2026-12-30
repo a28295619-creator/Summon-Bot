@@ -1,128 +1,136 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 444" width="1040" height="444">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" width="960" height="520">
   <defs>
-      <style>
-        .font { font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-        .mono { font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace; }
-        .flow { stroke-dasharray: 6 4; animation: summonDash 12s linear infinite; }
-        .pulse { animation: summonPulse 2.2s ease-in-out infinite; }
-        @keyframes summonDash { to { stroke-dashoffset: -96; } }
-        @keyframes summonPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
-      </style>
-      <linearGradient id="sb-paper-bg" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="#F6F3EB"/>
-        <stop offset="100%" stop-color="#EDE8DC"/>
-      </linearGradient>
-      <filter id="sb-card-shadow" x="-3%" y="-4%" width="106%" height="112%">
-        <feDropShadow dx="0" dy="5" stdDeviation="8" flood-color="#221E17" flood-opacity="0.06"/>
-      </filter>
-      <!-- Authentic Summon Paper Avatars -->
-      <g id="sb-av-lead">
-        <rect x="-94" y="-94" width="188" height="188" rx="54" transform="translate(5 6) rotate(-4)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
-        <rect x="-94" y="-94" width="188" height="188" rx="54" fill="#597C91" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
-        <rect x="6" y="-62" width="18" height="40" rx="9" transform="rotate(-16 15 -42)" fill="#FFFBF0"/>
-        <rect x="44" y="-70" width="16" height="38" rx="8" transform="rotate(-14 52 -51)" fill="#FFFBF0"/>
-      </g>
-      <g id="sb-av-plan">
-        <circle cx="0" cy="0" r="92" transform="translate(5 6) rotate(-3)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
-        <circle cx="0" cy="0" r="92" fill="#648468" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
-        <rect x="4" y="-48" width="18" height="38" rx="9" transform="rotate(-15 13 -29)" fill="#FFFBF0"/>
-        <rect x="40" y="-56" width="16" height="36" rx="8" transform="rotate(-12 48 -38)" fill="#FFFBF0"/>
-      </g>
-      <g id="sb-av-tool">
-        <path d="M0 -104 L88 46 Q98 64 78 68 L-78 68 Q-98 64 -88 46 Z" transform="translate(5 6) rotate(-4)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
-        <path d="M0 -104 L88 46 Q98 64 78 68 L-78 68 Q-98 64 -88 46 Z" fill="#B2634F" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
-        <rect x="4" y="-46" width="17" height="36" rx="8.5" transform="rotate(-14 12 -28)" fill="#FFFBF0"/>
-        <rect x="36" y="-49" width="15" height="34" rx="7.5" transform="rotate(-12 43 -32)" fill="#FFFBF0"/>
-      </g>
-      <g id="sb-av-sec">
-        <rect x="-90" y="-86" width="180" height="172" rx="72" transform="translate(5 6) rotate(-3)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2"/>
-        <rect x="-90" y="-86" width="180" height="172" rx="72" fill="#A87932" stroke="#414A3C" stroke-width="2" stroke-opacity="0.22"/>
-        <rect x="8" y="-52" width="18" height="38" rx="9" transform="rotate(-15 17 -33)" fill="#FFFBF0"/>
-        <rect x="45" y="-60" width="16" height="36" rx="8" transform="rotate(-12 53 -42)" fill="#FFFBF0"/>
-      </g>
-    </defs>
-  <rect x="8" y="8" width="1024" height="428" rx="22" fill="url(#sb-paper-bg)" stroke="#E1DBD0" stroke-width="1.5"/>
-  <rect x="30" y="20" width="218" height="28" rx="14" fill="#F6F0E2" stroke="#E5D5B2"/>
-  <text x="139" y="39" text-anchor="middle" class="font" font-size="12" font-weight="700" fill="#7D5821">VS 03 · Cloud Personal Agents</text>
-  <text x="262" y="40" class="font" font-size="18" font-weight="800" fill="#1F1E1B">AI Orders Coffee While You Grind  vs  You Brew Coffee While AI Ships</text>
+    <style>
+      .font { font-family: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
+      .mono { font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace; }
+      .flow { stroke-dasharray: 7 5; animation: c3enDash 14s linear infinite; }
+      .pulse { animation: c3enPulse 2.4s ease-in-out infinite; }
+      @keyframes c3enDash { to { stroke-dashoffset: -120; } }
+      @keyframes c3enPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+    </style>
+    <linearGradient id="c3en-bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F7F4EC"/>
+      <stop offset="100%" stop-color="#EEE9DD"/>
+    </linearGradient>
+    <linearGradient id="c3en-cab-sky" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#E7F4FC"/>
+      <stop offset="55%" stop-color="#F3F8F2"/>
+      <stop offset="100%" stop-color="#FBF6EA"/>
+    </linearGradient>
+    <linearGradient id="c3en-cockpit" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#222733"/>
+      <stop offset="100%" stop-color="#171B24"/>
+    </linearGradient>
+    <filter id="c3en-shadow" x="-3%" y="-4%" width="106%" height="112%">
+      <feDropShadow dx="0" dy="5" stdDeviation="8" flood-color="#221E17" flood-opacity="0.065"/>
+    </filter>
+    <!-- Authentic Summon Sky-Blue Cloud Avatar -->
+    <g id="c3en-av-summon">
+      <path d="M-64 46 C-92 44 -102 18 -88 -4 C-94 -34 -70 -62 -38 -58 C-20 -88 28 -88 46 -58 C78 -62 100 -34 90 -2 C104 20 90 48 60 50 C42 66 -40 66 -64 46 Z" transform="translate(5 6) rotate(-3)" fill="#DDE4EC" stroke="#C4CED9" stroke-width="2.5"/>
+      <path d="M-64 46 C-92 44 -102 18 -88 -4 C-94 -34 -70 -62 -38 -58 C-20 -88 28 -88 46 -58 C78 -62 100 -34 90 -2 C104 20 90 48 60 50 C42 66 -40 66 -64 46 Z" fill="#68BBEB" stroke="#3F5A6E" stroke-width="2.5" stroke-opacity="0.22"/>
+      <rect x="-2" y="-34" width="20" height="42" rx="10" transform="rotate(-14 8 -13)" fill="#F7F8FA"/>
+      <rect x="34" y="-42" width="18" height="40" rx="9" transform="rotate(-12 43 -22)" fill="#F7F8FA"/>
+    </g>
+    <!-- Sage Circle -->
+    <g id="c3en-av-plan">
+      <circle cx="0" cy="0" r="90" transform="translate(5 6) rotate(-3)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2.5"/>
+      <circle cx="0" cy="0" r="90" fill="#648468" stroke="#414A3C" stroke-width="2.5" stroke-opacity="0.22"/>
+      <rect x="4" y="-46" width="19" height="40" rx="9.5" transform="rotate(-15 13 -26)" fill="#FFFBF0"/>
+      <rect x="40" y="-54" width="17" height="38" rx="8.5" transform="rotate(-12 48 -35)" fill="#FFFBF0"/>
+    </g>
+    <!-- Clay Triangle -->
+    <g id="c3en-av-tool">
+      <path d="M0 -98 L86 46 Q96 64 76 68 L-76 68 Q-96 64 -86 46 Z" transform="translate(5 6) rotate(-4)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2.5"/>
+      <path d="M0 -98 L86 46 Q96 64 76 68 L-76 68 Q-96 64 -86 46 Z" fill="#B2634F" stroke="#414A3C" stroke-width="2.5" stroke-opacity="0.22"/>
+      <rect x="4" y="-44" width="18" height="38" rx="9" transform="rotate(-14 13 -25)" fill="#FFFBF0"/>
+      <rect x="36" y="-48" width="16" height="36" rx="8" transform="rotate(-12 44 -30)" fill="#FFFBF0"/>
+    </g>
+    <!-- Ochre Pebble -->
+    <g id="c3en-av-sec">
+      <rect x="-88" y="-82" width="176" height="164" rx="68" transform="translate(5 6) rotate(-3)" fill="#E6DDC8" stroke="#CFC4AB" stroke-width="2.5"/>
+      <rect x="-88" y="-82" width="176" height="164" rx="68" fill="#A87932" stroke="#414A3C" stroke-width="2.5" stroke-opacity="0.22"/>
+      <rect x="6" y="-50" width="19" height="40" rx="9.5" transform="rotate(-15 15 -30)" fill="#FFFBF0"/>
+      <rect x="44" y="-58" width="17" height="38" rx="8.5" transform="rotate(-12 52 -39)" fill="#FFFBF0"/>
+    </g>
+  </defs>
+  <rect x="6" y="6" width="948" height="508" rx="22" fill="url(#c3en-bg)" stroke="#DDD6C7" stroke-width="1.5"/>
 
-  <!-- Left: Walled Cloud VM -->
-  <g transform="translate(30, 62)">
-    <rect width="466" height="352" rx="18" fill="#FAF8F4" stroke="#E4DDD2" stroke-width="1.2" filter="url(#sb-card-shadow)"/>
-    <rect x="1" y="1" width="464" height="40" rx="17" fill="#F3EFE7"/>
-    <circle cx="20" cy="21" r="4.5" fill="#C46B55"/>
-    <text x="34" y="25.5" class="font" font-size="13.2" font-weight="700" fill="#6E4439">Meta Muse &amp; Cloud PAs (Trapped in Vendor Cloud VM)</text>
+  <!-- LEFT: Cloud Sandbox Barrier + 01:45 AM Grind -->
+  <g transform="translate(24, 24)">
+    <rect width="438" height="472" rx="18" fill="#FAF8F4" stroke="#E2DAD0" stroke-width="1.4" filter="url(#c3en-shadow)"/>
+    <path d="M18 0.7 H420 Q437.3 0.7 437.3 18 V54 H0.7 V18 Q0.7 0.7 18 0.7 Z" fill="#F4EDE6"/>
+    <circle cx="24" cy="27" r="6" fill="#C85A42"/>
+    <text x="42" y="34" class="font" font-size="19" font-weight="800" fill="#6E3529">Cloud Agents (Meta Muse)</text>
 
-    <!-- Cloud Bubble Box -->
-    <rect x="22" y="52" width="422" height="106" rx="14" fill="#F2F4F8" stroke="#D5DCE6"/>
-    <text x="38" y="75" class="font" font-size="12" font-weight="700" fill="#4C5D73">☁️ Walled Cloud Sandbox (Locked to Proprietary Tiers)</text>
-    <rect x="38" y="88" width="178" height="52" rx="9" fill="#FFFFFF" stroke="#DCE2EB"/>
-    <text x="127" y="110" text-anchor="middle" class="font" font-size="11.6" font-weight="700" fill="#3B4859">🥤 Delivery &amp; Web Errands</text>
-    <text x="127" y="128" text-anchor="middle" class="font" font-size="10.2" fill="#7D8A9B">Nice for light consumer tasks</text>
-    <rect x="230" y="88" width="196" height="52" rx="9" fill="#FFFFFF" stroke="#DCE2EB"/>
-    <text x="328" y="110" text-anchor="middle" class="font" font-size="11.6" font-weight="700" fill="#3B4859" textLength="157" lengthAdjust="spacingAndGlyphs">✉️ Cloud Mail &amp; Reminders</text>
-    <text x="328" y="128" text-anchor="middle" class="font" font-size="10.2" fill="#7D8A9B">Limited to cloud connectors</text>
+    <g transform="translate(18, 70)">
+      <rect width="402" height="114" rx="14" fill="#EEF2F7" stroke="#CFD9E6" stroke-width="1.4"/>
+      <path d="M30 42 H54 A9 9 0 0 0 54 24 A11 11 0 0 0 33 20 A9 9 0 0 0 30 42 Z" fill="#94A3B8"/>
+      <text x="72" y="38" class="font" font-size="15.5" font-weight="800" fill="#475569">Walled Cloud VM · Web Errands Only</text>
+      <rect x="18" y="56" width="176" height="42" rx="10" fill="#FFFFFF" stroke="#D5DEE8"/>
+      <text x="106" y="83" text-anchor="middle" class="font" font-size="15" font-weight="700" fill="#3B4959">Web &amp; Delivery</text>
+      <rect x="208" y="56" width="176" height="42" rx="10" fill="#FFFFFF" stroke="#D5DEE8"/>
+      <text x="296" y="83" text-anchor="middle" class="font" font-size="15" font-weight="700" fill="#3B4959">Cloud Mail</text>
 
-    <!-- Red Wall Barrier Illustration -->
-    <line x1="28" y1="175" x2="438" y2="175" stroke="#DC2626" stroke-width="2" stroke-dasharray="6 4"/>
-    <rect x="104" y="164" width="258" height="22" rx="11" fill="#FEE2E2" stroke="#FCA5A5"/>
-    <text x="233" y="179" text-anchor="middle" class="font" font-size="10.6" font-weight="800" fill="#991B1B">⛔ Cut Off from Local Repos &amp; Dev Plans</text>
+      <line x1="8" y1="142" x2="394" y2="142" stroke="#DC2626" stroke-width="3" stroke-dasharray="8 5"/>
+      <rect x="34" y="126" width="334" height="32" rx="16" fill="#FEE2E2" stroke="#F87171" stroke-width="1.4"/>
+      <text x="201" y="147" text-anchor="middle" class="font" font-size="14.5" font-weight="800" fill="#991B1B">Cut Off from Local Repos &amp; Dev Plans</text>
 
-    <!-- Human stuck grinding late -->
-    <rect x="22" y="198" width="422" height="92" rx="14" fill="#FCF3F0" stroke="#E8C9BF"/>
-    <rect x="36" y="216" width="84" height="56" rx="10" fill="#1F222A"/>
-    <text x="78" y="241" text-anchor="middle" class="mono" font-size="10.5" font-weight="700" fill="#F87171">01:45 AM</text>
-    <text x="78" y="259" text-anchor="middle" class="font" font-size="10" fill="#CBD5E1">You grinding</text>
-    <text x="134" y="228" class="font" font-size="12.6" font-weight="800" fill="#8C3826">All Real Engineering Falls Back on You</text>
-    <text x="134" y="250" class="font" font-size="11.4" fill="#6B4A42">Private repos, local builds, intranet &amp; paid</text>
-    <text x="134" y="269" class="font" font-size="11.4" fill="#6B4A42">Codex/Claude plans stay completely untouched.</text>
+      <rect x="0" y="174" width="402" height="116" rx="14" fill="#FCF0EC" stroke="#E8C2B5" stroke-width="1.4"/>
+      <rect x="16" y="194" width="106" height="76" rx="11" fill="#1C2029"/>
+      <text x="69" y="230" text-anchor="middle" class="mono" font-size="15.5" font-weight="800" fill="#F87171">01:45 AM</text>
+      <rect x="32" y="246" width="74" height="8" rx="4" fill="#3B4459"/>
+      <text x="136" y="224" class="font" font-size="16.5" font-weight="800" fill="#8C3322">Real engineering falls on you</text>
+      <text x="136" y="256" class="font" font-size="14.5" font-weight="600" fill="#6E4A40">Can't touch private repos or plans</text>
+    </g>
 
-    <rect x="18" y="304" width="430" height="32" rx="9" fill="#F8ECE9"/>
-    <text x="233" y="325" text-anchor="middle" class="font" font-size="11.8" font-weight="700" fill="#8C3E2D">✕ Cut off from workstation · Vendor lock-in · Errands only</text>
+    <rect x="18" y="378" width="402" height="76" rx="14" fill="#FCECE7" stroke="#E8B9AC" stroke-width="1.3"/>
+    <text x="219" y="409" text-anchor="middle" class="font" font-size="18" font-weight="800" fill="#8C3322">AI orders coffee while you grind</text>
+    <text x="219" y="438" text-anchor="middle" class="font" font-size="15.5" font-weight="600" fill="#7D493D">Vendor lock-in · cut off from desktop</text>
   </g>
 
-  <!-- Right: You Brew Coffee, Local Summon Ships -->
-  <g transform="translate(544, 62)">
-    <rect width="466" height="352" rx="18" fill="#FFFDF9" stroke="#CFE0D4" stroke-width="1.4" filter="url(#sb-card-shadow)"/>
-    <rect x="1" y="1" width="464" height="40" rx="17" fill="#EDF5EF"/>
-    <circle cx="20" cy="21" r="4.5" fill="#3B7A4E"/>
-    <text x="34" y="25.5" class="font" font-size="13.2" font-weight="700" fill="#235433">Summon Bot (Lives on Your Workstation · Life + Heavy Work)</text>
+  <!-- RIGHT: Pour-Over Coffee + Local Workstation Team -->
+  <g transform="translate(498, 24)">
+    <rect width="438" height="472" rx="18" fill="#FFFDF9" stroke="#C5DFCE" stroke-width="1.6" filter="url(#c3en-shadow)"/>
+    <path d="M18 0.7 H420 Q437.3 0.7 437.3 18 V54 H0.7 V18 Q0.7 0.7 18 0.7 Z" fill="#EBF5EE"/>
+    <circle cx="24" cy="27" r="6" fill="#2F7A4D"/>
+    <text x="42" y="34" class="font" font-size="19" font-weight="800" fill="#1E5233">Summon · On Your Machine</text>
 
-    <!-- Crisp Vector Pour-Over Coffee Cup + Relaxed Human -->
-    <rect x="22" y="52" width="422" height="76" rx="14" fill="#FBF5E8" stroke="#E5D5B2"/>
-    <circle cx="56" cy="90" r="22" fill="#FFFDF8" stroke="#DFC99B" stroke-width="1.4"/>
-    <path d="M 45 86 H 63 V 95 C 63 100 59 102 54 102 C 49 102 45 100 45 95 Z" fill="#8B5E34"/>
-    <path d="M 63 88 H 66.5 C 68.5 88 69.5 89.5 69.5 91.5 C 69.5 93.5 68.5 95 66.5 95 H 63" fill="none" stroke="#8B5E34" stroke-width="2"/>
-    <path d="M 49 81 C 49 78 51 78 51 75 M 54 81 C 54 78 56 78 56 75 M 59 81 C 59 78 61 78 61 75" fill="none" stroke="#C49A6C" stroke-width="1.5" stroke-linecap="round"/>
-    <text x="90" y="82" class="font" font-size="13" font-weight="800" fill="#5E4217">You: Go Brew Pour-Over Coffee &amp; Glance at Phone</text>
-    <text x="90" y="105" class="font" font-size="11.4" fill="#7D6237" textLength="334" lengthAdjust="spacingAndGlyphs">100% local memory &amp; repos; reuses every plan you already own</text>
+    <g transform="translate(18, 70)">
+      <rect width="402" height="98" rx="15" fill="#FBF4E4" stroke="#E5D1A8" stroke-width="1.4"/>
+      <circle cx="52" cy="49" r="30" fill="#FFFDF8" stroke="#DFC796" stroke-width="1.8"/>
+      <path d="M38 45 H61 V57 C61 63 56 66 49.5 66 C43 66 38 63 38 57 Z" fill="#8B5A2B"/>
+      <path d="M61 48 H66 C69 48 70.5 50 70.5 53 C70.5 56 69 58 66 58 H61" fill="none" stroke="#8B5A2B" stroke-width="2.6"/>
+      <path d="M43 38 C43 34 46 34 46 30 M50 38 C50 34 53 34 53 30 M57 38 C57 34 60 34 60 30" fill="none" stroke="#C49562" stroke-width="2" stroke-linecap="round"/>
 
-    <line x1="233" y1="128" x2="233" y2="154" stroke="#3E7650" stroke-width="2.2" class="flow"/>
+      <text x="98" y="44" class="font" font-size="16.5" font-weight="800" fill="#5E4014">Brew coffee &amp; glance at phone</text>
+      <text x="98" y="72" class="font" font-size="14.5" font-weight="600" fill="#7D6136">100% local memory &amp; full ownership</text>
 
-    <rect x="22" y="156" width="422" height="134" rx="14" fill="#F2F7F3" stroke="#C8DFCF"/>
-    <text x="38" y="180" class="font" font-size="12.2" font-weight="700" fill="#235733">💻 Your Workstation · Summon Delivers Real Outcomes</text>
+      <line x1="201" y1="98" x2="201" y2="128" stroke="#2F7A4D" stroke-width="2.6" class="flow"/>
+      <polygon points="201,133 195,123 207,123" fill="#2F7A4D"/>
 
-    <rect x="36" y="194" width="122" height="80" rx="11" fill="#FFFDF9" stroke="#D5E4DA"/>
-    <use href="#sb-av-tool" transform="translate(97 220) scale(0.145)"/>
-    <text x="97" y="249" text-anchor="middle" class="font" font-size="11.4" font-weight="700" fill="#1F1E1B">Ship Real Code</text>
-    <text x="97" y="265" text-anchor="middle" class="font" font-size="10" fill="#5D6B61">Direct repo &amp; builds</text>
+      <rect x="0" y="134" width="402" height="156" rx="15" fill="#EFF7F2" stroke="#C2DFCA" stroke-width="1.4"/>
+      <text x="201" y="164" text-anchor="middle" class="font" font-size="16" font-weight="800" fill="#1F5733">Your Workstation · Team Ships Live</text>
 
-    <rect x="172" y="194" width="122" height="80" rx="11" fill="#FFFDF9" stroke="#D5E4DA"/>
-    <use href="#sb-av-plan" transform="translate(233 220) scale(0.145)"/>
-    <text x="233" y="249" text-anchor="middle" class="font" font-size="11.4" font-weight="700" fill="#1F1E1B">Proactive Life</text>
-    <text x="233" y="265" text-anchor="middle" class="font" font-size="10" fill="#5D6B61">Weekend, trips &amp; gym</text>
+      <rect x="16" y="180" width="116" height="94" rx="13" fill="#FFFDF9" stroke="#CCE2D3"/>
+      <use href="#c3en-av-tool" transform="translate(74 214) scale(0.18)"/>
+      <text x="74" y="259" text-anchor="middle" class="font" font-size="15.5" font-weight="800" fill="#1F1E1B">Local Code</text>
 
-    <rect x="308" y="194" width="122" height="80" rx="11" fill="#FFFDF9" stroke="#D5E4DA"/>
-    <use href="#sb-av-sec" transform="translate(369 220) scale(0.145)"/>
-    <text x="369" y="249" text-anchor="middle" class="font" font-size="11.4" font-weight="700" fill="#1F1E1B">Idle Lab Runs</text>
-    <text x="369" y="265" text-anchor="middle" class="font" font-size="10" fill="#5D6B61">Auto LLM benchmarks</text>
+      <rect x="143" y="180" width="116" height="94" rx="13" fill="#FFFDF9" stroke="#CCE2D3"/>
+      <use href="#c3en-av-plan" transform="translate(201 214) scale(0.18)"/>
+      <text x="201" y="259" text-anchor="middle" class="font" font-size="15.5" font-weight="800" fill="#1F1E1B">Daily Life</text>
 
-    <rect x="18" y="304" width="430" height="32" rx="9" fill="#E9F4EC" stroke="#C9E2D0"/>
-    <text x="233" y="325" text-anchor="middle" class="font" font-size="11.8" font-weight="700" fill="#225732">✓ Local power + Proactive assistant + 100% data ownership</text>
+      <rect x="270" y="180" width="116" height="94" rx="13" fill="#FFFDF9" stroke="#CCE2D3"/>
+      <use href="#c3en-av-sec" transform="translate(328 214) scale(0.18)"/>
+      <text x="328" y="259" text-anchor="middle" class="font" font-size="15.5" font-weight="800" fill="#1F1E1B">BYO Plans</text>
+    </g>
+
+    <rect x="18" y="378" width="402" height="76" rx="14" fill="#E6F4EB" stroke="#B9DCC4" stroke-width="1.3"/>
+    <text x="219" y="409" text-anchor="middle" class="font" font-size="18" font-weight="800" fill="#1C5230">Brew coffee while local AI ships</text>
+    <text x="219" y="438" text-anchor="middle" class="font" font-size="15.5" font-weight="600" fill="#356145">Workstation power + proactive care</text>
+  </g>
+  <g transform="translate(480, 258)">
+    <circle cx="0" cy="0" r="22" fill="#1F1E1B" stroke="#F7F4EC" stroke-width="4"/>
+    <text x="0" y="6" text-anchor="middle" class="mono" font-size="14" font-weight="800" fill="#FFFDF8">VS</text>
   </g>
 
-  <g transform="translate(520, 238)">
-    <circle cx="0" cy="0" r="19" fill="#1F1E1B" stroke="#F6F3EB" stroke-width="3"/>
-    <text x="0" y="4.5" text-anchor="middle" class="mono" font-size="11.5" font-weight="800" fill="#FFFDF8">VS</text>
-  </g>
 </svg>
