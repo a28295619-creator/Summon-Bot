@@ -422,7 +422,7 @@ export class AttentionSurface {
     };
   }
 
-  evaluateRoom(room, { nowMs = Date.now(), activeSessions = null, roomActivities = null, hasOpenPrompt = null } = {}) {
+  evaluateRoom(room, { nowMs = Date.now(), activeSessions = null, roomActivities = null, hasOpenPrompt = null, roomTasks: precomputedTasks = null } = {}) {
     this.#ensureStatements();
     const id = room?.id;
     const isSystem = !id || isBuiltinSystemRoom(id);
@@ -484,7 +484,7 @@ export class AttentionSurface {
         || (s.space?.kind === 'room' && s.space.id === id)
         || s.project_room?.id === id),
     );
-    const roomTasks = this.tasks?.rawForRoom?.(id) || [];
+    const roomTasks = Array.isArray(precomputedTasks) ? precomputedTasks : (this.tasks?.rawForRoom?.(id) || []);
     const hasActiveTask = roomTasks.some(t => t && (t.status === 'active' || t.status === 'waiting'));
     const actionLock = liveActivities.length > 0 || hasActiveSession || hasActiveTask;
 

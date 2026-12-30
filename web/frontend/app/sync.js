@@ -215,7 +215,7 @@ async function handleFocusDetached(change) {
   }
 }
 
-export function scheduleRoomRead(delay = 60) {
+export function scheduleRoomRead(delay = 60, { backoff = false } = {}) {
   if (ui.view !== 'chat' || !ui.roomId || !ui.protocolReady || !navigator.onLine) return;
   if (pendingFocusFollowRoomId && isSummonHubRoom(ui.roomId)) return;
   if (delay === 0) {
@@ -223,10 +223,14 @@ export function scheduleRoomRead(delay = 60) {
     void loadRoomMessages(ui.roomId);
     return;
   }
-  if (roomTimer && roomTimer.delay <= delay && roomTimer.id === ui.roomId) return;
+  const now = Date.now();
+  if (roomTimer && roomTimer.id === ui.roomId) {
+    if (roomTimer.isBackoff && !backoff && now + delay < roomTimer.dueAt) return;
+    if (roomTimer.delay <= delay && roomTimer.isBackoff === backoff) return;
+  }
   clearTimeout(roomTimer?.timer);
   const id = ui.roomId;
-  roomTimer = { id, delay, timer: setTimeout(() => {
+  roomTimer = { id, delay, dueAt: now + delay, isBackoff: backoff, timer: setTimeout(() => {
     roomTimer = null;
     if (ui.view === 'chat' && ui.roomId === id) void loadRoomMessages(id);
   }, delay) };

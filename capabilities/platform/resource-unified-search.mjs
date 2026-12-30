@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readRoomMemory } from '../memory/store.mjs';
 import { claimRecords, workCaseRecords, openQuestionRecords, redactText } from './cognition-evidence.mjs';
-import { getVisualShelfSummary } from './visual-shelf.mjs';
+import { getVisualShelfSummary, backlinkRefKey, findCandidateVisualShelves } from './visual-shelf.mjs';
 
 const UNIFIED_FTS_KINDS = [
   claimRecords,
@@ -536,16 +536,12 @@ export async function unifiedBusinessSearch(platform, { query, scope = null, cur
  * Exact stable-ref back-link lookup: given exact resource refs (workspace_file, file, workspace, service/artifact),
  * surface authorized related work cases, counterexamples, and visual notes without fuzzy name merging.
  */
-export function findResourceBacklinks(platform, resourceRefs = [], context) {
+export function findResourceBacklinks(platform, resourceRefs = [], context, preloaded = null) {
   if (!Array.isArray(resourceRefs) || !resourceRefs.length || !platform?.store || !platform?.visibility) return [];
   const exactKeys = new Set();
   for (const ref of resourceRefs) {
-    if (!ref || typeof ref !== 'object') continue;
-    if (ref.kind === 'workspace_file' && ref.workspace_id && ref.path) {
-      exactKeys.add(`workspace_file:${ref.workspace_id}:${String(ref.path).replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase()}`);
-    } else if (ref.kind && ref.id) {
-      exactKeys.add(`${ref.kind}:${ref.id}`);
-    }
+    const k = backlinkRefKey(ref);
+    if (k) exactKeys.add(k);
   }
   if (!exactKeys.size) return [];
 
@@ -558,21 +554,25 @@ export function findResourceBacklinks(platform, resourceRefs = [], context) {
     matches.push(pub);
   };
 
-  for (const wc of (platform.store.list(workCaseRecords) || [])) {
+  const workCases = Array.isArray(preloaded?.workCases)
+    ? preloaded.workCases
+    : (platform.store.list(workCaseRecords) || []);
+  for (const wc of workCases) {
     if (!wc || wc.deleted) continue;
-    const refsInCase = new Set();
-    for (const t of (wc.turns || [])) {
+    let overlap = false;
+    outer: for (const t of (wc.turns || [])) {
       for (const art of (t.artifacts || [])) {
         if (art && typeof art === 'object') {
-          if (art.kind === 'workspace_file' && art.workspace_id && art.path) {
-            refsInCase.add(`workspace_file:${art.workspace_id}:${String(art.path).replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase()}`);
-          } else if (art.id) {
-            refsInCase.add(`${art.kind || 'file'}:${art.id}`);
+          const k = art.kind === 'workspace_file' && art.workspace_id && art.path
+            ? `workspace_file:${art.workspace_id}:${String(art.path).replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase()}`
+            : (art.id ? `${art.kind || 'file'}:${art.id}` : '');
+          if (k && exactKeys.has(k)) {
+            overlap = true;
+            break outer;
           }
         }
       }
     }
-    const overlap = [...exactKeys].some(k => refsInCase.has(k));
     if (!overlap) continue;
     const ref = { kind: 'work_case', id: wc.id };
     if (platform.visibility.resolveRead(ref, context).access === 'unavailable') continue;
@@ -590,47 +590,72 @@ export function findResourceBacklinks(platform, resourceRefs = [], context) {
     });
   }
 
-  const refKeyOf = r => (r?.kind === 'workspace_file'
-    ? `workspace_file:${r.workspace_id}:${String(r.path || '').replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase()}`
-    : (r?.kind && r?.id ? `${r.kind}:${r.id}` : ''));
+  // Losslessly prefilter visual-shelf candidates BEFORE invoking getVisualShelfSummary/resolveLinkedKeys
+  // so unrelated shelves trigger 0 SQL origin/attachment scans.
+  const candidateShelves = Array.isArray(preloaded?.candidateVisualShelves)
+    ? preloaded.candidateVisualShelves
+    : findCandidateVisualShelves(
+        platform.store.db,
+        platform.store.list('visual-shelf') || [],
+        exactKeys,
+      );
 
-  for (const rec of (platform.store.list('visual-shelf') || [])) {
-    if (!rec || !Array.isArray(rec.inspections) || !rec.inspections.length) continue;
-    const primaryKey = rec.ref ? refKeyOf(rec.ref) : '';
-    const notes = getVisualShelfSummary(platform.store, rec.id, {
-      limit: rec.inspections.length,
-      canReadRef: ref => platform.visibility.canReadReference(ref, context),
-      canReadRoom: rid => (platform.visibility.canReadRoomHistory
+  if (candidateShelves.length) {
+    const refAccessCache = new Map();
+    const roomHistoryCache = new Map();
+    const cachedCanReadRef = ref => {
+      const k = backlinkRefKey(ref);
+      if (k && refAccessCache.has(k)) return refAccessCache.get(k);
+      const allowed = Boolean(platform.visibility.canReadReference(ref, context));
+      if (k) refAccessCache.set(k, allowed);
+      return allowed;
+    };
+    const cachedCanReadRoom = rid => {
+      if (!rid) return false;
+      if (roomHistoryCache.has(rid)) return roomHistoryCache.get(rid);
+      const allowed = Boolean(platform.visibility.canReadRoomHistory
         ? platform.visibility.canReadRoomHistory(context.actor, { kind: 'room', id: rid })
-        : false),
-    });
-    if (!notes.length) continue;
-    // Match strictly per-inspection: only emit inspections that actually referenced one of exactKeys!
-    const matchedNotes = notes.filter(note => {
-      const insRefs = Array.isArray(note.target_refs) && note.target_refs.length
-        ? note.target_refs.map(refKeyOf)
-        : (primaryKey ? [primaryKey] : []);
-      return insRefs.some(k => exactKeys.has(k));
-    });
-    if (!matchedNotes.length) continue;
-    const latest = matchedNotes.at(-1);
-    const primary = rec.ref || latest.target_refs?.[0];
-    if (!primary || !platform.visibility.canReadReference(primary, context)) continue;
-    push({
-      key: `visual:${rec.id}:${latest.inspection_id}`,
-      kind: 'visual_note',
-      id: latest.inspection_id || rec.id,
-      ref: primary,
-      ...(Array.isArray(latest.target_refs) && latest.target_refs.length ? { target_refs: latest.target_refs } : {}),
-      read_args: primary.kind === 'workspace_file'
-        ? { ref: { kind: 'workspace', id: primary.workspace_id }, path: primary.path }
-        : { ref: primary },
-      revision: 1,
-      title: latest.question || '审图结论',
-      snippet: redactText(latest.verdict || ''),
-      origin: latest.origin || null,
-      use: 'reference',
-    });
+        : false);
+      roomHistoryCache.set(rid, allowed);
+      return allowed;
+    };
+
+    for (const rec of candidateShelves) {
+      if (!rec || !Array.isArray(rec.inspections) || !rec.inspections.length) continue;
+      const primaryKey = rec.ref ? backlinkRefKey(rec.ref) : '';
+      const notes = getVisualShelfSummary(platform.store, rec.id, {
+        limit: rec.inspections.length,
+        canReadRef: cachedCanReadRef,
+        canReadRoom: cachedCanReadRoom,
+      });
+      if (!notes.length) continue;
+      // Match strictly per-inspection: only emit inspections that actually referenced one of exactKeys!
+      const matchedNotes = notes.filter(note => {
+        const insRefs = Array.isArray(note.target_refs) && note.target_refs.length
+          ? note.target_refs.map(backlinkRefKey)
+          : (primaryKey ? [primaryKey] : []);
+        return insRefs.some(k => exactKeys.has(k));
+      });
+      if (!matchedNotes.length) continue;
+      const latest = matchedNotes.at(-1);
+      const primary = rec.ref || latest.target_refs?.[0];
+      if (!primary || !cachedCanReadRef(primary)) continue;
+      push({
+        key: `visual:${rec.id}:${latest.inspection_id}`,
+        kind: 'visual_note',
+        id: latest.inspection_id || rec.id,
+        ref: primary,
+        ...(Array.isArray(latest.target_refs) && latest.target_refs.length ? { target_refs: latest.target_refs } : {}),
+        read_args: primary.kind === 'workspace_file'
+          ? { ref: { kind: 'workspace', id: primary.workspace_id }, path: primary.path }
+          : { ref: primary },
+        revision: 1,
+        title: latest.question || '审图结论',
+        snippet: redactText(latest.verdict || ''),
+        origin: latest.origin || null,
+        use: 'reference',
+      });
+    }
   }
 
   return matches.slice(0, 12);

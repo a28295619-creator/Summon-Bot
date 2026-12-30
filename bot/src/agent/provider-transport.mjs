@@ -8,6 +8,7 @@ import { providerUsage } from './provider-usage.mjs';
 import { parseRetryAfterMs } from './provider-queue.mjs';
 
 const QUOTA_ERROR_PATTERN = /insufficient_quota|quota[_\s-]?exceeded|billing|credit[s]?\s*(exhausted|insufficient|limit)|balance\s*(is\s*)?(insufficient|low|zero)|usage[_\s-]?limit|limit[_\s-]?reached|spending[_\s-]?limit|plan[_\s-]?limit|额度|余额不足/;
+const TRANSPORT_PROTOCOL_ERR_RE = /\b(?:ENOTFOUND|EAI_AGAIN|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENETUNREACH|EHOSTUNREACH|EPIPE|UND_ERR_CONNECT_TIMEOUT|UND_ERR_HEADERS_TIMEOUT|UND_ERR_SOCKET|UND_ERR_CLOSED)\b|websocket\s*(?:error|closed|disconnected|failed|timeout)|socket\s+hang\s+up|fetch\s+failed|premature\s+close|other\s+side\s+closed|connection\s+(?:closed|reset|terminated)|\bterminated\b/i;
 
 export function isQuotaExhaustedErrorText(text) {
   return QUOTA_ERROR_PATTERN.test(String(text || '').toLowerCase());
@@ -191,16 +192,24 @@ export function createStreamLifecycle({ provider, model, signal, deadline, secre
       state.record.transportFailure = message.transportFailure = { phase: providerFault.code, before_output: !state.outputStarted, retryable: false };
       return;
     }
-    const phase = state.record.timeoutPhase ?? state.transportFault ?? (http === 429 ? 'rate-limited' : http >= 500 ? 'provider-unavailable' : undefined);
+    const httpRetryable = !(http >= 400 && http < 500 && http !== 429);
+    const inferredTransportPhase = !(http >= 400 && http < 500) && TRANSPORT_PROTOCOL_ERR_RE.test(errText)
+      ? (/websocket/i.test(errText) ? 'websocket-interrupted' : 'network-interrupted')
+      : undefined;
+    const phase = state.record.timeoutPhase ?? state.transportFault ?? (http === 429 ? 'rate-limited' : http >= 500 ? 'provider-unavailable' : inferredTransportPhase);
     if (!phase) return;
+    const hasToolCall = Boolean(message.content?.some(part => part.type === 'toolCall'));
     const visibleOutput = message.content?.some(part => part.type === 'toolCall' || part.type === 'image' || part.text);
     const partial = state.outputStarted || state.record.firstProgressAt || state.record.outputTokens > 0 ||
       visibleOutput || message.content?.some(part => part.thinking);
-    const httpRetryable = !(http >= 400 && http < 500 && http !== 429);
-    const retryableStreamIdle = phase === 'stream-idle' && !visibleOutput && httpRetryable;
-    const failure = { phase, before_output: retryableStreamIdle ? true : !partial,
-      retryable: retryableStreamIdle || !partial && httpRetryable &&
-        ['connection', 'first-progress', 'network-before-headers', 'rate-limited', 'provider-unavailable'].includes(phase) };
+    const retryablePhases = ['connection', 'first-progress', 'network-before-headers', 'rate-limited', 'provider-unavailable', 'stream-idle', 'stream-truncated', 'websocket-interrupted', 'network-interrupted'];
+    const retryableBeforeOutput = ['stream-idle', 'stream-truncated', 'websocket-interrupted', 'network-interrupted'].includes(phase) && !visibleOutput && httpRetryable;
+    // Compression calls are side-effect-free summarizations whose partial text is discarded unless complete;
+    // allow retrying mid-stream transport disconnects instead of suspending the room run.
+    const retryableCompression = state.record.purpose === 'compression' && !hasToolCall && httpRetryable && retryablePhases.includes(phase);
+    const failure = { phase, before_output: retryableBeforeOutput ? true : !partial,
+      retryable: retryableCompression || retryableBeforeOutput || (!partial && httpRetryable &&
+        ['connection', 'first-progress', 'network-before-headers', 'rate-limited', 'provider-unavailable'].includes(phase)) };
     state.record.transportFailure = message.transportFailure = failure;
   };
   const persist = () => {

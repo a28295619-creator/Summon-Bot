@@ -400,14 +400,21 @@ export class Executions {
           const manifest = mergeSessionMaterializedManifest(session.materialized_manifest, matBatch.materialized);
           session = this.store.save(sessionRecords, { id: session.id, materialized_manifest: manifest });
         }
-        execInput = opening.withSessionResources(this, prepared, matBatch, context);
+        execInput = await opening.withSessionResources(this, prepared, matBatch, context);
         preparedGoalRevision = execInput._prepared_goal_revision ?? null;
         delete execInput._prepared_goal_revision;
       } else if (session.engine === 'pi' && this.platform.cognitionResolver) {
-        execInput = opening.piInput(this, session, context, execInput);
-        preparedGoalRevision = session.goal_revision ?? 1;
+        const piRes = await opening.piInput(this, session, context, execInput);
+        execInput = piRes.input;
+        preparedGoalRevision = piRes.preparedGoalRevision ?? (session.goal_revision ?? 1);
       } else if (session.engine === 'exec' && (args.env !== undefined || args.api_grants !== undefined)) {
         execInput = opening.shellInput(args, execInput);
+      }
+      // Keep call.goal_revision & session.goal_revision aligned with the actual goal_revision assembled into the packet
+      // so completion receipts never misclassify a freshly rebuilt g2 delivery as stale g1!
+      if (preparedGoalRevision != null && preparedGoalRevision > (session.goal_revision ?? 0)) {
+        this.calls.bind(call.id, { goal_revision: preparedGoalRevision });
+        session = this.store.save(sessionRecords, { id: session.id, goal_revision: preparedGoalRevision });
       }
       const options = { session, call: this.calls.get(call.id), input: execInput, beforeSubmit, signal: context.signal };
       const result = session.engine === 'pi' ? await this.platform.runtime.pi.start(options) : await this.platform.exec.open(options);
@@ -532,9 +539,13 @@ export class Executions {
 
     try {
       const shouldInterrupt = interrupt === true;
-      const { payload: effectiveInput, preparedGoalRevision } = submission.effectiveInput(this, current, {
+      const { payload: effectiveInput, preparedGoalRevision } = await submission.effectiveInput(this, current, {
         target, kind, input, resource_refs, context, callGoalRevision, sessionRoomId, callStopEpoch,
       });
+      if (target.kind === 'session' && preparedGoalRevision != null && preparedGoalRevision > callGoalRevision) {
+        this.calls.bind(call.id, { goal_revision: preparedGoalRevision });
+        current = this.store.save(sessionRecords, { id: current.id, goal_revision: preparedGoalRevision });
+      }
       const options = {
         session: current,
         conversation: current,

@@ -37,9 +37,17 @@ export function buildState({ platform, room, models, historyEpoch, userContext }
   const activeSessions = platform.activeSessionRecords();
   const speedSnapshot = platform.inferenceSpeed && roomSpeedSnapshot(platform.inferenceSpeed, { activeSessions });
   const liveConvIds = platform.executions?.liveConversationIds?.() || new Set();
+  const liveConversationsById = new Map();
+  for (const convId of liveConvIds) {
+    const rec = platform.executions?.record?.({ kind: 'conversation', id: convId });
+    if (rec) liveConversationsById.set(convId, rec);
+  }
   const openPromptsByRoom = new Map();
   const roomActivitiesByRoom = new Map();
+  const roomTasksByRoom = new Map();
   const dispatchBlocksByRoom = new Map();
+  const wakeupsByRoom = platform.deliveries?.listAllRoomTimeWakeups?.() || new Map();
+  const registeredWorkspacesById = new Map((platform.workspaceRecords?.() || []).map(w => [w.id, w]));
   for (const block of platform.store.list('dispatch-blocks') || []) {
     if (!block?.room_id || !['blocked_by_update', 'ready_to_resume'].includes(block.status)) continue;
     let bucket = dispatchBlocksByRoom.get(block.room_id);
@@ -55,12 +63,20 @@ export function buildState({ platform, room, models, historyEpoch, userContext }
     roomActivitiesByRoom.set(roomId, list);
     return list;
   };
+  const rawRooms = platform.store.list('rooms');
   const shared = {
+    rawRooms,
     activeSessions,
     liveConvIds,
+    liveConversationsById,
     openPromptsByRoom,
     roomActivitiesByRoom,
+    roomTasksByRoom,
+    getRoomTasks: roomId => platform.tasks?.rawForRoom?.(roomId) || [],
     dispatchBlocksByRoom,
+    wakeupsByRoom,
+    registeredWorkspacesById,
+    slimTasks: true,
   };
   const enrichBot = bot => {
     const view = platform.manager.view(bot, user, { catalog, includeFolderFiles: false });
@@ -83,7 +99,7 @@ export function buildState({ platform, room, models, historyEpoch, userContext }
     return { ...roomItem, activities, tasks, work_state, inference_speed };
   };
   // Pre-populate per-room activities once before projectRoom() so attention evaluation and work_state share one scan.
-  for (const rawRoom of platform.store.list('rooms')) {
+  for (const rawRoom of rawRooms) {
     if (rawRoom && !rawRoom.archivedAt && rawRoom.members?.includes(user.id)) {
       getRoomActivities(rawRoom.id);
     }
@@ -92,6 +108,7 @@ export function buildState({ platform, room, models, historyEpoch, userContext }
   const engines = platform.engines.list();
   const modelSettings = models.summary(catalog, engines.filter(item => item.available));
   const rawOpenIdeas = platform.field?.listIdeas() || [];
+  const allMandates = platform.cognitionStore?.listMandates?.() || [];
   const roomNameById = new Map(allRooms.map(item => [item.id, item.name]));
   const botNameById = new Map(visible.map(bot => [bot.id, bot.name]));
   const openIdeas = rawOpenIdeas.map(idea => ({
@@ -117,11 +134,11 @@ export function buildState({ platform, room, models, historyEpoch, userContext }
     uiPreferences: platform.readUiPreferences(),
     proactiveSettings: platform.nerves?.readProactiveSettings?.() || null,
     openIdeas,
-    mandates: platform.cognitionStore?.listMandates?.() || [],
+    mandates: allMandates,
     fieldSummary: {
       active_tensions: (platform.field?.listTensions({ actor: user, platform }) || []).filter(t => !isSurfaceLifecycleTension(t)).length,
       open_ideas: openIdeas.length,
-      active_mandates: (platform.cognitionStore?.listMandates?.({ status: 'active' }) || []).length,
+      active_mandates: allMandates.filter(m => m.status === 'active').length,
     },
     historyEpoch, protocolVersion,
   };

@@ -35,19 +35,29 @@ export async function loadCurrent() {
   await Promise.all([loadRoomMessages(id), loadRoomDetails(id)]);
 }
 
+const roomRetryDelayByKey = new Map();
+
 export function loadRoomMessages(id) {
   const reads = ui.roomReads, existing = reads.get(id);
   if (existing) { existing.again = true; return existing.promise; }
-  const entry = { again:false };
+  const entry = { again: false, failed: false };
+  const retryKey = `${ui.nodeGeneration}:${id}`;
   reads.set(id, entry);
-  entry.promise = readRoomMessages(id).catch(error => {
+  entry.promise = readRoomMessages(id).then(() => {
+    roomRetryDelayByKey.delete(retryKey);
+  }).catch(error => {
+    entry.failed = true;
     if (ui.roomReads === reads && ui.roomId === id) {
+      const prevDelay = roomRetryDelayByKey.get(retryKey) || 0;
+      const nextDelay = prevDelay ? Math.min(15_000, prevDelay * 2) : 1500;
+      roomRetryDelayByKey.set(retryKey, nextDelay);
+      const jitter = Math.floor(Math.random() * 250);
       showConnection(() => t('web.room_data.err_sync_room', { detail: error.message }));
-      scheduleRoomRead(1500);
+      scheduleRoomRead(nextDelay + jitter, { backoff: true });
     }
   }).finally(() => {
     reads.delete(id);
-    if (entry.again && ui.roomReads === reads && ui.roomId === id) scheduleRoomRead(0);
+    if (!entry.failed && entry.again && ui.roomReads === reads && ui.roomId === id) scheduleRoomRead(0);
   });
   return entry.promise;
 }

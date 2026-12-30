@@ -7,7 +7,8 @@ import { mergeSessionMaterializedManifest, sessionResourcesDir } from './session
 import { beforeCutoff } from './cognition-cutoff.mjs';
 import { resolveForQuery } from './cognition-search.mjs';
 import { buildDiscoveryDirectory } from './cognition-directory.mjs';
-import { assembleWorkerPacket } from './cognition-packet.mjs';
+import { assembleWorkerPacket, assemblePacketOriginAndAttachments } from './cognition-packet.mjs';
+import { PlatformReadWorker } from './read-worker.mjs';
 
 function sameToken(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string') return false;
@@ -22,6 +23,11 @@ export class CognitionResolver {
     this.cognitionStore = cognitionStore;
     this.sessionTokens = new Map(); // token -> binding
     this.tokensBySession = new Map(); // sessionId -> Set<token>
+    this.readWorker = new PlatformReadWorker({ dbPath: platform?.store?.path || null });
+  }
+
+  async close() {
+    await this.readWorker?.close?.();
   }
 
   // ==================== Access & Scope Intersection ====================
@@ -101,10 +107,15 @@ export class CognitionResolver {
 
   // ==================== Instructions, Facts & Preferences (Section 5.1) ====================
 
-  resolveEffectiveInstructions({ actor = { kind: 'user', id: 'user' }, roomId = null, goalId = null, projectId = null, asOf = null } = {}) {
+  resolveEffectiveInstructions({ actor = { kind: 'user', id: 'user' }, roomId = null, goalId = null, projectId = null, asOf = null, preloadedClaims = null } = {}) {
     const asOfMs = asOf ? Date.parse(asOf) : null;
     const nowMs = asOfMs ?? Date.now();
-    const all = this.cognitionStore.store.list(claimRecords).filter(c => {
+    const rawClaims = preloadedClaims ?? (this.cognitionStore.store.db
+      ? this.cognitionStore.store.db.prepare(
+          `SELECT data FROM records WHERE kind='${claimRecords}' AND json_extract(data,'$.claim_type')='instruction' AND json_extract(data,'$.status')='active'`,
+        ).all().map(r => JSON.parse(r.data))
+      : this.cognitionStore.store.list(claimRecords));
+    const all = rawClaims.filter(c => {
       if (c.status !== 'active' || c.claim_type !== 'instruction') return false;
       if (!beforeCutoff(c.learned_at || c.created_at, asOfMs)) return false;
       if (c.valid_until && Date.parse(c.valid_until) <= nowMs) return false;
@@ -165,10 +176,15 @@ export class CognitionResolver {
       });
   }
 
-  resolvePreferences({ actor = { kind: 'user', id: 'user' }, roomId = null, goalId = null, projectId = null, asOf = null } = {}) {
+  resolvePreferences({ actor = { kind: 'user', id: 'user' }, roomId = null, goalId = null, projectId = null, asOf = null, preloadedPreferences = null } = {}) {
     const asOfMs = asOf ? Date.parse(asOf) : null;
     const nowMs = asOfMs ?? Date.now();
-    return this.cognitionStore.store.list(claimRecords)
+    const rawPrefs = preloadedPreferences ?? (this.cognitionStore.store.db
+      ? this.cognitionStore.store.db.prepare(
+          `SELECT data FROM records WHERE kind='${claimRecords}' AND json_extract(data,'$.claim_type')='preference' AND json_extract(data,'$.status')='active'`,
+        ).all().map(r => JSON.parse(r.data))
+      : this.cognitionStore.store.list(claimRecords));
+    return rawPrefs
       .filter(c => {
         if (c.status !== 'active' || c.claim_type !== 'preference') return false;
         if (!beforeCutoff(c.learned_at || c.created_at, asOfMs)) return false;
@@ -227,6 +243,125 @@ export class CognitionResolver {
 
   assembleWorkerPacket(options) {
     return assembleWorkerPacket(this, options);
+  }
+
+  async #preloadPacketDbData({ actor, session = null, task = null, roomId = null, asOf = null, includeSearch = true, includeDecisions = true, includeBacklinks = true, signal = null } = {}) {
+    if (!this.readWorker?.dbPath) return null;
+    const targetRoomId = roomId || task?.room_id || session?.origin_room?.id || null;
+    const canReadRoom = targetRoomId ? this.canActorReadRoom(actor, targetRoomId) : false;
+    const asOfMs = asOf ? Date.parse(asOf) : null;
+    const userName = this.platform.room?.currentUserName?.() || '用户';
+    const safeTask = task ? {
+      id: task.id ?? null,
+      room_id: task.room_id ?? null,
+      title: task.title ?? null,
+      done_criteria: task.done_criteria ?? null,
+      capability_tags: Array.isArray(task.capability_tags) ? task.capability_tags : [],
+      origin_message_id: task.origin_message_id ?? null,
+      trigger_message_id: task.trigger_message_id ?? null,
+      goal_origin_message_id: task.goal_origin_message_id ?? null,
+      original_request_snapshot: task.original_request_snapshot?.message_id
+        ? { message_id: task.original_request_snapshot.message_id }
+        : null,
+    } : null;
+    const safeSession = session ? {
+      id: session.id ?? null,
+      task_id: session.task_id ?? null,
+      origin_room: session.origin_room ? { kind: session.origin_room.kind, id: session.origin_room.id } : null,
+      origin_message_id: session.origin_message_id ?? null,
+      trigger_message_id: session.trigger_message_id ?? null,
+      goal_origin_message_id: session.goal_origin_message_id ?? null,
+      work_summary: session.work_summary ?? null,
+      resource_refs: Array.isArray(session.resource_refs) ? session.resource_refs : [],
+    } : null;
+    try {
+      return await this.readWorker.collectPacketDbData({
+        roomId: targetRoomId,
+        canReadRoom,
+        actorIsUser: !actor || actor.kind === 'user' || actor.kind === 'platform',
+        userName,
+        task: safeTask,
+        session: safeSession,
+        asOfMs,
+        includeSearch,
+        includeDecisions,
+        includeBacklinks,
+      }, { signal });
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      const status = error?.status || (error?.code === 'read_worker_timeout' ? 504 : 503);
+      reject(error?.code === 'read_worker_timeout' ? 'read_worker_timeout' : 'cognition_read_unavailable',
+        `Background cognition read failed (${error?.message || error})`, status);
+    }
+  }
+
+  async resolveForQueryAsync(options = {}) {
+    const includePreferences = options.includePreferences === true;
+    if (!this.readWorker?.dbPath) {
+      const res = resolveForQuery(this, options);
+      return includePreferences ? { ...res, preferences: this.resolvePreferences(options) } : res;
+    }
+    const asOfMs = options.asOf ? Date.parse(options.asOf) : null;
+    let preloaded;
+    try {
+      preloaded = await this.readWorker.collectSearchDbData({
+        roomId: options.roomId || null,
+        goalId: options.goalId || null,
+        query: options.query || '',
+        capabilityTags: Array.isArray(options.capabilityTags) ? options.capabilityTags : [],
+        asOfMs,
+        includePreferences,
+      }, { signal: options.signal || null });
+    } catch (error) {
+      if (options.signal?.aborted) throw error;
+      const status = error?.status || (error?.code === 'read_worker_timeout' ? 504 : 503);
+      reject(error?.code === 'read_worker_timeout' ? 'read_worker_timeout' : 'cognition_read_unavailable',
+        `Background cognition search failed (${error?.message || error})`, status);
+    }
+    const res = resolveForQuery(this, { ...options, preloaded });
+    if (includePreferences) {
+      return {
+        ...res,
+        preferences: this.resolvePreferences({
+          ...options,
+          preloadedPreferences: Array.isArray(preloaded?.preferenceClaims) ? preloaded.preferenceClaims : null,
+        }),
+      };
+    }
+    return res;
+  }
+
+  async assembleWorkerPacketAsync(options = {}) {
+    const preloaded = await this.#preloadPacketDbData({
+      actor: options.actor,
+      session: options.session,
+      task: options.task,
+      roomId: options.roomId,
+      asOf: options.asOf,
+      includeSearch: true,
+      includeDecisions: true,
+      includeBacklinks: true,
+      signal: options.signal || null,
+    });
+    return assembleWorkerPacket(this, { ...options, preloaded });
+  }
+
+  async assembleOriginAndAttachmentsAsync(options = {}) {
+    const preloaded = await this.#preloadPacketDbData({
+      actor: options.actor,
+      session: options.session,
+      task: options.task,
+      roomId: options.roomId,
+      asOf: options.asOf,
+      includeSearch: false,
+      includeDecisions: false,
+      includeBacklinks: false,
+      signal: options.signal || null,
+    });
+    return assemblePacketOriginAndAttachments(this, {
+      ...options,
+      preloadedOrigin: preloaded?.originResolution || null,
+    });
   }
 
   writeSessionSnapshotFile(session, packet) {
@@ -413,48 +548,54 @@ export class CognitionResolver {
 
   async handleSessionQuery(rawToken, body = {}) {
     const { binding, session } = this.verifySessionQueryToken(rawToken);
+    // Freeze the exact goal_revision queried by this request so post-await re-verification
+    // never relabels an older query result with a newer goal_revision.
+    const queriedGoalRevision = binding.goal_revision;
     const op = cleanShort(String(body.op || 'packet'), 32).toLowerCase();
     const task = binding.goal_id ? this.platform.tasks?.get?.(binding.goal_id) : null;
 
     if (op === 'packet') {
-      const packet = this.assembleWorkerPacket({
+      const packet = await this.assembleWorkerPacketAsync({
         actor: binding.actor,
         session,
         task,
         roomId: binding.room_id,
-        goalRevision: binding.goal_revision,
+        goalRevision: queriedGoalRevision,
         attachmentOffset: Number(body.offset) || 0,
         attachmentLimit: Number(body.limit) || 12,
       });
+      // Re-verify live session authority & room stop_epoch after async background scan.
+      this.verifySessionQueryToken(rawToken);
       const { _all_user_originals: _omit, ...publicPacket } = packet;
       return { ok: true, op, packet: publicPacket };
     }
     if (op === 'messages') {
-      const packet = this.assembleWorkerPacket({
+      const originOnly = await this.assembleOriginAndAttachmentsAsync({
         actor: binding.actor,
         session,
         task,
         roomId: binding.room_id,
-        goalRevision: binding.goal_revision,
+        includeAttachments: false,
       });
-      const fullOriginals = Array.isArray(packet._all_user_originals) ? packet._all_user_originals : packet.user_originals;
+      this.verifySessionQueryToken(rawToken);
+      const fullOriginals = Array.isArray(originOnly.user_originals) ? originOnly.user_originals : [];
       const offset = Math.max(0, Number(body.offset) || 0);
       const limit = Math.max(1, Math.min(30, Number(body.limit) || 16));
       return {
         ok: true,
         op,
-        goal_revision: binding.goal_revision,
+        goal_revision: queriedGoalRevision,
         total: fullOriginals.length,
         offset,
         limit,
         has_more: offset + limit < fullOriginals.length,
         next_offset: offset + limit < fullOriginals.length ? (offset + limit) : null,
         user_originals: fullOriginals.slice(offset, offset + limit),
-        upstream_suggestions: packet.upstream_suggestions,
+        upstream_suggestions: originOnly.upstream_suggestions,
       };
     }
     if (op === 'attachments') {
-      return await queryAttachments({ resolver: this, body, binding, session, task, op });
+      return await queryAttachments({ resolver: this, rawToken, body, binding, queriedGoalRevision, session, task, op });
     }
     if (op === 'constraints') {
       const instructions = this.resolveEffectiveInstructions({
@@ -465,7 +606,7 @@ export class CognitionResolver {
       return {
         ok: true,
         op,
-        goal_revision: binding.goal_revision,
+        goal_revision: queriedGoalRevision,
         task_constraints: task?.active_constraints || [],
         constraint_changes: task?.constraint_changes || [],
         instructions,
@@ -473,7 +614,7 @@ export class CognitionResolver {
     }
     if (op === 'search') {
       const q = cleanShort(String(body.query || ''), 240);
-      const res = this.resolveForQuery({
+      const res = await this.resolveForQueryAsync({
         actor: binding.actor,
         roomId: binding.room_id,
         goalId: binding.goal_id,
@@ -481,7 +622,8 @@ export class CognitionResolver {
         capabilityTags: Array.isArray(body.tags) ? body.tags : [],
         limit: Math.max(1, Math.min(20, Number(body.limit) || 10)),
       });
-      return { ok: true, op, goal_revision: binding.goal_revision, ...res };
+      this.verifySessionQueryToken(rawToken);
+      return { ok: true, op, goal_revision: queriedGoalRevision, ...res };
     }
     if (op === 'find') {
       if (!this.platform.queries?.find) reject('unavailable', 'Unified find query service is unavailable', 503);
@@ -492,7 +634,8 @@ export class CognitionResolver {
         ...(q ? { query: q } : {}),
         ...(typeof body.cursor === 'string' && body.cursor ? { cursor: body.cursor } : {}),
       }, { actor: binding.actor, session });
-      return { ok: true, op, goal_revision: binding.goal_revision, ...result };
+      this.verifySessionQueryToken(rawToken);
+      return { ok: true, op, goal_revision: queriedGoalRevision, ...result };
     }
     if (op === 'read') {
       if (!this.platform.queries?.read) reject('unavailable', 'Unified read query service is unavailable', 503);
@@ -506,24 +649,26 @@ export class CognitionResolver {
         ...(Number.isSafeInteger(Number(body.lines)) && Number(body.lines) > 0 ? { lines: Number(body.lines) } : {}),
         ...(Number.isSafeInteger(Number(body.revision)) && Number(body.revision) > 0 ? { revision: Number(body.revision) } : {}),
       }, { actor: binding.actor, session });
-      return { ok: true, op, goal_revision: binding.goal_revision, result };
+      this.verifySessionQueryToken(rawToken);
+      return { ok: true, op, goal_revision: queriedGoalRevision, result };
     }
     reject('invalid_arguments', `Unsupported cognition query op: ${op}`);
   }
 }
 
-async function queryAttachments({ resolver, body, binding, session, task, op }) {
+async function queryAttachments({ resolver, rawToken, body, binding, queriedGoalRevision, session, task, op }) {
   const offset = Math.max(0, Number(body.offset) || 0);
   const limit = Math.max(1, Math.min(24, Number(body.limit) || 12));
-  const packet = resolver.assembleWorkerPacket({
+  const packet = await resolver.assembleOriginAndAttachmentsAsync({
     actor: binding.actor,
     session,
     task,
     roomId: binding.room_id,
-    goalRevision: binding.goal_revision,
     attachmentOffset: offset,
     attachmentLimit: limit,
+    includeAttachments: true,
   });
+  resolver.verifySessionQueryToken(rawToken);
   // Materialize readable items (both file and workspace_file) in this batch to the session's read-only folder when requested
   if (body.materialize !== false) {
     const destDir = sessionResourcesDir(resolver.platform.dataRoot, session.id);
@@ -570,7 +715,7 @@ async function queryAttachments({ resolver, body, binding, session, task, op }) 
   return {
     ok: true,
     op,
-    goal_revision: binding.goal_revision,
+    goal_revision: queriedGoalRevision,
     attachments: packet.attachments,
     unavailable_refs: packet.unavailable_refs,
   };

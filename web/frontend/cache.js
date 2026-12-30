@@ -12,7 +12,7 @@ import { t as tr } from './app/i18n.js';
   };
   const valuePaths = {
     state: ['historyEpoch', 'modelSettings', 'limits', 'protocolVersion', 'onboarding', 'roles', 'engines', 'userProfile', 'hostExperience', 'uiPreferences', 'openIdeas', 'mandates', 'fieldSummary', 'proactiveSettings'],
-    room: ['historyEpoch', 'room', 'cursor', 'activities', 'suspendedRuns', 'goal', 'tasks', 'work_state'],
+    room: ['historyEpoch', 'room', 'cursor', 'activities', 'suspendedRuns', 'goal', 'tasks', 'work_state', 'inference_speed'],
   };
   const own = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
   const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -47,7 +47,7 @@ import { t as tr } from './app/i18n.js';
       if (path === 'historyEpoch' || path === 'cursor') return value === null || validId(value);
       if (path === 'protocolVersion') return value === 3;
       if (path === 'activities' || path === 'suspendedRuns' || path === 'roles' || path === 'engines' || path === 'tasks' || path === 'openIdeas' || path === 'mandates') return Array.isArray(value);
-      if (path === 'onboarding' || path === 'goal' || path === 'work_state' || path === 'proactiveSettings' || path === 'fieldSummary' || path === 'hostExperience') return value === null || object(value);
+      if (path === 'onboarding' || path === 'goal' || path === 'work_state' || path === 'inference_speed' || path === 'proactiveSettings' || path === 'fieldSummary' || path === 'hostExperience') return value === null || object(value);
       return object(value);
     }) && collectionPaths[kind].every(path => {
       const value = getPath(snapshot, path);
@@ -93,9 +93,10 @@ import { t as tr } from './app/i18n.js';
   }
 
   function applyTaskChanges(tasks, change) {
+    const byId = new Map(tasks.map(t => [t.id, t]));
     const updated = new Map();
     for (const item of change.updates || []) {
-      const task = tasks.find(t => t.id === item.id);
+      const task = byId.get(item.id);
       if (!task || !object(item.values) || !object(item.lists) || !Array.isArray(item.removedKeys)) throw new Error(tr('web.storage.missing_base_task'));
       const next = { ...task, ...item.values };
       for (const key of item.removedKeys) delete next[key];

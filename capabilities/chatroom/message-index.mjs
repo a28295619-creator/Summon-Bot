@@ -16,6 +16,8 @@ export class MessageIndex {
       CREATE INDEX IF NOT EXISTS records_room_reply ON records(
         json_extract(data,'$.roomId'),json_extract(data,'$.senderId'),json_extract(data,'$.replyTo')
       ) WHERE kind='messages' AND json_extract(data,'$.replyTo') IS NOT NULL;
+      CREATE INDEX IF NOT EXISTS records_message_with_attachments ON records(created_at)
+      WHERE kind='messages' AND json_array_length(COALESCE(json_extract(data,'$.attachments'),'[]'))>0;
     `);
     this.roomMessages = db.prepare(`
       SELECT rowid AS sequence,data FROM records

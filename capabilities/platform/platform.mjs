@@ -293,6 +293,10 @@ export class SummonPlatform {
     return this.projects.roomWorkspaces(roomOrId);
   }
 
+  describeRoomWorkspaces(roomOrId, registeredById = null) {
+    return this.projects.describeRoomWorkspaces(roomOrId, registeredById);
+  }
+
   roomWorkspaceDocs(roomOrId, options = {}) {
     return this.projects.roomWorkspaceDocs(roomOrId, options);
   }

@@ -105,13 +105,20 @@ export function applyProjectMemoryOps(dream, roomId, items, beforeSnap = null) {
       ops,
       beforeSnap,
     );
-    const partialOrConflict = Boolean(res?.conflict || res?.partial_conflict);
+    const rejectedOps = Array.isArray(res?.rejected) ? res.rejected : [];
+    const partialOrConflict = Boolean(res?.conflict || res?.partial_conflict || rejectedOps.length > 0);
+    const conflictedTopics = Array.isArray(res?.conflicted_topics) ? res.conflicted_topics : [];
     if (res?.changed && !res?.skipped) {
       try { dream.platform.emit?.('room_memory', { roomId }); } catch {}
     }
-    return { changed: Boolean(res?.changed && !res?.skipped), failed: partialOrConflict };
+    return {
+      changed: Boolean(res?.changed && !res?.skipped),
+      failed: partialOrConflict,
+      conflictedTopics,
+      rejectedOps,
+    };
   } catch {
-    return { changed: false, failed: true };
+    return { changed: false, failed: true, conflictedTopics: [], rejectedOps: [] };
   }
 }
 
@@ -152,23 +159,24 @@ export function applyHostProfileAppends(dream, items, beforeSnap = null) {
       ops,
       beforeSnap,
     );
-    if (res?.conflict || res?.partial_conflict) {
+    const rejectedOps = Array.isArray(res?.rejected) ? res.rejected : [];
+    if (res?.conflict || res?.partial_conflict || rejectedOps.length > 0) {
       if (res?.changed && !res?.skipped) {
         try {
           dream.platform.rebuildKnowledgeIndex?.();
           dream.platform.emit?.('host_profile');
         } catch {}
       }
-      return { changed: Boolean(res?.changed && !res?.skipped), failed: true };
+      return { changed: Boolean(res?.changed && !res?.skipped), failed: true, rejectedOps };
     }
-    if (res?.skipped || !res?.changed) return { changed: false, failed: false };
+    if (res?.skipped || !res?.changed) return { changed: false, failed: false, rejectedOps: [] };
     try {
       dream.platform.rebuildKnowledgeIndex?.();
       dream.platform.emit?.('host_profile');
     } catch {}
-    return { changed: true, failed: false };
+    return { changed: true, failed: false, rejectedOps: [] };
   } catch {
-    return { changed: false, failed: true };
+    return { changed: false, failed: true, rejectedOps: [] };
   }
 }
 
@@ -207,23 +215,24 @@ export function applyHostExperienceOps(dream, items, beforeSnap = null) {
       ops,
       beforeSnap,
     );
-    if (res?.conflict || res?.partial_conflict) {
+    const rejectedOps = Array.isArray(res?.rejected) ? res.rejected : [];
+    if (res?.conflict || res?.partial_conflict || rejectedOps.length > 0) {
       if (res?.changed && !res?.skipped) {
         try {
           dream.platform.rebuildKnowledgeIndex?.();
           dream.platform.emit?.('host_experience');
         } catch {}
       }
-      return { changed: Boolean(res?.changed && !res?.skipped), failed: true };
+      return { changed: Boolean(res?.changed && !res?.skipped), failed: true, rejectedOps };
     }
-    if (res?.skipped || !res?.changed) return { changed: false, failed: false };
+    if (res?.skipped || !res?.changed) return { changed: false, failed: false, rejectedOps: [] };
     try {
       dream.platform.rebuildKnowledgeIndex?.();
       dream.platform.emit?.('host_experience');
     } catch {}
-    return { changed: true, failed: false };
+    return { changed: true, failed: false, rejectedOps: [] };
   } catch {
-    return { changed: false, failed: true };
+    return { changed: false, failed: true, rejectedOps: [] };
   }
 }
 
@@ -283,11 +292,13 @@ export function applyKnowledgeUpdates(dream, items, { projectOnly = false, everg
       }
       if (nextDoc.length > 500_000) { failed.push(rawPath); continue; }
       dream.platform.knowledge.write(relPath, nextDoc);
-      dream.platform.rebuildKnowledgeIndex?.();
       updated.push(relPath);
     } catch {
       failed.push(rawPath);
     }
+  }
+  if (updated.length) {
+    try { dream.platform.rebuildKnowledgeIndex?.(); } catch {}
   }
   return { updated, failed };
 }

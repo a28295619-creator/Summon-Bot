@@ -1,5 +1,117 @@
 export const visualShelfRecords = 'visual-shelf';
 
+const originStmtsByDb = new WeakMap();
+
+export function getOriginStatements(db) {
+  if (!db) return null;
+  let cached = originStmtsByDb.get(db);
+  if (cached) return cached;
+  cached = {
+    currentByOrigin: db.prepare(`SELECT data FROM records WHERE kind='platform-files'
+      AND json_extract(data,'$.source_ref.workspace_id')=?
+      AND json_extract(data,'$.source_ref.path')=?
+      ORDER BY updated_at DESC`),
+    revisionsByOrigin: db.prepare(`SELECT data FROM records WHERE kind='platform-file-revisions'
+      AND json_extract(data,'$.source_ref.workspace_id')=?
+      AND json_extract(data,'$.source_ref.path')=?
+      ORDER BY updated_at DESC`),
+    fileById: db.prepare(`SELECT data FROM records WHERE kind='platform-files' AND id=?`),
+    revisionsByFileId: db.prepare(`SELECT data FROM records WHERE kind='platform-file-revisions'
+      AND json_extract(data,'$.file_id')=?`),
+  };
+  originStmtsByDb.set(db, cached);
+  return cached;
+}
+
+export function backlinkRefKey(ref) {
+  if (!ref || typeof ref !== 'object') return '';
+  if (ref.kind === 'workspace_file' && ref.workspace_id && ref.path) {
+    return `workspace_file:${ref.workspace_id}:${String(ref.path).replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase()}`;
+  }
+  return ref.kind && ref.id ? `${ref.kind}:${ref.id}` : '';
+}
+
+/**
+ * Lossless prefilter for visual-shelf backlink lookup.
+ * Returns the exact subset of visual-shelf records that can possibly emit a matched inspection
+ * for `exactKeys` (either directly via primary/target_refs or via cross-asset linked shelves
+ * carrying multi-target inspections). Preserves 100% of direct, multi-image, and historical links
+ * without running N*2 SQL origin scans on unrelated shelves.
+ */
+export function findCandidateVisualShelves(db, allShelves, exactKeys) {
+  if (!Array.isArray(allShelves) || !allShelves.length || !(exactKeys instanceof Set) || !exactKeys.size) {
+    return [];
+  }
+  const shelfById = new Map();
+  const candidateMap = new Map();
+  const multiTargetSources = [];
+
+  for (const rec of allShelves) {
+    if (!rec?.id || !Array.isArray(rec.inspections) || !rec.inspections.length) continue;
+    shelfById.set(rec.id, rec);
+    const primaryKey = rec.ref ? backlinkRefKey(rec.ref) : '';
+    let directHit = Boolean(primaryKey && exactKeys.has(primaryKey));
+    let hasMultiTargetHit = false;
+    for (const ins of rec.inspections) {
+      if (Array.isArray(ins?.target_refs) && ins.target_refs.length > 1) {
+        for (const tr of ins.target_refs) {
+          if (exactKeys.has(backlinkRefKey(tr))) {
+            hasMultiTargetHit = true;
+            directHit = true;
+            break;
+          }
+        }
+      }
+      if (hasMultiTargetHit) break;
+    }
+    if (directHit) candidateMap.set(rec.id, rec);
+    if (hasMultiTargetHit) multiTargetSources.push(rec);
+  }
+
+  if (multiTargetSources.length && db) {
+    const stmts = getOriginStatements(db);
+    for (const src of multiTargetSources) {
+      try {
+        if (src.id.startsWith('ws:')) {
+          const parts = src.id.slice(3);
+          const sep = parts.indexOf(':');
+          if (sep > 0) {
+            const wsId = parts.slice(0, sep);
+            const wsPath = parts.slice(sep + 1);
+            for (const row of stmts.currentByOrigin.all(wsId, wsPath)) {
+              const f = JSON.parse(row.data);
+              const fid = f?.file_id || f?.id;
+              const targetRec = fid ? shelfById.get(`file:${fid}`) : null;
+              if (targetRec) candidateMap.set(targetRec.id, targetRec);
+            }
+            for (const row of stmts.revisionsByOrigin.all(wsId, wsPath)) {
+              const f = JSON.parse(row.data);
+              const fid = f?.file_id || f?.id;
+              const targetRec = fid ? shelfById.get(`file:${fid}`) : null;
+              if (targetRec) candidateMap.set(targetRec.id, targetRec);
+            }
+          }
+        } else if (src.id.startsWith('file:')) {
+          const fileId = src.id.slice(5);
+          const curRow = stmts.fileById.get(fileId);
+          const revRows = stmts.revisionsByFileId.all(fileId);
+          for (const row of [...(curRow ? [curRow] : []), ...revRows]) {
+            const f = JSON.parse(row.data);
+            const sr = f?.source_ref;
+            if (sr?.kind === 'workspace_file' && sr.workspace_id && sr.path) {
+              const wsKey = shelfAssetKey(sr);
+              const targetRec = wsKey ? shelfById.get(wsKey) : null;
+              if (targetRec) candidateMap.set(targetRec.id, targetRec);
+            }
+          }
+        }
+      } catch {}
+    }
+  }
+
+  return [...candidateMap.values()];
+}
+
 export function shelfAssetKey(target) {
   if (!target || typeof target !== 'object') return null;
   if (target.kind === 'file' && target.id) return `file:${String(target.id).trim()}`;
@@ -80,15 +192,10 @@ function resolveLinkedKeys(store, key, { currentRevision = null, currentMtimeMs 
         if (store.db) {
           // Query BOTH current files AND historical revisions so overwriting a file with another source
           // never loses the older revision's link! No blind pre-filter truncation.
-          const currentMatches = store.db.prepare(`SELECT data FROM records WHERE kind='platform-files'
-              AND json_extract(data,'$.source_ref.workspace_id')=?
-              AND json_extract(data,'$.source_ref.path')=?
-              ORDER BY updated_at DESC`).all(wsId, wsPath).map(r => JSON.parse(r.data));
+          const stmts = getOriginStatements(store.db);
+          const currentMatches = stmts.currentByOrigin.all(wsId, wsPath).map(r => JSON.parse(r.data));
           for (const f of currentMatches) addFileLink(f);
-          const revMatches = store.db.prepare(`SELECT data FROM records WHERE kind='platform-file-revisions'
-              AND json_extract(data,'$.source_ref.workspace_id')=?
-              AND json_extract(data,'$.source_ref.path')=?
-              ORDER BY updated_at DESC`).all(wsId, wsPath).map(r => JSON.parse(r.data));
+          const revMatches = stmts.revisionsByOrigin.all(wsId, wsPath).map(r => JSON.parse(r.data));
           for (const f of revMatches) addFileLink(f);
         }
       }

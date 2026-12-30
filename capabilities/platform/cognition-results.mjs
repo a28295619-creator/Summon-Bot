@@ -406,9 +406,26 @@ export function removeSubscription(cognition, subId) {
   });
 }
 
+const dueSubsStmtByDb = new WeakMap();
+function getDueSubsStmt(db) {
+  if (!db) return null;
+  let stmt = dueSubsStmtByDb.get(db);
+  if (!stmt) {
+    stmt = db.prepare(`SELECT data FROM records WHERE kind='${subscriptionRecords}'
+      AND json_extract(data,'$.enabled')=1
+      AND (json_extract(data,'$.next_check_at') IS NULL OR json_extract(data,'$.next_check_at')<=?)`);
+    dueSubsStmtByDb.set(db, stmt);
+  }
+  return stmt;
+}
+
 export function listDueSubscriptions(cognition, nowMs = Date.now(), { forceSourceTypes = null } = {}) {
   const forceSet = Array.isArray(forceSourceTypes) && forceSourceTypes.length ? new Set(forceSourceTypes) : null;
-  return cognition.store.list(subscriptionRecords).filter(sub => {
+  const stmt = !forceSet ? getDueSubsStmt(cognition.store.db) : null;
+  const source = stmt
+    ? stmt.all(new Date(nowMs).toISOString()).map(r => JSON.parse(r.data))
+    : cognition.store.list(subscriptionRecords);
+  return source.filter(sub => {
     if (!sub.enabled) return false;
     if (forceSet && forceSet.has(sub.source_type)) return true;
     const due = sub.next_check_at ? Date.parse(sub.next_check_at) : 0;

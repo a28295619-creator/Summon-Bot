@@ -18,7 +18,9 @@ export class MessageAccess {
     this.attachmentMessages = store.db.prepare(`
       SELECT DISTINCT json_extract(records.data,'$.roomId') AS roomId
       FROM records,json_each(records.data,'$.attachments') AS attachment
-      WHERE records.kind='messages' AND json_extract(attachment.value,'$.id')=?
+      WHERE records.kind='messages'
+        AND json_array_length(COALESCE(json_extract(records.data,'$.attachments'),'[]'))>0
+        AND json_extract(attachment.value,'$.id')=?
         AND COALESCE(json_extract(attachment.value,'$.grants_room_access'),1)=1
     `);
   }

@@ -46,14 +46,26 @@ export class InferenceSpeedService {
     this.inFlightByScope = new Map(); // settingId -> Set<token>
     this.windowSamples = new Map(); // tankId -> Map<windowKey, { resetsAt, samples: [{ atMs, remainingPercent }] }>
     this.activitySinceEvalByTank = new Map(); // tankId -> { acceleratedCalls, userMessages, lastAtMs }
+    this._nextWatchpointCheckMs = 0;
     this.store.db.exec(`
       CREATE INDEX IF NOT EXISTS inference_speed_room ON records(json_extract(data,'$.room_id')) WHERE kind='${speedSettingRecords}';
       CREATE INDEX IF NOT EXISTS inference_speed_advice_room ON records(json_extract(data,'$.room_id'), json_extract(data,'$.status')) WHERE kind='${speedAdviceRecords}';
     `);
+    this._settingsByRoomStmt = this.store.db.prepare(
+      `SELECT data FROM records WHERE kind='${speedSettingRecords}' AND json_extract(data,'$.room_id')=? ORDER BY created_at, rowid`,
+    );
+    this._adviceByRoomStmt = this.store.db.prepare(
+      `SELECT data FROM records WHERE kind='${speedAdviceRecords}' AND json_extract(data,'$.room_id')=? ORDER BY created_at, rowid`,
+    );
+    this._adviceByRoomStatusStmt = this.store.db.prepare(
+      `SELECT data FROM records WHERE kind='${speedAdviceRecords}' AND json_extract(data,'$.room_id')=? AND json_extract(data,'$.status')=? ORDER BY created_at, rowid`,
+    );
   }
 
   listSettings({ roomId = null, activeOnly = false } = {}) {
-    const all = this.store.list(speedSettingRecords);
+    const all = roomId
+      ? this._settingsByRoomStmt.all(roomId).map(r => JSON.parse(r.data))
+      : this.store.list(speedSettingRecords);
     return all.filter(item => {
       if (!item || typeof item !== 'object') return false;
       if (roomId && item.room_id !== roomId) return false;
@@ -67,7 +79,9 @@ export class InferenceSpeedService {
   }
 
   listAdvice({ roomId = null, status = 'open', settingId = null, tankId = null, scope = null } = {}) {
-    const all = this.store.list(speedAdviceRecords);
+    const all = roomId
+      ? (status ? this._adviceByRoomStatusStmt.all(roomId, status) : this._adviceByRoomStmt.all(roomId)).map(r => JSON.parse(r.data))
+      : this.store.list(speedAdviceRecords);
     return all.filter(item => {
       if (!item || typeof item !== 'object') return false;
       if (roomId && item.room_id !== roomId) return false;
@@ -89,6 +103,7 @@ export class InferenceSpeedService {
 
   saveTankState(tankId, patch = {}) {
     if (!tankId) return null;
+    this._nextWatchpointCheckMs = 0;
     const nowIso = new Date().toISOString();
     const existing = this.getTankState(tankId) || { id: tankId, tank_id: tankId, created_at: nowIso };
     return this.store.save(speedTankStateRecords, {
@@ -419,17 +434,26 @@ export class InferenceSpeedService {
    * Leaves `next_check_at` intact until QuotaAdvisor finishes and writes its new watchpoint (avoiding lost wakes on failure).
    */
   listDueQuotaWatchpoints(nowMs = Date.now()) {
+    if (nowMs < this._nextWatchpointCheckMs) return [];
     const states = this.store.list(speedTankStateRecords);
     const dueTankIds = new Set();
+    let earliestFutureMs = Infinity;
     for (const st of states) {
       const nextIso = st?.watchpoint?.next_check_at;
       if (!nextIso) continue;
       const dueMs = Date.parse(nextIso);
-      if (Number.isFinite(dueMs) && dueMs <= nowMs) {
+      if (!Number.isFinite(dueMs)) continue;
+      if (dueMs <= nowMs) {
         dueTankIds.add(st.tank_id || st.id);
+      } else if (dueMs < earliestFutureMs) {
+        earliestFutureMs = dueMs;
       }
     }
-    if (!dueTankIds.size) return [];
+    if (!dueTankIds.size) {
+      this._nextWatchpointCheckMs = Math.min(earliestFutureMs, nowMs + 5_000);
+      return [];
+    }
+    this._nextWatchpointCheckMs = nowMs + 2_000;
     const advisor = this.getRuntime?.()?.quotaAdvisor;
     const activeContexts = this.collectActiveTankContexts();
     const due = [];

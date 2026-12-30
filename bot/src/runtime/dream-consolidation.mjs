@@ -3,7 +3,7 @@ import { MAX_SINGLE_DETAILS_INLINE_CHARS, MAX_CONSOLIDATE_MSG_TOKENS, DREAM_META
 import { spillDreamMessageField } from './dream-digest.mjs';
 import { formatRoomMessage, contextTokens, textMessage } from '../context/projection.mjs';
 import { userDisplayName } from '../../../capabilities/platform/user-profile.mjs';
-import { resolveRoomMemoryKey, readRoomMemory, readHostProfile, ROOM_GC_SOFT_CHARS, ROOM_GC_SOFT_ENTRIES } from '../../../capabilities/memory/store.mjs';
+import { resolveRoomMemoryKey, readRoomMemory, readHostProfile, tryNormalizeTopicSlug, ROOM_GC_SOFT_CHARS, ROOM_GC_SOFT_ENTRIES } from '../../../capabilities/memory/store.mjs';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { listRoomWorkspaceDocs } from '../../../capabilities/platform/project-workspaces.mjs';
@@ -182,6 +182,24 @@ function buildConsolidationPrompt(dream, roomId, tension, room) {
     }
   }
 
+  const prevMeta = dream.platform.store.get(DREAM_META_STORE, roomId) || null;
+  const previousPartialRetry = prevMeta?.last_partial === true && (
+    (Array.isArray(prevMeta.failed_archives) && prevMeta.failed_archives.length > 0)
+    || (Array.isArray(prevMeta.conflicted_topics) && prevMeta.conflicted_topics.length > 0)
+    || (Array.isArray(prevMeta.deferred_topics) && prevMeta.deferred_topics.length > 0)
+    || (Array.isArray(prevMeta.rejected_ops) && prevMeta.rejected_ops.length > 0)
+    || (prevMeta.deferred_ops_count || 0) > 0
+  )
+    ? {
+        failed_archives: prevMeta.failed_archives || [],
+        conflicted_topics: prevMeta.conflicted_topics || [],
+        deferred_topics: prevMeta.deferred_topics || [],
+        rejected_ops: prevMeta.rejected_ops || [],
+        deferred_ops_count: prevMeta.deferred_ops_count || 0,
+        note: '上一轮整理已有部分无冲突变更落盘到当前磁盘快照；请基于最新磁盘内容，仅补齐上述失败归档、冲突或延后项，不要重复改写已落盘且正确的条目。',
+      }
+    : null;
+
   const payload = {
     room: {
       id: roomId,
@@ -195,6 +213,7 @@ function buildConsolidationPrompt(dream, roomId, tension, room) {
       } : {}),
     },
     trigger: tension.meta?.trigger_reason || 'consolidate',
+    ...(previousPartialRetry ? { previous_partial_retry: previousPartialRetry } : {}),
     live_platform_settings: livePlatformSettings,
     soft_watermark: { chars: ROOM_GC_SOFT_CHARS, entries: ROOM_GC_SOFT_ENTRIES },
     current_project_memory_file: roomMemorySnap.file_path,
@@ -224,6 +243,19 @@ function buildConsolidationPrompt(dream, roomId, tension, room) {
   return { roomMemorySnap, hostProfileSnap, docStartMtimes, messages };
 }
 
+function opPointsToFailedArchive(op, failedArchiveKeys) {
+  if (!failedArchiveKeys.length || !op || typeof op !== 'object') return false;
+  const hay = [op.text, op.rule, op.content, op.topic]
+    .filter(v => typeof v === 'string' && v.trim())
+    .join(' ')
+    .toLowerCase();
+  for (const key of failedArchiveKeys) {
+    if (key.relPath && hay.includes(key.relPath)) return true;
+    if (key.baseName && hay.includes(key.baseName)) return true;
+  }
+  return false;
+}
+
 async function commitConsolidation({ dream, roomId, tension, roomMemorySnap, hostProfileSnap, docStartMtimes = null, parsed }) {
   // Write L2 archives FIRST so lossless pointers in L1 always land on persisted files!
   const knowledgeRes = applyKnowledgeUpdates(dream, parsed.knowledge_updates, { projectOnly: true });
@@ -232,33 +264,94 @@ async function commitConsolidation({ dream, roomId, tension, roomMemorySnap, hos
   const updatedRoomDocs = roomDocsRes.updated;
   const failedArchives = [...knowledgeRes.failed, ...roomDocsRes.failed];
 
-  // Strict lossless guard: if any requested L2 archive write failed/rejected, defer ALL L1 memory edits
-  // in this batch so existing details are NEVER overwritten by summary/pointer edits before archiving succeeds.
-  const safeProjectOps = failedArchives.length > 0
-    ? []
-    : (Array.isArray(parsed.project_memory_ops) ? parsed.project_memory_ops : []);
+  // Strict lossless guard when ANY L2 archive failed:
+  // - Uses the exact same normalizeTopicSlug() rule as memory storage (single source of truth).
+  // - Never executes removals, replaces, or overwrites of existing slots.
+  // - Only allows pure new additions that do not point to a failed archive path.
+  const rawProjectOps = Array.isArray(parsed.project_memory_ops) ? parsed.project_memory_ops : [];
+  const safeProjectOps = [];
+  const deferredTopics = [];
+  let deferredOpsCount = 0;
+  if (failedArchives.length === 0) {
+    safeProjectOps.push(...rawProjectOps);
+  } else {
+    const failedArchiveKeys = failedArchives.map(raw => {
+      const norm = String(raw || '').trim().replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
+      const baseName = norm.split('/').pop() || '';
+      return { relPath: norm, baseName };
+    });
+    const existingTopics = new Set(
+      (roomMemorySnap?.entries || []).filter(e => e?.topic).map(e => tryNormalizeTopicSlug(e.topic)).filter(Boolean),
+    );
+    for (const op of rawProjectOps) {
+      if (!op || typeof op !== 'object') continue;
+      const isRemove = op.remove === true || op.op === 'remove' || op.op === 'delete';
+      const hasReplaces = typeof op.replaces === 'string' && Boolean(op.replaces.trim());
+      const slug = tryNormalizeTopicSlug(op.topic);
+      const isPureNewAddition = !isRemove && !hasReplaces && Boolean(slug) && !existingTopics.has(slug)
+        && !opPointsToFailedArchive(op, failedArchiveKeys);
+      if (isPureNewAddition) {
+        safeProjectOps.push(op);
+      } else {
+        deferredOpsCount++;
+        const label = slug || String(op.topic || op.replaces || '').trim();
+        if (label && !deferredTopics.includes(label)) deferredTopics.push(label);
+      }
+    }
+  }
 
   const projectMemRes = applyProjectMemoryOps(dream, roomId, safeProjectOps, roomMemorySnap);
   const updatedProjectMemory = Boolean(projectMemRes?.changed);
-  if (projectMemRes?.failed) failedArchives.push('project_memory');
+  const conflictedTopics = Array.isArray(projectMemRes?.conflictedTopics) ? projectMemRes.conflictedTopics : [];
+  const rejectedOps = [
+    ...(Array.isArray(projectMemRes?.rejectedOps) ? projectMemRes.rejectedOps : []),
+  ];
+  const failedItems = [...failedArchives];
+  if (projectMemRes?.failed) failedItems.push('project_memory');
   const hostProfileRes = applyHostProfileAppends(dream, parsed.host_profile_append, hostProfileSnap);
   const updatedHostProfile = Boolean(hostProfileRes?.changed);
-  if (hostProfileRes?.failed) failedArchives.push('host-profile.md');
+  if (Array.isArray(hostProfileRes?.rejectedOps) && hostProfileRes.rejectedOps.length) {
+    rejectedOps.push(...hostProfileRes.rejectedOps);
+  }
+  if (hostProfileRes?.failed) failedItems.push('host-profile.md');
 
   const afterSnap = readRoomMemory(dream.platform.dataRoot, roomId);
-  if (failedArchives.length === 0) {
-    try {
+  const isComplete = failedItems.length === 0 && deferredOpsCount === 0 && rejectedOps.length === 0;
+  const nowIso = new Date().toISOString();
+  try {
+    if (isComplete) {
       dream.platform.store.save(DREAM_META_STORE, {
         id: roomId,
-        last_consolidate_at: new Date().toISOString(),
+        last_consolidate_at: nowIso,
         last_consolidate_mtime_ms: afterSnap.mtime_ms || Date.now(),
+        last_attempt_at: nowIso,
+        last_partial: false,
+        failed_archives: [],
+        conflicted_topics: [],
+        deferred_topics: [],
+        rejected_ops: [],
+        deferred_ops_count: 0,
         chars_before: roomMemorySnap.content.length,
         chars_after: afterSnap.content.length,
         entries_before: roomMemorySnap.entry_count,
         entries_after: afterSnap.entry_count,
       });
-    } catch {}
-  }
+    } else {
+      const prevMeta = dream.platform.store.get(DREAM_META_STORE, roomId) || {};
+      dream.platform.store.save(DREAM_META_STORE, {
+        ...prevMeta,
+        id: roomId,
+        last_attempt_at: nowIso,
+        last_partial: true,
+        failed_archives: failedArchives,
+        conflicted_topics: conflictedTopics,
+        deferred_topics: deferredTopics,
+        rejected_ops: rejectedOps,
+        deferred_ops_count: deferredOpsCount,
+        entries_after: afterSnap.entry_count,
+      });
+    }
+  } catch {}
 
   const promoCandidates = Array.isArray(parsed.promotion_candidates)
     ? parsed.promotion_candidates
@@ -273,7 +366,7 @@ async function commitConsolidation({ dream, roomId, tension, roomMemorySnap, hos
   }
 
   dream.backoffUntil.delete(`consolidate:${roomId}`);
-  if (failedArchives.length > 0) {
+  if (!isComplete) {
     deferTension(dream, tension.id, RETRY_BACKOFF_MS);
   } else {
     resolveTension(dream,
@@ -283,10 +376,16 @@ async function commitConsolidation({ dream, roomId, tension, roomMemorySnap, hos
     );
   }
 
-  dream.runtime.emit('room_dream.completed', {
+  dream.runtime.emit(isComplete ? 'room_dream.completed' : 'room_dream.partial', {
     mode: 'consolidate',
     room_id: roomId,
     trigger: tension.meta?.trigger_reason || 'consolidate',
+    partial: !isComplete,
+    ...(failedArchives.length ? { failed_archives: failedArchives } : {}),
+    ...(conflictedTopics.length ? { conflicted_topics: conflictedTopics } : {}),
+    ...(deferredTopics.length ? { deferred_topics: deferredTopics } : {}),
+    ...(rejectedOps.length ? { rejected_ops: rejectedOps } : {}),
+    ...(deferredOpsCount ? { deferred_ops_count: deferredOpsCount } : {}),
     updated_project_memory: updatedProjectMemory,
     updated_host_profile: updatedHostProfile,
     updated_knowledge_paths: updatedKnowledgePaths,

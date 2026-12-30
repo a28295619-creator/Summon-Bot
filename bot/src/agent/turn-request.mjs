@@ -61,7 +61,8 @@ export async function prepareRequest(turn, request, compress) {
     if (inbox.run(runId).view_revision !== turn.authorizedView) inbox.putRun({ id: runId, view_revision: turn.authorizedView });
     const inputs = collectRequestInputs(turn);
     const { original, currentIds, history, callByModelId, sameRun, seen, currentUserName } = inputs;
-    const { requestTools, system, tail } = buildRequestTail(turn, inputs);
+    const { requestTools, system, tail } = await buildRequestTail(turn, inputs);
+    check();
     const promptTranscript = selectPromptTranscript(turn, inputs, system, tail);
     const prompt = turn.boundary.publicRoom
       ? await fitRoomHistory(job, compress, system, promptTranscript, tail, inputBudget, turn.boundary, turn.calibrationRatio, currentUserName, callByModelId)
@@ -281,9 +282,9 @@ function collectRequestInputs(turn) {
   return { original, currentIds, history, callByModelId, sameRun, seen, currentUserName, forkPublicTail, roomInputs, fresh };
 }
 
-function buildRequestTail(turn, { sameRun, currentUserName, forkPublicTail, roomInputs, fresh }) {
+async function buildRequestTail(turn, { sameRun, currentUserName, forkPublicTail, roomInputs, fresh }) {
   const { engine, job, isRoomConversation, isDeepDiscuss, isPiSession, isEggBot, isPiToolsExhausted, tools, systemBase, binding, conversation } = turn;
-  const { newFacts, duty, currentFolderBundle } = collectPromptContext(engine.platform, job, {
+  const { newFacts, duty, currentFolderBundle } = await collectPromptContext(engine.platform, job, {
     boundaryFacts: turn.boundary.facts, authorizedView: turn.authorizedView, sameRun, currentUserName, isRoomConversation, isPiSession, isEggBot,
   });
   const unsentReminder = turn.pendingUnsentCheckMessage;

@@ -293,7 +293,16 @@ export class AttentionField {
     const allowedStatuses = status
       ? new Set(Array.isArray(status) ? status : [status])
       : (includeClosed ? null : ACTIVE_STATUSES);
-    return this.store.list(tensionRecords)
+    let source;
+    if (allowedStatuses && allowedStatuses.size && this.store.db) {
+      const list = [...allowedStatuses];
+      source = this.store.db.prepare(
+        `SELECT data FROM records WHERE kind='${tensionRecords}' AND json_extract(data,'$.status') IN (${list.map(() => '?').join(',')})`,
+      ).all(...list).map(r => JSON.parse(r.data));
+    } else {
+      source = this.store.list(tensionRecords);
+    }
+    return source
       .filter(item => {
         if (allowedStatuses && !allowedStatuses.has(item.status)) return false;
         if (domain && item.domain !== domain) return false;

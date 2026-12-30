@@ -303,7 +303,7 @@ function appendTemporaryFocus({ platform, job, authorizedView, sameRun, conversa
   }
 }
 
-function appendCognition({ platform, job, authorizedView, sameRun, conversation, facts, roomId, roomRec }) {
+async function appendCognition({ platform, job, authorizedView, sameRun, conversation, facts, roomId, roomRec }) {
   // Scoped cognition context (active instructions, counterexamples, related work cases & rejected versions) via CognitionResolver
   if (platform.cognitionResolver && roomId) {
     try {
@@ -323,19 +323,27 @@ function appendCognition({ platform, job, authorizedView, sameRun, conversation,
         ...recentUserTexts,
         roomRec?.name,
       ].filter(Boolean).join(' ');
-      const cog = platform.cognitionResolver.resolveForQuery({
+      const queryOpts = {
         actor: { kind: 'bot', id: conversation.bot_id },
         roomId,
         goalId: primaryTask?.id || null,
         query: qText,
         limit: 24,
         budgetChars: 16000,
-      });
-      const allPrefs = (platform.cognitionResolver.resolvePreferences({
-        actor: { kind: 'bot', id: conversation.bot_id },
-        roomId,
-        goalId: primaryTask?.id || null,
-      }) || []).filter(p => !p.unknown && !p.auto_apply_paused);
+        includePreferences: true,
+        signal: job.signal || null,
+      };
+      const cog = platform.cognitionResolver.resolveForQueryAsync
+        ? await platform.cognitionResolver.resolveForQueryAsync(queryOpts)
+        : platform.cognitionResolver.resolveForQuery(queryOpts);
+      const rawPrefs = Array.isArray(cog.preferences)
+        ? cog.preferences
+        : (platform.cognitionResolver.resolvePreferences({
+            actor: { kind: 'bot', id: conversation.bot_id },
+            roomId,
+            goalId: primaryTask?.id || null,
+          }) || []);
+      const allPrefs = rawPrefs.filter(p => !p.unknown && !p.auto_apply_paused);
       // Keep foreground attention focused: only inject preferences that apply to current room/global scope;
       // other rooms' preferences remain discoverable on demand via summon_find without bloating current context.
       const effectivePrefs = allPrefs.filter(p => p.applies_to_current !== false);
@@ -464,7 +472,7 @@ export function appendClearedFacts({ authorizedView, sameRun, isRoomConversation
   }
 }
 
-export function appendAttentionFacts({ platform, job, authorizedView, sameRun, isRoomConversation, isEggBot, conversation, binding, facts, roomId }) {
+export async function appendAttentionFacts({ platform, job, authorizedView, sameRun, isRoomConversation, isEggBot, conversation, binding, facts, roomId }) {
   let activeTensionsRead = false;
   let activeTensionsEmpty = false;
   const briefMandateIds = new Set();
@@ -527,7 +535,7 @@ export function appendAttentionFacts({ platform, job, authorizedView, sameRun, i
     appendRoomSummary({ platform, job, authorizedView, conversation, facts, roomId });
     appendSpecialists({ platform, job, authorizedView, sameRun, isEggBot, binding, facts, roomId, roomRec });
     appendTemporaryFocus({ platform, job, authorizedView, sameRun, conversation, facts, roomId });
-    appendCognition({ platform, job, authorizedView, sameRun, conversation, facts, roomId, roomRec });
+    await appendCognition({ platform, job, authorizedView, sameRun, conversation, facts, roomId, roomRec });
   }
   return { activeTensionsRead, activeTensionsEmpty };
 }

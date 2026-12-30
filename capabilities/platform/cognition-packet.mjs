@@ -12,21 +12,37 @@ export function assembleWorkerPacket(resolver, {
   budgetChars = 6000,
   attachmentOffset = 0,
   attachmentLimit = 12,
+  preloaded = null,
 } = {}) {
   const targetRoomId = roomId || task?.room_id || session?.origin_room?.id || null;
   const asOfMs = asOf ? Date.parse(asOf) : null;
   const canReadRoom = targetRoomId ? resolver.canActorReadRoom(actor, targetRoomId) : false;
 
-  const { allAttachmentRefs, user_originals, goal_origin_message_id, trigger_message, original_request_gap, original_request_gap_reason, upstream_suggestions, unavailable_refs } = resolvePacketOrigin({ resolver, canReadRoom, targetRoomId, task, session, asOfMs, actor });
+  const { allAttachmentRefs, user_originals, goal_origin_message_id, trigger_message, original_request_gap, original_request_gap_reason, upstream_suggestions, unavailable_refs } = resolvePacketOrigin({
+    resolver, canReadRoom, targetRoomId, task, session, asOfMs, actor,
+    preloadedOrigin: preloaded?.originResolution || null,
+  });
 
   // Check explicitly requested session resource_refs (both file AND workspace_file) for pagination & denied/missing items
   const { totalAttachments, safeOffset, safeLimit, attachmentBatch } = collectPacketAttachments({ resolver, session, allAttachmentRefs, attachmentOffset, attachmentLimit, actor, unavailable_refs });
 
-  const { resolved, openQuestions } = resolvePacketContext({ task, session, user_originals, resolver, actor, targetRoomId, asOf, budgetChars });
+  // Fetch room decisions ONCE and reuse for both open-question goal mapping and proposal layers.
+  const rawRoomDecisions = targetRoomId
+    ? (Array.isArray(preloaded?.roomDecisions)
+        ? preloaded.roomDecisions
+        : (resolver.cognitionStore.listDecisions({ room_id: targetRoomId, limit: null }) || []))
+    : [];
+
+  const { resolved, openQuestions } = resolvePacketContext({
+    task, session, user_originals, resolver, actor, targetRoomId, asOf, budgetChars,
+    rawRoomDecisions, preloaded,
+  });
 
   // P4.3: Structured Section 6 handoff layers (validated direction, unsettled choices, rejected approaches, first feedback point)
   // Preserve full chronological/latest-first decision state without lossy caps, while skipping proposals superseded by a newer room stop_epoch.
-  const { validated_direction, unsettled_choices, rejected_approaches, first_feedback_point } = packetDecisions({ resolver, targetRoomId, resolved, session, task });
+  const { validated_direction, unsettled_choices, rejected_approaches, first_feedback_point } = packetDecisions({
+    resolver, targetRoomId, resolved, session, task, rawRoomDecisions,
+  });
   const exactResourceRefs = [
     ...(Array.isArray(session?.resource_refs) ? session.resource_refs : []),
     ...allAttachmentRefs.map(a => a.kind === 'workspace_file'
@@ -43,7 +59,7 @@ export function assembleWorkerPacket(resolver, {
             ? resolver.platform.resolveRead(r, ctx)
             : { access: resolver.platform.canReadReference(r, ctx) ? 'original' : 'unavailable' }),
         },
-      }, exactResourceRefs, { actor, session })
+      }, exactResourceRefs, { actor, session }, preloaded)
     : [];
 
   return {
@@ -154,7 +170,50 @@ function collectSourceMessages({ originResolution, allAttachmentRefs, user_origi
   }
 }
 
-function resolvePacketOrigin({ resolver, canReadRoom, targetRoomId, task, session, asOfMs, actor }) {
+export function assemblePacketOriginAndAttachments(resolver, {
+  actor,
+  session = null,
+  task = null,
+  roomId = null,
+  asOf = null,
+  attachmentOffset = 0,
+  attachmentLimit = 12,
+  includeAttachments = false,
+  preloadedOrigin = null,
+} = {}) {
+  const targetRoomId = roomId || task?.room_id || session?.origin_room?.id || null;
+  const asOfMs = asOf ? Date.parse(asOf) : null;
+  const canReadRoom = targetRoomId ? resolver.canActorReadRoom(actor, targetRoomId) : false;
+  const origin = resolvePacketOrigin({
+    resolver, canReadRoom, targetRoomId, task, session, asOfMs, actor, preloadedOrigin,
+  });
+  if (!includeAttachments) {
+    return {
+      user_originals: origin.user_originals,
+      upstream_suggestions: origin.upstream_suggestions,
+      unavailable_refs: origin.unavailable_refs,
+    };
+  }
+  const { totalAttachments, safeOffset, safeLimit, attachmentBatch } = collectPacketAttachments({
+    resolver, session, allAttachmentRefs: origin.allAttachmentRefs, attachmentOffset, attachmentLimit, actor,
+    unavailable_refs: origin.unavailable_refs,
+  });
+  return {
+    user_originals: origin.user_originals,
+    upstream_suggestions: origin.upstream_suggestions,
+    attachments: {
+      total: totalAttachments,
+      offset: safeOffset,
+      limit: safeLimit,
+      has_more: safeOffset + safeLimit < totalAttachments,
+      next_offset: safeOffset + safeLimit < totalAttachments ? (safeOffset + safeLimit) : null,
+      items: attachmentBatch,
+    },
+    unavailable_refs: origin.unavailable_refs,
+  };
+}
+
+function resolvePacketOrigin({ resolver, canReadRoom, targetRoomId, task, session, asOfMs, actor, preloadedOrigin = null }) {
   const user_originals = [];
   const upstream_suggestions = [];
   const allAttachmentRefs = [];
@@ -164,22 +223,24 @@ function resolvePacketOrigin({ resolver, canReadRoom, targetRoomId, task, sessio
   let original_request_gap = false;
   let original_request_gap_reason = null;
 
-  if (canReadRoom && resolver.platform.room) {
-    let messages = [];
-    try {
-      messages = resolver.platform.room.messages(targetRoomId, actor?.kind === 'bot' ? actor.id : 'user') || [];
-    } catch {
-      messages = [];
-    }
-    const originResolution = resolveGoalOrigins(resolver.platform.store, {
-      roomId: targetRoomId,
-      originMessageId: task?.origin_message_id || session?.origin_message_id || null,
-      triggerMessageId: session?.trigger_message_id || task?.trigger_message_id || session?.origin_message_id || null,
-      task,
-      session,
-      asOfMs,
-      messages,
-    });
+  if (canReadRoom && (preloadedOrigin || resolver.platform.room)) {
+    const originResolution = preloadedOrigin || (() => {
+      let messages = [];
+      try {
+        messages = resolver.platform.room.messages(targetRoomId, actor?.kind === 'bot' ? actor.id : 'user') || [];
+      } catch {
+        messages = [];
+      }
+      return resolveGoalOrigins(resolver.platform.store, {
+        roomId: targetRoomId,
+        originMessageId: task?.origin_message_id || session?.origin_message_id || null,
+        triggerMessageId: session?.trigger_message_id || task?.trigger_message_id || session?.origin_message_id || null,
+        task,
+        session,
+        asOfMs,
+        messages,
+      });
+    })();
     goal_origin_message_id = originResolution.goal_origin_message_id;
     original_request_gap = originResolution.original_request_gap;
     original_request_gap_reason = originResolution.gap_reason;
@@ -265,10 +326,13 @@ function collectPacketAttachments({ resolver, session, allAttachmentRefs, attach
   return { totalAttachments, safeOffset, safeLimit, attachmentBatch };
 }
 
-function packetDecisions({ resolver, targetRoomId, resolved, session, task }) {
+function packetDecisions({ resolver, targetRoomId, resolved, session, task, rawRoomDecisions = null }) {
   const liveStopEpoch = targetRoomId ? resolver.platform?.deliveries?.roomStopEpoch?.(targetRoomId) : null;
+  const sourceDecisions = Array.isArray(rawRoomDecisions)
+    ? rawRoomDecisions
+    : (targetRoomId ? (resolver.cognitionStore.listDecisions({ room_id: targetRoomId, limit: null }) || []) : []);
   const roomDecisions = targetRoomId
-    ? (resolver.cognitionStore.listDecisions({ room_id: targetRoomId, limit: null }) || [])
+    ? sourceDecisions
         .filter(d => {
           if (!d || d.decision_type !== 'proposal') return false;
           // Keep only room-wide proposals (no goal_id) or proposals explicitly bound to the current task!
@@ -346,7 +410,7 @@ function packetDecisions({ resolver, targetRoomId, resolved, session, task }) {
   return { validated_direction, unsettled_choices, rejected_approaches, first_feedback_point };
 }
 
-function resolvePacketContext({ task, session, user_originals, resolver, actor, targetRoomId, asOf, budgetChars }) {
+function resolvePacketContext({ task, session, user_originals, resolver, actor, targetRoomId, asOf, budgetChars, rawRoomDecisions = null, preloaded = null }) {
   const queryText = [task?.title, task?.done_criteria, session?.work_summary, user_originals.at(-1)?.text].filter(Boolean).join(' ');
   const resolved = resolver.resolveForQuery({
     actor,
@@ -356,23 +420,32 @@ function resolvePacketContext({ task, session, user_originals, resolver, actor, 
     capabilityTags: task?.capability_tags || [],
     asOf,
     budgetChars: Math.max(1200, Math.floor(budgetChars * 0.5)),
+    preloaded,
   });
 
   // Build a map of question_id -> proposal.goal_id so legacy open questions created before goal_id
   // persistence are still strictly scoped to their originating goal (never leaking across sibling tasks).
   const questionGoalMap = new Map();
   if (targetRoomId) {
-    for (const d of (resolver.cognitionStore.listDecisions({ room_id: targetRoomId, limit: null }) || [])) {
+    const decs = Array.isArray(rawRoomDecisions)
+      ? rawRoomDecisions
+      : (resolver.cognitionStore.listDecisions({ room_id: targetRoomId, limit: null }) || []);
+    for (const d of decs) {
       if (d?.question_id && d.goal_id) questionGoalMap.set(d.question_id, d.goal_id);
     }
   }
 
   // Current work open_items ONLY belong to the bound working room/task — NEVER import other rooms' or private open questions!
+  const rawQuestions = targetRoomId
+    ? (Array.isArray(preloaded?.roomOpenQuestions)
+        ? [...preloaded.roomOpenQuestions].sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')))
+        : resolver.cognitionStore.listOpenQuestions({
+            status: ['open', 'waiting'],
+            room_id: targetRoomId,
+          }))
+    : [];
   const openQuestions = targetRoomId
-    ? resolver.cognitionStore.listOpenQuestions({
-        status: ['open', 'waiting'],
-        room_id: targetRoomId,
-      })
+    ? rawQuestions
         .filter(q => {
           if (!q || q.room_id !== targetRoomId) return false;
           if (actor?.kind !== 'user' && actor?.kind !== 'platform') {

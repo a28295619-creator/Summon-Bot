@@ -3,7 +3,7 @@ import { IDLE_THRESHOLD_MS, KEEP_LIVE_TAIL_MESSAGES, DIRECT_ROOM_MIN_MESSAGES, I
 import { contextTokens, roomChatMessage } from '../context/projection.mjs';
 import { detectPlaintextSecret } from '../../../capabilities/shared/redaction.mjs';
 import { userDisplayName } from '../../../capabilities/platform/user-profile.mjs';
-import { readRoomMemory } from '../../../capabilities/memory/store.mjs';
+import { readRoomMemory, tryNormalizeTopicSlug } from '../../../capabilities/memory/store.mjs';
 import { resolveTension, deferTension } from './dream-model.mjs';
 import { runPromote } from './dream-promotion.mjs';
 import { runConsolidate } from './dream-consolidation.mjs';
@@ -268,23 +268,55 @@ export class RoomDreamer {
     const first = mutateFn(ops, { expectedMtimeMs, strict: false });
     if (!first?.conflict) return first;
     const freshSnap = readFn();
+    const beforeEntries = Array.isArray(beforeSnap?.entries) ? beforeSnap.entries : [];
+    const freshEntries = Array.isArray(freshSnap?.entries) ? freshSnap.entries : [];
     const beforeByTopic = new Map(
-      (beforeSnap?.entries || []).filter(e => e.topic).map(e => [e.topic, `${e.section}|${e.text}`]),
+      beforeEntries.filter(e => e.topic).map(e => [tryNormalizeTopicSlug(e.topic), `${e.section}|${e.text}`]).filter(([k]) => Boolean(k)),
     );
     const freshByTopic = new Map(
-      (freshSnap?.entries || []).filter(e => e.topic).map(e => [e.topic, `${e.section}|${e.text}`]),
+      freshEntries.filter(e => e.topic).map(e => [tryNormalizeTopicSlug(e.topic), `${e.section}|${e.text}`]).filter(([k]) => Boolean(k)),
     );
-    const safeOps = ops.filter(op => {
-      const slug = String(op.topic || '').trim().toLowerCase().replace(/^\[+|\]+$/g, '');
-      if (!slug) return false;
-      if (beforeByTopic.get(slug) !== freshByTopic.get(slug)) return false;
-      if (op.replaces && !beforeSnap?.content && freshSnap?.content) return false;
-      return true;
-    });
-    if (!safeOps.length) return { skipped: true, conflict: true };
+    const replacesTargetChanged = rawReplaces => {
+      const needle = String(rawReplaces || '').trim().toLowerCase();
+      if (!needle) return false;
+      if (!beforeSnap?.content && freshSnap?.content) return true;
+      const needleSlug = tryNormalizeTopicSlug(needle);
+      const matchEntries = list => list
+        .filter(e => {
+          const tSlug = e.topic ? tryNormalizeTopicSlug(e.topic) : '';
+          const txt = String(e.text || '').toLowerCase();
+          return (tSlug && ((needleSlug && tSlug === needleSlug) || tSlug.includes(needle))) || txt.includes(needle);
+        })
+        .map(e => `${tryNormalizeTopicSlug(e.topic || '')}|${e.section || ''}|${e.text || ''}`)
+        .sort();
+      const prevMatches = matchEntries(beforeEntries);
+      const nextMatches = matchEntries(freshEntries);
+      if (prevMatches.length !== nextMatches.length) return true;
+      for (let i = 0; i < prevMatches.length; i++) {
+        if (prevMatches[i] !== nextMatches[i]) return true;
+      }
+      return false;
+    };
+    const safeOps = [];
+    const conflictedTopics = [];
+    for (const op of ops) {
+      const slug = tryNormalizeTopicSlug(op.topic);
+      const topicChanged = slug ? (beforeByTopic.get(slug) !== freshByTopic.get(slug)) : false;
+      const replaceChanged = op.replaces ? replacesTargetChanged(op.replaces) : false;
+      const isUnkeyed = !slug && !op.replaces;
+      if (isUnkeyed || topicChanged || replaceChanged) {
+        conflictedTopics.push(slug || String(op.replaces || 'unslotted'));
+        continue;
+      }
+      safeOps.push(op);
+    }
+    if (!safeOps.length) return { skipped: true, conflict: true, conflicted_topics: conflictedTopics };
     const retried = mutateFn(safeOps, { expectedMtimeMs: freshSnap?.mtime_ms ?? 0, strict: false });
-    if (safeOps.length < ops.length) {
-      return { ...(retried || {}), partial_conflict: true };
+    if (retried?.conflict) {
+      return { ...(retried || {}), conflict: true, conflicted_topics: [...new Set([...conflictedTopics, ...safeOps.map(op => tryNormalizeTopicSlug(op.topic) || String(op.replaces || '')).filter(Boolean)])] };
+    }
+    if (conflictedTopics.length > 0) {
+      return { ...(retried || {}), partial_conflict: true, conflicted_topics: conflictedTopics };
     }
     return retried;
   }

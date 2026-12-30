@@ -68,7 +68,10 @@ export class ChatroomService {
     this.attachments = attachments;
     this.#dataRoot = () => platform?.dataRoot;
     this.#projectNotice = (card, now) => projectNotice(card, platform, now);
-    this.#describeRoomWorkspaces = room => platform?.roomWorkspaces?.(room) || { roomWorkspace: null, attachedWorkspaces: [] };
+    this.#describeRoomWorkspaces = (room, registeredById = null) =>
+      platform?.describeRoomWorkspaces?.(room, registeredById)
+      || platform?.roomWorkspaces?.(room)
+      || { roomWorkspace: null, attachedWorkspaces: [] };
     this.#describeRoomAttention = (room, ctx) => platform?.attentionSurface?.projectRoomAttention?.(room, ctx) || null;
     this.#recordRoomEvidence = (roomId, evidence) => platform?.attentionSurface?.recordRoomEvidence?.(roomId, evidence);
     this.#noteRoomUserMessage = (roomId, message) => {
@@ -208,12 +211,21 @@ export class ChatroomService {
     }
     const pendingPrompts = archivedAt ? [] : this.#prompts.pending(room, userName, openItems);
     const pendingPrompt = pendingPrompts.length ? { ...pendingPrompts[0], count: pendingPrompts.length } : null;
-    const { roomWorkspace, attachedWorkspaces } = this.#describeRoomWorkspaces(room);
+    const { roomWorkspace, attachedWorkspaces } = this.#describeRoomWorkspaces(room, shared?.registeredWorkspacesById ?? null);
+    let roomTasks = null;
+    if (!archivedAt && shared?.roomTasksByRoom) {
+      if (shared.roomTasksByRoom.has(id)) roomTasks = shared.roomTasksByRoom.get(id);
+      else if (shared.getRoomTasks) {
+        roomTasks = shared.getRoomTasks(id);
+        shared.roomTasksByRoom.set(id, roomTasks);
+      }
+    }
     const attentionCtx = shared
       ? {
           activeSessions: shared.activeSessions ?? null,
           roomActivities: shared.roomActivitiesByRoom?.get(id) ?? null,
           hasOpenPrompt: Array.isArray(openItems) ? openItems.length > 0 : null,
+          ...(roomTasks !== null ? { roomTasks } : {}),
         }
       : { hasOpenPrompt: Array.isArray(openItems) ? openItems.length > 0 : null };
     const attention = !archivedAt ? this.#describeRoomAttention(room, attentionCtx) : null;
@@ -253,7 +265,8 @@ export class ChatroomService {
   rooms(actor, shared = null) {
     actor = identity(actor).id;
     const userName = this.currentUserName();
-    return this.store.list('rooms')
+    const list = Array.isArray(shared?.rawRooms) ? shared.rawRooms : this.store.list('rooms');
+    return list
       .filter(room => room.members.includes(actor))
       .map(room => this.projectRoom(room, userName, shared));
   }

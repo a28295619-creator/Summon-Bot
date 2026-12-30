@@ -24,14 +24,18 @@ const REFLECTION_SYSTEM_PROMPT = [
   '{"conclusion":"","applicable_scope":"room|global","worth_notifying":false,"expected_gain":"","abandon":false,"abandon_reason":"","evidence_refs":[{"source_kind":"tool_result","source_id":""}],"counterexamples":[""],"remaining_unknowns":[""],"chosen_actions":[{"kind":"investigate|wait|update_claim|propose_idea|handoff_main|autonomous_experiment|resolve|abandon|silent","summary":"","question_to_verify":"","objective":"","title":"","suggested_action":"","expected_gain":"","delivery_scope":"","target_room_id":null,"mandate_id":null,"engine_id":null,"baseline_summary":"","expected_improvement":"","evaluation_plan":"","wait_reason":"","next_check_at":null,"reactivation_conditions":[],"reactivation_sources":[]}],"alternatives":[{"kind":"","summary":"","why_not":""}],"restart_conditions":[""],"prediction":{"claim_id":null,"applicable_when":"","expected_observable":"","falsifier":"","confidence":0.55},"claim_updates":[{"claim_type":"hypothesis|counterexample|fact","subject":"","proposition":"","capability_tags":[],"evidence_refs":[]}],"outcome_updates":[{"decision_id":"","verdict":"hit|miss|partial|unknown","aspect":"direction|quality|timing|scope|general","source_kind":"tool_result","source_id":"","summary":""}]}',
 ].join('\n');
 
-function buildReflectionPacket({ reflection, problemId, kind, roomId, record, structuralFacts, shadow, evidenceVersion, bot }) {
+async function buildReflectionPacket({ reflection, problemId, kind, roomId, record, structuralFacts, shadow, evidenceVersion, bot, signal = null }) {
   const queryText = record?.decision_impact || record?.summary || record?.subject || problemId;
-  const resolvedContext = reflection.platform.cognitionResolver?.resolveForQuery?.({
+  const queryOpts = {
     actor: bot ? { kind: 'bot', id: bot.id } : { kind: 'user', id: 'user' },
     roomId,
     query: queryText,
     capabilityTags: record?.capability_tags || record?.meta?.capability_tags || [],
-  }) || { instructions: [], claims: [], counterexamples: [], related_cases: [] };
+    signal,
+  };
+  const resolvedContext = reflection.platform.cognitionResolver?.resolveForQueryAsync
+    ? await reflection.platform.cognitionResolver.resolveForQueryAsync(queryOpts)
+    : (reflection.platform.cognitionResolver?.resolveForQuery?.(queryOpts) || { instructions: [], claims: [], counterexamples: [], related_cases: [] });
 
   const activeMandates = (reflection.platform.cognitionStore?.listMandates?.({ status: 'active', room_id: roomId || null }) || []).map(m => ({
     id: m.id,
@@ -305,7 +309,8 @@ export async function _runReflection(reflection, {
 
   const actor = bot ? { kind: 'bot', id: bot.id } : { kind: 'platform', id: 'reflection_runtime' };
   const startStopEpoch = roomId ? (reflection.platform.deliveries?.roomStopEpoch?.(roomId) ?? 0) : 0;
-  const { envBudget, inputPacket } = buildReflectionPacket({ reflection, problemId, kind, roomId, record, structuralFacts, shadow, evidenceVersion, bot });
+  const { envBudget, inputPacket } = await buildReflectionPacket({ reflection, problemId, kind, roomId, record, structuralFacts, shadow, evidenceVersion, bot, signal: controller.signal });
+  if (controller.signal.aborted) return null;
 
   const runId = randomUUID();
   const convId = keyOf('reflection', problemId);

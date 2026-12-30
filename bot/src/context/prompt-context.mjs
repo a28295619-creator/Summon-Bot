@@ -85,7 +85,7 @@ function newPromptFacts(facts, sameRun) {
   return newFacts;
 }
 
-export function collectPromptContext(platform, job, { boundaryFacts, authorizedView, sameRun, currentUserName, isRoomConversation, isPiSession, isEggBot }) {
+export async function collectPromptContext(platform, job, { boundaryFacts, authorizedView, sameRun, currentUserName, isRoomConversation, isPiSession, isEggBot }) {
   const { conversation, binding } = job;
   const facts = boundaryFacts.map(message => ({ ...message, view_revision: authorizedView }));
   appendRouteNotices({ job, authorizedView, isRoomConversation, conversation, facts });
@@ -113,7 +113,7 @@ export function collectPromptContext(platform, job, { boundaryFacts, authorizedV
   appendSharedResultsAndVault({ platform, job, authorizedView, sameRun, isRoomConversation, isPiSession, isEggBot, conversation, facts,
     roomId });
   appendProfileFacts({ platform, authorizedView, sameRun, currentUserName, isRoomConversation, isPiSession, facts });
-  const { activeTensionsRead, activeTensionsEmpty } = appendAttentionFacts({ platform, job, authorizedView, sameRun, isRoomConversation, isEggBot, conversation, binding, facts, roomId });
+  const { activeTensionsRead, activeTensionsEmpty } = await appendAttentionFacts({ platform, job, authorizedView, sameRun, isRoomConversation, isEggBot, conversation, binding, facts, roomId });
   appendClearedFacts({ authorizedView, sameRun, isRoomConversation, isEggBot, conversation, facts, roomId, activeTensionsRead,
     activeTensionsEmpty });
 

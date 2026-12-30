@@ -34,16 +34,31 @@ export function resolveForQuery(resolver, {
   limit = 12,
   budgetChars = 4000,
   allowCrossRoom = true,
+  preloaded = null,
 } = {}) {
   const asOfMs = asOf ? Date.parse(asOf) : null;
   const nowMs = asOfMs ?? Date.now();
   const tagSet = new Set((Array.isArray(capabilityTags) ? capabilityTags : []).map(t => String(t || '').toLowerCase()).filter(Boolean));
-  const ftsRankByKey = collectFtsRanks(resolver.cognitionStore, query);
+  const ftsRankByKey = Array.isArray(preloaded?.ftsRanks)
+    ? new Map(preloaded.ftsRanks)
+    : collectFtsRanks(resolver.cognitionStore, query);
+  const ftsError = preloaded && 'ftsError' in preloaded
+    ? preloaded.ftsError
+    : (resolver.cognitionStore?.lastFtsError || null);
+  if (ftsError && resolver.cognitionStore) {
+    resolver.cognitionStore.lastFtsError = ftsError;
+  }
 
   const queryLower = String(query || '').toLowerCase();
-  const { scoredClaims, counterexamples } = scoreClaims({ resolver, asOfMs, nowMs, actor, roomId, allowCrossRoom, goalId, ftsRankByKey, queryLower, tagSet });
+  const { scoredClaims, counterexamples } = scoreClaims({
+    resolver, asOfMs, nowMs, actor, roomId, allowCrossRoom, goalId, ftsRankByKey, queryLower, tagSet,
+    preloadedClaims: Array.isArray(preloaded?.claims) ? preloaded.claims : null,
+  });
 
-  const scoredCases = scoreWorkCases({ resolver, asOfMs, actor, roomId, allowCrossRoom, goalId, ftsRankByKey, tagSet, queryLower });
+  const scoredCases = scoreWorkCases({
+    resolver, asOfMs, actor, roomId, allowCrossRoom, goalId, ftsRankByKey, tagSet, queryLower,
+    preloadedCases: Array.isArray(preloaded?.workCases) ? preloaded.workCases : null,
+  });
 
   scoredClaims.sort((a, b) => b.score - a.score);
   counterexamples.sort((a, b) => b.score - a.score);
@@ -74,7 +89,10 @@ export function resolveForQuery(resolver, {
   const fittedCases = fit(selectedCases);
 
   return {
-    instructions: resolver.resolveEffectiveInstructions({ actor, roomId, goalId, asOf }),
+    instructions: resolver.resolveEffectiveInstructions({
+      actor, roomId, goalId, asOf,
+      preloadedClaims: Array.isArray(preloaded?.claims) ? preloaded.claims : null,
+    }),
     claims: fittedClaims,
     counterexamples: fittedCounters,
     related_cases: fittedCases,
@@ -83,16 +101,17 @@ export function resolveForQuery(resolver, {
       total_counterexamples: counterexamples.length,
       total_cases: scoredCases.length,
       has_more: scoredClaims.length > fittedClaims.length || counterexamples.length > fittedCounters.length || scoredCases.length > fittedCases.length,
+      ...(ftsError ? { fts_degraded: true, fts_error: ftsError } : {}),
     },
     as_of: asOf || new Date().toISOString(),
   };
 }
 
-function scoreClaims({ resolver, asOfMs, nowMs, actor, roomId, allowCrossRoom, goalId, ftsRankByKey, queryLower, tagSet }) {
+function scoreClaims({ resolver, asOfMs, nowMs, actor, roomId, allowCrossRoom, goalId, ftsRankByKey, queryLower, tagSet, preloadedClaims = null }) {
   const scoredClaims = [];
   const counterexamples = [];
 
-  for (const c of resolver.cognitionStore.store.list(claimRecords)) {
+  for (const c of (preloadedClaims ?? resolver.cognitionStore.store.list(claimRecords))) {
     if (c.status !== 'active') continue;
     if (!beforeCutoff(c.learned_at || c.created_at, asOfMs)) continue;
     if (c.valid_until && Date.parse(c.valid_until) <= nowMs) continue;
@@ -154,9 +173,9 @@ function scoreClaims({ resolver, asOfMs, nowMs, actor, roomId, allowCrossRoom, g
   return { scoredClaims, counterexamples };
 }
 
-function scoreWorkCases({ resolver, asOfMs, actor, roomId, allowCrossRoom, goalId, ftsRankByKey, tagSet, queryLower }) {
+function scoreWorkCases({ resolver, asOfMs, actor, roomId, allowCrossRoom, goalId, ftsRankByKey, tagSet, queryLower, preloadedCases = null }) {
   const scoredCases = [];
-  for (const wc of resolver.cognitionStore.store.list(workCaseRecords)) {
+  for (const wc of (preloadedCases ?? resolver.cognitionStore.store.list(workCaseRecords))) {
     if (wc.deleted) continue;
     if (!beforeCutoff(wc.created_at, asOfMs)) continue;
     if (!resolver.canAccessWorkCase(wc, { actor, roomId, allowCrossRoom })) continue;

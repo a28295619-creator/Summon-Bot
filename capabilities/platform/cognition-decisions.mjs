@@ -442,8 +442,27 @@ export function recordDecisionOutcome(cognition, decisionId, {
   });
 }
 
+const decisionStmtsByDb = new WeakMap();
+function getDecisionStmts(db) {
+  if (!db) return null;
+  let cached = decisionStmtsByDb.get(db);
+  if (cached) return cached;
+  cached = {
+    byRoom: db.prepare(`SELECT data FROM records WHERE kind='${decisionRecords}' AND json_extract(data,'$.room_id')=? ORDER BY created_at DESC`),
+    byGoal: db.prepare(`SELECT data FROM records WHERE kind='${decisionRecords}' AND json_extract(data,'$.goal_id')=? ORDER BY created_at DESC`),
+  };
+  decisionStmtsByDb.set(db, cached);
+  return cached;
+}
+
 export function listDecisions(cognition, { room_id = null, decision_type = null, goal_id = null, limit = null } = {}) {
-  const sorted = cognition.store.list(decisionRecords)
+  const stmts = getDecisionStmts(cognition.store.db);
+  const source = (stmts && room_id)
+    ? stmts.byRoom.all(room_id).map(r => JSON.parse(r.data))
+    : ((stmts && goal_id)
+        ? stmts.byGoal.all(goal_id).map(r => JSON.parse(r.data))
+        : cognition.store.list(decisionRecords));
+  const sorted = source
     .filter(d => (!room_id || d.room_id === room_id)
       && (!decision_type || d.decision_type === decision_type)
       && (!goal_id || d.goal_id === goal_id))

@@ -306,7 +306,7 @@ async function closeGateway(life) {
   await Promise.allSettled([...life.requests, life.activeTick]);
   try { life.platform?.nerves?.close?.(); } catch {}
   try { life.secretBroker?.revokeAll?.(); } catch {}
-  await Promise.allSettled([life.runtime?.close(), life.exec?.close(), life.models?.close(), life.push?.close()]);
+  await Promise.allSettled([life.runtime?.close(), life.exec?.close(), life.models?.close(), life.push?.close(), life.platform?.cognitionResolver?.close?.()]);
   await Promise.allSettled([...(life.platform?.botStops || [])]);
   setActiveRedactionKernel(null);
   setVaultEnvResolver(null);

@@ -1,4 +1,5 @@
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { setTimeout as delay } from 'node:timers/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { protectedRuntimeDirs } from '../bot-management/folders.mjs';
@@ -10,11 +11,6 @@ const SAFE_ROOM_ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,119}$/;
 
 // Unified per-file mutex + atomic tmp+rename writer for Room workspace docs/ (shared by foreground save_file & background RoomDreamer).
 const roomDocLocks = new Map();
-const docSleepBuf = new Int32Array(new SharedArrayBuffer(4));
-
-function sleepShortSync(ms) {
-  try { Atomics.wait(docSleepBuf, 0, 0, Math.max(1, ms)); } catch {}
-}
 
 function docLockKey(absPath) {
   const norm = resolve(absPath);
@@ -55,7 +51,7 @@ export async function writeRoomDocAtomic(roomWorkspacePath, relDocPath, content,
     return { ok: false, reason: 'plaintext_secret_forbidden', secret_label: secretHit.label };
   }
 
-  return runWithRoomDocLock(absTarget, () => {
+  return runWithRoomDocLock(absTarget, async () => {
     const fileExists = existsSync(absTarget);
     if (expectedMtimeMs !== null && expectedMtimeMs !== undefined) {
       if (expectedMtimeMs === 0) {
@@ -85,7 +81,7 @@ export async function writeRoomDocAtomic(roomWorkspacePath, relDocPath, content,
       } catch (err) {
         lastErr = err;
         if (process.platform !== 'win32' || !['EPERM', 'EACCES', 'EBUSY'].includes(err?.code) || attempt >= 5) break;
-        sleepShortSync(20 * (attempt + 1));
+        await delay(20 * (attempt + 1));
       }
     }
     if (lastErr) {
@@ -245,17 +241,20 @@ export class ProjectWorkspaces {
     return this.ensureRoomWorkspace(room);
   }
 
-  attachedWorkspaceDescriptors(roomOrId) {
+  attachedWorkspaceDescriptors(roomOrId, registeredById = null) {
     const room = typeof roomOrId === 'string' ? this.store.get('rooms', roomOrId) : roomOrId;
     if (!room) return [];
     const rawList = Array.isArray(room.attached_workspaces) ? room.attached_workspaces : [];
-    const registered = this.records();
+    if (!rawList.length) return [];
+    const byId = registeredById instanceof Map
+      ? registeredById
+      : new Map(this.records().map(item => [item.id, item]));
     const seen = new Set();
     const out = [];
     for (const ref of rawList) {
       const id = typeof ref === 'string' ? ref : ref?.id;
       if (!id || isRoomWorkspaceId(id) || seen.has(id)) continue;
-      const found = registered.find(item => item.id === id);
+      const found = byId.get(id);
       if (!found) continue;
       seen.add(id);
       out.push({
@@ -268,6 +267,34 @@ export class ProjectWorkspaces {
       });
     }
     return out;
+  }
+
+  /** Pure read-only room workspace descriptor for UI/state projection: never calls mkdirSync or realpathSync per room. */
+  describeRoomWorkspaces(roomOrId, registeredById = null) {
+    const room = typeof roomOrId === 'string' ? this.store.get('rooms', roomOrId) : roomOrId;
+    if (!room?.id) return { roomWorkspace: null, attachedWorkspaces: [], all: [] };
+    const roomId = String(room.id).trim();
+    if (!this._realDataRoot) {
+      try { this._realDataRoot = realpathSync(this.dataRoot); } catch { this._realDataRoot = resolve(this.dataRoot); }
+    }
+    const roomWorkspace = SAFE_ROOM_ID_RE.test(roomId)
+      ? {
+          id: roomWorkspaceId(roomId),
+          kind: 'workspace',
+          role: 'room_default',
+          room_workspace: true,
+          room_id: roomId,
+          name: room.name ? `${room.name} · 群工作区` : '群工作区',
+          path: join(this._realDataRoot, 'workspace', 'rooms', roomId),
+          write: true,
+        }
+      : null;
+    const attachedWorkspaces = this.attachedWorkspaceDescriptors(room, registeredById);
+    const all = [
+      ...(roomWorkspace ? [roomWorkspace] : []),
+      ...attachedWorkspaces,
+    ];
+    return { roomWorkspace, attachedWorkspaces, all };
   }
 
   roomWorkspaces(roomOrId) {

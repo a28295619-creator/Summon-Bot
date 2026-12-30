@@ -85,11 +85,19 @@ async function readRoom(ref, messages, { params, userContext }, { platform, read
   const result = await read(ref, params);
   const nativeTasks = messages && params.get('taskSync') === '1';
   if (nativeTasks && params.has('cursor')) return { ...result, historyEpoch };
-  const activities = platform.runtime?.roomActivities?.(ref.id) || [];
+  const activeSessions = platform.activeSessionRecords();
+  const liveConvIds = platform.executions?.liveConversationIds?.() || new Set();
+  const openPromptsByRoom = new Map([[ref.id, platform.room?.listOpenPrompts?.(ref.id) || []]]);
+  const activities = platform.runtime?.roomActivities?.(ref.id, activeSessions) || [];
   const suspendedRuns = platform.runtime.suspendedRunsForRoom(ref.id);
-  const fullWorkState = platform.tasks.buildWorkState(ref.id, userContext, { activities });
+  const fullWorkState = platform.tasks.buildWorkState(ref.id, userContext, {
+    activities,
+    activeSessions,
+    liveConvIds,
+    openPromptsByRoom,
+  });
   const { tasks, ...work_state } = fullWorkState;
-  const inference_speed = platform.inferenceSpeed?.roomSpeedSummary?.(ref.id, { includePanel: true }) || null;
+  const inference_speed = platform.inferenceSpeed?.roomSpeedSummary?.(ref.id, { includePanel: true, activeSessions }) || null;
   const value = { ...result, activities, suspendedRuns, tasks, work_state, inference_speed, historyEpoch };
   const resultPage = messages ? snapshot('room:' + ref.id, value, params) : value;
   if (nativeTasks && params.get('sync') !== '1') {

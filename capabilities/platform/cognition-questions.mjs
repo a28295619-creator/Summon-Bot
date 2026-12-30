@@ -98,9 +98,32 @@ export function resolveOpenQuestion(cognition, id, { reason = '', status = 'reso
   });
 }
 
+const questionStmtsByDb = new WeakMap();
+function getQuestionStmts(db) {
+  if (!db) return null;
+  let cached = questionStmtsByDb.get(db);
+  if (cached) return cached;
+  cached = {
+    byRoom: db.prepare(`SELECT data FROM records WHERE kind='${openQuestionRecords}' AND json_extract(data,'$.room_id')=?`),
+    byStatus: db.prepare(`SELECT data FROM records WHERE kind='${openQuestionRecords}' AND json_extract(data,'$.status')=?`),
+  };
+  questionStmtsByDb.set(db, cached);
+  return cached;
+}
+
 export function listOpenQuestions(cognition, { status = null, room_id = null } = {}) {
   const allowed = status ? new Set(Array.isArray(status) ? status : [status]) : null;
-  return cognition.store.list(openQuestionRecords)
+  const stmts = getQuestionStmts(cognition.store.db);
+  let source;
+  if (stmts && room_id) {
+    source = stmts.byRoom.all(room_id).map(r => JSON.parse(r.data));
+  } else if (stmts && allowed && allowed.size === 1) {
+    const onlyStatus = [...allowed][0];
+    source = stmts.byStatus.all(onlyStatus).map(r => JSON.parse(r.data));
+  } else {
+    source = cognition.store.list(openQuestionRecords);
+  }
+  return source
     .filter(q => (!allowed || allowed.has(q.status)) && (!room_id || q.room_id === room_id))
     .sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
 }

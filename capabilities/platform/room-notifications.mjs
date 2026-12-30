@@ -13,6 +13,7 @@ export class RoomNotifications {
       store, emit, tasks, executions, deliveries, getRoom, getRuntime, isDraining,
       listBots, canReadReference, canUseBotModel,
     });
+    this._lastFallbackCheckMs = 0;
   }
 
   deliverSessionAlert(sessionId, alert) {
@@ -206,7 +207,12 @@ export class RoomNotifications {
 
   checkUnansweredFallbacks() {
     if (this.isDraining() || !this.getRuntime()) return;
-    const cutoff = Date.now() - 15 * 60 * 1000;
+    const nowMs = Date.now();
+    // Avoid scanning every unarchived room's latest message on every 500ms tick;
+    // a 5-second cadence keeps fallback detection responsive while cutting idle SQLite scans by 10x.
+    if (nowMs - this._lastFallbackCheckMs < 5_000) return;
+    this._lastFallbackCheckMs = nowMs;
+    const cutoff = nowMs - 15 * 60 * 1000;
     for (const room of this.store.list('rooms')) {
       if (room.mode !== 'group' || room.archivedAt) continue;
       const recent = this.getRoom().latestMessage.get(room.id);

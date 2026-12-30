@@ -218,6 +218,14 @@ export function normalizeTopicSlug(raw) {
   return cleaned;
 }
 
+export function tryNormalizeTopicSlug(raw) {
+  try {
+    return normalizeTopicSlug(raw);
+  } catch {
+    return '';
+  }
+}
+
 export function normalizeSectionName(scope, rawSection) {
   const cfg = MEMORY_LIMITS[scope];
   if (!cfg) reject('invalid_memory_scope', `不支持的记忆作用域：${scope}`);

@@ -257,7 +257,7 @@ export class TaskManager {
       .sort(compareTaskPriority);
   }
 
-  view(taskOrId, roomActivities = null, activeTasks = null, activeSessions = null, precomputedPrompts = null) {
+  view(taskOrId, roomActivities = null, activeTasks = null, activeSessions = null, precomputedPrompts = null, { includeHandoffs = true } = {}) {
     const task = typeof taskOrId === 'string' ? this.get(taskOrId) : taskOrId;
     if (!task) return null;
     const steps = Array.isArray(task.steps) ? task.steps : [];
@@ -272,7 +272,7 @@ export class TaskManager {
     const liveness = this.computeTaskLiveness(task, activities, activeTasks, liveForTask);
     return taskView(task, { sessionIds, sessions, liveness, steps, done, total, active, activeIndex }, {
       prompts: () => (Array.isArray(precomputedPrompts) ? precomputedPrompts : (this.platform.room?.listOpenPrompts?.(task.room_id) || [])),
-      listHandoffs: (id, roomId) => this.listHandoffs(id, roomId),
+      listHandoffs: includeHandoffs ? ((id, roomId) => this.listHandoffs(id, roomId)) : (() => []),
     });
   }
 
@@ -282,19 +282,35 @@ export class TaskManager {
     if (!room || room.archivedAt) {
       return { stop_epoch, tasks: [], open_prompts: [], live_executions: [], active_wakeups: [], summary: emptyWorkSummary() };
     }
-    const activeSessions = shared?.activeSessions || null;
+    const activeSessions = Array.isArray(shared?.activeSessions)
+      ? shared.activeSessions
+      : (this.platform.activeSessionRecords?.() || null);
     const activities = shared?.activities || this.platform.runtime?.roomActivities?.(roomId, activeSessions) || [];
     const precomputedPrompts = shared?.openPromptsByRoom?.has(roomId)
       ? shared.openPromptsByRoom.get(roomId)
-      : null;
-    const raw = this.rawForRoom(roomId).filter(t => t.status !== 'cancelled' && !t.panel_hidden_at);
+      : (this.platform.room?.listOpenPrompts?.(roomId) || []);
+    const effectiveShared = shared
+      ? {
+          ...shared,
+          activeSessions,
+          openPromptsByRoom: shared.openPromptsByRoom || new Map([[roomId, precomputedPrompts]]),
+        }
+      : {
+          activeSessions,
+          openPromptsByRoom: new Map([[roomId, precomputedPrompts]]),
+        };
+    const allRoomTasks = shared?.roomTasksByRoom?.has(roomId)
+      ? shared.roomTasksByRoom.get(roomId)
+      : this.rawForRoom(roomId);
+    const raw = allRoomTasks.filter(t => t.status !== 'cancelled' && !t.panel_hidden_at);
     const activeTasks = raw.filter(t => t.status === 'active');
+    const includeHandoffs = shared?.slimTasks !== true;
     const tasks = raw
-      .map(t => this.view(t, activities, activeTasks, activeSessions, precomputedPrompts))
+      .map(t => this.view(t, activities, activeTasks, activeSessions, precomputedPrompts, { includeHandoffs }))
       .filter(Boolean)
       .sort(compareTaskPriority);
 
-    const { live_executions, open_prompts, active_wakeups, blocked_dispatches } = roomWorkItems(this.platform, roomId, context, shared);
+    const { live_executions, open_prompts, active_wakeups, blocked_dispatches } = roomWorkItems(this.platform, roomId, context, effectiveShared);
     // The native task journal diffs sessions by id and liveness as a value. Keep both
     // projections on the same live execution, never a task-wide or historical result.
     const speeds = new Map(live_executions

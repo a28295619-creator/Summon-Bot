@@ -67,7 +67,10 @@ export function roomWorkItems(platform, roomId, context, shared) {
     ...(p.task_id ? { task_id: p.task_id } : {}),
   }));
 
-  const active_wakeups = (platform.deliveries?.listRoomTimeWakeups?.(roomId) || []).map(w => ({
+  const rawWakeups = shared?.wakeupsByRoom
+    ? (shared.wakeupsByRoom.get(roomId) || [])
+    : (platform.deliveries?.listRoomTimeWakeups?.(roomId) || []);
+  const active_wakeups = rawWakeups.map(w => ({
     ...w,
     bot_name: platform.actorLabel?.(w.bot_id) || w.bot_id,
   }));

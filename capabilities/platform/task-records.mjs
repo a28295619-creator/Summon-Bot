@@ -297,15 +297,23 @@ export function taskHandoffs(store, taskId, roomId) {
       AND json_extract(data,'$.promptResponse') IS NULL
     ORDER BY created_at DESC, rowid DESC LIMIT 30
   `).all(roomId, taskId);
+  const botNameById = new Map();
   return rows.reverse().map(row => {
     const m = JSON.parse(row.data);
-    const bot = m.senderId && m.senderId !== 'user' && m.senderId !== 'system'
-      ? store.get('platform-bots', m.senderId)
-      : null;
+    let senderName = m.senderName;
+    if (!senderName && m.senderId && m.senderId !== 'user' && m.senderId !== 'system') {
+      if (botNameById.has(m.senderId)) {
+        senderName = botNameById.get(m.senderId);
+      } else {
+        const bot = store.get('platform-bots', m.senderId);
+        senderName = bot?.name || m.senderId;
+        botNameById.set(m.senderId, senderName);
+      }
+    }
     return {
       id: m.id,
       sender_id: m.senderId,
-      sender_name: m.senderName || bot?.name || m.senderId,
+      sender_name: senderName || m.senderId,
       details: m.details,
       mentions: Array.isArray(m.mentions) ? m.mentions : [],
       created_at: m.createdAt || null,

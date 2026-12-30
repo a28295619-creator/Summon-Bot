@@ -392,7 +392,7 @@ function buildGoalRevisionDeltaBlock(packet, prevRev, nextRev, snapPath, task) {
   return lines.join('\n');
 }
 
-export function effectiveInput(executions, current, {
+export async function effectiveInput(executions, current, {
   target, kind, input, resource_refs, context, callGoalRevision, sessionRoomId, callStopEpoch,
 }) {
   let effectiveInput = input;
@@ -413,16 +413,51 @@ export function effectiveInput(executions, current, {
     const needsDelta = snapshotRevoked || (callGoalRevision > prevDelivered && (prevDelivered > 0 || callGoalRevision > 1));
     if (needsDelta) {
       try {
-        const linkedTask = current.task_id ? executions.platform.tasks?.get?.(current.task_id) : null;
-        const packet = executions.platform.cognitionResolver.assembleWorkerPacket({
+        let linkedTask = current.task_id ? executions.platform.tasks?.get?.(current.task_id) : null;
+        let effectiveRev = callGoalRevision;
+        const verifyFresh = () => {
+          if (context.signal?.aborted) {
+            throw context.signal.reason || Object.assign(new Error('Execution interrupted while preparing context'), { code: 'execution_interrupted', status: 409 });
+          }
+          const liveSess = executions.platform.store.get('platform-sessions', current.id);
+          if (!liveSess || liveSess.authority_revoked || liveSess.control?.state !== 'active') {
+            reject('session_authority_revoked', 'Session was stopped or revoked while preparing input context', 409);
+          }
+          if (sessionRoomId && Number.isSafeInteger(callStopEpoch)) {
+            const liveEpoch = executions.platform.deliveries?.roomStopEpoch?.(sessionRoomId) ?? 0;
+            if (liveEpoch > callStopEpoch) {
+              reject('stop_epoch_stale', 'Room was stopped while preparing input context', 409);
+            }
+          }
+        };
+        let packet = await executions.platform.cognitionResolver.assembleWorkerPacketAsync({
           actor: context.actor,
           session: current,
           task: linkedTask,
           roomId: sessionRoomId,
-          goalRevision: callGoalRevision,
+          goalRevision: effectiveRev,
+          signal: context.signal || null,
         });
+        verifyFresh();
+        if (current.task_id) {
+          const latestTask = executions.platform.tasks?.get?.(current.task_id);
+          const latestRev = latestTask?.goal_revision || effectiveRev;
+          if (latestRev > effectiveRev) {
+            linkedTask = latestTask;
+            effectiveRev = latestRev;
+            packet = await executions.platform.cognitionResolver.assembleWorkerPacketAsync({
+              actor: context.actor,
+              session: current,
+              task: linkedTask,
+              roomId: sessionRoomId,
+              goalRevision: effectiveRev,
+              signal: context.signal || null,
+            });
+            verifyFresh();
+          }
+        }
         const snap = executions.platform.cognitionResolver.writeSessionSnapshotFile(current, packet);
-        const deltaNote = buildGoalRevisionDeltaBlock(packet, prevDelivered, callGoalRevision, snap?.path || null, linkedTask);
+        const deltaNote = buildGoalRevisionDeltaBlock(packet, prevDelivered, effectiveRev, snap?.path || null, linkedTask);
         effectiveInput = attachText(effectiveInput, deltaNote);
         if (snap?.path) {
           effectiveInput = typeof effectiveInput === 'string'
@@ -431,8 +466,11 @@ export function effectiveInput(executions, current, {
               ? { ...effectiveInput, cognition_snapshot_path: snap.path }
               : effectiveInput);
         }
-        preparedGoalRevision = callGoalRevision;
-      } catch {
+        preparedGoalRevision = effectiveRev;
+      } catch (error) {
+        if (context.signal?.aborted || ['stop_epoch_stale', 'session_authority_revoked', 'execution_interrupted', 'read_worker_timeout', 'cognition_read_unavailable'].includes(error?.code)) {
+          throw error;
+        }
         preparedGoalRevision = null;
       }
     } else if (callGoalRevision > prevDelivered) {

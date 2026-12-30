@@ -13,8 +13,8 @@ function makeLocalAccountReader() {
   };
 }
 
-function hostConfigurableEngines(service, { catalog = null, getAccount = makeLocalAccountReader() } = {}) {
-  const rawList = service.engines?.list?.({ fresh: false }) || service.engines?.available?.() || [];
+function hostConfigurableEngines(service, { catalog = null, getAccount = makeLocalAccountReader(), rawEngines = null } = {}) {
+  const rawList = Array.isArray(rawEngines) ? rawEngines : (service.engines?.list?.({ fresh: false }) || service.engines?.available?.() || []);
   const out = [];
   for (const eng of rawList) {
     if (!eng?.id || !eng.available) continue;
@@ -322,7 +322,8 @@ export function roomSpeedSummary(service, roomId, { includePanel = false, catalo
 
   const cat = catalog || (() => { try { return service.models?.catalog?.() || null; } catch { return null; } })();
   const getAccount = makeLocalAccountReader();
-  const engineDescriptors = hostConfigurableEngines(service, { catalog: cat, getAccount });
+  const rawEngines = service.engines?.list?.({ fresh: false }) || [];
+  const engineDescriptors = hostConfigurableEngines(service, { catalog: cat, getAccount, rawEngines });
   const roomSaved = snap.settings.filter(s => s.room_id === roomId);
   const savedChat = roomSaved.find(s => s.scope_kind === 'room_chat' && s.id === speedSettingId({ roomId, scopeKind: 'room_chat' })) || null;
   const chatTarget = service.resolveRoomChatTarget?.(roomId, null, { catalog: cat, getAccount }) || null;
@@ -333,7 +334,7 @@ export function roomSpeedSummary(service, roomId, { includePanel = false, catalo
 
   const liveTanks = Array.isArray(tanks)
     ? tanks
-    : (cat ? (service.models?.buildQuotaTanks?.(cat, service.engines?.available?.() || []) || []) : []);
+    : (cat ? (service.models?.buildQuotaTanks?.(cat, rawEngines.filter(e => e?.available)) || []) : []);
   const quotaTanks = [];
   const seenTankIds = new Set();
   const addTank = tank => {

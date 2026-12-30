@@ -46,8 +46,10 @@ export function roomLiveViews(executions, scope, context, precomputed = null) {
     }
   }
   const ids = precomputed?.liveConvIds instanceof Set ? precomputed.liveConvIds : executions.liveConversationIds();
+  const convMap = precomputed?.liveConversationsById instanceof Map ? precomputed.liveConversationsById : null;
   for (const id of ids) {
-    const target = { kind: 'conversation', id }, record = executions.record(target);
+    const target = { kind: 'conversation', id };
+    const record = convMap ? convMap.get(id) : executions.record(target);
     if (!record || !matchesExecutionScope(record, scope) || !executions.canRead(target, record, context)) continue;
     const view = executions.baseView(target, record, context);
     if (liveSessionStatuses.has(view.status)) items.push({ ...view, ...liveSpeedFields(executions.platform, scope?.id, target, record) });

@@ -27,11 +27,14 @@ export class CognitionStore {
   _initSchema() {
     this.store.db.exec(`
       CREATE INDEX IF NOT EXISTS cognition_claims_scope ON records (json_extract(data,'$.scope_key'), json_extract(data,'$.status')) WHERE kind='${claimRecords}';
+      CREATE INDEX IF NOT EXISTS cognition_claims_type_status ON records (json_extract(data,'$.claim_type'), json_extract(data,'$.status')) WHERE kind='${claimRecords}';
       CREATE INDEX IF NOT EXISTS cognition_claims_subject ON records (json_extract(data,'$.subject')) WHERE kind='${claimRecords}';
       CREATE INDEX IF NOT EXISTS work_cases_goal ON records (json_extract(data,'$.goal_id')) WHERE kind='${workCaseRecords}';
       CREATE INDEX IF NOT EXISTS work_cases_room ON records (json_extract(data,'$.room_id'), created_at) WHERE kind='${workCaseRecords}';
       CREATE INDEX IF NOT EXISTS open_questions_status ON records (json_extract(data,'$.status')) WHERE kind='${openQuestionRecords}';
+      CREATE INDEX IF NOT EXISTS open_questions_room_status ON records (json_extract(data,'$.room_id'), json_extract(data,'$.status')) WHERE kind='${openQuestionRecords}';
       CREATE INDEX IF NOT EXISTS cognition_decisions_target ON records (json_extract(data,'$.goal_id'), created_at) WHERE kind='${decisionRecords}';
+      CREATE INDEX IF NOT EXISTS cognition_decisions_room ON records (json_extract(data,'$.room_id'), created_at) WHERE kind='${decisionRecords}';
       CREATE INDEX IF NOT EXISTS platform_mandates_status ON records (json_extract(data,'$.status')) WHERE kind='${mandateRecords}';
       CREATE INDEX IF NOT EXISTS delivery_results_room ON records (json_extract(data,'$.room_id'), json_extract(data,'$.result_id')) WHERE kind='${deliveryResultRecords}';
       CREATE INDEX IF NOT EXISTS external_subs_due ON records (json_extract(data,'$.enabled'), json_extract(data,'$.next_check_at')) WHERE kind='${subscriptionRecords}';

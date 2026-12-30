@@ -140,7 +140,10 @@ async function runProviderStream({ provider, model, context, options, output, co
       if (retryStream) continue;
       break;
     }
-    if (!state.ended) throw deadline.signal.reason || new Error('模型连接在完整响应前结束');
+    if (!state.ended) {
+      if (!deadline.signal.aborted && !signal.aborted) state.transportFault ||= 'stream-truncated';
+      throw deadline.signal.reason || new Error('模型连接在完整响应前结束');
+    }
   } catch (error) {
     handleStreamFailure({ model, output, signal, started, state, cleanError, decorateError, recordFailure, persist, error });
   } finally {

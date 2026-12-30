@@ -152,6 +152,10 @@ export class Deliveries {
     return this.#wakeups.listRoomTimeWakeups(roomId);
   }
 
+  listAllRoomTimeWakeups() {
+    return this.#wakeups.listAllRoomTimeWakeups();
+  }
+
   pauseRoomTimeWakeups(roomId, options = {}) {
     return this.#wakeups.pauseRoomTimeWakeups(roomId, options);
   }
@@ -221,10 +225,17 @@ export class Deliveries {
       ? new Set(event.mentions)
       : null;
     for (const wait of waits) entry(wait.bot_id).waits.push(wait);
+    const botCache = new Map();
+    const getBot = id => {
+      if (botCache.has(id)) return botCache.get(id);
+      const b = this.#store.get('platform-bots', id) || null;
+      botCache.set(id, b);
+      return b;
+    };
     for (const wakeup of matchWakeups ? this.#store.list(wakeupRecords) : []) {
       if (wakeup.bot_id === excludedBotId) continue;
       if (directedTargets && !directedTargets.has(wakeup.bot_id)) continue;
-      const targetBot = this.#store.get('platform-bots', wakeup.bot_id);
+      const targetBot = getBot(wakeup.bot_id);
       if (!targetBot || !targetBot.enabled || targetBot.archivedAt) continue;
       if (chainPaused && wakeup.rule?.kind === 'room_base') continue;
       if (wakeup.observation && event.type === 'message') {

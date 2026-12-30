@@ -43,7 +43,13 @@ export class Files {
       CREATE INDEX IF NOT EXISTS platform_files_shared ON records(created_at)
       WHERE kind='platform-files' AND json_array_length(json_extract(data,'$.shared_rooms'))>0;
       CREATE INDEX IF NOT EXISTS platform_file_revisions_by_file ON records(
-      json_extract(data,'$.file_id'),created_at) WHERE kind='platform-file-revisions'`);
+      json_extract(data,'$.file_id'),created_at) WHERE kind='platform-file-revisions';
+      CREATE INDEX IF NOT EXISTS files_by_origin ON records(
+      json_extract(data,'$.source_ref.workspace_id'),json_extract(data,'$.source_ref.path'),updated_at DESC)
+      WHERE kind='platform-files';
+      CREATE INDEX IF NOT EXISTS file_revisions_by_origin ON records(
+      json_extract(data,'$.source_ref.workspace_id'),json_extract(data,'$.source_ref.path'),updated_at DESC)
+      WHERE kind='platform-file-revisions'`);
     const metadata = "json_remove(data,'$.content') AS data";
     this.fileMetadata = store.db.prepare(`SELECT ${metadata} FROM records WHERE kind='platform-files' ORDER BY created_at,rowid`);
     this.spaceFileMetadata = store.db.prepare(`SELECT ${metadata} FROM records

@@ -123,7 +123,33 @@ export function prepareEngineInput(executions, session, args) {
   return { session, basePayload, sessionEnv, sessionApiGrants, effectiveTierKey, effectiveModel, effectiveEffort };
 }
 
-export function withSessionResources(executions, prepared, matBatch, context) {
+const FATAL_PACKET_CODES = new Set([
+  'stop_epoch_stale',
+  'session_authority_revoked',
+  'execution_interrupted',
+  'read_worker_timeout',
+  'cognition_read_unavailable',
+]);
+
+function assertSessionFreshForPacket(executions, session, expectedStopEpoch, signal) {
+  if (signal?.aborted) {
+    throw signal.reason || Object.assign(new Error('Execution interrupted while preparing context'), { code: 'execution_interrupted', status: 409 });
+  }
+  const liveSession = executions.platform.store.get(sessionRecords, session.id);
+  if (!liveSession || liveSession.authority_revoked || liveSession.control?.state !== 'active') {
+    reject('session_authority_revoked', 'Session was stopped or revoked while preparing context', 409);
+  }
+  const liveRoomId = liveSession.origin_room?.id || session.origin_room?.id || null;
+  if (liveRoomId && Number.isSafeInteger(expectedStopEpoch)) {
+    const roomEpoch = executions.platform.deliveries?.roomStopEpoch?.(liveRoomId) ?? 0;
+    if (roomEpoch > expectedStopEpoch) {
+      reject('stop_epoch_stale', 'Room was stopped while preparing context', 409);
+    }
+  }
+  return liveSession;
+}
+
+export async function withSessionResources(executions, prepared, matBatch, context) {
   const { session, basePayload, sessionEnv, sessionApiGrants, effectiveTierKey, effectiveModel, effectiveEffort } = prepared;
   if (matBatch.materialized.length) basePayload.materialized_resources = matBatch.materialized;
   if (matBatch.unavailable.length) basePayload.unavailable_resources = matBatch.unavailable;
@@ -142,15 +168,35 @@ export function withSessionResources(executions, prepared, matBatch, context) {
   // Assemble versioned primary-source snapshot & issue short-lived session-scoped cognition query token (Section 3.4 & 6)
   if (executions.platform.cognitionResolver) {
     try {
-      const linkedTask = session.task_id ? executions.platform.tasks?.get?.(session.task_id) : null;
-      const deliveredRev = session.goal_revision || linkedTask?.goal_revision || 1;
-      const packet = executions.platform.cognitionResolver.assembleWorkerPacket({
+      let linkedTask = session.task_id ? executions.platform.tasks?.get?.(session.task_id) : null;
+      let deliveredRev = session.goal_revision || linkedTask?.goal_revision || 1;
+      let packet = await executions.platform.cognitionResolver.assembleWorkerPacketAsync({
         actor: context.actor,
         session,
         task: linkedTask,
         roomId: session.origin_room?.id || null,
         goalRevision: deliveredRev,
+        signal: context.signal || null,
       });
+      assertSessionFreshForPacket(executions, session, session.stop_epoch ?? 0, context.signal || null);
+      // If goal_revision advanced while awaiting background assembly, rebuild once with the latest goal revision.
+      if (session.task_id) {
+        const latestTask = executions.platform.tasks?.get?.(session.task_id);
+        const latestRev = latestTask?.goal_revision || deliveredRev;
+        if (latestRev > deliveredRev) {
+          linkedTask = latestTask;
+          deliveredRev = latestRev;
+          packet = await executions.platform.cognitionResolver.assembleWorkerPacketAsync({
+            actor: context.actor,
+            session,
+            task: linkedTask,
+            roomId: session.origin_room?.id || null,
+            goalRevision: deliveredRev,
+            signal: context.signal || null,
+          });
+          assertSessionFreshForPacket(executions, session, session.stop_epoch ?? 0, context.signal || null);
+        }
+      }
       const snap = executions.platform.cognitionResolver.writeSessionSnapshotFile(session, packet);
       if (snap?.path) basePayload.cognition_snapshot_path = snap.path;
       basePayload.goal_revision = deliveredRev;
@@ -205,7 +251,8 @@ export function withSessionResources(executions, prepared, matBatch, context) {
         stopEpoch: session.stop_epoch || 0,
       });
       if (issued?.token) basePayload.cognition_query_token = issued.token;
-    } catch {
+    } catch (error) {
+      if (context.signal?.aborted || FATAL_PACKET_CODES.has(error?.code)) throw error;
       preparedGoalRevision = null;
     }
   }
@@ -222,16 +269,37 @@ export function withSessionResources(executions, prepared, matBatch, context) {
   };
 }
 
-export function piInput(executions, session, context, execInput) {
+export async function piInput(executions, session, context, execInput) {
+  let deliveredRev = session.goal_revision ?? 1;
   try {
-    const linkedTask = session.task_id ? executions.platform.tasks?.get?.(session.task_id) : null;
-    const packet = executions.platform.cognitionResolver.assembleWorkerPacket({
+    let linkedTask = session.task_id ? executions.platform.tasks?.get?.(session.task_id) : null;
+    deliveredRev = session.goal_revision || linkedTask?.goal_revision || 1;
+    let packet = await executions.platform.cognitionResolver.assembleWorkerPacketAsync({
       actor: context.actor,
       session,
       task: linkedTask,
       roomId: session.origin_room?.id || null,
-      goalRevision: session.goal_revision || linkedTask?.goal_revision || 1,
+      goalRevision: deliveredRev,
+      signal: context.signal || null,
     });
+    assertSessionFreshForPacket(executions, session, session.stop_epoch ?? 0, context.signal || null);
+    if (session.task_id) {
+      const latestTask = executions.platform.tasks?.get?.(session.task_id);
+      const latestRev = latestTask?.goal_revision || deliveredRev;
+      if (latestRev > deliveredRev) {
+        linkedTask = latestTask;
+        deliveredRev = latestRev;
+        packet = await executions.platform.cognitionResolver.assembleWorkerPacketAsync({
+          actor: context.actor,
+          session,
+          task: linkedTask,
+          roomId: session.origin_room?.id || null,
+          goalRevision: deliveredRev,
+          signal: context.signal || null,
+        });
+        assertSessionFreshForPacket(executions, session, session.stop_epoch ?? 0, context.signal || null);
+      }
+    }
     const snap = executions.platform.cognitionResolver.writeSessionSnapshotFile(session, packet);
     if (packet.user_originals.length || packet.active_constraints.length || packet.rejected_approaches?.length || packet.unavailable_refs.length) {
       const origLines = packet.user_originals.map(u => `- [${u.message_id?.slice(0, 8)}] ${u.text}`);
@@ -256,8 +324,10 @@ export function piInput(executions, session, context, execInput) {
         execInput = { ...execInput, text: `${execInput.text || ''}\n\n${note}` };
       }
     }
-  } catch {}
-  return execInput;
+  } catch (error) {
+    if (context.signal?.aborted || FATAL_PACKET_CODES.has(error?.code)) throw error;
+  }
+  return { input: execInput, preparedGoalRevision: deliveredRev };
 }
 
 export function shellInput(args, execInput) {

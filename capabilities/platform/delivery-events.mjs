@@ -141,6 +141,40 @@ export class WakeupEvents {
     });
   }
 
+  listAllRoomTimeWakeups() {
+    const nowMs = Date.now();
+    const rows = this.store.db.prepare(`SELECT data FROM records WHERE kind='platform-wakeups'
+      AND json_extract(data,'$.rule.kind')='time'
+      AND json_extract(data,'$.enabled')=1
+      AND COALESCE(json_extract(data,'$.archived'),0)=0
+      AND COALESCE(json_extract(data,'$.member_active'),1)!=0
+      ORDER BY CAST(json_extract(data,'$.next_due') AS REAL) ASC`).all();
+    const byRoom = new Map();
+    for (const row of rows) {
+      const w = JSON.parse(row.data);
+      const scopeRoom = w.rule?.room || (w.rule?.scope?.kind === 'room' ? w.rule.scope.id : null);
+      if (!scopeRoom) continue;
+      const nextDue = Number(w.next_due);
+      if (!Number.isFinite(nextDue)) continue;
+      if (!w.rule?.interval_ms && nextDue < nowMs - 60_000) continue;
+      let bucket = byRoom.get(scopeRoom);
+      if (!bucket) {
+        bucket = [];
+        byRoom.set(scopeRoom, bucket);
+      }
+      bucket.push({
+        id: w.id,
+        bot_id: w.bot_id,
+        task_id: w.task_id || null,
+        note: typeof w.rule?.note === 'string' ? w.rule.note.trim() : '',
+        interval_ms: w.rule?.interval_ms || null,
+        next_due: nextDue,
+        revision: w.revision ?? 1,
+      });
+    }
+    return byRoom;
+  }
+
   listRoomTimeWakeups(roomId) {
     if (!roomId) return [];
     const nowMs = Date.now();
@@ -149,7 +183,8 @@ export class WakeupEvents {
       AND json_extract(data,'$.enabled')=1
       AND COALESCE(json_extract(data,'$.archived'),0)=0
       AND COALESCE(json_extract(data,'$.member_active'),1)!=0
-      ORDER BY CAST(json_extract(data,'$.next_due') AS REAL) ASC`).all();
+      AND (json_extract(data,'$.rule.room')=? OR (json_extract(data,'$.rule.scope.kind')='room' AND json_extract(data,'$.rule.scope.id')=?))
+      ORDER BY CAST(json_extract(data,'$.next_due') AS REAL) ASC`).all(roomId, roomId);
     const out = [];
     for (const row of rows) {
       const w = JSON.parse(row.data);
