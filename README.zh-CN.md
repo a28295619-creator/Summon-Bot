@@ -18,6 +18,8 @@
 
 </div>
 
+https://github.com/user-attachments/assets/4d32a9b3-a9f2-4ae1-a72c-894c6049e038
+
 Summon Bot 是一支驻扎在你主力电脑上的<strong>[全能 AI 协作团队](docs/ONBOARDING_AND_HELP.zh-CN.md)</strong>。这里的[每个 Bot](docs/PAPER_AVATARS.zh-CN.md) 都带着独立专业记忆长期上岗，能在群内乃至跨群分工配合、查证原件、互相质疑与纠错，绝非换套提示词演戏的“赛博 Cosplay”。
 
 它也不止被动等你下指令：依托内置的<strong>[张力系统](docs/PROACTIVE_ASSISTANCE.zh-CN.md)</strong>，团队会把“要不要查、要不要动手、值不值得打扰你”分开判断——无新证据时零 Token 静默休眠，条件成熟或在你的<strong>可撤回长期委托</strong>边界内趁空闲做出真成果时，才主动带着答案敲门。

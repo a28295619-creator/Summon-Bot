@@ -18,6 +18,8 @@
 
 </div>
 
+https://github.com/user-attachments/assets/24ce6a38-f559-4ddf-aaf8-1f0c062eab38
+
 Summon Bot puts an <strong>[all-around AI team](docs/ONBOARDING_AND_HELP.md)</strong> right on your primary workstation. [Every Bot](docs/PAPER_AVATARS.md) is a long-term teammate with lasting domain memory that collaborates within and across rooms, inspects primary source files, and catches each other’s mistakes—far beyond prompt-swapped cyber cosplay.
 
 Nor does it sit idle waiting for every prompt: powered by a built-in <strong>[Tension System](docs/PROACTIVE_ASSISTANCE.md)</strong>, the team separates *what to investigate*, *what to execute*, and *when to interrupt you*—burning zero tokens when nothing changes, yet proactively following through or running isolated idle experiments within your <strong>revocable standing mandate</strong> and knocking only when there is a real result.
