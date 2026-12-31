@@ -10,7 +10,7 @@ export function scriptedBackground(run, { bot, purpose, request }) {
     const anchor = inputs.findLast(f => f.type === 'tension_supervisor_anchor');
     const delta = inputs.findLast(f => f.type === 'tension_supervisor_delta');
     requireThat(bot === 'global' && anchor?.room_id && anchor.room_id === delta?.room_id &&
-      Array.isArray(delta.tasks) && Array.isArray(delta.recent_messages) &&
+      Array.isArray(delta.tasks) &&
       Array.isArray(delta.triggers) && delta.triggers.length && delta.triggers.every(t => t.id && t.kind &&
         (t.from_hub === true) === (purpose === 'tension_supervisor_hub')),
       'behavior', 'Supervisor requires a matching room anchor, delta and scoped triggers');

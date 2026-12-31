@@ -152,24 +152,25 @@ test('follow-ups cancel stopped rooms, retry a busy investigation and count only
   ]);
 });
 
-test('a proposal revision retains sample-only soft notice until explicit user expansion', t => {
+test('a proposal revision retains partial_sample scope until explicit user expansion without boilerplate soft notices', t => {
   const cognition = new CognitionStore(memory(t));
   const proposal = cognition.recordProposalDecision({ room_id: 'r', ai_introduced_choice: 'original' });
   const update = { actor_kind: 'user', source_kind: 'user_decision', actor_id: 'user', room_id: 'r' };
   const check = () => cognition.checkExecutionProposalBoundary({ roomId: 'r', actor: worker, access: 'write' });
   const initial = check();
   assert.equal(initial.allowed, true);
-  assert.ok(initial.notices?.some(n => n.code === 'authorization_sample_only_notice'));
+  assert.equal(initial.notices, undefined);
   const revised = cognition.addDecisionFeedback(proposal.id, { ...update, verdict: 'revise', revised_choice: 'new' });
   assert.equal(revised.ai_introduced_choice, 'new');
   assert.equal(revised.original_user_request.authorization_scope, 'partial_sample');
   const afterRevise = check();
   assert.equal(afterRevise.allowed, true);
-  assert.ok(afterRevise.notices?.some(n => n.code === 'authorization_sample_only_notice'));
-  cognition.addDecisionFeedback(proposal.id, { ...update, verdict: 'approve', authorization_scope: 'full_execute' });
+  assert.equal(afterRevise.notices, undefined);
+  const approved = cognition.addDecisionFeedback(proposal.id, { ...update, verdict: 'approve', authorization_scope: 'full_execute' });
+  assert.equal(approved.original_user_request.authorization_scope, 'full_execute');
   const expanded = check();
   assert.equal(expanded.allowed, true);
-  assert.ok(!expanded.notices?.some(n => n.code === 'authorization_sample_only_notice'));
+  assert.equal(expanded.notices, undefined);
 });
 
 test('worker packets, queries and discovery agree on cross-room question visibility', t => {

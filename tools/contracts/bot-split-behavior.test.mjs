@@ -147,31 +147,35 @@ test('an autonomous review defers on lease failure and settles the retry with ob
   assert.deepEqual(service.getRecord('r').pending_triggers, []);
 });
 
-test('FIFO review keeps a continuation until the last unread message and then sleeps', async t => {
+test('clean autonomous review advances cursor to latest room sequence and settles dormant without chat pagination', async t => {
   const { platform, service, supervisor, review } = supervisorFixture(t, { verdict: 'ok' });
   const track = supervisor.getOrCreateTrack('r');
   track.lastReviewedSeq = 1;
   const rows = Array.from({ length: 43 }, (_, n) => ({ ...msg, id: 'm' + n, sequence: n + 2, content: 'item' }));
   platform.room.lastSavedMessage.set('r', rows.at(-1));
-  platform.room.history = { range: (_, after, end) => rows.filter(m => m.sequence > after && m.sequence <= end) };
   service.enqueueTrigger('r', { kind: 'regular' });
-  for (const last of [41, 44]) {
-    await review();
-    assert.equal(track.lastReviewedSeq, last);
-    const rec = service.getRecord('r');
-    assert.equal(rec.status, last === 44 ? 'dormant' : 'active');
-    assert.deepEqual(rec.pending_triggers.map(item => item.kind), last === 44 ? [] : ['unread_messages_continuation']);
-  }
+  await review();
+  assert.equal(track.lastReviewedSeq, 44);
+  const rec = service.getRecord('r');
+  assert.equal(rec.status, 'dormant');
+  assert.deepEqual(rec.pending_triggers, []);
 });
 
 for (const changed of [false, true]) {
-  test('completion audit commits only the original completed revision, changed=' + changed, async t => {
+  test('completion audit routes lead_advice only to room lead for the original completed revision, changed=' + changed, async t => {
     const task = { id: 'goal', room_id: 'r', status: 'completed', goal_revision: 2, done_criteria: 'handoff' };
-    const { service, platform, runtime, cards, sent, review } = supervisorFixture(t, {
-      hub_escalation: { task_id: task.id, summary: 'Review' },
-      public_correction: { text: 'Check handoff', target_bot_id: 'b' },
+    const { service, platform, runtime, store, cards, sent, review } = supervisorFixture(t, {
+      verdict: 'correct',
+      lead_advice: { task_id: task.id, text: 'Check handoff' },
     });
-    platform.tasks = { get: () => task, rawForRoom: () => [task] };
+    store.save('rooms', { ...room, lead_bot_id: 'b' });
+    store.save('platform-bots', { id: 'b', name: 'Lead', enabled: true });
+    const stewardEvents = [];
+    platform.tasks = {
+      get: () => task,
+      rawForRoom: () => [task],
+      enqueueStewardEvent: (_room, leadId, payload) => { stewardEvents.push({ leadId, ...payload }); return payload; },
+    };
     service.enqueueTrigger('r', { kind: 'normal_completion_audit', task_id: task.id, goal_revision: 2 });
     const respond = runtime.reply;
     runtime.reply = args => {
@@ -179,8 +183,12 @@ for (const changed of [false, true]) {
       return respond(args);
     };
     await review();
-    assert.deepEqual(cards.map(c => [c.taskId, c.goalRevision]), changed ? [] : [['goal', 2]]);
-    assert.deepEqual(sent.map(m => m.task_id), changed ? [] : ['goal']);
+    assert.deepEqual(cards, []);
+    assert.deepEqual(sent, []);
+    assert.deepEqual(
+      stewardEvents.map(e => [e.leadId, e.task_id, e.goal_revision, e.type]),
+      changed ? [] : [['b', 'goal', 2, 'tension.advice']],
+    );
   });
 }
 

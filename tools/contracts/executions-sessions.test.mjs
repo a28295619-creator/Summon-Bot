@@ -176,14 +176,14 @@ test('input checks goal revision softly and unlocks gate inside commit, then clo
   assert.deepEqual(topics().slice(-4), ['closed', 'room', 'execution', 'bind']);
 });
 
-test('a mid-flight revision change emits soft notice without throwing 409 lock', async t => {
+test('a mid-flight revision change proceeds without throwing 409 lock or emitting boilerplate soft notices', async t => {
   const { platform, x } = fixture(t, { task_id: 'g', latest_call_id: 'old' });
   let revision = 1;
   platform.tasks.get = () => ({ id: 'g', goal_revision: revision });
   platform.exec.input = options => { revision++; options.beforeSubmit(); return { status: 'running' }; };
   const res = await x.submit({ target, input: 'work', kind: 'next' }, context, call);
   assert.equal(res.status, 'running');
-  assert.ok(res.proposal_notices?.some(n => n.code === 'goal_revision_stale' && n.expected_goal_revision === 1 && n.live_goal_revision === 2));
+  assert.equal(res.proposal_notices, undefined);
 });
 
 test('an active write for the same bot, task, engine and project is returned once and the duplicate call settles', async t => {

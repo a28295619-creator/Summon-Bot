@@ -56,7 +56,6 @@ export async function execute(run, { expect, until, http, pauseChatBots }) {
   await api.post(path + '/tasks/' + task.id, { active_constraints: ['范围已改变，仅做摘录'] });
   const revised = await http('POST', '/executions/input', { target: work.target, kind: 'next',
     expected_goal_revision: task.goal_revision, input: '沿用原范围' });
-  const staleNotice = Array.isArray(revised.body?.proposal_notices)
-    && revised.body.proposal_notices.some(n => n.code === 'goal_revision_stale' && n.expected_goal_revision === task.goal_revision);
-  expect('A stale revision surfaces a soft notice instead of hard-blocking execution', revised.status === 200 && staleNotice);
+  expect('A stale revision does not hard-block execution or emit boilerplate soft notices',
+    revised.status === 200 && !revised.body?.proposal_notices);
 }

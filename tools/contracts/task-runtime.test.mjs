@@ -4,29 +4,23 @@ import { taskRecords } from '../../capabilities/platform/tasks.mjs';
 import { sessionRecords } from '../../capabilities/platform/executions.mjs';
 import { fixture, at, lead, lock, user, worker } from './task-fixture.mjs';
 
-test('observer can finish steps but only an explicit task update closes the goal', t => {
-  const { create, tasks, session, effects, log, update: edit } = fixture(t);
+test('observer updates display summary and milestones only while steward owns steps and completion', t => {
+  const { create, tasks, effects, log, update: edit } = fixture(t);
   const single = create();
   const update = (task, options) => tasks.recordObserverUpdate('r', task.id, options);
-  const close = { complete_solo_task: true, expected_revision: 1, step_updates: [{ id: 's1', status: 'done' }] };
-  const stale = update(single, { ...close, live_summary: '仅摘要', expected_revision: 0 });
-  assert.deepEqual([stale.status, stale.steps[0].status, stale.live_summary], ['active', 'in_progress', '仅摘要']);
-  const gated = update(create({ gate: lock }), close);
-  assert.deepEqual([gated.status, gated.steps[0].status], ['waiting', 'in_progress']);
-  const active = create();
-  session('live', { task_id: active.id });
-  assert.equal(update(active, close).status, 'active');
-  const unchanged = update(active, { step_updates: [{ id: 's1', status: 'in_progress' }], milestone: '检查' });
-  assert.equal(unchanged.steps[0].status, 'done');
-  assert.equal(tasks.recordObserverPanel(active.id, { milestone: '检查' }).milestones.length, 1);
+  const attempt = { complete_solo_task: true, expected_revision: 1, step_updates: [{ id: 's1', status: 'done' }], live_summary: '推进摘要', milestone: '检查' };
+  const stale = update(single, { ...attempt, live_summary: '仅摘要', expected_revision: 0 });
+  assert.deepEqual([stale.status, stale.steps[0].status, stale.live_summary], ['active', 'in_progress', '']);
+  const gated = update(create({ gate: lock }), attempt);
+  assert.deepEqual([gated.status, gated.steps[0].status, gated.live_summary], ['waiting', 'in_progress', '推进摘要']);
   log.length = 0;
-  const observed = update(single, close);
-  assert.deepEqual([observed.status, observed.steps[0].status], ['active', 'done']);
+  const observed = update(single, attempt);
+  assert.deepEqual([observed.status, observed.steps[0].status, observed.live_summary, observed.milestones.length], ['active', 'in_progress', '推进摘要', 1]);
   assert.deepEqual(effects(), ['room', 'execution']);
   log.length = 0;
   assert.equal(edit({ task_id: single.id, status: 'completed' }, lead).status, 'completed');
   assert.deepEqual(effects(), ['sync_outcome', 'feedback', 'dismiss', 'close', 'delivered', 'room', 'execution']);
-  assert.equal(update(single, close), null);
+  assert.equal(update(single, attempt), null);
 });
 
 test('session and message resolution honor explicit bindings, origins, owners and open stages', t => {
@@ -332,13 +326,13 @@ test('single-shot room wakeups suppress audits and cancelled rows are cleared on
   assert.ok(tasks.get(done.id).panel_hidden_at);
 });
 
-test('migration normalizes active labels, legacy waiting steps and old terminal goals', t => {
+test('migration normalizes active labels and legacy waiting steps without whitewashing terminal goals', t => {
   const { tasks, store } = fixture(t);
   store.save(taskRecords, { id: 'a', room_id: 'r', status: 'cooling_down', status_label: 'old', steps: [{ status: 'awaiting_user' }] });
   store.save(taskRecords, { id: 'b', room_id: 'r', status: 'completed', steps: [{ status: 'pending' }] });
   const active = tasks.get('a');
   assert.deepEqual([active.status, active.status_label, active.steps[0].status], ['active', null, 'waiting']);
-  assert.equal(tasks.get('b').steps[0].status, 'done');
+  assert.equal(tasks.get('b').steps[0].status, 'pending');
 });
 
 test('orphan migration retains linked live work and drops idle children', t => {

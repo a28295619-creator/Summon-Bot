@@ -74,7 +74,7 @@ test('scope change records the new revision without killing running sessions or 
   assert.equal(log[1][2].aspect, 'scope');
 });
 
-test('lead reuses a task by title or origin, specialist proposals stay staged and bounded', t => {
+test('lead reuses a task by title or origin, specialist proposals stay staged without waking observer', t => {
   const { tasks, platform, update, create, effects, log } = fixture(t);
   const task = create({ title: 'Build', origin_message_id: 'origin' });
   assert.equal(update({ title: 'build' }, lead).id, task.id);
@@ -90,7 +90,7 @@ test('lead reuses a task by title or origin, specialist proposals stay staged an
   assert.equal(tasks.listStagedProposals('r').length, 34);
   assert.equal(tasks.listStagedProposals('r')[1].live_summary, '0');
   assert.equal(tasks.get(task.id).live_summary, 'working');
-  assert.equal(effects().filter(x => x === 'staged').length, 33);
+  assert.equal(effects().filter(x => x === 'staged').length, 0);
 });
 
 test('completion preserves real pending step status without whitewashing and warns about other waiting goals', t => {
@@ -288,13 +288,17 @@ test('a second evidence check protects the gate when consumption appears between
   assert.equal(tasks.get(task.id).gate.locked, true);
 });
 
-test('user unlock and owner fallback preserve the current stage, observer advances pending steps', t => {
+test('user unlock and owner fallback preserve the current stage, observer stays display-only', t => {
   const { tasks, create, update } = fixture(t);
   const { id: task_id } = create({ gate: lock, owner: 'unknown', steps: [{ title: '初稿' }, { title: '结稿' }] });
   const active = update({ task_id, gate: { locked: false }, steps: [{ id: 's1', note: '准备' }], remove_step_ids: ['s2'] });
   assert.deepEqual([active.status, active.owner_bot_id, active.steps.length], ['active', 'lead', 1]);
-  const changed = tasks.recordObserverUpdate('r', task_id, { step_updates: [{ id: 's1', status: 'in_progress' }] });
-  assert.equal(changed.steps[0].status, 'in_progress');
+  const changed = tasks.recordObserverUpdate('r', task_id, {
+    step_updates: [{ id: 's1', status: 'in_progress' }],
+    live_summary: '观察摘要',
+  });
+  assert.equal(changed.steps[0].status, 'pending');
+  assert.equal(changed.live_summary, '观察摘要');
 });
 
 test('outcome sync failure is nonfatal and a stop update cancels and hides the task record in place', async t => {

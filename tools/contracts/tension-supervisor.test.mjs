@@ -114,44 +114,49 @@ test('orphaned triggers become pending again and only a failed item waits for it
   assert.deepEqual(batches[1].map(item => item.id), [id]);
 });
 
-test('nullable artifact scope stays unbound and specific watches require the right goal and revision', t => {
-  const { service, create } = setup(t);
-  const task = create({ intent: 'execute' });
-  const watch = { kind: 'artifact_version', artifact_result_id: 'asset', goal_revision: null, min_revision: null };
-  const any = service.registerWatch('r', { ...watch, key: 'any' });
-  assert.equal(any.goal_revision, null);
-  assert.equal(any.min_revision, null);
-  service.registerWatch('r', { ...watch, key: 'specific', task_id: task.id, goal_revision: 2, min_revision: 4 });
-  const publish = (goalRevision, resultRevision) => service.onArtifactVersionRegistered({
-    roomId: 'r', taskId: task.id, goalRevision, resultId: 'asset', resultRevision,
-  });
-  assert.equal(publish(1, 4), 1);
-  assert.deepEqual(service.listWatches('r').map(w => w.key), ['specific']);
-  publish(2, 3);
-  assert.deepEqual(service.listWatches('r').map(w => w.key), ['specific']);
-  assert.equal(publish(2, 4), 1);
-  assert.deepEqual(service.listWatches('r'), []);
-});
-
-test('retroactive stage checks do not consume another wait for a future transition', t => {
-  const { service, create } = setup(t);
-  const task = create({ steps: [{ title: 'Prep', status: 'done' }, { title: 'Build', status: 'in_progress' }] });
-  const watch = { task_id: task.id, goal_revision: task.goal_revision, kind: 'task_stage' };
-  service.registerWatch('r', { ...watch, key: 'next' });
-  const done = service.registerWatch('r', { ...watch, key: 'prep', step_id: task.steps[0].id, target_status: 'done' });
-  assert.deepEqual(service.listWatches('r').map(w => w.key), ['next']);
-  assert.equal(done.status, 'triggered');
-  assert.equal(service.onTaskStageChanged('r', task, [{ ...task.steps[1], status: 'done' }]), 1);
-});
-
-test('artifact events without a revision inherit the current goal instead of revision zero', t => {
+test('only time watches register and retired artifact/stage hooks stay no-ops', t => {
   const { service, create, pending } = setup(t);
-  const task = create();
-  service.registerWatch('r', { key: 'render', kind: 'artifact_version', artifact_result_id: 'render',
-    task_id: task.id, goal_revision: task.goal_revision });
-  service.onArtifactVersionRegistered({ roomId: 'r', taskId: task.id, resultId: 'render', resultRevision: 1 });
+  const task = create({ intent: 'execute' });
+  assert.equal(service.registerWatch('r', { kind: 'artifact_version', artifact_result_id: 'asset' }), null);
+  assert.equal(service.registerWatch('r', { kind: 'task_stage', task_id: task.id, goal_revision: task.goal_revision }), null);
+  assert.equal(service.onArtifactVersionRegistered({ roomId: 'r', taskId: task.id, resultId: 'asset', resultRevision: 1 }), 0);
+  assert.equal(service.onTaskStageChanged('r', task, [{ id: 's1', status: 'done' }]), 0);
+  const dueIso = new Date(Date.now() + 60_000).toISOString();
+  const watch = service.registerWatch('r', {
+    key: 'main-path',
+    kind: 'time',
+    task_id: task.id,
+    goal_revision: task.goal_revision,
+    next_check_at: dueIso,
+    expected_outcome: 'User-visible chat sync live',
+  });
+  assert.equal(watch.kind, 'time');
+  assert.equal(watch.goal_revision, task.goal_revision);
+  assert.equal(watch.expected_outcome, 'User-visible chat sync live');
+  assert.deepEqual(service.listWatches('r').map(w => w.key), ['main-path']);
+  service.tick(Date.parse(dueIso) + 1000);
   assert.deepEqual(service.listWatches('r'), []);
-  assert.equal(pending().find(trig => trig.kind === 'artifact_version_registered').goal_revision, task.goal_revision);
+  const trig = pending().find(item => item.kind === 'watch_time_due');
+  assert.ok(trig);
+  assert.equal(trig.expected_outcome, 'User-visible chat sync live');
+  assert.equal(trig.goal_revision, task.goal_revision);
+});
+
+test('time watches stay quiet while the room waits solely on the user', t => {
+  const { service, create, pending } = setup(t);
+  const task = create({ intent: 'execute', status: 'waiting', waiting_on: 'user', waiting_reason: '等你确认' });
+  const dueIso = new Date(Date.now() + 60_000).toISOString();
+  service.registerWatch('r', {
+    key: 'user-wait',
+    kind: 'time',
+    task_id: task.id,
+    goal_revision: task.goal_revision,
+    next_check_at: dueIso,
+    expected_outcome: 'Resume after approval',
+  });
+  service.tick(Date.parse(dueIso) + 1000);
+  assert.deepEqual(service.listWatches('r').map(w => w.key), ['user-wait']);
+  assert.equal(pending().some(item => item.kind === 'watch_time_due'), false);
 });
 
 test('a displayed return digest for the previous goal never hides the next revision', t => {

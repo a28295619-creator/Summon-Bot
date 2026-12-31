@@ -49,9 +49,9 @@ check('locked milestone wins over an open prompt and ongoing work', {
   tasks: [working, { ...next, gate: { locked: true, total: 3, current: 7, reason: '## 审批' } }],
   prompts: [prompt], executions: [session],
 }, { ...warn, title: next.title, progress: '3/3', rail_pct: 100, detail: '审批' });
-check('locked milestone uses the minimum rail and fallback reason', {
+check('locked milestone uses true zero rail and fallback reason', {
   tasks: [{ ...goal, gate: { locked: true, total: 4 } }],
-}, { ...warn, progress: '0/4', rail_pct: 6, detail: '已完成当前阶段，等你确认' });
+}, { ...warn, progress: '0/4', rail_pct: 0, detail: '已完成当前阶段，等你确认' });
 check('waiting reason fills in a missing milestone reason', {
   tasks: [{ ...goal, gate: { locked: true }, waiting_reason: '等待决定' }],
 }, { ...warn, detail: '等待决定' });
@@ -60,10 +60,10 @@ check('standalone prompt uses the first sender and preview', {
 }, { ...warn, title: '小白', detail: '确认 发出' });
 check('prompt has safe defaults even without a sender', { prompts: [{}] },
   { ...warn, title: '等你确认', detail: '等你确认' });
-check('a prompt pauses a live goal while preserving stage progress', {
-  tasks: [{ ...working, progress: { total: 4, done: 1, current_step_index: 3, current_step_status: 'in_progress' } }],
+check('a prompt pauses a live goal while preserving true stage progress', {
+  tasks: [{ ...working, progress: { total: 4, done: 1, in_progress: 1, current_step_index: 3, current_step_status: 'in_progress' } }],
   prompts: [prompt], activities: [activity],
-}, { ...warn, progress: '阶段 3/4', rail_pct: 36, detail: '请 确认 方案' });
+}, { ...warn, progress: '已完成 1/4 · 进行中 1', rail_pct: 25, detail: '请 确认 方案' });
 check('a prompt hides individual progress with multiple active goals', {
   tasks: [{ ...goal, progress: { total: 4 } }, next], prompts: [prompt],
 }, { ...warn, title: '2 条主线进行中', detail: '请 确认 方案' });
@@ -136,18 +136,18 @@ check('anonymous activity without text uses the generic label', {
 check('live room activity can use a waiting task when no active goal exists', {
   tasks: [{ ...goal, status: 'waiting', created_at: null }], activities: [activity],
 }, { ...live, detail: '小白 · 准备', started_at: Date.parse(0) });
-check('work without sessions uses the current step and caps an incomplete rail', {
+check('work without sessions uses true completed stage progress', {
   tasks: [{ ...working, progress: { total: 2, done: 2, current_step_title: '**收尾**' } }],
-}, { ...live, detail: '收尾', progress: '阶段 2/2', rail_pct: 96 });
+}, { ...live, detail: '收尾', progress: '已完成 2/2', rail_pct: 100 });
 check('invalid task timestamp leaves the timer unset', { tasks: [{ ...working, created_at: 'invalid' }] },
   { ...live, detail: '推进中', started_at: null });
-check('completed goals fill the rail', { tasks: [{ ...goal, status: 'completed', progress: { total: 3 } }] },
-  { ...warn, tone: 'ok', progress: '3/3 阶段', rail_pct: 100, detail: '已完成' });
+check('completed goals preserve real stage completion without forcing 100%', { tasks: [{ ...goal, status: 'completed', progress: { total: 3 } }] },
+  { ...warn, tone: 'ok', progress: '已完成 0/3', rail_pct: 0, detail: '已完成' });
 check('completed goal without stages still fills the rail', { tasks: [{ ...goal, status: 'completed' }] },
   { ...warn, tone: 'ok', rail_pct: 100, detail: '已完成' });
-check('waiting task keeps the full title and minimum rail and formats its detail preview', {
+check('waiting task keeps the full title and true rail and formats its detail preview', {
   tasks: [{ ...goal, status: 'waiting', title: '题'.repeat(61), waiting_reason: '**等** '.repeat(50), progress: { total: 2 } }],
-}, { ...warn, title: '题'.repeat(61), detail: '等 '.repeat(45), progress: '阶段 1/2', rail_pct: 8 });
+}, { ...warn, title: '题'.repeat(61), detail: '等 '.repeat(45), progress: '已完成 0/2', rail_pct: 0 });
 check('waiting task without a reason', { tasks: [{ ...goal, status: 'waiting' }] }, { ...warn, detail: '等待中' });
 check('quiet task defaults to two minutes even with an input-only session', {
   tasks: [goal], executions: [{ ...session, status: 'awaiting_input' }],

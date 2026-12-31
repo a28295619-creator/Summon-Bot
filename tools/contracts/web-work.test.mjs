@@ -61,7 +61,7 @@ test('roadmap keeps active, future, skipped and completed stages ordered, with a
   const work = { tasks: [locked, { ...goal, id: 'stale', stalled: true }], open_prompts: [{ message_id: 'p', preview: '<答复>' }] };
   const html = render(work);
   assert.match(html, /jump-open-prompt[\s\S]*&lt;答复&gt;[\s\S]*复核[\s\S]*&lt;确认&gt;[\s\S]*上线[\s\S]*待授权[\s\S]*草稿/);
-  assert.match(html, /work-goal-prog">5\/5/);
+  assert.match(html, /work-goal-prog">已完成 1\/3 · 进行中 1/);
   assert.match(html, /已完成当前阶段，等你确认/);
   assert.match(html, /data-action="approve-room-gate" data-task-id="g" data-gate-id="stage&amp;2" data-goal-revision="3" data-task-revision="8"/);
   assert.doesNotMatch(html, /resume-room-task/);
@@ -89,9 +89,9 @@ test('compact and staged goals preserve waiting, progress, quiet, completed and 
     assert.match(live, steps.length ? /class="work-stage-live-list"/ : /class="work-stage-live-list is-flat"/);
     assert.doesNotMatch(live, /work-loose-list/);
   }
-  assert.match(render({ tasks: [{ ...goal, steps: stages }] }), /阶段 2\/3/);
-  assert.match(render({ tasks: [{ ...goal, steps: stages, status: 'completed' }] }), /已结案 · 完成 1\/3/);
-  assert.match(render({ tasks: [{ ...goal, steps: allDoneStages, status: 'completed' }] }), /3\/3 阶段[\s\S]*已完成交付/);
+  assert.match(render({ tasks: [{ ...goal, steps: stages }] }), /已完成 1\/3 · 进行中 1/);
+  assert.match(render({ tasks: [{ ...goal, steps: stages, status: 'completed' }] }), /已完成 1\/3/);
+  assert.match(render({ tasks: [{ ...goal, steps: allDoneStages, status: 'completed' }] }), /已完成 3\/3[\s\S]*已完成交付/);
 });
 
 test('wakeups retain pause metadata without goals and change menu scope when paired with waiting work', async () => {

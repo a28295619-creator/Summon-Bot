@@ -73,12 +73,6 @@ function buildCompactSupervisorWireDelta(wireDelta, prevSigs) {
     if (wireDelta[k] !== undefined) compact[k] = wireDelta[k];
     else compact[k] = null;
   }
-  if (Array.isArray(wireDelta.recent_messages) && wireDelta.recent_messages.length) {
-    compact.recent_messages = wireDelta.recent_messages;
-  }
-  if (wireDelta.remaining_unread_delta_messages > 0) {
-    compact.remaining_unread_delta_messages = wireDelta.remaining_unread_delta_messages;
-  }
   return { payload: compact, sigs };
 }
 
@@ -1058,7 +1052,7 @@ export class TensionSupervisorRuntime {
     try {
       const nowMs = Date.now();
       const nowIso = new Date(nowMs).toISOString();
-      const maxSeqInDelta = (deltaObj.recent_messages || []).reduce((m, x) => Math.max(m, Number(x.seq) || 0), track.lastReviewedSeq);
+      const maxSeqInDelta = Math.max(track.lastReviewedSeq, Number(deltaObj._latest_user_seq) || 0, Number(startLatestSeq) || 0);
 
       // Pure stopped-room read-only Hub queries NEVER upgrade to executable permissions even if user unstopped the room mid-flight (#05)!
       const isReadOnlyStoppedBatch = validTriggers.every(t => t.read_only_stopped === true);
@@ -1457,17 +1451,15 @@ export class TensionSupervisorRuntime {
       }
 
       // Recalculate dormancy: when NO live execute task remains and manual_override !== 'on'
-      // (and no missed audit tasks or unread continuation remain), settle unconditionally to dormant!
-      const remainingUnread = Number(deltaObj.remaining_unread_delta_messages) || 0;
-      const needsUnreadContinuation = execRoomFresh.ok && remainingUnread > 0;
+      // (and no missed audit tasks remain), settle unconditionally to dormant!
       const prevRecheckCount = validTriggers.reduce((m, t) => Math.max(m, Number(t?.recheck_count) || 0), 0);
       const liveTasksNow = (this.platform.tasks?.rawForRoom?.(roomId) || [])
         .filter(t => t && ['active', 'waiting'].includes(t.status));
       const liveExecuteNow = liveTasksNow.some(t => t.intent === 'execute');
-      const needsCorrectionRecheck = Boolean(execRoomFresh.ok && liveExecuteNow && deferredCorrectionSeq && !needsUnreadContinuation && prevRecheckCount < 2);
+      const needsCorrectionRecheck = Boolean(execRoomFresh.ok && liveExecuteNow && deferredCorrectionSeq && prevRecheckCount < 2);
       const hasMissedAudits = missedAuditTriggers.length > 0;
       // When no live execute task remains (and not manually forced on), cancel all leftover open watches and go dormant unconditionally.
-      if (!liveExecuteNow && curRec.manual_override !== 'on' && !hasMissedAudits && !needsUnreadContinuation) {
+      if (!liveExecuteNow && curRec.manual_override !== 'on' && !hasMissedAudits) {
         supSvc.cancelRoomWatches(roomId, 'no_active_execute_task');
       } else if (!liveExecuteNow) {
         for (const w of supSvc.listWatches(roomId, { status: 'open' })) {
@@ -1478,7 +1470,7 @@ export class TensionSupervisorRuntime {
           }
         }
       }
-      const goDormant = (!execRoomFresh.ok) || (curRec.manual_override !== 'on' && !liveExecuteNow && !hasMissedAudits && !needsUnreadContinuation);
+      const goDormant = (!execRoomFresh.ok) || (curRec.manual_override !== 'on' && !liveExecuteNow && !hasMissedAudits);
 
       const nextCheckAt = (!goDormant && execRoomFresh.ok && typeof parsed.next_check_at === 'string' && Number.isFinite(Date.parse(parsed.next_check_at)))
         ? new Date(Date.parse(parsed.next_check_at)).toISOString()
@@ -1600,29 +1592,8 @@ export class TensionSupervisorRuntime {
         supSvc.releaseTriggersOnFailure(roomId, missedAuditTriggers.map(t => t.id), { backoffMs: 5_000 });
       }
 
-      // #12: If >20 new messages arrived since last review, automatically enqueue continuation trigger(s) so remaining unread messages and ALL pending audit tasks are never stranded!
       const preserveGoDormant = validTriggers.some(t => t?.go_dormant_after === true) && !liveExecuteNow && curRec.manual_override !== 'on';
-      if (needsUnreadContinuation) {
-        if (auditTaskIds.size > 0) {
-          for (const aid of auditTaskIds) {
-            supSvc.enqueueTrigger(roomId, {
-              kind: 'normal_completion_audit',
-              anchor: `unread_cont:${roomId}:${aid}:${track.lastReviewedSeq}`,
-              task_id: aid,
-              goal_revision: startTaskRevMap.get(aid) || 1,
-              ...(preserveGoDormant ? { go_dormant_after: true } : {}),
-              summary: `本群仍有 ${remainingUnread} 条新增未读消息（位于 #${track.lastReviewedSeq} 之后），请继续顺序核查目标 ${aid.slice(0, 8)} 的收尾。`,
-            }, { activate: true, debounceMs: 5_000 });
-          }
-        } else {
-          supSvc.enqueueTrigger(roomId, {
-            kind: 'unread_messages_continuation',
-            anchor: `unread_cont:${roomId}:${track.lastReviewedSeq}`,
-            ...(preserveGoDormant ? { go_dormant_after: true } : {}),
-            summary: `本群仍有 ${remainingUnread} 条新增未读消息（位于 #${track.lastReviewedSeq} 之后），请继续顺序核查。`,
-          }, { activate: true, debounceMs: 5_000 });
-        }
-      } else if (needsCorrectionRecheck) {
+      if (needsCorrectionRecheck) {
         const recheckTaskId = corr?.task_id
           ? (verifyLiveTaskFresh(corr.task_id, { allowCompletedAudit: auditTaskIds.size > 0 })?.task?.id || singleAuditTaskId || null)
           : (primaryTaskId || singleAuditTaskId || null);
