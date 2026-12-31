@@ -13,7 +13,7 @@ const SESSION_RECONCILE_GRACE_MS = 15_000;
 const SILENT_RUNNING_ALERT_MS = 8 * 60_000;
 const SILENT_RUNNING_COOLDOWN_MS = 10 * 60_000;
 const TERMINAL_OP_STATUSES = new Set(['completed', 'failed', 'stopped', 'cancelled', 'not_submitted', 'unsupported']);
-const lastSilentAlertAtMs = new Map(); // sessionId -> timestampMs
+const lastSilentAlerts = new Map();
 
 function auditSilentRunningSessions(manager, task, nowMs) {
   const { platform } = manager;
@@ -26,40 +26,42 @@ function auditSilentRunningSessions(manager, task, nowMs) {
     const isHeavy = Boolean(session.engine && session.engine !== 'exec' && session.engine !== 'pi');
     if (!isHeavy) continue;
     const silence = exec.liveSilenceInfo(session.id);
-    if (!silence) continue;
-    if (silence.silentMs < SILENT_RUNNING_ALERT_MS) {
-      const lastSignalMs = nowMs - silence.silentMs;
-      const pool = Array.isArray(task.active_alerts) && task.active_alerts.length
-        ? task.active_alerts
-        : (task.alert ? [task.alert] : []);
-      const hasStaleStall = pool.some(a =>
-        a && !a.resolved && a.kind === 'stall' && a.source === 'watchdog_silence' && a.target_session_id === session.id
-        && lastSignalMs > (Date.parse(a.at || '') || 0),
-      );
-      if (hasStaleStall) {
-        try { manager.resolveAlert(task.id, { sessionId: session.id, kind: 'stall', source: 'watchdog_silence' }); } catch {}
-        lastSilentAlertAtMs.delete(session.id);
-      }
-      continue;
+    if (!Number.isFinite(silence?.silentMs)) continue;
+    const lastSignalMs = nowMs - silence.silentMs;
+    const key = keyOf(task.id, session.id);
+    const pool = Array.isArray(task.active_alerts) && task.active_alerts.length ? task.active_alerts : [task.alert];
+    const open = pool.find(a => a && !a.resolved && a.kind === 'stall'
+      && a.source === 'watchdog_silence' && a.target_session_id === session.id);
+    // An open alert covers the entire quiet interval, even after the cooldown.
+    // A new signal can also fall between ticks with both samples over the threshold.
+    if (open) {
+      if (lastSignalMs <= Date.parse(open.at)) continue;
+      try {
+        if (!manager.resolveAlert(task.id, { sessionId: session.id, kind: 'stall', source: 'watchdog_silence' })) continue;
+      } catch { continue; }
+      lastSilentAlerts.delete(key);
     }
-    const lastAlert = lastSilentAlertAtMs.get(session.id) || 0;
-    if (nowMs - lastAlert < SILENT_RUNNING_COOLDOWN_MS) continue;
-    lastSilentAlertAtMs.set(session.id, nowMs);
-    const silentMin = Math.max(8, Math.round(silence.silentMs / 60_000));
+    const last = lastSilentAlerts.get(key);
+    // Steward reviews have no session alert slot. Suppress repeats until activity resumes.
+    if (last && lastSignalMs > last.at) lastSilentAlerts.delete(key);
+    else if (last && (last.review || nowMs - last.at < SILENT_RUNNING_COOLDOWN_MS)) continue;
+    if (silence.silentMs < SILENT_RUNNING_ALERT_MS) continue;
+    const silentMin = Math.floor(silence.silentMs / 60_000);
     const tail = silence.lastActivity ? `（最后进展：${String(silence.lastActivity).slice(0, 60)}）` : '';
     try {
-      manager.deliverTaskAlert(task.id, {
+      const alert = manager.deliverTaskAlert(task.id, {
         severity: 'warn',
         kind: 'stall',
         source: 'watchdog_silence',
         suggested_action: 'inspect',
         summary: `重型会话 ${session.engine}(${session.id.slice(0, 8)}) 已连续 ${silentMin} 分钟无任何进展输出${tail}，可能遭遇上游断连或静默卡死，请检查日志或介入纠偏/重启。`,
       }, { sessionId: session.id });
+      lastSilentAlerts.set(key, { sid: session.id, at: nowMs, review: !alert });
     } catch {}
   }
-  if (lastSilentAlertAtMs.size > 120) {
-    for (const [sid, ts] of lastSilentAlertAtMs.entries()) {
-      if (nowMs - ts > 60 * 60_000 && !exec.running?.has?.(sid)) lastSilentAlertAtMs.delete(sid);
+  if (lastSilentAlerts.size > 120) {
+    for (const [key, { sid, at }] of lastSilentAlerts) {
+      if (nowMs - at > 60 * 60_000 && !exec.running?.has?.(sid)) lastSilentAlerts.delete(key);
     }
   }
 }
