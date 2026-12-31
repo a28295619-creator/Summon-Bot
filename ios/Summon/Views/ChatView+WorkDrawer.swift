@@ -68,32 +68,24 @@ private struct ChatWorkDrawer: View {
     }
 
     private static func formatGoalProgress(_ task: SummonRoomTask, i18n: SummonI18n = .active) -> String {
-        if let total = task.gate?.total, total > 0 {
-            return "\(min(total, task.gate?.current ?? 0))/\(total)"
-        }
-        if task.steps.count > 1 {
-            if task.status == "completed" {
-                let doneOnly = task.steps.filter { $0.status == "done" }.count
-                let skippedOnly = task.steps.filter { $0.status == "skipped" }.count
-                if doneOnly == task.steps.count {
-                    return i18n.t("mobile.work.stages_all_done", ["done": "\(task.steps.count)", "total": "\(task.steps.count)"])
-                }
-                return skippedOnly > 0
-                    ? i18n.t("mobile.work.closed_with_skipped", ["done": "\(doneOnly)", "total": "\(task.steps.count)", "skipped": "\(skippedOnly)"])
-                    : i18n.t("mobile.work.closed_progress", ["done": "\(doneOnly)", "total": "\(task.steps.count)"])
+        let total = task.steps.isEmpty ? (task.progress?.total ?? 0) : task.steps.count
+        if total > 1 {
+            let done = task.steps.isEmpty ? (task.progress?.done ?? 0) : task.steps.filter { $0.status == "done" }.count
+            let inProgress = task.steps.isEmpty ? (task.progress?.in_progress ?? 0) : task.steps.filter { $0.status == "in_progress" }.count
+            let blocked = task.steps.isEmpty ? (task.progress?.blocked ?? 0) : task.steps.filter { $0.status == "blocked" }.count
+            let waiting = task.steps.isEmpty ? (task.progress?.waiting ?? 0) : task.steps.filter { $0.status == "waiting" }.count
+            let skipped = task.steps.isEmpty ? (task.progress?.skipped ?? 0) : task.steps.filter { $0.status == "skipped" }.count
+            var parts = [i18n.t("work.stage_done_count", ["done": "\(done)", "total": "\(total)"])]
+            if task.status != "completed" {
+                if inProgress > 0 { parts.append(i18n.t("work.stage_in_progress_count", ["count": "\(inProgress)"])) }
+                if blocked > 0 { parts.append(i18n.t("work.stage_blocked_count", ["count": "\(blocked)"])) }
+                else if waiting > 0 && inProgress == 0 { parts.append(i18n.t("work.stage_waiting_count", ["count": "\(waiting)"])) }
             }
-            let activeIdx = task.progress?.current_step_index ?? min(task.steps.count, task.doneCount + 1)
-            return i18n.t("work.stage_progress", ["current": "\(activeIdx)", "total": "\(task.steps.count)"])
+            if skipped > 0 { parts.append(i18n.t("work.stage_skipped_count", ["count": "\(skipped)"])) }
+            return parts.joined(separator: " · ")
         }
-        if let total = task.progress?.total, total > 1 {
-            if task.status == "completed" {
-                let done = task.progress?.done ?? total
-                return done >= total
-                    ? i18n.t("mobile.work.stages_all_done", ["done": "\(total)", "total": "\(total)"])
-                    : i18n.t("mobile.work.closed_progress", ["done": "\(done)", "total": "\(total)"])
-            }
-            let activeIdx = task.progress?.current_step_index ?? min(total, (task.progress?.done ?? 0) + 1)
-            return i18n.t("work.stage_progress", ["current": "\(activeIdx)", "total": "\(total)"])
+        if let gateTotal = task.gate?.total, gateTotal > 0 {
+            return "\(min(gateTotal, task.gate?.current ?? 0))/\(gateTotal)"
         }
         return ""
     }

@@ -166,6 +166,8 @@ export class TensionSupervisorService {
         : {}),
       ...(trigger.watch_id ? { watch_id: trigger.watch_id } : {}),
       ...(Array.isArray(trigger.watch_ids) && trigger.watch_ids.length ? { watch_ids: trigger.watch_ids } : {}),
+      ...(trigger.expected_outcome ? { expected_outcome: cleanStr(trigger.expected_outcome, 300) } : {}),
+      ...(trigger.scheduled_at ? { scheduled_at: String(trigger.scheduled_at) } : {}),
       ...(isHubOrigin ? { from_hub: true } : {}),
       ...(stopped || trigger.read_only_stopped === true ? { read_only_stopped: true } : {}),
       ...(trigger.go_dormant_after ? { go_dormant_after: true } : {}),
@@ -327,18 +329,16 @@ export class TensionSupervisorService {
     }
     const rec = this.getRecord(roomId);
     const reviewed = rec?.ledger?.reviewed_goal_revisions?.[task.id] || null;
-    if (!isNew && !scopeChanged && !firstHeavyLaunch) return null;
-    if (firstHeavyLaunch && reviewed?.heavy_reviewed_rev === goalRev && rec?.status === 'active') return null;
+    // Only trigger early review on genuine goal creation or scope change (not every heavy session launch).
+    if (!isNew && !scopeChanged) return null;
     if ((isNew || scopeChanged) && reviewed?.plan_reviewed_rev === goalRev && rec?.status === 'active') return null;
 
     const reason = isNew
-      ? `新授权执行目标立项：「${task.title}」（v${goalRev}），趁批量投入前做首次冷眼路线审视`
-      : scopeChanged
-        ? `目标「${task.title}」范围/约束变更为 v${goalRev}，复核路线与并行分工`
-        : `目标「${task.title}」（v${goalRev}）启动首个重型工作会话，趁铺开前审视技术路线是否优先成熟方案`;
+      ? `新授权执行目标立项：「${task.title}」（v${goalRev}），建立用户最终目标基线与预期节点`
+      : `目标「${task.title}」范围/约束变更为 v${goalRev}，复核目标基线与后续重点`;
     return this.enqueueTrigger(roomId, {
       kind: 'route_kickoff',
-      anchor: `route_kickoff:${task.id}:v${goalRev}:${firstHeavyLaunch ? 'heavy' : 'plan'}`,
+      anchor: `route_kickoff:${task.id}:v${goalRev}:plan`,
       task_id: task.id,
       goal_revision: goalRev,
       ...(sessionId ? { session_id: sessionId } : {}),
@@ -347,10 +347,10 @@ export class TensionSupervisorService {
     }, { activate: true, debounceMs: ROUTE_KICKOFF_DEBOUNCE_MS });
   }
 
-  // Trigger #1b: Task stage transitions consume kind==='task_stage' watches (supporting step_id & target_status) + register milestone doc sync!
-  onTaskStageChanged(roomId, task, changedSteps = [], { replayWatchId = null } = {}) {
+  // Keep milestone doc consolidation on step completion without waking the supervisor on routine stage churn.
+  onTaskStageChanged(roomId, task, changedSteps = []) {
     if (!roomId || !task?.id || !changedSteps.length || this.platform.deliveries?.isRoomStopped?.(roomId)) return 0;
-    if (!replayWatchId && changedSteps.some(s => s.status === 'done')) {
+    if (changedSteps.some(s => s.status === 'done')) {
       try {
         this.platform.nerves?.postDreamTension?.({
           roomId,
@@ -359,38 +359,7 @@ export class TensionSupervisorService {
         });
       } catch {}
     }
-    const stopEpoch = this.platform.deliveries?.roomStopEpoch?.(roomId) ?? 0;
-    const nowIso = new Date().toISOString();
-    const watches = this.listWatches(roomId, { status: 'open' }).filter(w => w.kind === 'task_stage');
-    const matchedIds = [];
-    for (const w of watches) {
-      if (replayWatchId && w.id !== replayWatchId) continue;
-      if ((w.stop_epoch ?? 0) !== stopEpoch) {
-        this.store.save(supervisorWatchRecords, { id: w.id, status: 'cancelled', cancel_reason: 'stop_epoch_advanced', updated_at: nowIso });
-        continue;
-      }
-      if (w.task_id && w.task_id !== task.id) continue;
-      if (w.goal_revision != null && (task.goal_revision || 1) !== Number(w.goal_revision)) continue;
-      if (w.step_id) {
-        const hitStep = changedSteps.some(s => s.id === w.step_id && (!w.target_status || s.status === w.target_status));
-        if (!hitStep) continue;
-      } else if (w.target_status) {
-        if (!changedSteps.some(s => s.status === w.target_status)) continue;
-      }
-      this.store.save(supervisorWatchRecords, { id: w.id, status: 'triggered', triggered_at: nowIso, updated_at: nowIso });
-      matchedIds.push(w.id);
-    }
-    if (!matchedIds.length) return 0;
-    const stepSummary = changedSteps.map(s => `${s.id}:${s.title}(${s.status})`).join('；');
-    this.enqueueTrigger(roomId, {
-      kind: 'task_stage_changed',
-      anchor: replayWatchId ? `stage_recheck:${replayWatchId}` : `stage:${task.id}:${changedSteps.map(s => `${s.id}:${s.status}`).join(',')}`,
-      task_id: task.id,
-      goal_revision: task.goal_revision || 1,
-      watch_ids: matchedIds,
-      summary: `目标「${task.title}」阶段推进（${stepSummary}），触发约定阶段复查。`,
-    }, { activate: true, debounceMs: 8_000 });
-    return matchedIds.length;
+    return 0;
   }
 
   // Resolve an operation_id or live-steer send_input call_id to its underlying session-operations record.
@@ -442,63 +411,13 @@ export class TensionSupervisorService {
     return null;
   }
 
-  // Trigger #2: Operation settled (bound to specific operation_id / call_id / steered_call_ids — NOT just session_id!).
-  onOperationSettled(op, session = null) {
-    if (!op?.id) return 0;
-    const sess = session || (op.session_id ? this.store.get('platform-sessions', op.session_id) : null);
-    const roomId = sess?.origin_room?.id || (sess?.space?.kind === 'room' ? sess.space.id : null);
-    if (!roomId || this.platform.deliveries?.isRoomStopped?.(roomId)) return 0;
-    const stopEpoch = this.platform.deliveries?.roomStopEpoch?.(roomId) ?? 0;
-    const nowIso = new Date().toISOString();
-    const watches = this.listWatches(roomId, { status: 'open' });
-    const steeredIds = Array.isArray(op.steered_call_ids) ? op.steered_call_ids : [];
-    const matchedIds = [];
-    let firstReason = '';
-    for (const w of watches) {
-      if ((w.stop_epoch ?? 0) !== stopEpoch) {
-        this.store.save(supervisorWatchRecords, { id: w.id, status: 'cancelled', cancel_reason: 'stop_epoch_advanced', updated_at: nowIso });
-        continue;
-      }
-      if (w.kind !== 'operation') continue;
-      let hitOp = Boolean(w.operation_id && (
-        w.operation_id === op.id
-        || w.operation_id === op.call_id
-        || steeredIds.includes(w.operation_id)
-      ));
-      if (!hitOp && w.operation_id && w.session_id && w.session_id === sess?.id && !this.store.get('session-operations', w.operation_id)) {
-        const mapped = this.resolveOperationRecord(w.operation_id, w.session_id);
-        if (mapped?.id === op.id) hitOp = true;
-      }
-      const hitSessFallback = Boolean(!w.operation_id && w.session_id && w.session_id === sess?.id);
-      if (!hitOp && !hitSessFallback) continue;
-      this.store.save(supervisorWatchRecords, {
-        id: w.id,
-        status: 'triggered',
-        triggered_at: nowIso,
-        settled_operation_id: op.id,
-        settled_status: op.status || 'completed',
-        updated_at: nowIso,
-      });
-      matchedIds.push(w.id);
-      if (!firstReason && w.reason) firstReason = w.reason;
-    }
-    if (!matchedIds.length) return 0;
-    this.enqueueTrigger(roomId, {
-      kind: 'operation_settled',
-      anchor: `op:${op.id}`,
-      watch_id: matchedIds[0],
-      watch_ids: matchedIds,
-      task_id: sess?.task_id || null,
-      goal_revision: sess?.goal_revision ?? undefined,
-      operation_id: op.id,
-      session_id: sess?.id || null,
-      summary: `盯防操作 ${op.id.slice(0, 8)}（${sess?.engine || 'engine'}）已结束（${op.status || 'completed'}）：${firstReason || sess?.work_summary || ''}`,
-    }, { activate: true, debounceMs: 5_000 });
-    return matchedIds.length;
+  // Routine operation completions, artifact revisions, chat attachments, and observer signals stay as evidence
+  // rather than waking the supervisor into production-level micro-management.
+  onOperationSettled() {
+    return 0;
   }
 
-  // Trigger #4: Real artifact version registered (strict AND matching including goal_revision + milestone doc-sync mark!).
-  onArtifactVersionRegistered({ roomId, taskId = null, goalRevision = null, resultId, resultRevision, sessionId = null, callId = null, title = '', summary = '' } = {}) {
+  onArtifactVersionRegistered({ roomId, resultId, resultRevision, title = '' } = {}) {
     if (!roomId || !resultId || !this.isEligibleRoom(roomId)) return 0;
     if (this.platform.deliveries?.isRoomStopped?.(roomId)) return 0;
     try {
@@ -508,82 +427,15 @@ export class TensionSupervisorService {
         reason: `新成果版本落地（${resultId} v${resultRevision || 1} · ${title || '产物'}），待同步进 docs/CURRENT.md`,
       });
     } catch {}
-    const stopEpoch = this.platform.deliveries?.roomStopEpoch?.(roomId) ?? 0;
-    const nowIso = new Date().toISOString();
-    const liveTask = taskId ? this.platform.tasks?.get?.(taskId) : null;
-    const effectiveGoalRev = parsePositiveInt(goalRevision) ?? (liveTask ? (liveTask.goal_revision || 1) : null);
-    const watches = this.listWatches(roomId, { status: 'open' });
-    const matchedIds = [];
-    for (const w of watches) {
-      if (w.kind !== 'artifact_version') continue;
-      if ((w.stop_epoch ?? 0) !== stopEpoch) {
-        this.store.save(supervisorWatchRecords, { id: w.id, status: 'cancelled', cancel_reason: 'stop_epoch_advanced', updated_at: nowIso });
-        continue;
-      }
-      // Every specified constraint MUST match simultaneously (never OR across unrelated tasks or stale goal revisions!).
-      if (w.artifact_result_id && w.artifact_result_id !== resultId) continue;
-      if (w.task_id && w.task_id !== taskId) continue;
-      if (w.goal_revision != null && (effectiveGoalRev == null || Number(effectiveGoalRev) !== Number(w.goal_revision))) continue;
-      if (w.min_revision && (Number(resultRevision) || 0) < Number(w.min_revision)) continue;
-      matchedIds.push(w.id);
-      this.store.save(supervisorWatchRecords, { id: w.id, status: 'triggered', triggered_at: nowIso, updated_at: nowIso });
-    }
-    const rec = this.getRecord(roomId);
-    if (!matchedIds.length && rec?.status !== 'active') return 0;
-    this.enqueueTrigger(roomId, {
-      kind: 'artifact_version_registered',
-      anchor: `artifact:${resultId}:v${resultRevision}`,
-      ...(matchedIds.length ? { watch_id: matchedIds[0], watch_ids: matchedIds } : {}),
-      task_id: taskId,
-      ...(effectiveGoalRev != null ? { goal_revision: effectiveGoalRev } : {}),
-      session_id: sessionId,
-      operation_id: callId,
-      artifact_result_id: resultId,
-      artifact_revision: Number(resultRevision) || 1,
-      summary: `新实质成果版本落地（${resultId} v${resultRevision} · ${title || '产物'}）：${summary || '可多模态核验真实效果'}`,
-    }, { activate: true, debounceMs: 10_000 });
-    return 1;
+    return 0;
   }
 
-  // Trigger #4b (#08): Public chat attachments sent by a Bot in an active project room (covers real media/build deliveries even when exec didn't emit result.artifacts!).
-  onRoomAttachmentDelivered(roomId, message, taskId = null) {
-    if (!roomId || !message?.id || message.internalOnly || !Array.isArray(message.attachments) || !message.attachments.length) return 0;
-    if (!this.isEligibleRoom(roomId) || this.platform.deliveries?.isRoomStopped?.(roomId)) return 0;
-    const rec = this.getRecord(roomId);
-    const openArtifactWatches = this.listWatches(roomId, { status: 'open' }).filter(w =>
-      w.kind === 'artifact_version' && (!w.task_id || w.task_id === taskId),
-    );
-    if (rec?.status !== 'active' && !openArtifactWatches.length) return 0;
-    const names = message.attachments.map(a => a?.name || a?.id).filter(Boolean).slice(0, 8);
-    const liveTask = taskId ? this.platform.tasks?.get?.(taskId) : null;
-    this.enqueueTrigger(roomId, {
-      kind: 'chat_attachment_delivered',
-      anchor: `chat_att:${message.id}`,
-      task_id: taskId || null,
-      ...(liveTask ? { goal_revision: liveTask.goal_revision || 1 } : {}),
-      message_id: message.id,
-      summary: `成员 ${message.senderName || message.senderId} 在群内公开发布附件（${names.join('、')}，共 ${message.attachments.length} 个 · 消息 #${message.sequence || message.id.slice(0, 8)}），可亲眼验收真实产物。`,
-    }, { activate: true, debounceMs: 12_000 });
-    return 1;
+  onRoomAttachmentDelivered() {
+    return 0;
   }
 
-  // Trigger #5: Lightweight read-only wire from TaskObserver (preserves 100% of TaskObserver's own panel/alert behavior).
-  onObserverSignal(roomId, { kind = 'alert', taskId = null, sessionId = null, alertId = null, severity = 'warn', summary = '' } = {}) {
-    if (!roomId || !summary || !this.isEligibleRoom(roomId)) return null;
-    if (this.platform.deliveries?.isRoomStopped?.(roomId)) return null;
-    const highValueEscalation = kind === 'stage_ready' || kind === 'conflict_or_stall' || kind === 'scope_change';
-    const highValueAlert = kind === 'alert' && (severity === 'critical' || Boolean(alertId));
-    if (!highValueEscalation && !highValueAlert) return null;
-    const liveTask = taskId ? this.platform.tasks?.get?.(taskId) : null;
-    return this.enqueueTrigger(roomId, {
-      kind: 'observer_signal',
-      anchor: `obs:${kind}:${taskId || 'room'}:${alertId || sessionId || ''}`,
-      task_id: taskId,
-      ...(liveTask ? { goal_revision: liveTask.goal_revision || 1 } : {}),
-      session_id: sessionId,
-      alert_id: alertId,
-      summary: `TaskObserver 信号（${kind}/${severity}${alertId ? ` · alert:${alertId}` : ''}）：${summary}`,
-    }, { activate: true, debounceMs: 12_000 });
+  onObserverSignal() {
+    return null;
   }
 
   // Trigger #6: User message in Summon Hub (direct decision-card reply) or in an active supervised project room.
@@ -833,117 +685,40 @@ export class TensionSupervisorService {
     };
   }
 
-  // Register a structured watch with dedup against already-triggered watches, full field replacement, AND retroactive check!
+  // Register time-based main-path expectation watches only (no operation/artifact/stage micro-watches).
   registerWatch(roomId, rawWatch = {}) {
     if (!roomId || !rawWatch || typeof rawWatch !== 'object') return null;
+    if (rawWatch.kind && rawWatch.kind !== 'time') return null;
+    const nextCheckAt = rawWatch.next_check_at ? String(rawWatch.next_check_at).trim() : null;
+    if (!nextCheckAt || !Number.isFinite(Date.parse(nextCheckAt))) return null;
     const nowIso = new Date().toISOString();
     const stopEpoch = this.platform.deliveries?.roomStopEpoch?.(roomId) ?? 0;
-    const kind = ['operation', 'artifact_version', 'time', 'task_stage'].includes(rawWatch.kind) ? rawWatch.kind : 'time';
-    const key = cleanStr(rawWatch.key || `${kind}:${rawWatch.operation_id || rawWatch.artifact_result_id || rawWatch.task_id || randomUUID().slice(0, 6)}`, 160);
+    const key = cleanStr(rawWatch.key || `time:${rawWatch.task_id || randomUUID().slice(0, 6)}`, 160);
     const id = keyOf('tw', roomId.slice(0, 8), key);
-
     const existing = this.store.get(supervisorWatchRecords, id);
-    const rawOpId = rawWatch.operation_id ? String(rawWatch.operation_id).trim() : null;
-    const rawSessionId = rawWatch.session_id ? String(rawWatch.session_id).trim() : null;
-    const resolvedOp = (kind === 'operation' && rawOpId)
-      ? this.resolveOperationRecord(rawOpId, rawSessionId)
-      : null;
-    const nextOpId = resolvedOp?.id || rawOpId;
-    const nextSessionId = rawSessionId || resolvedOp?.session_id || null;
     const nextTaskId = rawWatch.task_id ? String(rawWatch.task_id).trim() : null;
     const nextGoalRev = parsePositiveInt(rawWatch.goal_revision);
-    const nextStepId = rawWatch.step_id ? String(rawWatch.step_id).trim() : null;
-    const nextTargetStatus = rawWatch.target_status ? String(rawWatch.target_status).trim() : null;
-    const nextArtResultId = rawWatch.artifact_result_id ? String(rawWatch.artifact_result_id).trim() : null;
-    const nextMinRev = parsePositiveInt(rawWatch.min_revision);
-    const nextCheckAt = rawWatch.next_check_at ? String(rawWatch.next_check_at).trim() : null;
-
-    // Prevent already-triggered identical watch (including same task & goal_revision!) from re-firing in a loop!
-    if (existing && existing.status === 'triggered' && (existing.stop_epoch ?? 0) === stopEpoch) {
-      const sameScope = (existing.task_id ?? null) === nextTaskId && (existing.goal_revision ?? null) === nextGoalRev;
-      const sameOp = kind === 'operation' && sameScope && nextOpId && (existing.operation_id === nextOpId || existing.settled_operation_id === nextOpId);
-      const sameArt = kind === 'artifact_version' && sameScope && (existing.min_revision ?? null) === nextMinRev && (existing.artifact_result_id ?? null) === nextArtResultId;
-      const sameStage = kind === 'task_stage' && sameScope && (existing.step_id ?? null) === nextStepId && (existing.target_status ?? null) === nextTargetStatus;
-      if (sameOp || sameArt || sameStage) return existing;
-    }
-
-    // Explicitly write null for omitted filter fields so store.save shallow-merge never leaves stale old conditions behind!
-    const watch = this.store.save(supervisorWatchRecords, {
+    return this.store.save(supervisorWatchRecords, {
       id,
       room_id: roomId,
       key,
-      kind,
+      kind: 'time',
       status: 'open',
       stop_epoch: stopEpoch,
-      operation_id: nextOpId,
-      session_id: nextSessionId,
+      operation_id: null,
+      session_id: null,
       task_id: nextTaskId,
       goal_revision: nextGoalRev,
-      step_id: nextStepId,
-      target_status: nextTargetStatus,
-      artifact_result_id: nextArtResultId,
-      min_revision: nextMinRev,
-      next_check_at: nextCheckAt,
+      step_id: null,
+      target_status: null,
+      artifact_result_id: null,
+      min_revision: null,
+      next_check_at: new Date(Date.parse(nextCheckAt)).toISOString(),
       reason: cleanStr(rawWatch.reason || '', 300),
       expected_outcome: cleanStr(rawWatch.expected_outcome || '', 300),
       created_at: existing?.created_at || nowIso,
       updated_at: nowIso,
     });
-
-    // Immediate retroactive check for race conditions (operation or artifact already finished before watch registration)
-    if (kind === 'operation' && watch.operation_id) {
-      const op = resolvedOp || this.resolveOperationRecord(watch.operation_id, watch.session_id);
-      if (op && TERMINAL_OP_STATUSES.has(op.status)) {
-        this.onOperationSettled(op);
-      }
-    } else if (kind === 'artifact_version' && watch.artifact_result_id) {
-      const deliveries = (this.store.list('delivery-results') || [])
-        .filter(r => r && r.room_id === roomId
-          && r.result_id === watch.artifact_result_id
-          && (!watch.task_id || r.task_id === watch.task_id)
-          && (watch.goal_revision == null || (Number(r.goal_revision) || 1) === Number(watch.goal_revision)));
-      const latestRev = deliveries.reduce((max, r) => Math.max(max, Number(r.result_revision) || 0), 0);
-      if (latestRev > 0 && (!watch.min_revision || latestRev >= watch.min_revision)) {
-        this.onArtifactVersionRegistered({
-          roomId,
-          taskId: watch.task_id || null,
-          goalRevision: watch.goal_revision,
-          resultId: watch.artifact_result_id,
-          resultRevision: latestRev,
-          title: '已落地成果版本',
-          summary: watch.reason || '登记前已落盘，立即回查验收',
-        });
-      }
-    } else if (kind === 'task_stage' && watch.task_id && watch.target_status) {
-      // Immediate retroactive check ONLY when an explicit target_status was requested (distinguishes "step already done" vs "wait for next change")!
-      const liveTask = this.platform.tasks?.get?.(watch.task_id);
-      if (liveTask && liveTask.room_id === roomId && ['active', 'waiting', 'completed'].includes(liveTask.status)
-        && (watch.goal_revision == null || (liveTask.goal_revision || 1) === Number(watch.goal_revision))) {
-        const matchedSteps = (liveTask.steps || []).filter(s =>
-          s && s.status === watch.target_status && (!watch.step_id || s.id === watch.step_id),
-        );
-        if (matchedSteps.length) {
-          this.onTaskStageChanged(roomId, liveTask, matchedSteps, { replayWatchId: watch.id });
-        }
-      }
-    } else if (kind === 'task_stage' && watch.task_id && watch.step_id && !watch.target_status) {
-      // If a watch without explicit target_status targets a step that is already terminal (done/skipped),
-      // close it immediately instead of leaving an orphaned open watch that can never fire.
-      const liveTask = this.platform.tasks?.get?.(watch.task_id);
-      if (liveTask && liveTask.room_id === roomId
-        && (watch.goal_revision == null || (liveTask.goal_revision || 1) === Number(watch.goal_revision))) {
-        const targetStep = (liveTask.steps || []).find(s => s && s.id === watch.step_id);
-        if (targetStep && ['done', 'skipped'].includes(targetStep.status)) {
-          this.store.save(supervisorWatchRecords, {
-            id: watch.id,
-            status: 'cancelled',
-            cancel_reason: 'step_already_terminal',
-            updated_at: nowIso,
-          });
-        }
-      }
-    }
-    return this.store.get(supervisorWatchRecords, id) || watch;
   }
 
   cancelRoomWatches(roomId, reason = 'room_stopped', { taskId = null } = {}) {
@@ -1496,7 +1271,13 @@ export class TensionSupervisorService {
     let checked = 0;
     let dispatched = 0;
 
-    // 1. Check due time watches (with stop_epoch & task/goal_revision cleanup!) + retro-check open operation watches settled during restart!
+    const isWaitingSolelyOnUser = roomId => {
+      const liveExec = (this.platform.tasks?.rawForRoom?.(roomId) || [])
+        .filter(t => t && t.intent === 'execute' && ['active', 'waiting'].includes(t.status));
+      return liveExec.length > 0 && liveExec.every(t => t.status === 'waiting' && t.waiting_on === 'user');
+    };
+
+    // 1. Check due time watches (with stop_epoch & task/goal_revision cleanup!)
     for (const w of (this.store.list(supervisorWatchRecords) || [])) {
       if (!w || w.status !== 'open') continue;
       const liveEpoch = this.platform.deliveries?.roomStopEpoch?.(w.room_id) ?? 0;
@@ -1519,24 +1300,25 @@ export class TensionSupervisorService {
           }
         }
       }
-      if (w.kind === 'operation' && w.operation_id) {
-        const op = this.resolveOperationRecord(w.operation_id, w.session_id);
-        if (op && TERMINAL_OP_STATUSES.has(op.status)) {
-          this.onOperationSettled(op);
-        }
+      if (w.kind !== 'time') {
+        this.store.save(supervisorWatchRecords, { id: w.id, status: 'cancelled', cancel_reason: 'non_time_watch_retired', updated_at: nowIso });
         continue;
       }
       if (w.kind === 'time' && w.next_check_at) {
+        if (isWaitingSolelyOnUser(w.room_id)) continue;
         const dueMs = parseIsoMs(w.next_check_at);
         if (dueMs > 0 && dueMs <= nowMs) {
           this.store.save(supervisorWatchRecords, { id: w.id, status: 'triggered', triggered_at: nowIso, updated_at: nowIso });
+          const expectPart = w.expected_outcome ? `；原约定预期结果：${w.expected_outcome}` : '';
           this.enqueueTrigger(w.room_id, {
             kind: 'watch_time_due',
             anchor: `watch_time:${w.id}`,
             watch_id: w.id,
             task_id: w.task_id || null,
             ...(Number.isSafeInteger(w.goal_revision) ? { goal_revision: w.goal_revision } : {}),
-            summary: `约定复查闹钟到期：${w.reason || w.key}`,
+            ...(w.expected_outcome ? { expected_outcome: w.expected_outcome } : {}),
+            scheduled_at: w.next_check_at,
+            summary: `约定复查闹钟到期：${w.reason || w.key}${expectPart}`,
           }, { activate: true });
         }
       }
@@ -1570,7 +1352,7 @@ export class TensionSupervisorService {
         continue;
       }
 
-      if (rec.status === 'active' && rec.next_check_at) {
+      if (rec.status === 'active' && rec.next_check_at && !isWaitingSolelyOnUser(roomId)) {
         const dueMs = parseIsoMs(rec.next_check_at);
         if (dueMs > 0 && dueMs <= nowMs) {
           this.store.save(supervisorRecords, { id: roomId, next_check_at: null, next_check_reason: null, updated_at: nowIso });
@@ -1582,39 +1364,35 @@ export class TensionSupervisorService {
         }
       }
 
-      // Real stagnation / under-utilization check (re-read live record so triggers enqueued earlier in this tick are respected)
+      // Independent periodic stagnation check: counted from last_periodic_check_at (never reset by unrelated triggers
+      // or masked by activity heartbeats/side-stage handoffs). Rooms waiting solely on user remain quiet.
       const liveRec = this.getRecord(roomId) || rec;
       if (liveRec.status === 'active') {
-        // Check stagnation on active tasks AND team/external-blocked waiting tasks (rooms waiting solely on user remain quiet).
         const liveExecuteTasks = (this.platform.tasks?.rawForRoom?.(roomId) || [])
           .filter(t => t && t.intent === 'execute' && (
             t.status === 'active'
             || (t.status === 'waiting' && (t.waiting_on === 'team' || t.waiting_on === 'external'))
           ));
         if (liveExecuteTasks.length > 0) {
-          const lastReviewMs = Math.max(parseIsoMs(liveRec.last_review_at), parseIsoMs(liveRec.activated_at));
+          const lastPeriodicMs = parseIsoMs(liveRec.last_periodic_check_at)
+            || parseIsoMs(liveRec.activated_at)
+            || parseIsoMs(liveRec.last_review_at);
           const hasPendingOrActive = (liveRec.pending_triggers || []).some(Boolean)
             || Boolean(this.platform.runtime?.tensionSupervisor?.isRoomBusy?.(roomId));
-          if (lastReviewMs > 0 && (nowMs - lastReviewMs) >= STAGNATION_CHECK_INTERVAL_MS && !hasPendingOrActive) {
+          if (lastPeriodicMs > 0 && (nowMs - lastPeriodicMs) >= STAGNATION_CHECK_INTERVAL_MS && !hasPendingOrActive) {
             const liveSessions = (this.platform.executions?.liveSessions?.() || []).filter(s =>
               !s.authority_revoked && s.control?.state === 'active' && LIVE_SESSION_STATUSES.has(s.status)
               && (s.origin_room?.id === roomId || (s.space?.kind === 'room' && s.space.id === roomId)),
             );
             const nonUserMembers = (room.members || []).filter(id => id && id !== 'user');
             const busyBotCount = new Set(liveSessions.map(s => s.execution_actor?.id || s.owner?.id).filter(Boolean)).size;
-            const hasIdleCapacity = nonUserMembers.length >= 2 && busyBotCount < nonUserMembers.length;
-            const hasOpenAlert = liveExecuteTasks.some(t => (t.active_alerts || []).some(a => !a.resolved) || t.stalled);
-            const quietProgressMs = Math.min(...liveExecuteTasks.map(t => nowMs - (parseIsoMs(t.last_progress_at) || lastReviewMs)));
-            const slowProgress = quietProgressMs >= 15 * 60_000;
-            if (hasIdleCapacity || hasOpenAlert || slowProgress) {
-              this.enqueueTrigger(roomId, {
-                kind: 'periodic_stagnation_check',
-                anchor: `stagnation:${roomId}`,
-                task_id: liveExecuteTasks[0].id,
-                goal_revision: liveExecuteTasks[0].goal_revision || 1,
-                summary: `距上次监制巡检已过 ${Math.round((nowMs - lastReviewMs) / 60_000)} 分钟（活跃目标 ${liveExecuteTasks.length} 个、在跑会话 ${liveSessions.length} 路、在忙成员 ${busyBotCount}/${nonUserMembers.length}${hasOpenAlert ? '、含未解告警' : ''}），请抽查路线质量、并行利用率、产物与文档沉淀。`,
-              }, { activate: true });
-            }
+            this.enqueueTrigger(roomId, {
+              kind: 'periodic_stagnation_check',
+              anchor: `stagnation:${roomId}`,
+              task_id: liveExecuteTasks[0].id,
+              goal_revision: liveExecuteTasks[0].goal_revision || 1,
+              summary: `距上次独立周期巡检已过 ${Math.round((nowMs - lastPeriodicMs) / 60_000)} 分钟（活跃目标 ${liveExecuteTasks.length} 个、在跑会话 ${liveSessions.length} 路、在忙成员 ${busyBotCount}/${nonUserMembers.length}），请从用户最终目标出发独立重评核心能力进展与下步排期。`,
+            }, { activate: true });
           }
         }
       }

@@ -6,6 +6,7 @@ import { LIVING_ROOM_MEMORY_RULES, LIVING_MEMORY_PATCH_SPEC, formatLivingMemoryF
 import { MAX_DREAM_CHUNK_TOKENS, MAX_SINGLE_DETAILS_INLINE_CHARS, RETRY_BACKOFF_MS, IDLE_THRESHOLD_MS,
   KEEP_LIVE_TAIL_MESSAGES, PLATFORM_ACTOR } from './dream-settings.mjs';
 import { formatRoomMessage, contextTokens, textMessage } from '../context/projection.mjs';
+import { isFormalProjectRoom, isInternalOnlyMessage } from '../../../capabilities/chatroom/message-data.mjs';
 import { readRoomMemory, summarizeMemoryCatalog, resolveRoomMemoryKey } from '../../../capabilities/memory/store.mjs';
 import { deferTension, resolveTension, bindDreamModel } from './dream-model.mjs';
 import { applyPromptAndIdeaClosures, applyCognitionExtractions } from './dream-extractions.mjs';
@@ -62,19 +63,21 @@ function formatDigestChunk(dream, model, userName, candidates) {
   let usedTokens = 0;
   let chunkCount = 0;
   for (const msg of candidates) {
+    // Exclude pure internal-only handoffs completely from shared living-memory compaction (no placeholder rows).
+    if (isInternalOnlyMessage(msg)) {
+      chunkCount++;
+      continue;
+    }
     const rawEvent = dream.platform.room.messageEventFor(msg);
     const boundedEvent = { ...rawEvent };
     if (typeof boundedEvent.text === 'string' && boundedEvent.text.length > MAX_SINGLE_DETAILS_INLINE_CHARS) {
       boundedEvent.text = spillDreamMessageField(dream.platform.dataRoot, msg.id, 'text', boundedEvent.text);
     }
-    if (typeof boundedEvent.details === 'string' && boundedEvent.details.length > MAX_SINGLE_DETAILS_INLINE_CHARS) {
-      boundedEvent.details = spillDreamMessageField(dream.platform.dataRoot, msg.id, 'details', boundedEvent.details);
-    }
-    const formatted = formatRoomMessage(boundedEvent, userName, { includeDetails: true });
+    const formatted = formatRoomMessage(boundedEvent, userName, { includeDetails: false });
     const cost = contextTokens([textMessage(formatted)]);
-    if (chunkCount > 0 && usedTokens + cost > maxChunkTokens) break;
+    if (formattedChunk.length > 0 && usedTokens + cost > maxChunkTokens) break;
     formattedChunk.push(
-      chunkCount === 0 && cost > maxChunkTokens
+      formattedChunk.length === 0 && cost > maxChunkTokens
         ? spillDreamMessageField(dream.platform.dataRoot, msg.id, 'formatted', formatted)
         : formatted,
     );
@@ -127,7 +130,7 @@ function buildDigestPrompt({ dream, roomId, userName, snapshot, triggerReason, a
 }
 
 function commitDigest({ dream, roomId, tension, snapshot, triggerReason, candidates, chunkCount, throughMessage, roomMemorySnap,
-  roomShortId, openPrompts, openIdeas, auxRes, roomStopped }) {
+  roomShortId, openPrompts, openIdeas, auxRes, roomStopped, rebuildLegacyFrom = null }) {
   const raw = auxRes.text || '';
   const applied = applyLivingMemoryResponse(raw, snapshot.summary?.summary, {
     maxChars: MAX_LIVING_MEMORY_CHARS,
@@ -144,7 +147,8 @@ function commitDigest({ dream, roomId, tension, snapshot, triggerReason, candida
   const parsed = applied.parsed || null;
 
   const latestStored = dream.platform.store.get('room-public-history', roomId);
-  if ((latestStored?.through ?? null) !== (snapshot.summary?.through ?? null)) {
+  const expectedThrough = rebuildLegacyFrom ? (rebuildLegacyFrom.through ?? null) : (snapshot.summary?.through ?? null);
+  if ((latestStored?.through ?? null) !== expectedThrough) {
     resolveTension(dream, tension.id, 'superseded_by_newer_digest');
     return;
   }
@@ -168,8 +172,10 @@ function commitDigest({ dream, roomId, tension, snapshot, triggerReason, candida
     throughMessage.id,
     cleanMemory,
     {
+      publicOnly: true,
+      ...(rebuildLegacyFrom ? { rebuildLegacyFrom } : {}),
       lastDreamAt: new Date().toISOString(),
-      dreamCount: (snapshot.summary?.dreamCount || 0) + 1,
+      dreamCount: ((rebuildLegacyFrom || snapshot.summary)?.dreamCount || 0) + 1,
     },
   );
 
@@ -212,8 +218,12 @@ export async function runDigest(dream, roomId, tension, controller) {
     resolveTension(dream, tension.id, 'no_messages_to_digest');
     return;
   }
-  const summary = dream.platform.store.get('room-public-history', roomId) || null;
-  const snapshot = dream.platform.room.publicHistoryForPlatform(roomId, latest, summary);
+  const roomRecord = dream.platform.store.get('rooms', roomId);
+  const storedSummary = dream.platform.store.get('room-public-history', roomId) || null;
+  const rebuildLegacyFrom = (storedSummary && storedSummary.public_only !== true && isFormalProjectRoom(roomRecord))
+    ? storedSummary
+    : null;
+  const snapshot = dream.platform.room.publicHistoryForPlatform(roomId, latest, rebuildLegacyFrom ? null : storedSummary);
   if (!snapshot || !snapshot.messages.length) {
     resolveTension(dream, tension.id, 'already_digested');
     return;
@@ -241,6 +251,25 @@ export async function runDigest(dream, roomId, tension, controller) {
     resolveTension(dream, tension.id, 'empty_chunk');
     return;
   }
+  if (!formattedChunk.length) {
+    const throughMessage = candidates[chunkCount - 1];
+    dream.platform.room.savePublicSummary(
+      roomId,
+      'platform',
+      snapshot.summary,
+      throughMessage.id,
+      rebuildLegacyFrom ? '' : (snapshot.summary?.summary || ''),
+      {
+        publicOnly: true,
+        ...(rebuildLegacyFrom ? { rebuildLegacyFrom } : {}),
+        lastDreamAt: new Date().toISOString(),
+        dreamCount: ((rebuildLegacyFrom || snapshot.summary)?.dreamCount || 0) + 1,
+      },
+    );
+    dream.backoffUntil.delete(`digest:${roomId}`);
+    resolveTension(dream, tension.id, `skipped_${chunkCount}_internal_messages`);
+    return;
+  }
 
   // Collect the LATEST live-tail messages backward from the newest message (up to 8k tokens), then reverse back
   // into chronological order so recent clarifications / stop commands are NEVER dropped by backlog overflow.
@@ -249,13 +278,11 @@ export async function runDigest(dream, roomId, tension, controller) {
   let newerTailTokens = 0;
   for (let i = newerTailMsgs.length - 1; i >= 0; i--) {
     const msg = newerTailMsgs[i];
+    if (isInternalOnlyMessage(msg)) continue;
     const rawEvent = dream.platform.room.messageEventFor(msg);
     const boundedEvent = { ...rawEvent };
     if (typeof boundedEvent.text === 'string' && boundedEvent.text.length > MAX_SINGLE_DETAILS_INLINE_CHARS) {
       boundedEvent.text = spillDreamMessageField(dream.platform.dataRoot, msg.id, 'text', boundedEvent.text);
-    }
-    if (typeof boundedEvent.details === 'string' && boundedEvent.details.length > MAX_SINGLE_DETAILS_INLINE_CHARS) {
-      boundedEvent.details = spillDreamMessageField(dream.platform.dataRoot, msg.id, 'details', boundedEvent.details);
     }
     const line = formatRoomMessage(boundedEvent, userName, { includeDetails: false });
     const cost = contextTokens([textMessage(line)]);
@@ -300,5 +327,5 @@ export async function runDigest(dream, roomId, tension, controller) {
   }
 
   return commitDigest({ dream, roomId, tension, snapshot, triggerReason, candidates, chunkCount, throughMessage, roomMemorySnap,
-    roomShortId, openPrompts, openIdeas, auxRes, roomStopped });
+    roomShortId, openPrompts, openIdeas, auxRes, roomStopped, rebuildLegacyFrom });
 }

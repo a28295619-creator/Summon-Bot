@@ -1,5 +1,6 @@
 import { LIVING_ROOM_MEMORY_RULES, LIVING_MEMORY_PATCH_SPEC, formatLivingMemoryForPrompt,
   applyLivingMemoryResponse, MAX_LIVING_MEMORY_CHARS } from './living-memory.mjs';
+import { isInternalOnlyMessage } from '../../../capabilities/chatroom/message-data.mjs';
 import { contextTokens, textMessage, roomChatMessage, formatRoomMessage, roomMessageInput } from './projection.mjs';
 import { applyPersistedFoldWatermark } from './transcript-watermark.mjs';
 import { runtimeFailure } from '../storage/runtime-records.mjs';
@@ -79,16 +80,20 @@ export function splitOversizedCompressionRecord(record, maxPayloadTokens, calibr
   return slices.map((slice, idx) => makePart(slice, idx + 1, slices.length));
 }
 
+function buildOriginalHistoryEntry(event, userName, leadView = false) {
+  return {
+    ...roomChatMessage(event, userName, leadView ? { includeDetails: isInternalOnlyMessage(event) } : {}),
+    public_event_id: event.id,
+  };
+}
+
 function beginHistoryWindow({ job, transcript, tail, budget, boundary, userName, callByModelId }) {
   const effectiveBudget = Math.min(budget, SYNC_ROOM_HISTORY_CAP_TOKENS);
   const normalizedTail = compactTailAlerts(tail);
   const { publicRoom, history } = boundary;
   const room = publicRoom.room_id ?? job.conversation.space.id;
   const active = new Set(boundary.current.filter(e => e.type === 'message' && e.space?.id === room).map(e => e.id));
-  const originals = history.map(event => ({
-    ...roomChatMessage(event, userName),
-    public_event_id: event.id,
-  }));
+  const originals = history.map(event => buildOriginalHistoryEntry(event, userName, Boolean(publicRoom?.leadView)));
   // Re-apply previously frozen fold watermark first so the historical prefix stays byte-stable across turns
   // (pure append without sliding-window Prompt Cache busting) until the active budget is crossed again.
   const initialFold = applyPersistedFoldWatermark(job, transcript, callByModelId);
@@ -155,20 +160,27 @@ function planCompressionChunk({ budget, calibrationRatio, userName, effectiveBud
   const compressAvailable = Math.max(512, budget - compressBaseTokens);
   const chunkCap = Math.min(Math.floor(effectiveBudget * 0.55), compressAvailable);
   const chunk = [];
+  let consumedCount = 0;
   let used = 0;
   for (let i = start; i < history.length && remaining > keep; i++) {
-    const formatted = formatRoomMessage(history[i], userName || '用户', { includeDetails: true });
+    if (isInternalOnlyMessage(history[i])) {
+      consumedCount++;
+      remaining -= contextTokens([originals[i]], calibrationRatio);
+      continue;
+    }
+    const formatted = formatRoomMessage(history[i], userName || '用户', { includeDetails: false });
     const cost = contextTokens([textMessage(formatted)], calibrationRatio);
     if (used + cost > compressAvailable && chunk.length === 0) break;
     if (chunk.length && used + cost > chunkCap) break;
     chunk.push(formatted);
+    consumedCount++;
     used += cost;
     remaining -= contextTokens([originals[i]], calibrationRatio);
   }
-  return { keep, remaining, summarySystem, formattedPrevious, compressAvailable, chunk };
+  return { keep, remaining, summarySystem, formattedPrevious, compressAvailable, chunk, consumedCount };
 }
 
-async function compressHistoryChunk({ job, compress, publicRoom, history, summary, start, summarySystem, formattedPrevious, chunk }) {
+async function compressHistoryChunk({ job, compress, publicRoom, history, summary, start, consumedCount, summarySystem, formattedPrevious, chunk }) {
   const answer = await compress([
     summarySystem,
     textMessage({ previous: formattedPrevious, history: chunk }),
@@ -180,10 +192,10 @@ async function compressHistoryChunk({ job, compress, publicRoom, history, summar
     throw runtimeFailure('room_summary_incomplete', detail ? `Public Room compression did not return a complete summary (${detail})` : 'Public Room compression did not return a complete summary', 409);
   }
   const content = extracted.text;
-  const last = history[start + chunk.length - 1];
+  const last = history[start + (consumedCount || chunk.length) - 1];
   const published = publicRoom.save(summary, last.id, content);
   summary = published && published.sequence <= publicRoom.end ? published :
-    { through: last.id, sequence: last.sequence, summary: content, time: Date.now() };
+    { through: last.id, sequence: last.sequence, summary: content, time: Date.now(), public_only: true };
   publicRoom.onSummaryUpdated?.(summary);
   return summary;
 }
@@ -191,10 +203,23 @@ async function compressHistoryChunk({ job, compress, publicRoom, history, summar
 async function compressOversizedEvent({ job, compress, budget, calibrationRatio, publicRoom, history, summary, start, summarySystem,
   compressAvailable }) {
   const targetEvent = history[start];
+  if (isInternalOnlyMessage(targetEvent)) {
+    const published = publicRoom.save(summary, targetEvent.id, summary?.summary || '');
+    const nextSummary = published && published.sequence <= publicRoom.end ? published :
+      { through: targetEvent.id, sequence: targetEvent.sequence, summary: summary?.summary || '', time: Date.now(), public_only: true };
+    publicRoom.onSummaryUpdated?.(nextSummary);
+    return nextSummary;
+  }
   const prevSummary = summary;
   let runningSummary = summary?.summary;
   const partBudget = Math.max(256, Math.min(Math.floor(budget * 0.45), compressAvailable));
-  const parts = splitOversizedCompressionRecord(roomMessageInput(targetEvent), partBudget, calibrationRatio);
+  const rawInput = roomMessageInput(targetEvent);
+  const sanitizedEvent = rawInput?.event && typeof rawInput.event === 'object'
+    ? { ...rawInput, event: { ...rawInput.event } }
+    : { ...rawInput };
+  if (sanitizedEvent?.event) delete sanitizedEvent.event.details;
+  delete sanitizedEvent.details;
+  const parts = splitOversizedCompressionRecord(sanitizedEvent, partBudget, calibrationRatio);
   for (const part of parts) {
     const answer = await compress([
       summarySystem,
@@ -272,7 +297,7 @@ function extractCompressedRoomMemory(answer, previousSummary) {
   return { text: applied.empty ? '' : (applied.text || ''), empty: Boolean(applied.empty) };
 }
 
-const DEDUP_ALERT_EVENT_TYPES = new Set(['task.alert', 'session.alert', 'task.audit', 'task.escalation']);
+const DEDUP_ALERT_EVENT_TYPES = new Set(['task.alert', 'session.alert', 'task.audit', 'task.escalation', 'tension.advice']);
 
 function compactTailAlerts(tail) {
   if (!Array.isArray(tail) || !tail.length) return tail;
@@ -293,7 +318,7 @@ function compactTailAlerts(tail) {
       delete ev.session_ids;
       changed = true;
     }
-    const key = `${ev.type}:${ev.task_id || ''}:${ev.target_session_id || ev.session_id || ''}`;
+    const key = `${ev.type}:${ev.task_id || ''}:${ev.proposal_id || ''}:${ev.target_session_id || ev.session_id || ''}`;
     if (lastIndexByKey.has(key)) changed = true;
     lastIndexByKey.set(key, i);
     parsedAlerts[i] = { key, parsed };
@@ -374,10 +399,7 @@ function rolloverForkPublicEvents({ currentTranscript, normalizedTail, publicRoo
       nextHistory = advanced.history;
       nextSummary = advanced.summary;
       effectiveEnd = advanced.end;
-      nextOriginals = nextHistory.map(event => ({
-        ...roomChatMessage(event, userName),
-        public_event_id: event.id,
-      }));
+      nextOriginals = nextHistory.map(event => buildOriginalHistoryEntry(event, userName, Boolean(publicRoom?.leadView)));
       nextStart = 0;
     }
   }
@@ -535,22 +557,28 @@ export async function fitRoomHistory(job, compress, system, transcript, tail, bu
       if (adopted) {
         history = adopted.history;
         summary = adopted.summary;
-        originals = history.map(event => ({
-          ...roomChatMessage(event, userName),
-          public_event_id: event.id,
-        }));
+        originals = history.map(event => buildOriginalHistoryEntry(event, userName, Boolean(publicRoom?.leadView)));
         start = 0;
         continue;
       }
     }
 
     // 1b) Compress older public Room history in a large hysteresis chunk targeting ~60% total window usage.
-    const { keep, remaining, summarySystem, formattedPrevious, compressAvailable, chunk } = planCompressionChunk({
+    const { keep, remaining, summarySystem, formattedPrevious, compressAvailable, chunk, consumedCount } = planCompressionChunk({
       budget, calibrationRatio, userName, effectiveBudget, targetBudget: hysteresisTarget, history, originals, summary, start, fixed, suffixTokens,
     });
 
     if (chunk.length) {
-      summary = await compressHistoryChunk({ job, compress, publicRoom, history, summary, start, summarySystem, formattedPrevious, chunk });
+      summary = await compressHistoryChunk({ job, compress, publicRoom, history, summary, start, consumedCount, summarySystem, formattedPrevious, chunk });
+      continue;
+    }
+
+    if (consumedCount > 0) {
+      const last = history[start + consumedCount - 1];
+      const published = publicRoom.save(summary, last.id, summary?.summary || '');
+      summary = published && published.sequence <= publicRoom.end ? published :
+        { through: last.id, sequence: last.sequence, summary: summary?.summary || '', time: Date.now(), public_only: true };
+      publicRoom.onSummaryUpdated?.(summary);
       continue;
     }
 

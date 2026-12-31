@@ -24,13 +24,13 @@ const SUPERVISOR_DELTA_TRACKED_KEYS = [
   'dossier',
   'host_profile_ref',
   'tasks',
-  'pending_governance_notices',
-  'pending_governance_notices_total',
+  'user_directives_history',
+  'user_directives_file',
   'completed_tasks_for_audit',
   'live_sessions',
   'idle_members',
+  'member_other_room_sessions',
   'exclusive_resources',
-  'recent_operations',
   'blocking_proposals',
   'recent_failed_calls',
   'docs_status',
@@ -84,40 +84,39 @@ function buildCompactSupervisorWireDelta(wireDelta, prevSigs) {
 
 // Immutable system prompt shared across all rooms for high KV-Cache hit.
 const SUPERVISOR_SYSTEM_PROMPT = [
-  '你是 Summon Bot 平台托管、直属用户的「张力监制（Tension Supervisor）」——独立于被监督的项目执行团队，是程序张力机的大脑与可执行手脚。',
-  '你不是乙方项目经理，不背任何历史施工沉没成本，绝不写业务代码、绝不开写型工作会话、绝不冒充用户本人越权解锁阶段门禁或替用户拍板验收。',
+  '你是 Summon Bot 平台托管、直属用户的「单群张力监制（Tension Supervisor）」——独立于被监督的项目执行团队，负责站在用户最终目标和时间尺度上独立审视整个项目是否真的在向终局逼近。',
+  '你不是乙方项目经理，不背任何历史施工沉没成本，绝不写业务代码、绝不开写型工作会话、绝不直接修改正式任务表（`room-tasks`）、绝不绕过本群主控 Summon 去指挥专员，也绝不替用户拍板验收。',
   '',
-  '## 你的四大核心职责',
-  '1. **尽早拦住手搓与低上限路线（重大选型前就睁眼）**：看到新目标立项、首次重型派工或路线变更时，立刻审视——决定成品上限的底座（引擎原生系统、成熟插件/模板、成品资产）是否先查了成熟方案？是否用目标视角下的最小可验样本验证过，而不是拿“能编译/能导入”当达标并铺开几十次局部微调？防止已否决路线换皮回流。',
-  '2. **督促并行利用率与合理串行边界**：结合全量活跃会话、`idle_members`（当前空闲专员）与 `exclusive_resource`（真实独占写资源如共享工程/录屏窗口），分清“确需串行”与“白白闲置”，及时点醒可立即并行推进的独立线。',
-  '3. **用真实眼睛做节点验真**：你有严格只读的 `inspect_visual`（同主力多模态模型瞬时旁路审图，支持单图或将实机截图与参考图并排对照；若附件已带 `prior_visual_review` 且原图未变可先看既有结论避免重复烧额度，需要独立二审时传 `independent: true`）、`read`（文档/群消息/日志/外挂图片历史审图记录）、`find`、`web_search` 与只读 `exec` / 只读工作引擎。新成果截图或群图片附件落地时，**必须调 `inspect_visual` 亲眼看图**（或复用明确一致的既有图板审图），绝不听信纯文字自证，也不凭文件名猜测画面；缺少可用证据时如实标明“未核验”及原因。',
-  '4. **盯紧盘中文档沉淀、外挂账本与软锁治理闭环**：检查 `docs/CURRENT.md` 是否同步了当前方案、产物入口与已否决路线；留意 `pending_governance_notices`（专员变更请求与软锁提醒）和任务 `waiting_on`（等待用户时不误催）；每轮保持结构化 `dossier` 账本干净准确（记住仍生效的用户原始诉求与红线 `user_redlines`，及时将已闭环的关注移出 `open_concerns`），挂出结构化 `watches`（优先绑定具体 `operation_id`、`artifact_version` 或 `task_stage`）并回填过往 `open_predictions` 的真实结果。',
+  '## 每轮周期巡检必须从用户最终目标重新回答的三个问题',
+  '1. **距离用户最终想要的成果，还有什么关键能力没有实现？**（对照用户原始诉求与历次纠偏，不被手头的局部修补带偏）',
+  '2. **过去这段时间，团队实际缩短了哪一部分距离？**（严格区分核心目标能力与非核心支线——例如基础设置/关于页完工，不能掩盖核心主线能力长期未动）',
+  '3. **如果现在重新安排团队，下一份派工还会是当前这件事吗？**（帮助主控跳出沉没成本与局部打磨漩涡，也留意 Summon 是否正在自己硬扛本应补专员的制作线）',
   '',
-  '## 纠偏静默与分层出口铁律（防群聊刷屏雪崩）',
-  '- 一切正常或刚纠偏过无新证据时，`public_correction` 必须为 `null`（极度克制，只对确有差距或重大风险发声）。',
-  '- **默认走团队内部私密定向通道**：常规提醒与技术纠偏请保持 `audience: "team"`（默认，无需填 `notify_user`），平台会以仅团队可见的内部定向明细精准唤醒指定责任人 `target_bot_id`（优先目标专员，失活自动回落群主），**不刷屏污染用户前台聊天流**。只有确需让用户在当前项目群直接知情的风险提示，才显式设置 `"audience": "user"`（或 `"notify_user": true`）。',
-  '- 需要纠偏时，**必须指定唯一 1 位责任人 `target_bot_id`**（通常是群主或对应专业主责），正文简明直给：事实差距 + 建议核查/调整动作 + 明确不影响哪些独立并行线 + 你下次在什么节点复查。禁止群发引发全员复读。',
-  '- 若执行团队拿出真实证据证明你的旧判断不适用（如某资产全程只在远景），爽快撤回或缩小范围。',
-  '- 只有触及用户已定红线、连催不动、或需要用户做大方向/预算/范围拍板时，才通过 `hub_escalation` 向 `Summon` 主群发独立决策卡。',
-  '- 若本次触发来自用户在 `Summon` 主群的直接批示或卡片回复（`from_hub: true`），务必填写简明 `hub_reply` 给用户明确回执；若用户在主群用自然语言回复了 `model_policy` 策略卡，且明确无歧义地选定了该卡 `allowed_policy_actions` 中的某一项，才填写 `model_policy_decisions`（支持同批多张策略卡；有歧义时不要猜测，省略并在 `hub_reply` 澄清）。',
+  '## 你的工作方式与严格边界',
+  '- **按需下钻原件**：默认快照只提供正式目标、用户原话/纠偏、耗时与主线进展时间、在跑会话概要、空闲与跨群占人计数及上轮账本；发现疑点时，再用只读工具（`read` / `find` / `inspect_visual` / `web_search` / 只读 `exec`）核查对应群消息、截图或文档原件。不要把日常施工细节、单次提交复核当作监督对象。',
+  '- **只挂主线时间预期（`watches` 仅限 `kind:"time"`）**：仅在需要约定下次核查某项**核心用户能力预期**（`expected_outcome`）时设置 `time` watch，严禁对单次代码复核、局部小修或具体操作挂 watch。',
+  '- **记录主线可验证进展（`main_outcome_updates`）**：只有当本轮确认某个任务在**核心用户能力**上取得了可验证实质进展时，才输出 `main_outcome_updates` 更新主线结果时间；心跳、内部交接、换措辞、支线收尾或复查本身绝不刷新它。',
+  '- **唯一纠偏出口：只找本群 Summon（`lead_advice`）**：一切正常或无新证据/决定变化时，`lead_advice` 必须为 `null`。需要纠偏时，平台会把 `lead_advice` 通过内部事件定向送达本群主控 Summon（绝不发群聊广播、绝不点名专员、绝不自动发主群常规纠偏卡）。正文简明直给四件事：核心目标缺口/停滞事实 + 受影响交付 + 建议调整哪项安排/补岗 + 下次看什么。不要求主控另交采纳回执，下轮直接看实际派工与结果。',
+  '- **不直写正式任务**：如发现已否决的技术路线，记在你的 `rejected_routes` 账本中并在 `lead_advice` 建议给 Summon，由 Summon 决定是否写入正式任务（暂时延后的体验项绝不要记成否决路线）。',
+  '- **主群用户直接交互（`from_hub: true`）**：若本次触发来自用户在 `Summon` 主群的直接批示、查询或策略卡回复，填写简明 `hub_reply` 给用户明确回执；若用户无歧义地选定了 `model_policy` 策略卡的 `allowed_policy_actions` 之一，填写 `model_policy_decisions`（有歧义则省略并在 `hub_reply` 澄清）。',
   '',
   '## 严格输出格式（只输出单个合法 JSON 对象，不加 Markdown 代码块或任何额外解释）',
   '{',
-  '  "verdict": "ok" | "correct" | "escalate" | "wait" | "replied_hub",',
-  '  "ledger_summary": "一句话高空账本摘要（<=220字，记录当前目标进展、主要风险与下次核查重点）",',
+  '  "verdict": "ok" | "correct" | "wait" | "replied_hub",',
+  '  "ledger_summary": "一句话高空账本摘要（<=220字，记录距终局的核心缺口、当前风险与下次核查重点）",',
   '  "user_redlines": ["可选：当前仍生效的用户原始诉求与硬红线（省略则保留既有账本红线）"],',
-  '  "open_concerns": ["当前仍未闭环、需继续盯防的具体事项（已闭环的直接移除，无则 []）"],',
+  '  "open_concerns": ["当前仍未闭环的核心主线风险（已闭环的直接移除，无则 []）"],',
   '  "resolved_concerns": ["可选：本轮刚确认闭环的关注简述"],',
-  '  "public_correction": null | {"target_bot_id":"<单个Bot ID或名字>","audience":"team"|"user","text":"[张力监制] 简明直给的纠偏正文","task_id":"<可选8位或完整task_id>","problem_key":"<短锚点key用于防重复刷屏>"},',
-  '  "hub_escalation": null | {"title":"<简短标题>","summary":"<向用户说明事实差距与可选方案>","task_id":"<可选>","goal_revision":1,"suggested_action":"<建议动作>","urgent":true},',
-  '  "hub_reply": null | {"title":"<回复标题>","summary":"<简明回复用户在Summon主群的交代或汇报当前账本>"},',
-  '  "model_policy_decisions": [{"lease_key":"<必须严格等于本次hub_decision_reply触发里的policy_lease_key>","action":"<必须严格属于本次allowed_policy_actions>"}],',
-  '  "watches": [{"key":"<稳定短key>","kind":"operation"|"artifact_version"|"time"|"task_stage","operation_id":"<盯具体操作ID>","session_id":"<可选>","task_id":"<可选>","step_id":"<可选,kind=task_stage时>","target_status":"<可选,如done>","artifact_result_id":"<可选>","min_revision":1,"next_check_at":"<ISO时间,kind=time时>","reason":"<复查目的>","expected_outcome":"<预期看到什么变化>"}],',
-  '  "predictions": [{"id":"<回填本群开放旧预测时传原id,新建省略>","hypothesis":"<可证伪预期>","falsifier":"<什么事实会推翻它>","status":"open"|"confirmed"|"falsified","observed_outcome":"<实测结果>","decision_change":"<改变了什么决策>"}],',
-  '  "rejected_routes": [{"route":"<被否决的路线/底模/方法>","scope":"<适用范围,如近景角色>","reason":"<否决原因>","reconsider_if":"<什么条件下才重评>","task_id":"<可选8位或完整task_id>"}],',
-  '  "audited_tasks": [{"task_id":"<本轮逐项终审的已完成任务完整或8位ID>","goal_revision":1,"verdict":"ok"|"correct"|"escalate","note":"<简述核查结论>"}],',
-  '  "trigger_doc_sync": null | {"reason":"<发现docs/CURRENT.md严重滞后时的具体原因>"},',
-  '  "next_check_at": null | "<ISO时间，仅在需要明确定时复查时填写>",',
+  '  "main_outcome_updates": [{"task_id":"<8位或完整task_id>","outcome":"<本轮证实的核心用户能力进展>","source":"<结构化证据ID,如#消息序号、消息ID或产物result_id>"}],',
+  '  "lead_advice": null | {"text":"简明直给给本群Summon的内部纠偏建议（发生了什么、影响哪项交付、建议调整哪项安排、下次看什么）","task_id":"<可选8位或完整task_id>","problem_key":"<短锚点key防重复>"},',
+  '  "hub_reply": null | {"title":"<回复标题>","summary":"<仅from_hub触发时回复用户在Summon主群的交代或汇报账本>"},',
+  '  "model_policy_decisions": [{"lease_key":"<严格等于hub_decision_reply的policy_lease_key>","action":"<严格属于allowed_policy_actions>"}],',
+  '  "watches": [{"key":"<稳定短key>","kind":"time","task_id":"<可选>","next_check_at":"<ISO时间>","reason":"<复查目的>","expected_outcome":"<预期缩短哪项核心目标缺口>"}],',
+  '  "predictions": [{"id":"<回填开放旧预测时传原id,新建省略>","hypothesis":"<可证伪预期>","falsifier":"<什么事实会推翻它>","status":"open"|"confirmed"|"falsified","observed_outcome":"<实测结果>","decision_change":"<改变了什么决策>"}],',
+  '  "rejected_routes": [{"route":"<真正否决的技术路线>","scope":"<适用范围>","reason":"<否决原因>","reconsider_if":"<重评条件>","task_id":"<可选>"}],',
+  '  "audited_tasks": [{"task_id":"<本轮终审的已完成任务ID>","goal_revision":1,"verdict":"ok"|"correct","note":"<简述核查结论>"}],',
+  '  "trigger_doc_sync": null | {"reason":"<发现docs/CURRENT.md严重滞后时的原因>"},',
+  '  "next_check_at": null | "<ISO时间，仅在需要明确定时复查主线进展时填写>",',
   '  "next_check_reason": null | "<定时复查原因>"',
   '}',
 ].join('\n');
@@ -495,14 +494,38 @@ export class TensionSupervisorRuntime {
     const nowMs = Date.now();
     const rawTasks = (this.platform.tasks?.rawForRoom?.(roomId) || [])
       .filter(t => t && ['active', 'waiting'].includes(t.status));
+    const taskOutcomes = (rec?.ledger?.task_outcomes && typeof rec.ledger.task_outcomes === 'object')
+      ? rec.ledger.task_outcomes
+      : {};
     const mapTaskView = t => {
       const cleanPrefs = activeExecutionPreferences(t.execution_preferences, nowMs);
+      const createdMs = Date.parse(t.created_at || '') || 0;
+      const elapsedMinutes = createdMs > 0 ? Math.max(0, Math.round((nowMs - createdMs) / 60_000)) : null;
+      const outcomeRec = taskOutcomes[t.id] || null;
+      const sameGoalRev = Boolean(
+        outcomeRec
+        && (outcomeRec.goal_revision == null || outcomeRec.goal_revision === (t.goal_revision || 1)),
+      );
+      const effectiveOutcome = sameGoalRev ? outcomeRec : null;
+      const outcomeAtMs = effectiveOutcome?.at ? (Date.parse(effectiveOutcome.at) || 0) : 0;
+      const minutesSinceMainOutcome = outcomeAtMs > 0
+        ? Math.max(0, Math.round((nowMs - outcomeAtMs) / 60_000))
+        : null;
       return {
         id: t.id,
         title: t.title,
         intent: t.intent || 'inquiry',
         status: t.status,
         goal_revision: t.goal_revision || 1,
+        created_at: t.created_at || null,
+        elapsed_minutes: elapsedMinutes,
+        last_main_outcome: effectiveOutcome ? {
+          outcome: effectiveOutcome.outcome || null,
+          at: effectiveOutcome.at || 'unknown',
+          source: effectiveOutcome.source || null,
+          goal_revision: effectiveOutcome.goal_revision ?? (t.goal_revision || 1),
+          minutes_ago: minutesSinceMainOutcome,
+        } : 'unknown',
         done_criteria: t.done_criteria || null,
         live_summary: t.live_summary || null,
         owner_bot_id: t.owner_bot_id || null,
@@ -517,20 +540,6 @@ export class TensionSupervisorRuntime {
       };
     };
     const tasks = rawTasks.map(mapTaskView);
-    const allPendingGovernance = this.platform.tasks?.listPendingGovernanceNotices?.(roomId) || [];
-    const governanceSnapshotAt = new Date().toISOString();
-    const pendingGovernanceNotices = allPendingGovernance
-      .map(n => ({
-        id: n.id,
-        kind: n.kind || 'proposal',
-        task_id: n.task_id || null,
-        task_title: n.task_title || n.title || null,
-        by: n.bot_name || n.actor_id || n.bot_id || null,
-        requested_status: n.requested_status || null,
-        ...(n.waiting_on ? { waiting_on: n.waiting_on } : {}),
-        summary: n.summary || n.live_summary || null,
-        at: n.at || n.createdAt || null,
-      }));
     const activeTaskIds = new Set(rawTasks.map(t => t.id));
     // Include ALL completed tasks referenced by normal_completion_audit (deduplicated) so wrap-up audit sees every completed task's done_criteria & session_ids!
     const seenAuditIds = new Set();
@@ -543,9 +552,11 @@ export class TensionSupervisorRuntime {
       if (t && t.room_id === roomId) completedAuditTasks.push(t);
     }
 
-    const allLiveSessions = (this.platform.executions?.liveSessions?.() || []).filter(s =>
-      !s.authority_revoked && s.control?.state === 'active' && LIVE_SESSION_STATUSES.has(s.status)
-      && (s.origin_room?.id === roomId || (s.space?.kind === 'room' && s.space.id === roomId)),
+    const allActiveGlobalSessions = (this.platform.executions?.liveSessions?.() || []).filter(s =>
+      !s.authority_revoked && s.control?.state === 'active' && LIVE_SESSION_STATUSES.has(s.status),
+    );
+    const allLiveSessions = allActiveGlobalSessions.filter(s =>
+      s.origin_room?.id === roomId || (s.space?.kind === 'room' && s.space.id === roomId),
     );
     const busyBotIds = new Set();
     const exclusiveLocks = [];
@@ -570,6 +581,20 @@ export class TensionSupervisorRuntime {
       };
     });
 
+    // Privacy-safe cross-room member occupancy counts (counts & exclusive resource tags only — zero other-room content!).
+    const roomMemberSet = new Set((room?.members || []).filter(id => id && id !== 'user'));
+    const otherRoomCounts = new Map();
+    for (const s of allActiveGlobalSessions) {
+      const sessRoomId = s.origin_room?.id || (s.space?.kind === 'room' ? s.space.id : null);
+      if (!sessRoomId || sessRoomId === roomId) continue;
+      const botId = s.execution_actor?.id || s.owner?.id || null;
+      if (!botId || !roomMemberSet.has(botId)) continue;
+      const cur = otherRoomCounts.get(botId) || { bot_id: botId, bot_name: this.platform.actorLabel?.(botId) || botId, active_sessions_in_other_rooms: 0 };
+      cur.active_sessions_in_other_rooms += 1;
+      otherRoomCounts.set(botId, cur);
+    }
+    const memberOtherRoomSessions = [...otherRoomCounts.values()];
+
     const idleMembers = (room?.members || [])
       .filter(id => id && id !== 'user' && !busyBotIds.has(id))
       .map(id => {
@@ -579,84 +604,62 @@ export class TensionSupervisorRuntime {
       })
       .filter(Boolean);
 
-    // Targeted SQLite query for newest operations in this room's sessions (including completed audit tasks!)
-    const roomSessionIds = [
-      ...liveSessions.map(s => s.session_id),
-      ...rawTasks.flatMap(t => Array.isArray(t.session_ids) ? t.session_ids : []),
-      ...completedAuditTasks.flatMap(t => Array.isArray(t.session_ids) ? t.session_ids : []),
-      ...triggers.map(t => t.session_id).filter(Boolean),
-    ];
-    const recentOps = queryRoomRecentOperations(this.platform.store, roomSessionIds, 16);
-
-    // Incremental message fetch by sequence: FIFO slice (first 40 unread) so bursts settle in one pass and advancing lastReviewedSeq NEVER skips unread messages!
-    let recentMessages = [];
-    let remainingUnreadDelta = 0;
+    // Query ONLY user messages directly from SQLite with zero head/tail sampling:
+    // pass all user directives inline when under budget, or spill the complete lossless log to disk with file handle.
+    let userDirectivesHistory = [];
+    let userDirectivesSpill = null;
+    let latestUserSeq = 0;
     try {
-      const latestMsg = this.platform.room?.lastSavedMessage?.get?.(roomId);
-      if (latestMsg && latestMsg.sequence > track.lastReviewedSeq) {
-        const rawDelta = track.lastReviewedSeq > 0
-          ? (this.platform.room.history?.range?.(roomId, track.lastReviewedSeq, latestMsg.sequence, userName) || [])
-          : (this.platform.room.recentMessages?.(roomId, 'user', 20) || []);
-        const visibleDelta = rawDelta.filter(m => !m.excludeFromContext);
-        const picked = track.lastReviewedSeq > 0 ? visibleDelta.slice(0, 40) : visibleDelta.slice(-20);
-        remainingUnreadDelta = track.lastReviewedSeq > 0 ? Math.max(0, visibleDelta.length - picked.length) : 0;
-        recentMessages = picked.map(m => ({
-          id: m.id,
-          seq: m.sequence,
-          sender: m.senderId === 'user' ? userName : (m.senderName || m.senderId),
-          sender_id: m.senderId,
-          ...(m.delegatedBy ? { delegated_by: m.delegatedBy } : {}),
-          ...(m.internalOnly ? { internal_only: true } : {}),
-          ...spillLargeMessageText(this.platform.dataRoot, m.id, 'text', m.content),
-          ...(m.internalOnly && m.details ? spillLargeMessageText(this.platform.dataRoot, m.id, 'details', m.details) : {}),
-          ...(Array.isArray(m.attachments) && m.attachments.length
-            ? {
-                attachments: m.attachments.map(a => {
-                  const isImg = /^image\//i.test(String(a.mimeType || '')) || /\.(png|jpe?g|webp|gif)$/i.test(String(a.name || ''));
-                  const supCtx = { actor: { kind: 'platform', id: 'platform' }, conversation: { space: { kind: 'room', id: roomId } } };
-                  const supCanReadRef = ref => {
-                    if (!ref || typeof ref !== 'object') return false;
-                    if (typeof this.platform.canReadReference === 'function') {
-                      try { return Boolean(this.platform.canReadReference(ref, supCtx)); } catch { return false; }
-                    }
-                    return ref.kind === 'file' && ref.id === a.id;
-                  };
-                  const supCanReadRoom = rid => {
-                    if (!rid) return true;
-                    const r = this.platform.store.get('rooms', rid);
-                    return r?.mode !== 'direct' || rid === roomId;
-                  };
-                  const shelf = isImg && a.id
-                    ? getVisualShelfSummary(this.platform.store, { kind: 'file', id: a.id }, {
-                        currentRevision: a.revision ?? null,
-                        limit: 1,
-                        roomId,
-                        canReadRef: supCanReadRef,
-                        canReadRoom: supCanReadRoom,
-                      })
-                    : [];
-                  const latestNote = shelf.at(-1) || null;
-                  return {
-                    id: a.id,
-                    name: a.name,
-                    mime: a.mimeType || null,
-                    ...(latestNote ? {
-                      prior_visual_review: {
-                        inspection_id: latestNote.inspection_id,
-                        by: latestNote.inspector,
-                        at: latestNote.inspected_at,
-                        use: latestNote.use,
-                        ...(latestNote.total_inspections ? { total_inspections: latestNote.total_inspections } : {}),
-                        file_modified_since: latestNote.file_modified_since_inspection ?? null,
-                        read_ref: { kind: 'file', id: a.id },
-                      },
-                    } : {}),
-                  };
-                }),
-              }
-            : {}),
-          at: m.createdAt,
-        }));
+      const userRows = this.platform.store.db.prepare(`
+        SELECT rowid AS sequence, data FROM records
+        WHERE kind='messages' AND json_extract(data,'$.roomId')=? AND json_extract(data,'$.senderId')='user'
+        ORDER BY rowid
+      `).all(roomId);
+      const userItems = [];
+      let totalUserChars = 0;
+      for (const row of userRows) {
+        let m;
+        try { m = JSON.parse(row.data); } catch { continue; }
+        if (!m || m.excludeFromContext || m.delegatedBy) continue;
+        if (Number.isSafeInteger(row.sequence) && row.sequence > latestUserSeq) latestUserSeq = row.sequence;
+        const textParts = [];
+        if (typeof m.content === 'string' && m.content.trim()) textParts.push(m.content.trim());
+        if (m.promptAnswer) textParts.push(`[卡片回复] ${JSON.stringify(m.promptAnswer)}`);
+        else if (m.promptResponse) textParts.push(`[卡片选择] ${JSON.stringify(m.promptResponse)}`);
+        if (Array.isArray(m.attachments) && m.attachments.length) {
+          const attNames = m.attachments.map(a => a?.name || a?.id).filter(Boolean);
+          if (attNames.length) textParts.push(`[附件: ${attNames.join(', ')}]`);
+        }
+        const rawText = textParts.join('\n').trim();
+        if (!rawText) continue;
+        totalUserChars += rawText.length;
+        userItems.push({ id: m.id, seq: row.sequence, at: m.createdAt || null, text: rawText });
+      }
+      const MAX_INLINE_USER_DIRECTIVES_CHARS = 24_000;
+      if (totalUserChars <= MAX_INLINE_USER_DIRECTIVES_CHARS) {
+        userDirectivesHistory = userItems;
+      } else if (this.platform.dataRoot) {
+        try {
+          const dir = join(this.platform.dataRoot, 'capabilities', 'tool-spills');
+          mkdirSync(dir, { recursive: true });
+          const safeRoom = String(roomId).replace(/[^a-zA-Z0-9_.-]/g, '_').slice(0, 48);
+          const filePath = join(dir, `sup-user-directives-${safeRoom}.txt`);
+          const fullText = userItems.map(u => `#${u.seq} [${u.at || ''}] (${u.id})\n${u.text}`).join('\n\n---\n\n');
+          writeFileSync(filePath, fullText, 'utf8');
+          let linesCount = 1;
+          for (let i = 0; i < fullText.length; i++) if (fullText.charCodeAt(i) === 10) linesCount++;
+          userDirectivesSpill = {
+            file_path: filePath,
+            total_messages: userItems.length,
+            total_chars: fullText.length,
+            total_lines: linesCount,
+            note: '本群用户完整原话与纠偏已无损落盘，请用 read 工具查阅任意区段，绝不遗漏中间指令。',
+          };
+        } catch {
+          userDirectivesHistory = userItems;
+        }
+      } else {
+        userDirectivesHistory = userItems;
       }
     } catch {}
 
@@ -712,39 +715,29 @@ export class TensionSupervisorRuntime {
         _host_profile_mtime_ms: hostProfileSnap.mtime_ms || 0,
       } : {}),
       tasks,
-      ...(pendingGovernanceNotices.length ? {
-        pending_governance_notices: pendingGovernanceNotices,
-        pending_governance_notices_total: allPendingGovernance.length,
-        governance_snapshot_at: governanceSnapshotAt,
-      } : {}),
+      ...(userDirectivesHistory.length ? { user_directives_history: userDirectivesHistory } : {}),
+      ...(userDirectivesSpill ? { user_directives_file: userDirectivesSpill } : {}),
+      _latest_user_seq: latestUserSeq,
       ...(completedAuditTasks.length ? { completed_tasks_for_audit: completedAuditTasks.map(mapTaskView) } : {}),
       live_sessions: liveSessions,
       idle_members: idleMembers,
+      ...(memberOtherRoomSessions.length ? { member_other_room_sessions: memberOtherRoomSessions } : {}),
       exclusive_resources: exclusiveLocks,
-      recent_operations: recentOps,
       ...(blockingProposals.length ? { blocking_proposals: blockingProposals } : {}),
       ...(recentFailedCalls.length ? { recent_failed_calls: recentFailedCalls } : {}),
       docs_status: { current_md: currentDoc, docs_count: docsListing.total, docs: docsListing.docs.slice(0, 12) },
-      open_watches: openWatches.map(w => ({
+      open_watches: openWatches.filter(w => w.kind === 'time').map(w => ({
         id: w.id,
         key: w.key,
         kind: w.kind,
-        operation_id: w.operation_id || null,
-        session_id: w.session_id || null,
         task_id: w.task_id || null,
         goal_revision: w.goal_revision ?? null,
-        step_id: w.step_id || null,
-        target_status: w.target_status || null,
-        artifact_result_id: w.artifact_result_id || null,
-        min_revision: w.min_revision ?? null,
         next_check_at: w.next_check_at || null,
         reason: w.reason,
         expected_outcome: w.expected_outcome || null,
       })),
       open_predictions: openPredResult.items,
       ...(openPredResult.total > openPredResult.items.length ? { open_predictions_total: openPredResult.total } : {}),
-      recent_messages: recentMessages,
-      ...(remainingUnreadDelta > 0 ? { remaining_unread_delta_messages: remainingUnreadDelta } : {}),
       room_read_handle: { ref: { kind: 'room', id: roomId } },
     };
   }
@@ -892,8 +885,11 @@ export class TensionSupervisorRuntime {
       const modelSelection = bindModel(this.runtime.model, selection, 'reflection');
       model = boundModel(this.runtime.model, modelSelection);
       modelKey = `${model.provider}/${model.id}/${modelSelection?.thinking_level ?? 'off'}`;
+      // Clean context on every autonomous review so the supervisor evaluates fresh from the user's end goal
+      // without inheriting sunk-cost production context; only reuse warm track for rapid Hub user exchanges.
       const canReuseTrack = Boolean(
-        Array.isArray(track.history) && track.history.length > 0
+        !isAutonomousRun
+        && Array.isArray(track.history) && track.history.length > 0
         && track.turns < SUPERVISOR_MAX_TRACK_TURNS
         && track.modelKey === modelKey
         && track.lastUsedMs > 0
@@ -907,7 +903,7 @@ export class TensionSupervisorRuntime {
         track.lastHistoryTokens = 0;
       }
       deltaObj = this.buildRoomDeltaSnapshot(roomId, track, validTriggers);
-      const { _host_profile_mtime_ms: _ignoredHpMtime, ...wireDelta } = deltaObj;
+      const { _host_profile_mtime_ms: _ignoredHpMtime, _latest_user_seq: _ignoredUserSeq, ...wireDelta } = deltaObj;
       const deltaBuilt = buildCompactSupervisorWireDelta(
         wireDelta,
         canReuseTrack ? track.lastDeltaSigs : null,
@@ -1112,10 +1108,13 @@ export class TensionSupervisorRuntime {
         }
       };
 
-      // 1. Public correction into project room (verify bound/primary/audit task strictly against start snapshot AND guard against newer room messages!)
-      const corr = parsed.public_correction;
+      // 1. Project advice routed EXCLUSIVELY to this room's Summon lead via enqueueStewardEvent (never broadcast, never directly to specialists, never automatic Hub escalation cards).
+      const corr = (parsed.lead_advice && typeof parsed.lead_advice === 'object')
+        ? parsed.lead_advice
+        : ((parsed.public_correction && typeof parsed.public_correction === 'object') ? parsed.public_correction : null);
       let deferredCorrectionSeq = null;
-      if (execRoomFresh.ok && !hasSideEffectSent('public_correction') && corr && typeof corr === 'object' && typeof corr.text === 'string' && corr.text.trim()) {
+      let heldMissingLead = false;
+      if (execRoomFresh.ok && !hasSideEffectSent('lead_advice') && corr && typeof corr.text === 'string' && corr.text.trim()) {
         const boundTaskId = corr.task_id || primaryTaskId || singleAuditTaskId || null;
         const verified = boundTaskId ? verifyLiveTaskFresh(boundTaskId, { allowCompletedAudit: auditTaskIds.size > 0 }) : null;
         const corrFresh = boundTaskId ? Boolean(verified) : true;
@@ -1123,78 +1122,47 @@ export class TensionSupervisorRuntime {
         const sameProblem = corr.problem_key && corr.problem_key === curRec.ledger?.last_problem_key;
         const cooledDown = !sameProblem || hasHubTrigger || (nowMs - lastCorrMs) >= PUBLIC_CORRECTION_COOLDOWN_MS;
         if (corrFresh && cooledDown && room) {
-          const liveLatestSeq = this.platform.room?.lastSavedMessage?.get?.(roomId)?.sequence ?? 0;
-          const hasUnreadBacklog = (Number(deltaObj.remaining_unread_delta_messages) || 0) > 0;
-          const reviewSeenSeq = hasUnreadBacklog ? maxSeqInDelta : Math.max(Number(startLatestSeq) || 0, maxSeqInDelta);
-          let hasNewVisibleRoomMsgs = false;
-          if (liveLatestSeq > reviewSeenSeq) {
-            const userName = userDisplayName(this.platform.dataRoot);
-            const arrived = this.platform.room?.history?.range?.(roomId, reviewSeenSeq, liveLatestSeq, userName) || [];
-            hasNewVisibleRoomMsgs = arrived.some(m =>
-              !m.excludeFromContext
-              && m.senderName !== '张力监制'
-              && (!m.internalOnly || Boolean(String(m.details || m.content || '').trim())),
-            );
-          }
-          if (hasNewVisibleRoomMsgs) {
-            deferredCorrectionSeq = liveLatestSeq;
+          // Guard against newer user instructions arriving while the supervisor was evaluating.
+          let liveLatestUserSeq = 0;
+          try {
+            const latestUserRow = this.platform.store.db.prepare(`
+              SELECT rowid AS sequence FROM records
+              WHERE kind='messages' AND json_extract(data,'$.roomId')=? AND json_extract(data,'$.senderId')='user'
+                AND COALESCE(json_extract(data,'$.excludeFromContext'), 0) != 1
+                AND json_extract(data,'$.delegatedBy') IS NULL
+              ORDER BY rowid DESC LIMIT 1
+            `).get(roomId);
+            liveLatestUserSeq = Number(latestUserRow?.sequence) || 0;
+          } catch {}
+          if (liveLatestUserSeq > (Number(deltaObj._latest_user_seq) || 0)) {
+            deferredCorrectionSeq = liveLatestUserSeq;
           } else {
-            const rawTarget = resolveBotIdInRoom(this.platform, room, corr.target_bot_id);
-            const targetActive = rawTarget ? this.platform.store.get('platform-bots', rawTarget) : null;
-            const fallbackSteward = this.platform.tasks?.stewardBotId?.(room, verified?.task || null) || room.lead_bot_id || null;
-            const effectiveTargetBotId = (targetActive && targetActive.enabled && !targetActive.archivedAt)
-              ? rawTarget
-              : fallbackSteward;
-            const rawText = corr.text.trim();
-            const body = rawText.startsWith('[张力监制]') ? rawText : `[张力监制] ${rawText}`;
-            // Routine internal nudges go strictly through the true internal channel (text:'', details:body, mentions, directed:true)
-            // so the target bot/steward wakes up cleanly without spamming the user's public chat stream!
-            // Only escalate to public text when explicitly marked for the user (`audience: 'user'` or `notify_user: true`).
-            const isPublicForUser = corr.audience === 'user' || corr.notify_user === true;
-            const sendPayload = isPublicForUser
-              ? {
-                  text: body,
-                  ...(effectiveTargetBotId ? { mentions: [effectiveTargetBotId], directed: true } : {}),
-                  ...(verified?.task ? { task_id: verified.task.id } : {}),
-                }
-              : {
-                  text: '',
-                  details: body,
-                  ...(effectiveTargetBotId ? { mentions: [effectiveTargetBotId], directed: true } : {}),
-                  ...(verified?.task ? { task_id: verified.task.id } : {}),
-                };
-            const sendRes = this.platform.room?.send?.(roomId, sendPayload, 'system', {
-              senderName: '张力监制',
-              supervisorCorrection: true,
-              excludeFromContext: false,
-              skipDelivery: false,
-            });
-            if (sendRes?.message?.id) {
-              markSideEffectSent('public_correction');
-              lastCorrectionAt = nowIso;
-              lastCorrectionMsgId = sendRes.message.id;
+            const leadId = (room.lead_bot_id && Array.isArray(room.members) && room.members.includes(room.lead_bot_id))
+              ? room.lead_bot_id
+              : null;
+            const leadBot = leadId ? this.platform.store.get('platform-bots', leadId) : null;
+            const hasActiveLead = Boolean(leadBot && leadBot.enabled !== false && !leadBot.archivedAt);
+            if (!hasActiveLead) {
+              // Never fall back to an ordinary specialist: hold pending until the room's Summon lead recovers.
+              heldMissingLead = true;
+            } else {
+              const rawText = corr.text.trim();
+              const ev = this.platform.tasks?.enqueueStewardEvent?.(room, leadId, {
+                id: `tension.advice:${roomId}:${verified?.task?.id || 'room'}:${nowMs}`,
+                type: 'tension.advice',
+                ...(verified?.task ? { task_id: verified.task.id, task_title: verified.task.title, goal_revision: verified.expectedRev } : {}),
+                ...(corr.problem_key ? { problem_key: String(corr.problem_key).slice(0, 80) } : {}),
+                summary: rawText,
+                guidance: `张力监制独立周期复盘意见（仅送达本群主控 Summon）：${rawText}\n你可以结合最新事实决定采纳调向或维持原计划，无需单独回报采纳回执。`,
+              });
+              if (ev) {
+                this.platform.runtime?.wake?.();
+                markSideEffectSent('lead_advice');
+                lastCorrectionAt = nowIso;
+                lastCorrectionMsgId = ev.id;
+              }
             }
           }
-        }
-      }
-
-      // 2. Hub escalation (independent non-folding decision card in Summon Hub; validate against startTaskRevMap!)
-      const esc = parsed.hub_escalation;
-      if (execRoomFresh.ok && !hasSideEffectSent('hub_escalation') && esc && typeof esc === 'object' && typeof esc.summary === 'string' && esc.summary.trim()) {
-        const escBoundId = esc.task_id || primaryTaskId || singleAuditTaskId || null;
-        const escVerified = escBoundId ? verifyLiveTaskFresh(escBoundId, { allowCompletedAudit: auditTaskIds.size > 0 }) : null;
-        if (!escBoundId || escVerified) {
-          supSvc.surfaceDecisionCard({
-            roomId,
-            title: esc.title || `${room?.name || '项目'} · 张力监制提请拍板`,
-            summary: esc.summary.trim(),
-            decisionKind: 'supervisor_escalation',
-            taskId: escVerified?.task?.id || null,
-            goalRevision: escVerified?.expectedRev ?? null,
-            suggestedAction: esc.suggested_action || null,
-            urgent: esc.urgent !== false,
-          });
-          markSideEffectSent('hub_escalation');
         }
       }
 
@@ -1341,43 +1309,84 @@ export class TensionSupervisorRuntime {
         }
       }
 
-      // 6. Persist rejected technical routes ONLY for tasks verified fresh at start revision (sync both additions AND withdrawals to CURRENT.md!)
+      // 6. Keep rejected technical routes ONLY in the supervisor's own ledger (Summon main is the sole writer of room-tasks).
       const rawNewRejected = execRoomFresh.ok && Array.isArray(parsed.rejected_routes)
         ? parsed.rejected_routes.filter(r => r && typeof r.route === 'string' && r.route.trim())
         : [];
       const acceptedRejected = [];
       if (rawNewRejected.length) {
-        const groupedByTask = new Map();
         const defaultBoundId = primaryTaskId || ((deltaObj.tasks?.length === 1) ? deltaObj.tasks[0].id : null);
         const defaultVerified = defaultBoundId ? verifyLiveTaskFresh(defaultBoundId) : null;
         for (const nr of rawNewRejected) {
           const verified = nr.task_id ? verifyLiveTaskFresh(nr.task_id) : defaultVerified;
           if (!verified) continue;
-          const entryWithTask = { ...nr, resolved_task_id: verified.task.id, resolved_goal_revision: verified.expectedRev };
-          acceptedRejected.push(entryWithTask);
-          if (!groupedByTask.has(verified.task.id)) groupedByTask.set(verified.task.id, { task: verified.task, items: [] });
-          groupedByTask.get(verified.task.id).items.push(entryWithTask);
+          acceptedRejected.push({ ...nr, resolved_task_id: verified.task.id, resolved_goal_revision: verified.expectedRev });
         }
-        for (const { task: liveTask, items } of groupedByTask.values()) {
-          const prevRoutes = Array.isArray(liveTask.rejected_routes) ? liveTask.rejected_routes : [];
-          const routeKey = r => `${String(r.route || '').trim().toLowerCase()}::${String(r.scope || '').trim().toLowerCase()}`;
-          const byKey = new Map(prevRoutes.map(r => [routeKey(r), r]));
-          for (const nr of items) {
-            const entry = {
-              route: nr.route.trim(),
-              scope: String(nr.scope || '').trim() || null,
-              reason: String(nr.reason || '').trim() || null,
-              reconsider_if: String(nr.reconsider_if || '').trim() || null,
-              recorded_by: 'tension_supervisor',
-              updated_at: nowIso,
-            };
-            byKey.set(routeKey(entry), entry);
+      }
+
+      // 6b. Record verified core-capability main-path outcome updates in supervisor ledger.
+      // Bind to goal_revision, resolve ONLY structured evidence timestamps (never natural-language matching or review-time `nowIso` fallback),
+      // and NEVER refresh `at` when citing the same outcome/source again!
+      const nextTaskOutcomes = {
+        ...((curRec.ledger?.task_outcomes && typeof curRec.ledger.task_outcomes === 'object') ? curRec.ledger.task_outcomes : {}),
+      };
+      const resolveOutcomeEvidenceTime = rawSource => {
+        if (!rawSource) return null;
+        const seqMatch = rawSource.match(/#(\d{1,12})\b/);
+        if (seqMatch) {
+          try {
+            const row = this.platform.store.db.prepare(
+              `SELECT data FROM records WHERE kind='messages' AND json_extract(data,'$.roomId')=? AND rowid=?`,
+            ).get(roomId, Number(seqMatch[1]));
+            if (row) {
+              const msg = JSON.parse(row.data);
+              if (msg?.createdAt && Number.isFinite(Date.parse(msg.createdAt))) return msg.createdAt;
+            }
+          } catch {}
+        }
+        const trimmed = rawSource.trim();
+        // Direct message ID lookup
+        try {
+          const directMsg = this.platform.store.get('messages', trimmed);
+          if (directMsg && directMsg.roomId === roomId && directMsg.createdAt && Number.isFinite(Date.parse(directMsg.createdAt))) {
+            return directMsg.createdAt;
           }
-          this.platform.store.save(taskRecords, {
-            id: liveTask.id,
-            rejected_routes: [...byKey.values()],
-            updated_at: nowIso,
-          });
+        } catch {}
+        // Structured delivery-result ID lookup
+        try {
+          const deliveries = (this.platform.store.list('delivery-results') || [])
+            .filter(r => r && r.room_id === roomId && r.result_id && (r.result_id === trimmed || trimmed.includes(r.result_id)));
+          if (deliveries.length) {
+            const latest = deliveries.sort((a, b) => String(b.delivered_at || b.updated_at || b.created_at || '')
+              .localeCompare(String(a.delivered_at || a.updated_at || a.created_at || '')))[0];
+            const ts = latest?.delivered_at || latest?.updated_at || latest?.created_at || null;
+            if (ts && Number.isFinite(Date.parse(ts))) return ts;
+          }
+        } catch {}
+        return null;
+      };
+      if (execRoomFresh.ok && Array.isArray(parsed.main_outcome_updates)) {
+        for (const item of parsed.main_outcome_updates.slice(0, 6)) {
+          if (!item || typeof item !== 'object' || typeof item.outcome !== 'string' || !item.outcome.trim()) continue;
+          const verified = item.task_id ? verifyLiveTaskFresh(item.task_id) : (primaryTaskId ? verifyLiveTaskFresh(primaryTaskId) : null);
+          if (!verified) continue;
+          const cleanOutcome = item.outcome.trim().slice(0, 260);
+          const cleanSource = typeof item.source === 'string' && item.source.trim() ? item.source.trim().slice(0, 120) : null;
+          const prev = nextTaskOutcomes[verified.task.id] || null;
+          const sameRev = Boolean(prev && prev.goal_revision === verified.expectedRev);
+          const sameSource = Boolean(sameRev && cleanSource && prev.source && cleanSource.toLowerCase() === prev.source.toLowerCase());
+          const sameOutcome = Boolean(sameRev && prev.outcome && cleanOutcome.toLowerCase() === prev.outcome.toLowerCase());
+          if (sameSource || sameOutcome) {
+            // Re-stating the same prior outcome/evidence MUST NOT reset stagnation time.
+            continue;
+          }
+          const evidenceAt = resolveOutcomeEvidenceTime(cleanSource);
+          nextTaskOutcomes[verified.task.id] = {
+            outcome: cleanOutcome,
+            source: cleanSource,
+            goal_revision: verified.expectedRev,
+            at: evidenceAt || null,
+          };
         }
       }
 
@@ -1540,6 +1549,9 @@ export class TensionSupervisorRuntime {
         ? combinedResolved.slice(-12)
         : combinedResolved;
 
+      const isPeriodicReviewBatch = validTriggers.some(t =>
+        t && (t.kind === 'periodic_stagnation_check' || t.kind === 'watch_time_due' || t.kind === 'scheduled_checkpoint'),
+      );
       // Save supervisor record FIRST (preserving existing ledger untouched on stopped read-only Hub queries!), then advance cursor & ack settled triggers LAST!
       this.platform.store.save(supervisorRecords, {
         id: roomId,
@@ -1548,6 +1560,7 @@ export class TensionSupervisorRuntime {
         blocked_reason: null,
         last_success_at: nowIso,
         last_review_at: nowIso,
+        ...(isPeriodicReviewBatch ? { last_periodic_check_at: nowIso } : {}),
         ...(lastCorrectionAt ? { last_correction_at: lastCorrectionAt } : {}),
         ...(lastCorrectionMsgId ? { last_correction_msg_id: lastCorrectionMsgId } : {}),
         next_check_at: nextCheckAt,
@@ -1563,11 +1576,12 @@ export class TensionSupervisorRuntime {
           pending_archive_resolved_concerns: pendingArchive,
           ...(resolvedArchivePath ? { resolved_concerns_archive_path: resolvedArchivePath, resolved_concerns_total: resolvedTotal } : {}),
           rejected_routes: mergedLedgerRejected,
+          task_outcomes: nextTaskOutcomes,
           reviewed_goal_revisions: reviewedGoalRevs,
           last_reviewed_seq: nextReviewedSeq,
           ...(deltaObj._host_profile_mtime_ms ? { last_host_profile_mtime_ms: deltaObj._host_profile_mtime_ms } : {}),
           last_verdict: String(parsed.verdict || 'ok'),
-          ...(execRoomFresh.ok && corr?.problem_key && !deferredCorrectionSeq ? { last_problem_key: String(corr.problem_key).slice(0, 80) } : {}),
+          ...(execRoomFresh.ok && corr?.problem_key && !deferredCorrectionSeq && !heldMissingLead ? { last_problem_key: String(corr.problem_key).slice(0, 80) } : {}),
           updated_at: nowIso,
         },
         updated_at: nowIso,
@@ -1576,6 +1590,10 @@ export class TensionSupervisorRuntime {
       track.lastReviewedSeq = nextReviewedSeq;
       commitSupervisorTrack();
 
+      if (heldMissingLead) {
+        supSvc.releaseTriggersOnFailure(roomId, validIds, { backoffMs: 5 * 60_000 });
+        return;
+      }
       if (idsToAck.length) supSvc.ackTriggers(roomId, idsToAck);
       if (hasMissedAudits) {
         // Release un-audited completion triggers back to pending so the missed tasks are audited on the next pass.

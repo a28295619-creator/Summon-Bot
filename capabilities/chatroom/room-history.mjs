@@ -3,7 +3,10 @@ import { join } from 'node:path';
 import { fail } from '../shared/validation.mjs';
 import { idOf, identity } from '../platform/contract.mjs';
 import { groupLeadRole } from '../bot-management/roles.mjs';
-import { identifier, messageEvent, roomActivity, rowMessage } from './message-data.mjs';
+import {
+  identifier, isFormalProjectLead, isLeadVisibleHistoryMessage, isSoleMentionTo,
+  messageEvent, roomActivity, rowMessage,
+} from './message-data.mjs';
 
 const CONFLICT_INLINE_LIMIT = 24_000;
 
@@ -41,11 +44,20 @@ function projectConflictText(dataRoot, msgId, field, raw) {
   return { [field]: value };
 }
 
-function isBlockingConflictMessage(msg, actor, draft) {
+function isBlockingConflictMessage(msg, actor, draft, { isFormalLead = false } = {}) {
   if (!msg) return false;
   if (msg.senderId === 'user') return true;
-  // Any public visible message (peer public message, prompt/card, or [张力监制] public correction) must trigger re-evaluation.
+  // Any public visible message (peer public message, prompt/card, or public notice) must trigger re-evaluation.
   if (!msg.internalOnly) return true;
+  if (isFormalLead) {
+    // Formal-room lead ignores routine specialist internal handoffs, multi-CCs, and plain replies unless solely addressed.
+    if (isSoleMentionTo(msg, actor)) return true;
+    const draftReplyTo = draft?.parent?.id || draft?.replyTo || null;
+    if (draftReplyTo && msg.replyTo && msg.replyTo === draftReplyTo) return true;
+    const draftForSession = draft?.forSessionId || null;
+    if (draftForSession && msg.forSessionId && msg.forSessionId === draftForSession) return true;
+    return false;
+  }
   // Internal details-only handoffs block ONLY when directly relevant to this sender or the exact parent/session being addressed.
   if (Array.isArray(msg.mentions) && msg.mentions.includes(actor)) return true;
   if (msg.replyAuthorId && msg.replyAuthorId === actor) return true;
@@ -90,10 +102,48 @@ export class RoomHistory {
       ORDER BY rowid LIMIT 1 OFFSET ?`);
   }
 
-  range(id, after, end, userName) {
+  range(id, after, end, userName, options = null) {
     const rows = this.publicMessages.all(id, after, end);
     const messages = rows.map(row => this.readMessage(row, userName));
-    return this.#filterContextMessages(id, messages, userName);
+    const filtered = this.#filterContextMessages(id, messages, userName);
+    if (!options?.leadBotId) return filtered;
+    return this.#filterLeadContextMessages(id, filtered, userName, options.leadBotId, options.includeIds || null);
+  }
+
+  #filterLeadContextMessages(roomId, messages, userName, leadBotId, includeIds = null) {
+    if (!messages.length) return messages;
+    const includeSet = includeIds instanceof Set ? includeIds : (Array.isArray(includeIds) ? new Set(includeIds) : null);
+    const byId = new Map(messages.map(m => [m.id, m]));
+    const kept = [];
+    const seenIds = new Set();
+    const referencedIds = new Set();
+    for (const msg of messages) {
+      const keep = Boolean(includeSet?.has(msg.id)) || isLeadVisibleHistoryMessage(msg, leadBotId);
+      if (!keep) continue;
+      kept.push(msg);
+      seenIds.add(msg.id);
+      // Only pull an excluded parent message when the USER explicitly replied to it
+      // (a specialist publicly replying to their own internal handoff must not drag internal plumbing into lead history).
+      if (msg.replyTo && msg.senderId === 'user') referencedIds.add(msg.replyTo);
+    }
+    const missingRefs = [...referencedIds].filter(refId => !seenIds.has(refId));
+    if (!missingRefs.length) return kept;
+    const extra = [];
+    for (const refId of missingRefs) {
+      const inRange = byId.get(refId);
+      if (inRange) {
+        extra.push(inRange);
+        seenIds.add(inRange.id);
+        continue;
+      }
+      const refMsg = this.readMessage(this.messageRow.get(refId), userName);
+      if (refMsg && refMsg.roomId === roomId) {
+        extra.push(refMsg);
+        seenIds.add(refMsg.id);
+      }
+    }
+    if (!extra.length) return kept;
+    return [...extra, ...kept].sort((a, b) => (a.sequence || 0) - (b.sequence || 0));
   }
 
   #filterContextMessages(roomId, messages, userName) {
@@ -130,10 +180,13 @@ export class RoomHistory {
       const latestSeq = this.lastSavedMessage.get(id)?.sequence ?? 0;
       if (latestSeq > options.expectedSequence) {
         const ownCalls = options.ownRunCallIds instanceof Set ? options.ownRunCallIds : new Set();
+        const roomRec = this.store.get('rooms', id);
+        const actorBot = this.store.get('platform-bots', actor);
+        const isFormalLead = isFormalProjectLead(roomRec, actor, actorBot);
         const newer = this.publicMessages.all(id, options.expectedSequence, latestSeq)
           .map(row => rowMessage(row, userName))
           .filter(msg => !msg.excludeFromContext && !(msg.senderId === actor && msg.callId && ownCalls.has(msg.callId)));
-        const blocking = newer.filter(msg => isBlockingConflictMessage(msg, actor, draft));
+        const blocking = newer.filter(msg => isBlockingConflictMessage(msg, actor, draft, { isFormalLead }));
         if (blocking.length) {
           const dataRoot = this.dataRoot?.() || null;
           const included = blocking.slice(-16);
@@ -156,7 +209,7 @@ export class RoomHistory {
               author: msg.author,
               ...(msg.senderName ? { sender_name: msg.senderName } : {}),
               ...projectConflictText(dataRoot, msg.id, 'text', msg.content),
-              ...projectConflictText(dataRoot, msg.id, 'details', msg.details),
+              ...((!isFormalLead || msg.internalOnly) ? projectConflictText(dataRoot, msg.id, 'details', msg.details) : {}),
               ...(msg.internalOnly ? { internal_only: true } : {}),
               reply_to: msg.replyTo,
               mentions: msg.mentions,
@@ -180,9 +233,16 @@ export class RoomHistory {
         this.requireRoom(roomId, actor);
       }
       const current = this.store.get('room-public-history', roomId);
-      if ((current?.through ?? null) !== (previous?.through ?? null)) return current;
+      const rebuildLegacyFrom = meta?.rebuildLegacyFrom || null;
+      const isRebuildingLegacy = Boolean(
+        rebuildLegacyFrom
+        && current
+        && current.public_only !== true
+        && (current.through ?? null) === (rebuildLegacyFrom.through ?? null),
+      );
+      if (!isRebuildingLegacy && (current?.through ?? null) !== (previous?.through ?? null)) return current;
       const row = this.messageRow.get(through);
-      if (!row || rowMessage(row).roomId !== roomId || row.sequence <= (current?.sequence ?? 0))
+      if (!row || rowMessage(row).roomId !== roomId || (!isRebuildingLegacy && row.sequence <= (current?.sequence ?? 0)))
         fail('群公共摘要的原文位置已经变化', 409);
       const next = {
         id: roomId,
@@ -190,6 +250,7 @@ export class RoomHistory {
         sequence: row.sequence,
         summary,
         time: Date.now(),
+        ...(meta?.publicOnly === true ? { public_only: true } : {}),
         ...(meta && typeof meta === 'object' ? {
           ...(meta.lastDreamAt ? { lastDreamAt: meta.lastDreamAt } : {}),
           ...(Number.isSafeInteger(meta.dreamCount) ? { dreamCount: meta.dreamCount } : {}),

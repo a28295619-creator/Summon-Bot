@@ -654,6 +654,46 @@
     "ja": "ステップ {current}/{total}",
     "ko": "단계 {current}/{total}"
   },
+  "work.stage_done_count": {
+    "rev": 1,
+    "args": ["done", "total"],
+    "zh-Hans": "已完成 {done}/{total}",
+    "en": "{done}/{total} done",
+    "ja": "完了 {done}/{total}",
+    "ko": "완료 {done}/{total}"
+  },
+  "work.stage_in_progress_count": {
+    "rev": 1,
+    "args": ["count"],
+    "zh-Hans": "进行中 {count}",
+    "en": "{count} in progress",
+    "ja": "進行中 {count}",
+    "ko": "진행 중 {count}"
+  },
+  "work.stage_skipped_count": {
+    "rev": 1,
+    "args": ["count"],
+    "zh-Hans": "跳过 {count}",
+    "en": "{count} skipped",
+    "ja": "スキップ {count}",
+    "ko": "건너뜀 {count}"
+  },
+  "work.stage_blocked_count": {
+    "rev": 1,
+    "args": ["count"],
+    "zh-Hans": "阻断 {count}",
+    "en": "{count} blocked",
+    "ja": "ブロック {count}",
+    "ko": "차단 {count}"
+  },
+  "work.stage_waiting_count": {
+    "rev": 1,
+    "args": ["count"],
+    "zh-Hans": "等待 {count}",
+    "en": "{count} waiting",
+    "ja": "待機 {count}",
+    "ko": "대기 {count}"
+  },
   "work.done_stages": {
     "rev": 1,
     "args": ["count"],

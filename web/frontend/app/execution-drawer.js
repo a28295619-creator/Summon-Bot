@@ -21,22 +21,25 @@ function formatCompactNextDue(ms) {
 }
 
 function formatGoalProgress(task) {
+  const steps = Array.isArray(task.steps) ? task.steps : [];
+  const total = steps.length > 0 ? steps.length : (task.progress?.total ?? 0);
+  if (total > 1) {
+    const done = steps.length > 0 ? steps.filter(s => s.status === 'done').length : (task.progress?.done ?? 0);
+    const inProgress = steps.length > 0 ? steps.filter(s => s.status === 'in_progress').length : (task.progress?.in_progress ?? 0);
+    const blocked = steps.length > 0 ? steps.filter(s => s.status === 'blocked').length : (task.progress?.blocked ?? 0);
+    const waiting = steps.length > 0 ? steps.filter(s => s.status === 'waiting').length : (task.progress?.waiting ?? 0);
+    const skipped = steps.length > 0 ? steps.filter(s => s.status === 'skipped').length : (task.progress?.skipped ?? 0);
+    const parts = [t('work.stage_done_count', { done, total })];
+    if (task.status !== 'completed') {
+      if (inProgress > 0) parts.push(t('work.stage_in_progress_count', { count: inProgress }));
+      if (blocked > 0) parts.push(t('work.stage_blocked_count', { count: blocked }));
+      else if (waiting > 0 && inProgress === 0) parts.push(t('work.stage_waiting_count', { count: waiting }));
+    }
+    if (skipped > 0) parts.push(t('work.stage_skipped_count', { count: skipped }));
+    return parts.join(' · ');
+  }
   if (task.gate?.total) {
     return `${Math.min(task.gate.total, task.gate.current ?? 0)}/${task.gate.total}`;
-  }
-  const steps = Array.isArray(task.steps) ? task.steps : [];
-  if (steps.length > 1) {
-    const doneOnly = steps.filter(s => s.status === 'done').length;
-    const skippedOnly = steps.filter(s => s.status === 'skipped').length;
-    if (task.status === 'completed') {
-      if (doneOnly === steps.length) return t('web.exec_drawer.all_stages_count', { done: steps.length, total: steps.length });
-      return skippedOnly > 0
-        ? t('web.exec_drawer.closed_done_skipped', { done: doneOnly, total: steps.length, skipped: skippedOnly })
-        : t('web.exec_drawer.closed_done', { done: doneOnly, total: steps.length });
-    }
-    const settled = doneOnly + skippedOnly;
-    const activeIdx = task.progress?.current_step_index || Math.min(steps.length, settled + 1);
-    return t('work.stage_progress', { current: activeIdx, total: steps.length });
   }
   return '';
 }

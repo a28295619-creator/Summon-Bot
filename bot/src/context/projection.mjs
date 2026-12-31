@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { defaultPublicDuty, eggbotRole, groupLeadRole, isBuiltinSystemRoom, summonHubRoomId } from '../../../capabilities/bot-management/roles.mjs';
+import { isFormalProjectLead, isInternalOnlyMessage } from '../../../capabilities/chatroom/message-data.mjs';
 import { mediaKindOf } from '../../../capabilities/shared/media-image.mjs';
 import { getVisualShelfSummary } from '../../../capabilities/platform/visual-shelf.mjs';
 import { repairTranscript } from './recovery.mjs';
@@ -273,13 +274,21 @@ export function roomChatMessage(event, displayName, options = {}) {
   };
 }
 
-function collectRoomInputDetails(events, roomMembers, store, roomId, { platform = null, actor = null, conversation = null } = {}) {
+function collectRoomInputDetails(events, roomMembers, store, roomId, { platform = null, actor = null, conversation = null, isFormalLeadMain = false } = {}) {
   const memberNameById = new Map(roomMembers.map(member => [member.id, member.name]));
   const resolvedMentions = {};
   const fallbackRequests = {};
   const incomingDetails = [];
   const visualShelfHints = [];
   const seenVisualKeys = new Set();
+  const userRepliedIds = new Set();
+  if (isFormalLeadMain) {
+    for (const ev of events) {
+      if (ev?.author?.kind !== 'user') continue;
+      const replyId = typeof ev.reply_to === 'string' ? ev.reply_to : (ev.reply_to?.id || ev.replyTo || null);
+      if (replyId) userRepliedIds.add(replyId);
+    }
+  }
   for (const event of events) {
     if (event.mentions?.length) {
       resolvedMentions[event.id] = event.mentions.map(id => ({ id, name: memberNameById.get(id) || id }));
@@ -290,17 +299,22 @@ function collectRoomInputDetails(events, roomMembers, store, roomId, { platform 
         ...(event.fallback_guidance ? { guidance: event.fallback_guidance } : {}),
       };
     }
-    const rawDetails = typeof event.details === 'string' && event.details.trim()
-      ? event.details
-      : (store.get('messages', event.id)?.details || '');
-    if (typeof rawDetails === 'string' && rawDetails.trim()) {
-      incomingDetails.push({
-        message_id: event.id,
-        sender: event.sender_name || memberNameById.get(event.author?.id) || event.author?.id || '成员',
-        ...(event.internal_only ? { internal_only: true } : {}),
-        ...(event.task_id ? { task_id: event.task_id } : {}),
-        details: rawDetails.trim(),
-      });
+    const storedMsg = store.get('messages', event.id) || null;
+    const isInternalOnly = isInternalOnlyMessage(event) || Boolean(storedMsg && isInternalOnlyMessage(storedMsg));
+    const includeEventDetails = !isFormalLeadMain || isInternalOnly || userRepliedIds.has(event.id);
+    if (includeEventDetails) {
+      const rawDetails = typeof event.details === 'string' && event.details.trim()
+        ? event.details
+        : (storedMsg?.details || '');
+      if (typeof rawDetails === 'string' && rawDetails.trim()) {
+        incomingDetails.push({
+          message_id: event.id,
+          sender: event.sender_name || memberNameById.get(event.author?.id) || event.author?.id || '成员',
+          ...(event.internal_only || isInternalOnly ? { internal_only: true } : {}),
+          ...(event.task_id ? { task_id: event.task_id } : {}),
+          details: rawDetails.trim(),
+        });
+      }
     }
     for (const att of (event.attachments || [])) {
       if (!att || typeof att !== 'object' || !att.id) continue;
@@ -368,8 +382,13 @@ export function projectRoomInputs({ events, roomId, userName, store, boundary, v
   const messageIds = events.map(event => event.id);
   const roomRecord = store.get('rooms', roomId);
   const roomMembers = buildRoomMembers(roomRecord, userName, store);
+  const isFormalLeadMain = Boolean(
+    actor?.kind === 'bot'
+    && !conversation?.work_kind
+    && isFormalProjectLead(roomRecord, actor.id, store.get('platform-bots', actor.id)),
+  );
   const { resolvedMentions, fallbackRequests, incomingDetails, visualShelfHints } = collectRoomInputDetails(
-    events, roomMembers, store, roomId, { platform, actor, conversation },
+    events, roomMembers, store, roomId, { platform, actor, conversation, isFormalLeadMain },
   );
   const hasSpecialistMember = roomMembers.some(member => member.id !== 'user' && member.role !== groupLeadRole && member.role !== eggbotRole);
   const publicMessageCount = (boundary.history?.length || 0) + (boundary.publicRoom?.tailMessages?.length || 0);

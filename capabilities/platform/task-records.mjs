@@ -208,10 +208,6 @@ function normalizeStoredTask(store, task, nowIso) {
     let stepsDirty = false;
     const lastAdvancedIdx = task.steps.reduce((acc, s, idx) => (['done', 'in_progress'].includes(s.status) ? idx : acc), -1);
     const cleanedSteps = task.steps.map((s, idx) => {
-      if (nextStatus === 'completed' && !['done', 'skipped'].includes(s.status)) {
-        stepsDirty = true;
-        return { ...s, status: 'done', updated_at: nowIso };
-      }
       if (s.status === 'pending_verify') {
         stepsDirty = true;
         return { ...s, status: idx < lastAdvancedIdx ? 'done' : 'in_progress', updated_at: nowIso };

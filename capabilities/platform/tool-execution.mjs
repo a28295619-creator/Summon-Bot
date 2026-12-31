@@ -322,7 +322,7 @@ function write(changes, name, args, context, call, workspaceFile, postCommit = n
     const rawStatus = typeof args.status === 'string' ? args.status.trim().toLowerCase() : '';
     const roomRec = changes.store.get('rooms', roomId);
     const explicitTask = args.task_id ? changes.tasks.get(args.task_id) : null;
-    if ((rawStatus === 'cancelled' || rawStatus === 'stopped') && explicitTask && explicitTask.room_id === roomId && changes.tasks.isStewardActor(roomRec, context.actor, explicitTask)) {
+    if ((rawStatus === 'cancelled' || rawStatus === 'stopped') && explicitTask && explicitTask.room_id === roomId && changes.tasks.isStewardActor(roomRec, context.actor, explicitTask, context)) {
       if (!roomRec) reject('room_not_found', 'Room not found', 404);
       if (roomRec.archivedAt) reject('room_archived', 'Cannot cancel tasks in an archived Room', 409);
       if (context.actor.kind === 'bot') {

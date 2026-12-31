@@ -5,7 +5,7 @@ import { idOf, identity } from '../platform/contract.mjs';
 import { userDisplayName } from '../platform/user-profile.mjs';
 import { isBuiltinSystemRoom, summonHubRoomId } from '../bot-management/roles.mjs';
 import {
-  identifier, migrateLegacyRoomPolicy, normalizeCard, rowMessage, messageEvent,
+  identifier, isFormalProjectRoom, migrateLegacyRoomPolicy, normalizeCard, rowMessage, messageEvent,
   defaultRoomLifecycle, defaultShelfPolicy,
 } from './message-data.mjs';
 import { MessageIndex } from './message-index.mjs';
@@ -15,7 +15,10 @@ import { RoomHistory } from './room-history.mjs';
 import { RoomPrompts, dismissalNotice } from './prompt-state.mjs';
 import { RoomLifecycle } from './room-lifecycle.mjs';
 
-export { isInternalOnlyMessage, messageEvent } from './message-data.mjs';
+export {
+  hasReplyTarget, isAckedByBot, isFormalProjectLead, isFormalProjectRoom,
+  isInternalOnlyMessage, isLeadVisibleHistoryMessage, isSoleMentionTo, messageEvent,
+} from './message-data.mjs';
 
 // A read-only projection. A historical decision may still be marked "open"
 // in chat even though its quota window or task revision has since changed.
@@ -329,19 +332,29 @@ export class ChatroomService {
     return messageEvent(message);
   }
 
-  publicHistory(id, actor, end = this.observationEnd(id, actor)) {
-    this.room(id, actor);
+  publicHistory(id, actor, end = this.observationEnd(id, actor), options = null) {
+    const room = this.room(id, actor);
     const stored = this.store.get('room-public-history', id);
-    const summary = stored && stored.sequence <= end ? stored : null;
+    const isLegacyMixed = Boolean(stored && stored.public_only !== true && isFormalProjectRoom(room));
+    const summary = !isLegacyMixed && stored && stored.sequence <= end ? stored : null;
+    const legacySummary = isLegacyMixed ? stored : null;
     const userName = this.currentUserName();
-    const messages = this.history.range(id, summary?.sequence ?? 0, end, userName);
-    return { summary, messages, end };
+    const actorId = typeof actor === 'string' ? actor : (actor?.id || null);
+    const rangeOpts = options?.leadView && actorId
+      ? { leadBotId: actorId, includeIds: options.includeIds || null }
+      : null;
+    const messages = this.history.range(id, summary?.sequence ?? 0, end, userName, rangeOpts);
+    return { summary, ...(legacySummary ? { legacySummary } : {}), messages, end };
   }
 
-  publicMessagesRange(id, actor, afterSequence = 0, end = this.observationEnd(id, actor)) {
+  publicMessagesRange(id, actor, afterSequence = 0, end = this.observationEnd(id, actor), options = null) {
     this.room(id, actor);
     const userName = this.currentUserName();
-    const messages = end > afterSequence ? this.history.range(id, afterSequence, end, userName) : [];
+    const actorId = typeof actor === 'string' ? actor : (actor?.id || null);
+    const rangeOpts = options?.leadView && actorId
+      ? { leadBotId: actorId, includeIds: options.includeIds || null }
+      : null;
+    const messages = end > afterSequence ? this.history.range(id, afterSequence, end, userName, rangeOpts) : [];
     return { messages, end };
   }
 

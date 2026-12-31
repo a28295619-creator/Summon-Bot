@@ -21,21 +21,41 @@ function visibleSummary({ title, detail, ui_hint, tone = 'warn', live = false, s
 
 function goalProgressOf(goal) {
   if (!goal) return { progress: '', railPct: null };
+  const steps = Array.isArray(goal.steps) ? goal.steps : [];
+  const total = steps.length > 0 ? steps.length : (goal.progress?.total ?? 0);
+  if (total > 1) {
+    const done = steps.length > 0
+      ? steps.filter(s => s.status === 'done').length
+      : (goal.progress?.done ?? 0);
+    const inProgress = steps.length > 0
+      ? steps.filter(s => s.status === 'in_progress').length
+      : (goal.progress?.in_progress ?? 0);
+    const blocked = steps.length > 0
+      ? steps.filter(s => s.status === 'blocked').length
+      : (goal.progress?.blocked ?? 0);
+    const waiting = steps.length > 0
+      ? steps.filter(s => s.status === 'waiting').length
+      : (goal.progress?.waiting ?? 0);
+    const skipped = steps.length > 0
+      ? steps.filter(s => s.status === 'skipped').length
+      : (goal.progress?.skipped ?? 0);
+    const parts = [`已完成 ${done}/${total}`];
+    if (goal.status !== 'completed') {
+      if (inProgress > 0) parts.push(`进行中 ${inProgress}`);
+      if (blocked > 0) parts.push(`阻断 ${blocked}`);
+      else if (waiting > 0 && inProgress === 0) parts.push(`等待 ${waiting}`);
+    }
+    if (skipped > 0) parts.push(`跳过 ${skipped}`);
+    return {
+      progress: parts.join(' · '),
+      railPct: Math.round((done / total) * 100),
+    };
+  }
   if (goal.gate?.total) {
     const cur = Math.min(goal.gate.total, goal.gate.current ?? 0);
     return {
       progress: `${cur}/${goal.gate.total}`,
-      railPct: Math.max(6, Math.round((cur / goal.gate.total) * 100)),
-    };
-  }
-  if (goal.progress?.total > 1) {
-    const done = goal.progress.done ?? 0;
-    const total = goal.progress.total;
-    const idx = Math.min(total, goal.progress.current_step_index || (done + 1));
-    const inProg = goal.progress.current_step_status === 'in_progress' ? 0.45 : 0;
-    return {
-      progress: goal.status === 'completed' ? `${total}/${total} 阶段` : `阶段 ${idx}/${total}`,
-      railPct: goal.status === 'completed' ? 100 : Math.max(8, Math.min(96, Math.round(((done + inProg) / total) * 100))),
+      railPct: Math.round((cur / goal.gate.total) * 100),
     };
   }
   return { progress: '', railPct: goal.status === 'completed' ? 100 : null };
@@ -123,7 +143,7 @@ function idleTaskSummary(primary, activeCount) {
   const progress = activeCount > 1 ? {} : goalProgressOf(primary);
   const title = primary.title;
   if (primary.status === 'completed') {
-    return visibleSummary({ title, detail: '已完成', tone: 'ok', ...progress, railPct: 100 });
+    return visibleSummary({ title, detail: '已完成', tone: 'ok', ...progress });
   }
   if (primary.status === 'waiting') {
     return visibleSummary({ title, detail: primary.waiting_reason || '等待中', ...progress });

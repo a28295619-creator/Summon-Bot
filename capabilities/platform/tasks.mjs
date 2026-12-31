@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { idOf, keyOf, reject } from './contract.mjs';
+import { isFormalProjectRoom } from '../chatroom/message-data.mjs';
 import { sessionRecords } from './executions.mjs';
 import { cleanText } from './task-display.mjs';
 import { emptyWorkSummary, summarizeRoomWork } from './task-work-summary.mjs';
@@ -49,6 +50,21 @@ export class TaskManager {
     if (this.migrated || !this.platform?.store) return;
     try {
       migrateTaskRecords(this.platform.store, task => this.taskHasLiveSessions(task));
+      // One-time cleanup on rollout: retire any pending boilerplate soft notices while leaving handled history and genuine proposals intact.
+      const pendingRows = this.platform.store.db.prepare(`SELECT data FROM records
+        WHERE kind='${GOVERNANCE_QUEUE_KIND}' AND json_extract(data,'$.status')='pending'`).all();
+      const nowIso = new Date().toISOString();
+      for (const row of pendingRows) {
+        let item;
+        try { item = JSON.parse(row.data); } catch { continue; }
+        if (!item?.id || item.kind === 'task_proposal' || item.kind === 'proposal') continue;
+        this.platform.store.save(GOVERNANCE_QUEUE_KIND, {
+          id: item.id,
+          status: 'retired',
+          retired_at: nowIso,
+          updated_at: nowIso,
+        });
+      }
       this.migrated = true;
     } catch (err) {
       // Do NOT mark migrated=true on failure so subsequent calls can retry recovery.
@@ -63,9 +79,14 @@ export class TaskManager {
     return task?.owner_bot_id || null;
   }
 
-  isStewardActor(room, actor, task = null) {
+  isStewardActor(room, actor, task = null, context = null) {
     if (!actor || actor.kind === 'user' || actor.kind === 'platform') return true;
     if (actor.kind !== 'bot') return false;
+    // In formal project rooms, only Summon's main room conversation is the direct writer of formal tasks;
+    // derived Pi work sessions or internal work channels (e.g. progress/research) must go through proposals.
+    if (isFormalProjectRoom(room) && context && (context.session || context.conversation?.work_kind)) {
+      return false;
+    }
     const steward = this.stewardBotId(room, task);
     if (!steward) return true;
     return actor.id === steward;
@@ -85,47 +106,23 @@ export class TaskManager {
   }
 
   listPendingGovernanceNotices(roomId) {
+    this.ensureMigrated();
     if (!roomId) return [];
-    return this._pendingGovernanceByRoom.all(roomId).map(row => JSON.parse(row.data));
+    return this._pendingGovernanceByRoom.all(roomId)
+      .map(row => JSON.parse(row.data))
+      .filter(item => item && (item.kind === 'task_proposal' || item.kind === 'proposal'));
   }
 
   listStagedProposals(roomId) {
     return this.listPendingGovernanceNotices(roomId);
   }
 
-  enqueueGovernanceNotice(roomId, notice = {}, { notifySupervisor = true } = {}) {
+  enqueueGovernanceNotice(roomId, notice = {}) {
     if (!roomId || !notice) return null;
     const nowIso = new Date().toISOString();
-    const kind = notice.kind || 'proposal';
-    const taskId = notice.task_id || null;
-    const actorId = notice.actor_id || null;
-    const summary = String(notice.summary || notice.live_summary || '').trim();
-    // Deduplicate identical pending soft notices in place instead of stacking duplicate queue rows.
-    if (!notice.id && (kind === 'proposal_soft_notice' || kind === 'soft_gate_bypass')) {
-      const existing = this.listPendingGovernanceNotices(roomId).find(item =>
-        item
-        && item.kind === kind
-        && (item.task_id || null) === taskId
-        && (item.actor_id || null) === actorId
-        && String(item.summary || item.live_summary || '').trim() === summary,
-      );
-      if (existing) {
-        return this.platform.store.save(GOVERNANCE_QUEUE_KIND, {
-          ...existing,
-          ...notice,
-          id: existing.id,
-          room_id: roomId,
-          kind,
-          status: 'pending',
-          count: (Number(existing.count) || 1) + 1,
-          at: existing.at || nowIso,
-          last_at: nowIso,
-          updated_at: nowIso,
-        });
-      }
-    }
+    const kind = notice.kind || 'task_proposal';
     const id = String(notice.id || `gov_${randomUUID().slice(0, 12)}`);
-    const record = this.platform.store.save(GOVERNANCE_QUEUE_KIND, {
+    return this.platform.store.save(GOVERNANCE_QUEUE_KIND, {
       ...notice,
       id,
       room_id: roomId,
@@ -134,17 +131,6 @@ export class TaskManager {
       at: notice.at || nowIso,
       updated_at: nowIso,
     });
-    if (notifySupervisor) {
-      try {
-        this.platform.tensionSupervisor?.enqueueTrigger?.(roomId, {
-          kind: 'task_governance_notice',
-          anchor: `gov:${roomId}:${record.task_id || record.id}`,
-          task_id: record.task_id || null,
-          summary: String(record.summary || record.live_summary || `任务治理提醒 (${record.kind})`).slice(0, 260),
-        }, { activate: false });
-      } catch {}
-    }
-    return record;
   }
 
   ackGovernanceNotices(roomId, { ids = null, taskId = null, beforeIso = null, includeUnscoped = false, actor = null } = {}) {
@@ -192,15 +178,54 @@ export class TaskManager {
       kind: proposal.kind || 'task_proposal',
     });
 
-    const observer = this.platform.runtime?.taskObserver;
-    const hasObserverModel = Boolean(this.platform.models?.resolveTaskObserver?.()?.id);
-    if (observer?.onStagedProposal && hasObserverModel) {
-      observer.onStagedProposal(roomId, persisted);
-    } else if (proposal.requested_status === 'completed' || proposal.clear || proposal.title) {
+    const hasStageChange = Boolean(
+      (Array.isArray(proposal.steps) && proposal.steps.length)
+      || (Array.isArray(proposal.step_updates) && proposal.step_updates.length)
+      || (Array.isArray(proposal.remove_step_ids) && proposal.remove_step_ids.length)
+      || proposal.replace_steps === true,
+    );
+    const hasSubstantiveChange = Boolean(
+      proposal.requested_status || proposal.clear || proposal.title || proposal.waiting_reason
+      || proposal.owner || proposal.done_criteria || proposal.gate !== undefined || hasStageChange,
+    );
+    if (hasSubstantiveChange) {
+      const escKind = proposal.requested_status === 'completed'
+        ? 'stage_ready'
+        : (proposal.waiting_reason || proposal.requested_status === 'waiting' ? 'conflict_or_stall' : 'scope_change');
+      const proposalChanges = {
+        by: proposal.bot_name || proposal.bot_id || null,
+        ...(proposal.requested_status ? { requested_status: proposal.requested_status } : {}),
+        ...(proposal.title ? { title: proposal.title } : {}),
+        ...(proposal.owner ? { owner: proposal.owner } : {}),
+        ...(proposal.done_criteria ? { done_criteria: proposal.done_criteria } : {}),
+        ...(proposal.waiting_reason ? { waiting_reason: proposal.waiting_reason } : {}),
+        ...(proposal.waiting_on ? { waiting_on: proposal.waiting_on } : {}),
+        ...(proposal.gate !== undefined ? { gate: proposal.gate } : {}),
+        ...(proposal.live_summary ? { live_summary: proposal.live_summary } : {}),
+        ...(Array.isArray(proposal.steps) && proposal.steps.length ? { steps: proposal.steps } : {}),
+        ...(Array.isArray(proposal.step_updates) && proposal.step_updates.length ? { step_updates: proposal.step_updates } : {}),
+        ...(Array.isArray(proposal.remove_step_ids) && proposal.remove_step_ids.length ? { remove_step_ids: proposal.remove_step_ids } : {}),
+        ...(proposal.replace_steps ? { replace_steps: true } : {}),
+        ...(proposal.clear ? { clear: true } : {}),
+      };
+      const detailParts = [];
+      if (proposal.requested_status) detailParts.push(`状态→${proposal.requested_status}`);
+      if (proposal.waiting_reason) detailParts.push(`阻断/等待：${proposal.waiting_reason}`);
+      if (proposal.owner) detailParts.push(`主责→${proposal.owner}`);
+      if (proposal.done_criteria) detailParts.push(`验收标准更新`);
+      if (proposal.gate !== undefined) detailParts.push(`确认点调整`);
+      if (Array.isArray(proposal.step_updates) && proposal.step_updates.length) {
+        detailParts.push(`阶段更新：${proposal.step_updates.map(s => `${s.id || s.title}(${s.status || 'note'}${s.note ? `:${s.note}` : ''})`).join('；')}`);
+      } else if (Array.isArray(proposal.steps) && proposal.steps.length) {
+        detailParts.push(`阶段列表(${proposal.steps.length}项)`);
+      }
+      if (proposal.clear) detailParts.push('申请清理目标');
       this.escalateToSteward(roomId, {
-        kind: proposal.requested_status === 'completed' ? 'stage_ready' : 'scope_change',
+        kind: escKind,
         task_id: proposal.task_id || null,
-        summary: `${proposal.bot_name} 提交了任务变更请求（${proposal.task_title || proposal.title || '当前目标'}：${proposal.requested_status || '更新'}）`,
+        proposal_id: persisted?.id || proposal.id || null,
+        proposal_changes: proposalChanges,
+        summary: `${proposal.bot_name} 提交任务提报（${proposal.task_title || proposal.title || '当前目标'}｜${detailParts.join('；') || '调整建议'}）`,
       });
     }
     return persisted;
@@ -262,7 +287,13 @@ export class TaskManager {
     if (!task) return null;
     const steps = Array.isArray(task.steps) ? task.steps : [];
     const total = steps.length;
-    const done = steps.filter(s => s.status === 'done' || s.status === 'skipped').length;
+    // Count only genuinely completed ('done') stages as done; expose all other stage statuses separately.
+    const done = steps.filter(s => s.status === 'done').length;
+    const in_progress = steps.filter(s => s.status === 'in_progress').length;
+    const waiting = steps.filter(s => s.status === 'waiting').length;
+    const blocked = steps.filter(s => s.status === 'blocked').length;
+    const skipped = steps.filter(s => s.status === 'skipped').length;
+    const pending = steps.filter(s => s.status === 'pending').length;
     const active = currentActionableStep(steps);
     const activeIndex = active ? steps.findIndex(s => s.id === active.id) + 1 : total;
     const sessionIds = Array.isArray(task.session_ids) ? task.session_ids : [];
@@ -270,7 +301,7 @@ export class TaskManager {
     const sessions = sessionViews(this.platform.store, sessionIds, liveForTask);
     const activities = roomActivities ?? (this.platform.runtime?.roomActivities?.(task.room_id, activeSessions) || []);
     const liveness = this.computeTaskLiveness(task, activities, activeTasks, liveForTask);
-    return taskView(task, { sessionIds, sessions, liveness, steps, done, total, active, activeIndex }, {
+    return taskView(task, { sessionIds, sessions, liveness, steps, done, total, in_progress, waiting, blocked, skipped, pending, active, activeIndex }, {
       prompts: () => (Array.isArray(precomputedPrompts) ? precomputedPrompts : (this.platform.room?.listOpenPrompts?.(task.room_id) || [])),
       listHandoffs: includeHandoffs ? ((id, roomId) => this.listHandoffs(id, roomId)) : (() => []),
     });
@@ -512,51 +543,38 @@ export class TaskManager {
     return event;
   }
 
-  escalateToSteward(roomId, { kind = 'scope_change', task_id = null, summary = '', guidance = '' } = {}) {
+  escalateToSteward(roomId, { kind = 'scope_change', task_id = null, proposal_id = null, proposal_changes = null, summary = '', guidance = '' } = {}) {
     const room = this.platform.store.get('rooms', roomId);
     if (!room || room.archivedAt) return null;
     const task = task_id ? this.get(task_id) : null;
     const stewardId = this.stewardBotId(room, task);
     if (!stewardId) return null;
-    const cleanSummary = cleanText(summary, 280);
+    const cleanSummary = cleanText(summary, 360);
     if (!cleanSummary) return null;
-    const defaultGuidance = `任务专属快读升级了一项需要群主裁决的大变更（${kind}）：${cleanSummary}。请核对全群上下文后决定是否调用 update_task 新建/调整顶层目标、增量更新宏观阶段、锁定/解锁门控或统一收官结案。`;
+    const ackHint = proposal_id ? `处理完成后请在 update_task 传入 ack_notice_ids: ["${proposal_id}"] 精确消解本条提报。` : '';
+    const defaultGuidance = `收到需要群主裁决的任务变更提报（${kind}）：${cleanSummary}。请核对附带的结构化 proposal_changes 后决定是否调用 update_task 调整正式目标、阶段状态、负责人或显式结案。${ackHint}`;
     const ev = this.enqueueStewardEvent(room, stewardId, {
-      id: keyOf('task.escalation', roomId, task?.id || 'room', kind, Date.now()),
+      id: keyOf('task.escalation', roomId, task?.id || 'room', proposal_id || kind, Date.now()),
       type: 'task.escalation',
       escalation_kind: kind,
+      ...(proposal_id ? { proposal_id } : {}),
+      ...(proposal_changes ? { proposal_changes } : {}),
       ...(task ? { task_id: task.id, task_title: task.title } : {}),
       summary: cleanSummary,
       revision: (task?.revision ?? 0) + 1,
-      guidance: cleanText(guidance || defaultGuidance, 420),
+      guidance: cleanText(guidance || defaultGuidance, 480),
     });
     if (ev) this.platform.runtime?.wake?.();
     return ev;
   }
 
-  // Whitelisted minor updates applied directly by TaskObserver (never edits title, never wipes stages, never touches gate)
-  recordObserverUpdate(roomId, taskId, { live_summary = null, milestone = null, step_updates = null, complete_solo_task = false, expected_revision = null } = {}) {
+  // Display-only updates applied by TaskObserver (live_summary & milestones only; never touches formal steps, status, or gate).
+  recordObserverUpdate(roomId, taskId, { live_summary = null, milestone = null, expected_revision = null } = {}) {
     const task = this.get(taskId);
     if (!task || task.room_id !== roomId || ['completed', 'cancelled'].includes(task.status)) return null;
-    const patch = observerPatch(this, task, { live_summary, milestone, step_updates, complete_solo_task, expected_revision });
+    const patch = observerPatch(this, task, { live_summary, milestone, expected_revision });
     if (!patch) return task;
     const saved = this.platform.store.save(taskRecords, patch);
-    if (Array.isArray(patch.steps) && Array.isArray(task.steps)) {
-      const prevById = new Map(task.steps.map(s => [s.id, s]));
-      const changedSteps = saved.steps.filter(s => {
-        const prev = prevById.get(s.id);
-        return prev && prev.status !== s.status;
-      });
-      if (changedSteps.length) {
-        try { this.platform.tensionSupervisor?.onTaskStageChanged?.(roomId, saved, changedSteps); } catch {}
-      }
-    }
-    if (saved.status === 'completed') {
-      this.syncTaskOutcome(saved, { terminalStatus: 'completed' });
-      this.closeAlertOpenQuestions(saved, 'task_completed');
-      try { this.platform.room?.closeTaskPrompts?.(roomId, saved.id, { reason: '任务已完成' }); } catch {}
-      try { this.platform.nerves?.noteTaskDelivered?.(saved); } catch {}
-    }
     notifyTaskState(this.platform, roomId, task.id);
     return saved;
   }
@@ -597,7 +615,7 @@ export class TaskManager {
       ? { ...args, status: 'active' }
       : args;
 
-    const isSteward = this.isStewardActor(room, context.actor, existing);
+    const isSteward = this.isStewardActor(room, context.actor, existing, context);
 
     if (!isSteward && context.actor.kind === 'bot') {
       return proposeTaskChange(this, roomId, existing, effectiveArgs, context.actor);
@@ -652,24 +670,11 @@ export class TaskManager {
     } else if (explicitAckBefore && !isCreating) {
       this.ackGovernanceNotices(roomId, { taskId: saved.id, beforeIso: explicitAckBefore, actor });
     }
-    // Persist any soft notices generated by Steward task updates into the unified governance queue.
-    if (plan.softNotices?.length) {
-      for (const sn of plan.softNotices) {
-        this.enqueueGovernanceNotice(roomId, {
-          kind: sn.code || 'soft_gate_notice',
-          task_id: saved.id,
-          task_title: saved.title,
-          actor_id: actor?.id || null,
-          summary: sn.message || sn.code,
-        });
-      }
-    }
     notifyTaskChange(this, saved, existing, goalScopeChanged, unlocked, effectiveArgs, actor);
     notifyTaskState(this.platform, roomId, record.id);
     const view = this.view(saved);
     const enriched = {
       ...view,
-      ...(plan.softNotices?.length ? { notices: plan.softNotices } : {}),
       ...(unresolvedObjections.length ? { unresolved_objections: unresolvedObjections } : {}),
     };
     return plan.status === 'completed' ? completionView(this, roomId, record.id, enriched) : enriched;

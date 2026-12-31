@@ -1,6 +1,9 @@
 import { resolve } from 'node:path';
 import { recordKey, botRef, runtimeRecords as R, now, runtimeFailure } from '../storage/runtime-records.mjs';
 import { eggbotRole, groupLeadRole } from '../../../capabilities/bot-management/roles.mjs';
+import {
+  hasReplyTarget, isFormalProjectLead, isInternalOnlyMessage, isSoleMentionTo,
+} from '../../../capabilities/chatroom/message-data.mjs';
 import { runPeerWatch } from './fast-read-peer.mjs';
 import { createFastReadGuard, permissionFallback } from './fast-read-access.mjs';
 import { collectBatchSnapshot, planBatchRouting, buildTaskOwnershipMaps } from './fast-read-routing.mjs';
@@ -12,11 +15,17 @@ import { classifyFallbackRoute, fallbackDecisions } from './fast-read-decision.m
 const MAX_BATCH_SIZE = 16;
 const FAST_READ_BROADCAST_COALESCE_MS = 1200;
 
-function isImmediateFastReadRoute(route, botId) {
+function isImmediateFastReadRoute(route, botId, { isFormalLead = false } = {}) {
   const ev = route?.event;
   if (!ev) return true;
   if (ev.author?.kind === 'user') return true;
   if (ev.room_kickoff) return true;
+  if (isFormalLead) {
+    if (isInternalOnlyMessage(ev)) {
+      return isSoleMentionTo(ev, botId) && !hasReplyTarget(ev);
+    }
+    return Array.isArray(ev.mentions) && ev.mentions.includes(botId);
+  }
   if (Array.isArray(ev.mentions) && ev.mentions.includes(botId)) return true;
   if (ev.replyAuthorId === botId) return true;
   return false;
@@ -259,7 +268,8 @@ export class FastReadRuntime {
     const isMultiBotGroup = Boolean(
       roomRecord && roomRecord.mode === 'group' && (roomRecord.members || []).filter(m => m !== 'user').length >= 2,
     );
-    const immediate = isAutoNaming || !isMultiBotGroup || routes.some(route => isImmediateFastReadRoute(route, bot.id));
+    const isFormalLead = isFormalProjectLead(roomRecord, bot.id, liveBotRecord);
+    const immediate = isAutoNaming || !isMultiBotGroup || routes.some(route => isImmediateFastReadRoute(route, bot.id, { isFormalLead }));
 
     const existingCoalesce = this.pendingCoalesce.get(key);
     if (!immediate) {
@@ -306,13 +316,16 @@ export class FastReadRuntime {
     const key = recordKey(bot.id, roomId);
     if (this.active.has(key)) return;
 
+    const roomRecordForPrio = this.platform.store.get('rooms', roomId);
+    const liveBotForPrio = this.platform.store.get('platform-bots', bot.id) || bot;
+    const isFormalLeadForPrio = isFormalProjectLead(roomRecordForPrio, bot.id, liveBotForPrio);
     const prioritized = routes
       .map((route, index) => ({
         route,
         index,
         priority: route.event?.type === 'message' && route.event?.author?.kind === 'user'
           ? 0
-          : (isImmediateFastReadRoute(route, bot.id) ? 1 : 2),
+          : (isImmediateFastReadRoute(route, bot.id, { isFormalLead: isFormalLeadForPrio }) ? 1 : 2),
       }))
       .sort((left, right) => left.priority - right.priority || left.index - right.index)
       .map(item => item.route);
@@ -346,8 +359,8 @@ export class FastReadRuntime {
       await this.runtime.checkInstallation();
       check();
 
-      const { room, liveBot, snapshot, isGroupLead, namingContext, msgById, roomTasks, fallbackContext, fallbackRouteForId } = collectBatchSnapshot(this, bot, roomId, batch);
-      const routing = planBatchRouting({ reader: this, bot, roomId, batch, eventIds, room, liveBot, isGroupLead, namingContext, msgById, roomTasks });
+      const { room, liveBot, snapshot, isGroupLead, isFormalLead, namingContext, msgById, roomTasks, fallbackContext, fallbackRouteForId } = collectBatchSnapshot(this, bot, roomId, batch);
+      const routing = planBatchRouting({ reader: this, bot, roomId, batch, eventIds, room, liveBot, isGroupLead, isFormalLead, namingContext, msgById, roomTasks });
       if (routing.direct) {
         await commitDecisions(this, inbox, bot, room, batch, routing.direct, null, check);
         return;

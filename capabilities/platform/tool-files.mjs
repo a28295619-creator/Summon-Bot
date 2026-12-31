@@ -44,14 +44,6 @@ export class ToolFileWrites {
     if (boundary && !boundary.allowed && boundary.code === 'stop_epoch_stale') {
       reject(boundary.code, boundary.reason, 409, boundary);
     }
-    if (boundary?.notices?.length) {
-      this.tasks?.enqueueGovernanceNotice?.(roomId, {
-        kind: 'proposal_soft_notice',
-        task_id: liveTask?.id || null,
-        actor_id: context.actor?.id || null,
-        summary: boundary.notices.map(n => n.message).join('；'),
-      });
-    }
   }
 
   // These targets own their persistence and call receipts. Room files use the shared transaction.

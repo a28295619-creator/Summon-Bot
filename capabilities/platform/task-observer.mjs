@@ -46,41 +46,12 @@ export function proposeTaskChange(manager, roomId, existing, args, actor) {
   };
 }
 
-function observerSteps(task, step_updates, nowIso) {
-  const nextSteps = task.steps.map(s => ({ ...s }));
-  let stepsChanged = false;
-  for (const upd of step_updates) {
-    if (!upd?.id) continue;
-    const idx = nextSteps.findIndex(s => s.id === upd.id);
-    if (idx < 0) continue;
-    const prev = nextSteps[idx];
-    const nextNote = upd.note !== undefined ? cleanText(upd.note, 200) : (prev.note || '');
-    // Monotonic forward-only transitions: Observer NEVER reopens done/skipped stages!
-    let allowedStatus = prev.status;
-    if (!task.gate?.locked && !['done', 'skipped'].includes(prev.status) && upd.status && ['in_progress', 'done'].includes(upd.status)) {
-      if (prev.status === 'in_progress') {
-        allowedStatus = upd.status === 'done' ? 'done' : 'in_progress';
-      } else {
-        allowedStatus = upd.status;
-      }
-    }
-    if (allowedStatus !== prev.status || nextNote !== (prev.note || '')) {
-      nextSteps[idx] = {
-        ...prev,
-        status: allowedStatus,
-        ...(nextNote ? { note: nextNote } : {}),
-        updated_at: nowIso,
-      };
-      stepsChanged = true;
-    }
-  }
-  return stepsChanged ? nextSteps : null;
-}
-
-// Only current observations can advance stages. A stale summary may still refresh the panel.
-export function observerPatch(manager, task, { live_summary, milestone, step_updates, complete_solo_task, expected_revision }) {
-  const nowIso = new Date().toISOString();
+// Display-only patch: TaskObserver updates live_summary and milestones only, never formal steps or task status.
+// Reject stale revisions so late observer runs never overwrite newer direction.
+export function observerPatch(manager, task, { live_summary, milestone, expected_revision }) {
   const revisionStale = expected_revision !== null && expected_revision !== undefined && (task.revision ?? 0) !== expected_revision;
+  if (revisionStale) return null;
+  const nowIso = new Date().toISOString();
   const cleanedSummary = cleanText(live_summary, 140);
   const cleanedMilestone = cleanText(milestone, 120);
   const patch = { id: task.id };
@@ -100,16 +71,6 @@ export function observerPatch(manager, task, { live_summary, milestone, step_upd
     }
   }
 
-  if (!revisionStale && Array.isArray(step_updates) && step_updates.length && Array.isArray(task.steps) && task.steps.length) {
-    const steps = observerSteps(task, step_updates, nowIso);
-    if (steps) {
-      patch.steps = steps;
-      changed = true;
-    }
-  }
-
-  // P2: TaskObserver NEVER unilaterally judges direction or marks user goals completed.
-  // Goal completion and direction decisions always return to Summon's core main conversation.
   if (!changed) return null;
   patch.last_progress_at = nowIso;
   patch.updated_at = nowIso;

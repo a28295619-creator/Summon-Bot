@@ -42,8 +42,21 @@ export function mergeBatchDecisions({ namingContext, fallbackRouteForId, preReso
   const parsed = parseFastReadResponse(answer, evalEventIds, namingContext, fallbackRouteForId, openPromptIds);
   const mergedDecisions = preResolvedDecisions ? new Map(preResolvedDecisions) : new Map();
   for (const [id, decision] of parsed.decisions.entries()) {
-    if (forcedMainIds.has(id) && decision.route !== 'main') {
-      mergedDecisions.set(id, { ...decision, route: 'main', activity: decision.activity || '正在查看你的消息' });
+    if (forcedMainIds.has(id)) {
+      const nextTargets = Array.isArray(decision.targets) ? [...decision.targets] : null;
+      const hasMainTarget = Boolean(
+        nextTargets?.some(t => t && t.to === 'main' && ['wake', 'hint', 'interrupt'].includes(t.action)),
+      );
+      if (nextTargets && nextTargets.length > 0 && !hasMainTarget) {
+        nextTargets.unshift({ to: 'main', action: 'wake', reason: 'forced_direct_delivery' });
+      }
+      mergedDecisions.set(id, {
+        ...decision,
+        route: 'main',
+        work_kind: null,
+        ...(nextTargets ? { targets: nextTargets } : {}),
+        activity: decision.activity || '正在查看你的消息',
+      });
     } else {
       mergedDecisions.set(id, decision);
     }

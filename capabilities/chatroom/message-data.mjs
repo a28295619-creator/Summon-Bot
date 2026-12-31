@@ -1,6 +1,6 @@
 import { fail } from '../shared/validation.mjs';
 import { idOf, identity } from '../platform/contract.mjs';
-import { isBuiltinSystemRoom, summonHubRoomId } from '../bot-management/roles.mjs';
+import { groupLeadRole, isBuiltinSystemRoom, summonHubRoomId } from '../bot-management/roles.mjs';
 
 export function list(value, label, maximum = 100) {
   if (value === undefined) return [];
@@ -240,6 +240,56 @@ export function isInternalOnlyMessage(message) {
   if (Array.isArray(message.attachments) && message.attachments.length) return false;
   if (message.prompt || message.promptResponse || message.prompt_response || message.card) return false;
   return true;
+}
+
+export function isFormalProjectRoom(room) {
+  if (!room || typeof room !== 'object') return false;
+  if (room.mode !== 'group' || room.archivedAt) return false;
+  if (isBuiltinSystemRoom(room.id)) return false;
+  if (room.room_lifecycle === 'focus') return false;
+  return true;
+}
+
+export function isFormalProjectLead(room, botOrId, botRecord = null) {
+  if (!isFormalProjectRoom(room)) return false;
+  const botId = typeof botOrId === 'string' ? botOrId : (botOrId?.id || null);
+  if (!botId || botId === 'user') return false;
+  if (room.lead_bot_id) return room.lead_bot_id === botId;
+  const roleId = botRecord?.built_in_role?.id || (typeof botOrId === 'object' ? botOrId?.built_in_role?.id : null);
+  return roleId === groupLeadRole;
+}
+
+export function isSoleMentionTo(message, botId) {
+  if (!message || !botId) return false;
+  const mentions = Array.isArray(message.mentions) ? message.mentions : [];
+  return mentions.length === 1 && mentions[0] === botId;
+}
+
+export function hasReplyTarget(message) {
+  if (!message || typeof message !== 'object') return false;
+  if (typeof message.replyTo === 'string' && message.replyTo.trim()) return true;
+  if (typeof message.reply_to === 'string' && message.reply_to.trim()) return true;
+  if (message.reply_to && typeof message.reply_to === 'object' && message.reply_to.id) return true;
+  return false;
+}
+
+export function isAckedByBot(message, botId) {
+  if (!message || !botId || !Array.isArray(message.acks)) return false;
+  return message.acks.some(item => item && item.botId === botId);
+}
+
+export function isLeadVisibleHistoryMessage(message, leadBotId, { includeUnackedReplySoleMention = false } = {}) {
+  if (!message || typeof message !== 'object') return false;
+  if (!isInternalOnlyMessage(message)) return true;
+  if (!leadBotId) return false;
+  const senderId = message.senderId ?? message.author?.id ?? null;
+  if (senderId === leadBotId) return true;
+  if (isSoleMentionTo(message, leadBotId)) {
+    if (!hasReplyTarget(message) || includeUnackedReplySoleMention || isAckedByBot(message, leadBotId)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 const IMAGE_MIME_BY_EXT = {

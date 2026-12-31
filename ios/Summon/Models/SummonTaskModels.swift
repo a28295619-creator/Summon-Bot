@@ -22,6 +22,11 @@ struct SummonTaskStep: Codable, Identifiable, Equatable, Sendable {
 struct SummonTaskProgress: Codable, Equatable, Sendable {
     var done: Int?
     var total: Int?
+    var in_progress: Int? = nil
+    var waiting: Int? = nil
+    var blocked: Int? = nil
+    var skipped: Int? = nil
+    var pending: Int? = nil
     var current_step_id: String?
     var current_step_index: Int?
     var current_step_title: String?
@@ -162,7 +167,7 @@ struct SummonRoomTask: Codable, Identifiable, Equatable, Sendable {
         return nil
     }
     var hasUnresolvedAlert: Bool { alert != nil && alert?.resolved != true }
-    var doneCount: Int { steps.filter { $0.status == "done" || $0.status == "skipped" }.count }
+    var doneCount: Int { steps.filter { $0.status == "done" }.count }
     var totalCount: Int { steps.count }
     var currentStep: SummonTaskStep? {
         steps.first { $0.status == "in_progress" }

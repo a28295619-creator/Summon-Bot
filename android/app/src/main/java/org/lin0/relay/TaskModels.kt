@@ -70,6 +70,11 @@ data class SummonTaskStep(
 data class SummonTaskProgress(
     val done: Int? = null,
     val total: Int? = null,
+    val inProgress: Int? = null,
+    val waiting: Int? = null,
+    val blocked: Int? = null,
+    val skipped: Int? = null,
+    val pending: Int? = null,
     val currentStepId: String? = null,
     val currentStepIndex: Int? = null,
     val currentStepTitle: String? = null,
@@ -79,6 +84,11 @@ data class SummonTaskProgress(
     fun toJson(): SummonJson = SummonJson.obj(
         "done" to done.numOrNull(),
         "total" to total.numOrNull(),
+        "in_progress" to inProgress.numOrNull(),
+        "waiting" to waiting.numOrNull(),
+        "blocked" to blocked.numOrNull(),
+        "skipped" to skipped.numOrNull(),
+        "pending" to pending.numOrNull(),
         "current_step_id" to currentStepId.strOrNull(),
         "current_step_index" to currentStepIndex.numOrNull(),
         "current_step_title" to currentStepTitle.strOrNull(),
@@ -92,6 +102,11 @@ data class SummonTaskProgress(
             return SummonTaskProgress(
                 done = json["done"].int,
                 total = json["total"].int,
+                inProgress = json["in_progress"].int,
+                waiting = json["waiting"].int,
+                blocked = json["blocked"].int,
+                skipped = json["skipped"].int,
+                pending = json["pending"].int,
                 currentStepId = json["current_step_id"].string,
                 currentStepIndex = json["current_step_index"].int,
                 currentStepTitle = json["current_step_title"].string,
@@ -248,7 +263,7 @@ data class SummonRoomTask(
     val isGateLocked: Boolean get() = gate?.locked == true
     val effectiveRuntimeStatus: String?
         get() = runtimeStatus?.takeIf { it.isNotBlank() }
-    val doneCount: Int get() = steps.count { it.status == "done" || it.status == "skipped" }
+    val doneCount: Int get() = steps.count { it.status == "done" }
     val totalCount: Int get() = steps.size
     val currentStep: SummonTaskStep?
         get() = steps.firstOrNull { it.status == "in_progress" }

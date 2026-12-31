@@ -244,7 +244,7 @@ export function createTurnTools(engine, job, model, { isPiSession, isRoomConvers
   const { inbox, conversation, runId } = job;
   const piWatch = isPiSession ? engine.getPiWatch(conversation.session_id) : null;
   let cycleExecCount = 0;
-  const piDisallowedTools = new Set(['send', 'configure_session', 'create_bot', 'create_room', 'detach_to_focus', 'promote_focus', 'configure_room', 'configure_bot', 'set_wakeup', 'record_memory', 'manage_settings', 'manage_update', 'manage_hub', 'manage_webhooks']);
+  const piDisallowedTools = new Set(['send', 'update_task', 'configure_session', 'create_bot', 'create_room', 'detach_to_focus', 'promote_focus', 'configure_room', 'configure_bot', 'set_wakeup', 'record_memory', 'manage_settings', 'manage_update', 'manage_hub', 'manage_webhooks']);
   const eggbotAllowedTools = new Set(['find', 'read', 'inspect_visual', 'send', 'create_bot', 'configure_bot', 'create_room', 'configure_room', 'save_file', 'record_memory', 'manage_field', 'manage_settings']);
   // #09: Scope internal work conversations by work_kind so research/progress/team_management cannot bypass main conversation authority!
   const workKind = conversation?.work_kind || null;
@@ -265,7 +265,7 @@ export function createTurnTools(engine, job, model, { isPiSession, isRoomConvers
   );
   const workKindAllowedTools = {
     team_management: new Set(['find', 'read', 'inspect_visual', 'send', 'web_search', 'open_session', 'create_bot', 'configure_bot', 'create_room', 'configure_room', 'save_file', 'record_memory', 'manage_field', 'manage_settings']),
-    progress: new Set(['find', 'read', 'inspect_visual', 'send', 'update_task', 'manage_field', 'set_wakeup', 'web_search', 'open_session']),
+    progress: new Set(['find', 'read', 'inspect_visual', 'send', 'manage_field', 'set_wakeup', 'web_search', 'open_session']),
     research: new Set(['find', 'read', 'inspect_visual', 'web_search', 'manage_field', 'open_session']),
   };
   const workKindFieldActions = {

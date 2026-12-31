@@ -1,5 +1,6 @@
 import { assertRevision, idOf, identity, reject, sameIdentity, sameRef } from './contract.mjs';
 import { wakeupRecords, roomBaseId, roomMembers, platformAuthor, publicWakeup, dedupeKeyFor } from './delivery-records.mjs';
+import { isFormalProjectLead, isInternalOnlyMessage, isSoleMentionTo } from '../chatroom/message-data.mjs';
 
 const ROOM_SCOPED_EVENT_TYPES = new Set(['message', 'work.tool', 'file.revised', 'call.receipt']);
 
@@ -192,6 +193,12 @@ export class WakeupRules {
     if (event.type === 'message' && event.author.id === bot_id && event.author.kind === 'bot' && !isCrossRoomKickoff) return false;
     if (rule.kind === 'room_base') {
       if (event.type !== 'message' || event.roomId !== rule.room) return false;
+      const room = this.store.get('rooms', rule.room);
+      const targetBot = this.store.get('platform-bots', bot_id);
+      if (isFormalProjectLead(room, bot_id, targetBot)) {
+        if (!isInternalOnlyMessage(event)) return true;
+        return isSoleMentionTo(event, bot_id);
+      }
       if (event.directed === true && Array.isArray(event.mentions) && event.mentions.length) {
         return event.mentions.includes(bot_id);
       }

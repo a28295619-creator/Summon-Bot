@@ -1,4 +1,5 @@
 import { groupLeadRole, eggbotRole } from '../../../capabilities/bot-management/roles.mjs';
+import { isFormalProjectLead, isSoleMentionTo } from '../../../capabilities/chatroom/message-data.mjs';
 
 export function batchHasImages(batch, msgById, room) {
   if (Array.isArray(room?.pins) && room.pins.some(p => p?.kind === 'file' || p?.kind === 'workspace_file')) return true;
@@ -19,7 +20,7 @@ export function buildTaskOwnershipMaps(roomTasks) {
   return { taskOwnerById, taskStepOwnersById };
 }
 
-function classifyBatchTargets(batch, botId, msgById, roomTasks, { isGroupLead = false, hasSpecialistMember = false } = {}) {
+function classifyBatchTargets(batch, botId, msgById, roomTasks, { isGroupLead = false, isFormalLead = false, hasSpecialistMember = false } = {}) {
   const directMainIds = new Set();
   const needsEvalRoutes = [];
   let directFromUser = false;
@@ -46,11 +47,31 @@ function classifyBatchTargets(batch, botId, msgById, roomTasks, { isGroupLead = 
 
     const mentionedSelf = mentions.includes(botId);
     const repliedSelf = repliedAuthor === botId || promptAuthor === botId;
+    const isUnclaimedLeadKickoff = Boolean(isGroupLead && !hasSpecialistMember && isKickoff && mentions.length === 0);
+    const anchoredToSelf = Boolean(isSelfTask && authorKind === 'user');
+
+    if (isFormalLead) {
+      // Formal project room Summon lead:
+      // - User messages addressing/replying/anchored to lead (and unclaimed kickoffs) go to directMainIds (evaluated through fast_read for user).
+      // - Fresh non-reply internal messages mentioning ONLY Summon go straight to main.
+      // - Reply-based sole-@Summon internal messages and public specialist posts go through fast_read to decide main vs quiet.
+      const isFreshSoleEscalation = Boolean(
+        isPureDetailsBot && !replyToId && isSoleMentionTo({ mentions }, botId),
+      );
+      const isDirectUserAddress = Boolean(authorKind === 'user' && (mentionedSelf || repliedSelf || anchoredToSelf));
+      if (isDirectUserAddress || isFreshSoleEscalation || isUnclaimedLeadKickoff) {
+        directMainIds.add(route.event_id);
+        if (authorKind === 'user') directFromUser = true;
+        if (isKickoff) directFromKickoff = true;
+      } else {
+        needsEvalRoutes.push(route);
+      }
+      continue;
+    }
+
     const isLeadMultiMentionHandoff = Boolean(
       isGroupLead && isPureDetailsBot && mentionedSelf && mentions.length >= 2 && !repliedSelf,
     );
-    const isUnclaimedLeadKickoff = Boolean(isGroupLead && !hasSpecialistMember && isKickoff && mentions.length === 0);
-    const anchoredToSelf = Boolean(isSelfTask && authorKind === 'user');
 
     if ((mentionedSelf && !isLeadMultiMentionHandoff) || repliedSelf || anchoredToSelf || isUnclaimedLeadKickoff) {
       directMainIds.add(route.event_id);
@@ -73,9 +94,12 @@ function classifyBatchTargets(batch, botId, msgById, roomTasks, { isGroupLead = 
 export function collectBatchSnapshot(reader, bot, roomId, batch) {
   const room = reader.platform.room.room(roomId, bot.id);
   const liveBot = reader.platform.store.get('platform-bots', bot.id) || bot;
+  const isFormalLead = isFormalProjectLead(room, bot.id, liveBot);
   const batchSequences = batch.map(route => route.event?.sequence).filter(Number.isSafeInteger);
   const latestEnd = Math.max(reader.platform.room.observationEnd(roomId, bot.id), ...batchSequences);
-  const snapshot = reader.platform.room.publicHistory(roomId, bot.id, latestEnd);
+  const snapshot = reader.platform.room.publicHistory(roomId, bot.id, latestEnd, isFormalLead
+    ? { leadView: true, includeIds: new Set(batch.map(r => r.event_id)) }
+    : null);
 
   const isGroupLead = room.mode === 'group' && (
     room.lead_bot_id === bot.id || liveBot.built_in_role?.id === groupLeadRole
@@ -95,10 +119,10 @@ export function collectBatchSnapshot(reader, bot, roomId, batch) {
   const roomTasks = reader.platform.tasks?.listForRoom?.(roomId) || [];
   const fallbackContext = { msgById, roomTasks };
   const fallbackRouteForId = reader.makeFallbackRouteResolver(bot.id, roomId, batch, fallbackContext);
-  return { room, liveBot, snapshot, isGroupLead, namingContext, msgById, roomTasks, fallbackContext, fallbackRouteForId };
+  return { room, liveBot, snapshot, isGroupLead, isFormalLead, namingContext, msgById, roomTasks, fallbackContext, fallbackRouteForId };
 }
 
-export function planBatchRouting({ reader, bot, roomId, batch, eventIds, room, liveBot, isGroupLead, namingContext, msgById, roomTasks }) {
+export function planBatchRouting({ reader, bot, roomId, batch, eventIds, room, liveBot, isGroupLead, isFormalLead = false, namingContext, msgById, roomTasks }) {
   const selfMainJobEarly = reader.runtime.activeRoomMainJob?.(bot.id, roomId) || null;
   const selfRoleEarly = liveBot.built_in_role?.id || 'default';
   let preResolvedDecisions = null;
@@ -117,13 +141,12 @@ export function planBatchRouting({ reader, bot, roomId, batch, eventIds, room, l
       needsEvalRoutes,
       directFromUser,
       directFromKickoff,
-    } = classifyBatchTargets(batch, bot.id, msgById, roomTasks, { isGroupLead, hasSpecialistMember });
+    } = classifyBatchTargets(batch, bot.id, msgById, roomTasks, { isGroupLead, isFormalLead, hasSpecialistMember });
 
-    if (!selfMainJobEarly && directMainIds.size > 0) {
-      if (selfRoleEarly !== eggbotRole && directFromUser) {
-        // Route all user messages directly through fast_read (with forcedMainIds ensuring the
-        // directly-addressed member still responds) so track/targets/close_prompts/activity are
-        // judged directly by the AI without any length or keyword pre-filtering.
+    if (directMainIds.size > 0) {
+      if (selfMainJobEarly || (selfRoleEarly !== eggbotRole && directFromUser)) {
+        // Always enforce delivery via forcedMainIds even while main is busy (so fast_read chooses hint/interrupt vs queue
+        // without ever silently dropping a direct user message or fresh sole-@Summon escalation as quiet!).
         for (const id of directMainIds) forcedMainIds.add(id);
         evalBatch = batch;
         evalEventIds = eventIds;

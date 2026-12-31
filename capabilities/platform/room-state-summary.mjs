@@ -121,12 +121,21 @@ export function buildRoomStateSummary(platform, roomId, { actor = null, maxMatte
   const pendingGovernanceNotices = allPendingGovernance
     .map(n => ({
       id: n.id,
-      kind: n.kind || 'proposal',
+      kind: n.kind || 'task_proposal',
       task_id: n.task_id || null,
       task_title: n.task_title || n.title || null,
       by: n.bot_name || n.actor_id || n.bot_id || null,
       requested_status: n.requested_status || null,
+      ...(n.owner ? { owner: n.owner } : {}),
+      ...(n.done_criteria ? { done_criteria: n.done_criteria } : {}),
+      ...(n.waiting_reason ? { waiting_reason: n.waiting_reason } : {}),
       ...(n.waiting_on ? { waiting_on: n.waiting_on } : {}),
+      ...(n.gate !== undefined ? { gate: n.gate } : {}),
+      ...(Array.isArray(n.steps) && n.steps.length ? { steps: n.steps } : {}),
+      ...(Array.isArray(n.step_updates) && n.step_updates.length ? { step_updates: n.step_updates } : {}),
+      ...(Array.isArray(n.remove_step_ids) && n.remove_step_ids.length ? { remove_step_ids: n.remove_step_ids } : {}),
+      ...(n.replace_steps ? { replace_steps: true } : {}),
+      ...(n.clear ? { clear: true } : {}),
       summary: n.summary || n.live_summary || null,
       at: n.at || n.createdAt || null,
     }));

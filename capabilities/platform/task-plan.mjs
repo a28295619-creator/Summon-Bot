@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { reject } from './contract.mjs';
 import { cleanText } from './task-display.mjs';
+import { isFormalProjectRoom } from '../chatroom/message-data.mjs';
 
 const TASK_STATUSES = new Set(['active', 'waiting', 'completed', 'cancelled']);
 const TASK_INTENTS = new Set(['inquiry', 'execute']);
@@ -187,7 +188,7 @@ function normalizeBusinessStatusInput(rawStatus, rawReason, existing = null) {
   return { status: 'waiting', waiting_reason: explicitReason || cleanText(text, 120) };
 }
 
-function deriveStatus(explicitStatus, steps, existingStatus = null, stepsChangedToActive = false, stepsModified = true) {
+function deriveStatus(explicitStatus, steps, existingStatus = null, stepsChangedToActive = false, stepsModified = true, { allowAutoComplete = true } = {}) {
   if (explicitStatus === 'cancelled') return 'cancelled';
   if (explicitStatus === 'completed') return 'completed';
   if (explicitStatus === 'waiting') return 'waiting';
@@ -200,6 +201,10 @@ function deriveStatus(explicitStatus, steps, existingStatus = null, stepsChanged
   const hasActionable = steps.some(s => s.status === 'in_progress' || s.status === 'pending');
   const hasWaiting = steps.some(s => s.status === 'waiting' || s.status === 'blocked');
   const allClosed = steps.length > 0 && steps.every(s => s.status === 'done' || s.status === 'skipped');
+  // Formal project rooms require explicit Summon closure; never auto-close solely because all stages are done/skipped.
+  if (allClosed && !allowAutoComplete) {
+    return existingStatus === 'waiting' && !stepsChangedToActive ? 'waiting' : 'active';
+  }
   // If a task was explicitly reopened to active (keeping v1 done steps) and this update did not touch steps,
   // do NOT silently re-close it back to completed on a routine summary/note update!
   if (allClosed && existingStatus === 'active' && !stepsModified) return 'active';
@@ -207,7 +212,7 @@ function deriveStatus(explicitStatus, steps, existingStatus = null, stepsChanged
   if (existingStatus === 'waiting' && !stepsChangedToActive) return 'waiting';
   if (hasWaiting && !steps.some(s => s.status === 'in_progress')) return 'waiting';
   if (hasActionable) return 'active';
-  return hasWaiting ? 'waiting' : 'completed';
+  return hasWaiting ? 'waiting' : (allowAutoComplete ? 'completed' : 'active');
 }
 
 export function currentActionableStep(steps = []) {
@@ -252,13 +257,6 @@ export function taskPlan(args, existing, options) {
   const softNotices = [];
   const gateNewlyLocked = Boolean(args.gate && typeof args.gate === 'object' && args.gate.locked === true && !existing?.gate?.locked);
   if (args.gate !== undefined) {
-    if (existing?.gate?.locked && actor.kind === 'bot' && (args.gate === null || args.gate?.locked === false)) {
-      softNotices.push({
-        code: 'soft_gate_unlocked_by_steward',
-        gate_id: existing.gate.gate_id,
-        message: `软提醒：任务管理已直接解除目标「${existing.title}」的阶段等待标记。`,
-      });
-    }
     gate = normalizeGate(args.gate, existing?.gate ?? null, { goalRevision: prevGoalRevision });
   }
 
@@ -289,11 +287,6 @@ export function taskPlan(args, existing, options) {
   );
 
   if (existing?.gate?.locked && gate?.locked && actor.kind === 'bot' && (effectiveExplicitStatus === 'completed' || stepsChangedToActive)) {
-    softNotices.push({
-      code: 'soft_gate_advanced',
-      gate_id: existing.gate.gate_id,
-      message: `软提醒：目标「${existing.title}」原标记有阶段确认点，任务管理已直接推进/结案。`,
-    });
     gate = { ...gate, locked: false, locked_at: null, released_at: nowIso, released_by: actor };
   }
   const stepsModified = Boolean(
@@ -302,7 +295,8 @@ export function taskPlan(args, existing, options) {
     || (Array.isArray(args.remove_step_ids) && args.remove_step_ids.length > 0),
   );
   const gateNewlyUnlocked = Boolean(existing?.gate?.locked && !gate?.locked);
-  let status = deriveStatus(effectiveExplicitStatus, steps, existing?.status ?? null, stepsChangedToActive, stepsModified);
+  const allowAutoComplete = !isFormalProjectRoom(options?.room);
+  let status = deriveStatus(effectiveExplicitStatus, steps, existing?.status ?? null, stepsChangedToActive, stepsModified, { allowAutoComplete });
   if (gateNewlyUnlocked && effectiveExplicitStatus === undefined && status === 'waiting') {
     status = 'active';
   }

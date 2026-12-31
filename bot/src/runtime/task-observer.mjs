@@ -19,26 +19,13 @@ const LIVE_SESSION_STATUSES = new Set(['opening', 'running', 'submitted', 'waiti
 
 // Immutable platform-shared system prompt across all rooms for maximum KV-Cache hit.
 const observerSystemPrompt = [
-  '你是 Summon Bot 平台托管的房级「任务专属快读（Room TaskObserver）」。你独立于各业务 Bot，绝不发群聊消息，只输出单个合法 JSON 对象。',
-  '你的职责像消息层的 fast_read：统一审理本群的任务暂存池（专员暂存的 update_task 提报、重型引擎 work_summary 与工具进展、用户与 Bot 关键发言/交接），并把变化精准分成“自己直接消化的小变更”和“必须升级给群主 Summon 裁决的大变更”：',
-  '1. `panel_updates`（数组，小变更直接落盘，0 唤醒群主；无更新则输出 `[]`）：',
-  '   每项针对本群一个已有正式目标：`{"task_id":"<8位id>","worth_showing":true|false,"live_summary":"..."|null,"milestone":"..."|null,"step_updates":[{"id":"...","status":"in_progress"|"done","note":"..."}]|null}`',
+  '你是 Summon Bot 平台托管的房级「进度展示摘要器（Room TaskObserver）」。你只维护用户界面看到的进度摘要和里程碑，绝不发群聊消息、绝不修改正式阶段状态、绝不发起方向变更或签收升级，只输出单个合法 JSON 对象。',
+  '1. `panel_updates`（数组；无变化则输出 `[]`）：',
+  '   每项针对本群一个已有正式目标：`{"task_id":"<8位id>","worth_showing":true|false,"live_summary":"..."|null,"milestone":"..."|null}`',
   '   - `live_summary`：8–42 字自然中文概括该目标此刻整体在推进什么（融合多路并行 work_summary 与真实进展；无底层命令堆砌、不因旁路只读小查证倒退主线表述；不要在开头硬加单个人名除非此刻确实只有一人在动）。',
-  '   - `milestone`：仅在出现明确阶段节点（如“已定位根因”“r13 实机通过”“抖音包压至 16.95MB”）时输出 8–48 字，否则必须为 null。',
-  '   - `step_updates`：仅针对已有阶段 id 做小进展注记或明确完结推进，绝不臆造新阶段、删除阶段或擅自将整个目标结案（目标结案与方向判断一律交回 Summon 主对话）。',
-  '2. `escalate_to_lead`（对象或 null，大变更升级给群主 Summon 裁决；默认必须为 null，极度克制防刷屏）：',
-  '   仅在发现以下 5 类真正大变更且群主尚未处理时输出：`{"kind":"new_goal"|"scope_change"|"stage_ready"|"wrap_up"|"conflict_or_stall","task_id":"<8位id>"|null,"summary":"具体事实与建议（<=180字）"}`',
-  '   - `new_goal`：用户或团队开启了需要长期跟踪的新独立主线（如新增抖音小游戏打包线），但正式目标表里尚未立项；',
-  '   - `scope_change`：用户中途大改方向或要求增删宏观阶段（如插入阶段 3.5/3.6），需群主增量调整路线图；',
-  '   - `stage_ready`：当前宏观大阶段已全部完成并验收过关，需群主核实勾选阶段、决定是否锁门控汇报用户；',
-  '   - `wrap_up`：用户明确指令收官，或全群目标已交付完毕但仍有残留未结案目标需群主统一清场；',
-  '   - `conflict_or_stall`：多方需求冲突或目标长期停滞无人管。',
-  '   注意：阶段内部的日常返修、专员互 @ 接力、常规单步报错自修、或群主刚刚自己说过正在处理的事，**严禁**触发 escalate_to_lead！',
-  '3. `alert`（对象或 null，私有异常吹哨，仅投递给目标主责 Bot；默认必须为 null，极度克制）：',
-  '   仅在确凿发现 `drift`（偏离目标/触红线/发布指纹错误）、`stall`（同一错误连撞 3+ 次死循环）、`conflict`（多写会话同时重叠修改同一文件/交付包）或 `scope_violation`（擅自缩水需求）时输出：',
-  '   `{"task_id":"<8位id>","session_id":"<8位出错会话id>"|null,"severity":"warn"|"critical","kind":"drift"|"stall"|"conflict"|"scope_violation","summary":"具体证据（<=120字）","suggested_action":"steer"|"hard_redirect"|"ask_user"|"inspect"}`',
+  '   - `milestone`：仅在出现明确阶段节点（如“已定位根因”“真机首聊通过”）时输出 8–48 字，否则必须为 null。',
   '严格只输出单个合法 JSON 对象，不加 Markdown 代码块或任何额外解释：',
-  '{"panel_updates":[],"escalate_to_lead":null,"alert":null}',
+  '{"panel_updates":[]}',
 ].join('\n');
 
 function extractJson(raw) {
@@ -149,52 +136,18 @@ export class TaskObserver {
     if (!room || room.archivedAt) return null;
     const leadId = this.platform.tasks?.stewardBotId?.(room) || room.lead_bot_id || null;
     const leadName = leadId ? (this.platform.actorLabel?.(leadId) || leadId) : null;
-    const hostProfileSnap = readHostProfile(this.platform.dataRoot);
-    const roomWs = this.platform.roomWorkspaces?.(roomId) || { roomWorkspace: null, attachedWorkspaces: [] };
-    const attachedWsList = roomWs.attachedWorkspaces || [];
-    const projectMemoryCatalog = summarizeMemoryCatalog(this.platform.dataRoot, 'room', { roomId });
-    const hostExperienceCatalog = summarizeMemoryCatalog(this.platform.dataRoot, 'host_experience');
-    const matchedProjectKnowledge = [];
-    try {
-      const candidates = (this.platform.knowledge?.list?.() || []).filter(item => item.path.startsWith('projects/'));
-      const norm = v => String(v || '').trim().toLowerCase().replace(/[\s_-]+/g, '');
-      const wsNorms = attachedWsList.map(w => norm(w?.name)).filter(s => s.length >= 2);
-      const roomNorm = norm(room.name);
-      for (const doc of candidates) {
-        const stem = norm(doc.path.replace(/^projects\//, '').replace(/\.[^.]+$/, ''));
-        const title = norm(doc.title);
-        if (wsNorms.some(wsNorm => stem === wsNorm || title === wsNorm)
-          || (roomNorm.length >= 2 && (stem === roomNorm || title === roomNorm))) {
-          matchedProjectKnowledge.push({
-            path: doc.path,
-            title: doc.title || null,
-            ...(doc.summary ? { summary: doc.summary } : {}),
-            read_handle: { tool: 'read', ref: { kind: 'knowledge', id: doc.path } },
-          });
-        }
-      }
-    } catch {}
 
     const anchor = {
       type: 'room_observer_anchor',
       room_id: room.id,
       room_name: room.name || String(room.id).slice(0, 8),
       ...(leadName ? { lead_bot: leadName } : {}),
-      ...(roomWs.roomWorkspace ? { room_workspace: { id: roomWs.roomWorkspace.id, name: roomWs.roomWorkspace.name, path: roomWs.roomWorkspace.path } } : {}),
-      ...(attachedWsList.length ? { attached_workspaces: attachedWsList.map(w => ({ id: w.id, name: w.name, path: w.path })) } : {}),
-      ...(projectMemoryCatalog.exists ? { project_memory_index: projectMemoryCatalog } : {}),
-      ...(hostExperienceCatalog.exists ? { host_experience_index: hostExperienceCatalog } : {}),
-      ...(matchedProjectKnowledge.length ? { project_knowledge_index: matchedProjectKnowledge } : {}),
-      knowledge_index_file: knowledgeIndexPath(this.platform.dataRoot),
-      // D1-2: Keep Anchor #0 immutable across host-profile edits (read on demand via read tool).
-      host_profile_file: hostProfileSnap?.file_path || hostProfilePath(this.platform.dataRoot),
     };
 
     const track = {
       roomId: room.id,
       createdAtMs: Date.now(),
       anchorMessage: textMessage(anchor, Date.now()),
-      lastHostProfileMtimeMs: hostProfileSnap?.mtime_ms || 0,
       history: [], // append-only [userDelta, assistantJson, ...]
       pendingDelta: [],
       announcedSessions: new Set(),
@@ -203,8 +156,6 @@ export class TaskObserver {
       sawFirstMutation: false,
       inFlight: false,
       lastFlushMs: 0,
-      lastAlertAtByKind: new Map(),
-      lastEscalationAtByKind: new Map(),
       heartbeatTimer: null,
       lastSignalAtMs: Date.now(),
       controller: null,
@@ -575,20 +526,10 @@ export class TaskObserver {
       const deltaPrefix = nextHeader !== track.lastHeaderSnapshot ? `${nextHeader}\n` : '';
       track.lastHeaderSnapshot = nextHeader;
 
-      // Tail delta notice ONLY when host-profile.md actually changed on disk (keeps Anchor #0 cache 100% intact).
-      let hpNotice = '';
-      try {
-        const curHp = readHostProfile(this.platform.dataRoot);
-        if (curHp?.mtime_ms && track.lastHostProfileMtimeMs && curHp.mtime_ms > track.lastHostProfileMtimeMs + 50) {
-          track.lastHostProfileMtimeMs = curHp.mtime_ms;
-          hpNotice = '[host-profile.md 已更新，如需核对通用红线请按需 read]\n';
-        }
-      } catch {}
-
       const deltaMsg = {
         role: 'user',
         timestamp: Date.now(),
-        content: [{ type: 'text', text: `${deltaPrefix}${hpNotice}${lines.join('\n')}` }],
+        content: [{ type: 'text', text: `${deltaPrefix}${lines.join('\n')}` }],
       };
 
       const systemMsg = {
@@ -653,7 +594,7 @@ export class TaskObserver {
         content: [{ type: 'text', text: JSON.stringify(parsed) }],
       });
 
-      // 1. Apply whitelisted minor panel updates directly (0 Summon wakeup!)
+      // Pure display updates only (live_summary & milestones; never modifies steps, status, escalations, or alerts).
       const updates = Array.isArray(parsed.panel_updates)
         ? parsed.panel_updates
         : (parsed.panel_update && typeof parsed.panel_update === 'object' ? [parsed.panel_update] : []);
@@ -664,107 +605,12 @@ export class TaskObserver {
         const worth = upd.worth_showing !== false;
         const liveSummary = worth && typeof upd.live_summary === 'string' && upd.live_summary.trim() ? upd.live_summary.trim() : null;
         const milestone = typeof upd.milestone === 'string' && upd.milestone.trim() ? upd.milestone.trim() : null;
-        const stepUpdates = Array.isArray(upd.step_updates) ? upd.step_updates : null;
-        if (liveSummary || milestone || stepUpdates?.length) {
+        if (liveSummary || milestone) {
           this.platform.tasks.recordObserverUpdate(track.roomId, targetId, {
             live_summary: liveSummary,
             milestone,
-            step_updates: stepUpdates,
             expected_revision: taskRevisionSnapshot.has(targetId) ? taskRevisionSnapshot.get(targetId) : null,
           });
-        }
-      }
-
-      // 2. Escalate genuine major goal/stage/wrap-up changes to Room Lead (Summon) with per-goal cooldown
-      const esc = parsed.escalate_to_lead;
-      if (esc && typeof esc === 'object' && typeof esc.summary === 'string' && esc.summary.trim()) {
-        const kind = String(esc.kind || 'scope_change');
-        const targetId = esc.task_id ? this.resolveTaskIdInRoom(tasks, esc.task_id) : null;
-        const escKey = `${targetId || 'room'}:${kind}`;
-        const lastEscAt = track.lastEscalationAtByKind.get(escKey) || 0;
-        if (Date.now() - lastEscAt >= ESCALATION_COOLDOWN_MS) {
-          track.lastEscalationAtByKind.set(escKey, Date.now());
-          this.platform.tasks.escalateToSteward(track.roomId, {
-            kind,
-            task_id: targetId,
-            summary: esc.summary.trim(),
-          });
-          try {
-            this.platform.tensionSupervisor?.onObserverSignal?.(track.roomId, {
-              kind,
-              taskId: targetId,
-              summary: esc.summary.trim(),
-            });
-          } catch {}
-        }
-      }
-
-      // 3. Deliver safety alerts directly to responsible Bot (verified per-task session ownership!)
-      const alert = parsed.alert;
-      if (alert && typeof alert === 'object' && typeof alert.summary === 'string' && alert.summary.trim()) {
-        const targetId = this.resolveTaskIdInRoom(tasks, alert.task_id);
-        if (targetId) {
-          const targetTask = tasks.find(t => t.id === targetId) || null;
-          const rawAlertSess = typeof alert.session_id === 'string' ? alert.session_id.trim().toLowerCase() : '';
-          let taskSessionId = null;
-          if (rawAlertSess) {
-            // Restrict session_id matching strictly to sessions belonging to THIS targetTask OR active deep-research sessions in this room!
-            const activeRoomDeepIds = (this.platform.activeSessionRecords?.() || [])
-              .filter(s => s?.internal_deep_discuss === true && !s.authority_revoked && LIVE_SESSION_STATUSES.has(s.status)
-                && (s.origin_room?.id === track.roomId || (s.space?.kind === 'room' && s.space.id === track.roomId))
-                && (!s.task_id || s.task_id === targetId))
-              .map(s => s.id);
-            const taskOwnedIds = [...new Set([
-              ...(Array.isArray(targetTask?.session_ids) ? targetTask.session_ids : []),
-              ...activeRoomDeepIds,
-            ])];
-            const matches = taskOwnedIds.filter(sid => String(sid).toLowerCase() === rawAlertSess || String(sid).toLowerCase().startsWith(rawAlertSess));
-            if (matches.length === 1) taskSessionId = matches[0];
-          }
-          if (!taskSessionId) {
-            const snapSid = sessionByTaskSnapshot.get(targetId) || null;
-            if (snapSid && (!Array.isArray(targetTask?.session_ids) || !targetTask.session_ids.length || targetTask.session_ids.includes(snapSid))) {
-              taskSessionId = snapSid;
-            }
-          }
-          const kind = String(alert.kind || 'drift');
-          const severity = alert.severity === 'critical' ? 'critical' : 'warn';
-          const alertKey = `${targetId}:${taskSessionId || 'task'}:${kind}`;
-          const lastAlertAt = track.lastAlertAtByKind.get(alertKey) || 0;
-          if (severity === 'critical' || Date.now() - lastAlertAt >= ALERT_COOLDOWN_MS) {
-            track.lastAlertAtByKind.set(alertKey, Date.now());
-            // Opportunistically record counterexample / open question from TaskObserver alert and link its ID to task.alert for automatic closure.
-            let linkedOpenQuestionId = null;
-            try {
-              const sessTag = taskSessionId ? `（会话 ${String(taskSessionId).slice(0, 8)}）` : '';
-              const oq = this.platform.cognitionStore?.upsertOpenQuestion?.({
-                decision_impact: `避免任务「${targetTask?.title || targetId.slice(0, 8)}」${sessTag}同类 ${kind} 问题复发`,
-                unresolved_reason: alert.summary.trim(),
-                related_case_ids: [this.platform.cognitionStore.workCaseIdForGoal(targetId)],
-                ...(taskSessionId ? { target_session_id: taskSessionId } : {}),
-                room_id: track.roomId,
-                capability_tags: [kind, severity],
-                rework_count: 1,
-                bump_evidence: true,
-              });
-              linkedOpenQuestionId = oq?.id || null;
-            } catch {}
-            const alertRec = this.platform.tasks.deliverTaskAlert(
-              targetId,
-              linkedOpenQuestionId ? { ...alert, open_question_id: linkedOpenQuestionId } : alert,
-              { sessionId: taskSessionId },
-            );
-            try {
-              this.platform.tensionSupervisor?.onObserverSignal?.(track.roomId, {
-                kind: 'alert',
-                taskId: targetId,
-                sessionId: taskSessionId,
-                alertId: alertRec?.id || null,
-                severity,
-                summary: alert.summary.trim(),
-              });
-            } catch {}
-          }
         }
       }
     } catch {

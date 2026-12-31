@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { listBotPrivateMemoryCatalog, readBotInstructions } from '../../../capabilities/bot-management/folders.mjs';
 import { defaultPublicDuty, eggbotRole, groupLeadRole, isBuiltinSystemRoom, summonHubRoomId } from '../../../capabilities/bot-management/roles.mjs';
+import { isFormalProjectLead, isInternalOnlyMessage } from '../../../capabilities/chatroom/message-data.mjs';
 import { listMemberTemporaryFocus, listMemberWatches, resolveScopedBotInstructions } from '../../../capabilities/bot-management/service.mjs';
 import { isSurfaceLifecycleTension } from '../../../capabilities/platform/attention-surface.mjs';
 import { userDisplayName } from '../../../capabilities/platform/user-profile.mjs';
@@ -497,7 +498,7 @@ function buildFastReadAnchor({ intake, bot, liveBot, room, snapshot, namingConte
   return { workspaceDisplay, workspaceAuthorized, authStamp, anchorPayload, anchorFingerprint };
 }
 
-function collectPendingFastReadState({ intake, bot, roomId, batch, model, currentUserName, memberNameById, selfRole, pendingSet, rawHistoryEvents }) {
+function collectPendingFastReadState({ intake, bot, liveBot, room, roomId, batch, model, currentUserName, memberNameById, selfRole, pendingSet, rawHistoryEvents }) {
   const pendingMentions = {};
   for (const route of batch) {
     const mentionIds = route.event?.mentions || [];
@@ -510,8 +511,12 @@ function collectPendingFastReadState({ intake, bot, roomId, batch, model, curren
     ? join(intake.platform.dataRoot, 'capabilities', 'tool-spills')
     : null;
   const stateBundle = buildStateSnapshots(intake, { bot, selfRole, roomId, pendingSet, currentUserName, memberNameById });
+  const isFormalLead = isFormalProjectLead(room, bot.id, liveBot);
   const pendingEvents = rawHistoryEvents.filter(ev => pendingSet.has(ev.id));
-  const pendingEntries = pendingEvents.map(ev => compactEventEntry(ev, currentUserName, { includeDetails: true, spillDir }));
+  const pendingEntries = pendingEvents.map(ev => compactEventEntry(ev, currentUserName, {
+    includeDetails: isFormalLead ? isInternalOnlyMessage(ev) : true,
+    spillDir,
+  }));
   const firstPendingIdx = rawHistoryEvents.findIndex(ev => pendingSet.has(ev.id));
   const pendingSeqs = pendingEvents.map(ev => ev.sequence).filter(Number.isSafeInteger);
   const firstPendingSeq = pendingSeqs.length ? Math.min(...pendingSeqs) : Infinity;
@@ -617,7 +622,7 @@ export function buildFastReadRequest(intake, { bot, liveBot, room, roomId, batch
   });
   const { authStamp, anchorFingerprint } = anchor;
   const pending = collectPendingFastReadState({
-    intake, bot, roomId, batch, model, currentUserName: identity.currentUserName,
+    intake, bot, liveBot, room, roomId, batch, model, currentUserName: identity.currentUserName,
     memberNameById: identity.memberNameById, selfRole: identity.selfRole, ...events,
   });
   const { stateBundle, maxBatchSeq, inputBudget } = pending;

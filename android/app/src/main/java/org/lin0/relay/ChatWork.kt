@@ -70,32 +70,25 @@ internal data class AndroidWorkGoalModel(
 )
 
 internal fun formatAndroidGoalProgress(task: SummonRoomTask): String {
+    val total = if (task.steps.isNotEmpty()) task.steps.size else (task.progress?.total ?: 0)
+    if (total > 1) {
+        val done = if (task.steps.isNotEmpty()) task.steps.count { it.status == "done" } else (task.progress?.done ?: 0)
+        val inProgress = if (task.steps.isNotEmpty()) task.steps.count { it.status == "in_progress" } else (task.progress?.inProgress ?: 0)
+        val blocked = if (task.steps.isNotEmpty()) task.steps.count { it.status == "blocked" } else (task.progress?.blocked ?: 0)
+        val waiting = if (task.steps.isNotEmpty()) task.steps.count { it.status == "waiting" } else (task.progress?.waiting ?: 0)
+        val skipped = if (task.steps.isNotEmpty()) task.steps.count { it.status == "skipped" } else (task.progress?.skipped ?: 0)
+        val parts = mutableListOf(tr("work.stage_done_count", "done" to done, "total" to total))
+        if (task.status != "completed") {
+            if (inProgress > 0) parts.add(tr("work.stage_in_progress_count", "count" to inProgress))
+            if (blocked > 0) parts.add(tr("work.stage_blocked_count", "count" to blocked))
+            else if (waiting > 0 && inProgress == 0) parts.add(tr("work.stage_waiting_count", "count" to waiting))
+        }
+        if (skipped > 0) parts.add(tr("work.stage_skipped_count", "count" to skipped))
+        return parts.joinToString(" · ")
+    }
     val gateTotal = task.gate?.total
     if (gateTotal != null && gateTotal > 0) {
         return "${minOf(gateTotal, task.gate.current ?: 0)}/$gateTotal"
-    }
-    if (task.steps.size > 1) {
-        if (task.status == "completed") {
-            val doneOnly = task.steps.count { it.status == "done" }
-            val skippedOnly = task.steps.count { it.status == "skipped" }
-            if (doneOnly == task.steps.size) return tr("mobile.work.stages_all_done", "done" to task.steps.size, "total" to task.steps.size)
-            return if (skippedOnly > 0) {
-                tr("mobile.work.closed_with_skipped", "done" to doneOnly, "total" to task.steps.size, "skipped" to skippedOnly)
-            } else {
-                tr("mobile.work.closed_progress", "done" to doneOnly, "total" to task.steps.size)
-            }
-        }
-        val activeIdx = task.progress?.currentStepIndex ?: minOf(task.steps.size, task.doneCount + 1)
-        return tr("work.stage_progress", "current" to activeIdx, "total" to task.steps.size)
-    }
-    val progTotal = task.progress?.total
-    if (progTotal != null && progTotal > 1) {
-        if (task.status == "completed") {
-            val done = task.progress.done ?: progTotal
-            return if (done >= progTotal) tr("mobile.work.stages_all_done", "done" to progTotal, "total" to progTotal) else tr("mobile.work.closed_progress", "done" to done, "total" to progTotal)
-        }
-        val activeIdx = task.progress.currentStepIndex ?: minOf(progTotal, (task.progress.done ?: 0) + 1)
-        return tr("work.stage_progress", "current" to activeIdx, "total" to progTotal)
     }
     return ""
 }

@@ -1,5 +1,6 @@
 import { workGroup } from '../../../capabilities/platform/session-work.mjs';
 import { userDisplayName } from '../../../capabilities/platform/user-profile.mjs';
+import { isFormalProjectLead } from '../../../capabilities/chatroom/message-data.mjs';
 import { eventOrder, recordKey, runtimeRecords as R, sameRef, terminalCallStates, botRef, sessionRef, liveSessionStatuses } from '../storage/runtime-records.mjs';
 import { buildRoomMembers, textMessage } from './projection.mjs';
 import { roomWorkFacts } from './room-work-facts.mjs';
@@ -225,25 +226,36 @@ function readPublicWindow({ runtime, job, inbox, conversation, runId, context, r
   }
   if (conversation.kind === 'room' && conversation.space.kind === 'room' && !conversation.session_id) {
     const roomId = conversation.space.id;
+    const roomRecordForView = runtime.platform.store.get('rooms', roomId);
+    const actorBotForView = runtime.platform.store.get('platform-bots', context.actor.id);
+    const leadView = Boolean(!conversation.work_kind && isFormalProjectLead(roomRecordForView, context.actor.id, actorBotForView));
+    const currentRoomEventIds = new Set(
+      current.filter(event => event.type === 'message' && event.space?.id === roomId && event.id).map(event => event.id),
+    );
+    const historyOpts = leadView ? { leadView: true, includeIds: currentRoomEventIds } : null;
     const locked = run.public_prefix_end !== undefined && run.public_prefix_end !== null;
     const currentRoomSeqs = current
       .filter(event => event.type === 'message' && event.space?.id === roomId && Number.isSafeInteger(event.sequence))
       .map(event => event.sequence);
     const latestEnd = Math.max(runtime.platform.room.observationEnd(roomId, context.actor.id), ...currentRoomSeqs);
     const HOT_CACHE_WINDOW_MS = 25 * 60_000;
-    let prefixEnd, prefixSummary, tailMessages = [];
+    let prefixEnd, prefixSummary, legacySummary = null, tailMessages = [];
     if (!locked) {
-      const snapshot = runtime.platform.room.publicHistory(roomId, context.actor.id, latestEnd);
+      const snapshot = runtime.platform.room.publicHistory(roomId, context.actor.id, latestEnd, historyOpts);
+      legacySummary = snapshot.legacySummary || null;
       const conv = inbox.conversation(conversation.id);
       const isHotCache = Boolean(conv?.last_model_call_at && (Date.now() - conv.last_model_call_at) < HOT_CACHE_WINDOW_MS);
       const hasStickySummary = Boolean(isHotCache && Object.hasOwn(conv || {}, 'last_public_prefix_summary'));
       const sticky = hasStickySummary ? conv.last_public_prefix_summary : undefined;
+      const stickyBlockedByLegacy = Boolean(leadView && sticky && sticky.public_only !== true);
       const stickySeq = sticky ? (sticky.sequence ?? null) : 0;
       const dbSeq = snapshot.summary?.sequence ?? 0;
       // Preserve hot cross-run KV cache prefix when another Bot advanced the DB summary recently:
       // keep the prior summary anchor so [system, staticPrefix, prefix, suffix] stays byte-stable
       // and strictly append-only until cold (>=25m) or until compaction adopts the newer DB summary.
       const canReuseSticky = hasStickySummary
+        && !stickyBlockedByLegacy
+        && !legacySummary
         && Number.isSafeInteger(stickySeq)
         && stickySeq >= 0
         && stickySeq <= latestEnd
@@ -252,7 +264,7 @@ function readPublicWindow({ runtime, job, inbox, conversation, runId, context, r
       if (canReuseSticky) {
         prefixSummary = sticky;
         prefixEnd = latestEnd;
-        history = runtime.platform.room.publicMessagesRange(roomId, context.actor.id, stickySeq, latestEnd).messages.map(roomEvent);
+        history = runtime.platform.room.publicMessagesRange(roomId, context.actor.id, stickySeq, latestEnd, historyOpts).messages.map(roomEvent);
       } else {
         history = snapshot.messages.map(roomEvent);
         prefixSummary = snapshot.summary;
@@ -260,16 +272,24 @@ function readPublicWindow({ runtime, job, inbox, conversation, runId, context, r
       }
     } else {
       prefixEnd = run.public_prefix_end;
-      prefixSummary = run.public_prefix_summary ?? null;
-      history = runtime.platform.room.publicMessagesRange(roomId, context.actor.id, prefixSummary?.sequence ?? 0, prefixEnd)
+      const storedPrefix = run.public_prefix_summary ?? null;
+      const storedSummaryNow = runtime.platform.store.get('room-public-history', roomId);
+      const lockedLegacy = Boolean(leadView && storedPrefix && storedPrefix.public_only !== true);
+      prefixSummary = lockedLegacy ? null : storedPrefix;
+      if (lockedLegacy && storedSummaryNow && storedSummaryNow.public_only !== true) {
+        legacySummary = storedSummaryNow;
+      }
+      history = runtime.platform.room.publicMessagesRange(roomId, context.actor.id, prefixSummary?.sequence ?? 0, prefixEnd, historyOpts)
         .messages.map(roomEvent);
       if (latestEnd > prefixEnd) {
-        tailMessages = runtime.platform.room.publicMessagesRange(roomId, context.actor.id, prefixEnd, latestEnd).messages
+        tailMessages = runtime.platform.room.publicMessagesRange(roomId, context.actor.id, prefixEnd, latestEnd, historyOpts).messages
           .map(message => ({ event: roomEvent(message), callId: message.callId ?? null }));
       }
     }
+    let pendingLegacyRebuild = legacySummary;
     publicRoom = {
       room_id: roomId,
+      leadView,
       summary: prefixSummary,
       end: prefixEnd,
       latestEnd,
@@ -284,9 +304,10 @@ function readPublicWindow({ runtime, job, inbox, conversation, runId, context, r
       adoptStoredSummary: currentSummary => {
         const storedSummary = runtime.platform.store.get('room-public-history', roomId);
         if (!storedSummary || !Number.isSafeInteger(storedSummary.sequence)) return null;
+        if (leadView && storedSummary.public_only !== true) return null;
         const curSeq = currentSummary?.sequence ?? 0;
         if (storedSummary.sequence <= curSeq || storedSummary.sequence > publicRoom.end) return null;
-        const nextHistory = runtime.platform.room.publicMessagesRange(roomId, context.actor.id, storedSummary.sequence, publicRoom.end)
+        const nextHistory = runtime.platform.room.publicMessagesRange(roomId, context.actor.id, storedSummary.sequence, publicRoom.end, historyOpts)
           .messages.map(roomEvent);
         publicRoom.onSummaryUpdated?.(storedSummary);
         return { history: nextHistory, summary: storedSummary };
@@ -296,18 +317,27 @@ function readPublicWindow({ runtime, job, inbox, conversation, runId, context, r
         if (targetEnd <= publicRoom.end) return null;
         const storedSummary = runtime.platform.store.get('room-public-history', roomId);
         let nextSummary = currentSummary ?? publicRoom.summary ?? null;
-        if (storedSummary && Number.isSafeInteger(storedSummary.sequence) &&
-            storedSummary.sequence <= targetEnd && storedSummary.sequence > (nextSummary?.sequence ?? 0)) {
+        if (storedSummary && Number.isSafeInteger(storedSummary.sequence)
+            && (!leadView || storedSummary.public_only === true)
+            && storedSummary.sequence <= targetEnd && storedSummary.sequence > (nextSummary?.sequence ?? 0)) {
           nextSummary = storedSummary;
         }
-        const nextHistory = runtime.platform.room.publicMessagesRange(roomId, context.actor.id, nextSummary?.sequence ?? 0, targetEnd)
+        const nextHistory = runtime.platform.room.publicMessagesRange(roomId, context.actor.id, nextSummary?.sequence ?? 0, targetEnd, historyOpts)
           .messages.map(roomEvent);
         publicRoom.end = targetEnd;
         publicRoom.summary = nextSummary;
         publicRoom.prefixAdvanced = true;
         return { history: nextHistory, summary: nextSummary, end: targetEnd };
       },
-      save: (previous, through, summary) => runtime.platform.room.savePublicSummary(roomId, context.actor, previous, through, summary),
+      save: (previous, through, summary) => {
+        const meta = {
+          publicOnly: true,
+          ...(pendingLegacyRebuild && !previous ? { rebuildLegacyFrom: pendingLegacyRebuild } : {}),
+        };
+        const saved = runtime.platform.room.savePublicSummary(roomId, context.actor, previous, through, summary, meta);
+        if (saved?.public_only === true) pendingLegacyRebuild = null;
+        return saved;
+      },
       onSummaryUpdated: nextSummary => {
         if ((locked || publicRoom.prefixAdvanced) && nextSummary) inbox.putRun({ id: runId, public_prefix_summary: nextSummary });
       },

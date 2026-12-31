@@ -1,7 +1,11 @@
 import { isHeavySession } from './task-activity.mjs';
 import { normalizeIntent } from './task-plan.mjs';
 
-export function taskView(task, { sessionIds, sessions, liveness, steps, done, total, active, activeIndex }, { prompts, listHandoffs }) {
+export function taskView(task, {
+  sessionIds, sessions, liveness, steps, done, total,
+  in_progress = 0, waiting = 0, blocked = 0, skipped = 0, pending = 0,
+  active, activeIndex,
+}, { prompts, listHandoffs }) {
   const status_label = task.gate?.locked ? '等你确认' : null;
   const openPrompts = prompts();
   const has_prompt = openPrompts.some(p => p?.task_id === task.id);
@@ -34,6 +38,11 @@ export function taskView(task, { sessionIds, sessions, liveness, steps, done, to
     progress: {
       done,
       total,
+      in_progress,
+      waiting,
+      blocked,
+      skipped,
+      pending,
       current_step_id: active?.id || null,
       current_step_index: active ? activeIndex : total,
       current_step_title: active?.title || null,

@@ -1,4 +1,4 @@
-import { messageEvent } from '../chatroom/service.mjs';
+import { isFormalProjectLead, isInternalOnlyMessage, messageEvent } from '../chatroom/service.mjs';
 import { wakeupRecords, deliveryRecords, roomMembers, MAX_DELIVERY_RETRIES } from './delivery-records.mjs';
 import { DeliveryLedger } from './delivery-ledger.mjs';
 import { DeliveryReceipts } from './delivery-receipts.mjs';
@@ -224,6 +224,8 @@ export class Deliveries {
     const directedTargets = event.type === 'message' && event.directed === true && Array.isArray(event.mentions) && event.mentions.length
       ? new Set(event.mentions)
       : null;
+    const roomRecord = event.roomId ? this.#store.get('rooms', event.roomId) : null;
+    const isPublicRoomMsg = event.type === 'message' && !isInternalOnlyMessage(event);
     for (const wait of waits) entry(wait.bot_id).waits.push(wait);
     const botCache = new Map();
     const getBot = id => {
@@ -234,9 +236,13 @@ export class Deliveries {
     };
     for (const wakeup of matchWakeups ? this.#store.list(wakeupRecords) : []) {
       if (wakeup.bot_id === excludedBotId) continue;
-      if (directedTargets && !directedTargets.has(wakeup.bot_id)) continue;
       const targetBot = getBot(wakeup.bot_id);
       if (!targetBot || !targetBot.enabled || targetBot.archivedAt) continue;
+      const allowLeadPublicCopy = Boolean(
+        directedTargets && isPublicRoomMsg && wakeup.rule?.kind === 'room_base'
+        && isFormalProjectLead(roomRecord, wakeup.bot_id, targetBot),
+      );
+      if (directedTargets && !directedTargets.has(wakeup.bot_id) && !allowLeadPublicCopy) continue;
       if (chainPaused && wakeup.rule?.kind === 'room_base') continue;
       if (wakeup.observation && event.type === 'message') {
         const match = this.#observations.observationMatch(wakeup, event);

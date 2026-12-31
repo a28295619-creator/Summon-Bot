@@ -270,6 +270,9 @@ export function registerConversation(executions, record) {
   const existing = executions.store.get(conversationRecords, record.id);
   if (existing) {
     if (existing.bot_id !== record.bot_id) reject('conversation_conflict', 'Conversation belongs to another Bot', 409);
+    if (record.work_kind && existing.work_kind !== record.work_kind) {
+      return executions.store.save(conversationRecords, { id: existing.id, work_kind: record.work_kind });
+    }
     return existing;
   }
   const actor = { kind: 'bot', id: record.bot_id };
@@ -281,6 +284,7 @@ export function registerConversation(executions, record) {
   return executions.store.save(conversationRecords, {
     id: record.id, kind: record.kind, bot_id: record.bot_id, space: record.space ?? actor,
     owner: record.owner ?? actor, session_id: record.session_id ?? null,
+    ...(record.work_kind ? { work_kind: record.work_kind } : {}),
     control: activeControl(), input_revision: record.input_revision ?? 0,
   });
 }
